@@ -138,6 +138,7 @@ export function initMenu({ term, refit, about }) {
 	$("setting-reset-layout").addEventListener("click", () => {
 		try {
 			localStorage.removeItem(LAYOUT_KEY);
+			localStorage.removeItem("cato-orientation");
 		} catch {
 			// Nothing was remembered, then.
 		}

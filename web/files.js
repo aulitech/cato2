@@ -4,8 +4,8 @@
 // sent, fetched and removed over Bluetooth.
 //
 // The list, and everything that changes a file, goes through the board's
-// "files" commands; the contents travel by MCUmgr's file transfer, a piece at
-// a time. The board may be in use by others meanwhile (another MyCato, the USB
+// "files" commands; the contents travel by MCUmgr's file transfer, in pieces,
+// several of them in flight at once. The board may be in use by others meanwhile (another MyCato, the USB
 // console, the firmware itself), so nothing here trusts a transfer to have
 // gone undisturbed:
 //
@@ -31,9 +31,10 @@ const MOUNT = "/lfs/";
 const PART = ".part";
 const NAME_MAX = 40; // as in src/files.c
 const HEADROOM = 2 * 4096; // flash blocks a new file needs beyond its bytes
-const PACKET = 244; // one write on a 247-byte MTU link, as for firmware
 const DISCARD_TRIES = 4; // the board holds an interrupted upload for a few seconds
 const DISCARD_WAIT_MS = 2500;
+const COMMIT_TRIES = 6; // likewise an upload that fell out of step
+const COMMIT_WAIT_MS = 1500;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -113,11 +114,12 @@ function formatSize(bytes) {
 
 /**
  * @param shell      runs the board's commands
- * @param request    (op, group, id, payload) => promise of an SMP reply
  * @param exclusive  (task) => runs an async task with the link reserved for
  *                   it, or throws if something else has it
+ * @param pipeline   (task) => runs a transfer that keeps several requests in
+ *                   flight, see pipeline() in app.js
  */
-export function initFiles({ shell, request, exclusive }) {
+export function initFiles({ shell, exclusive, pipeline }) {
 	const list = $("files-list");
 	const message = $("files-message");
 	const progress = $("files-progress");
@@ -227,34 +229,126 @@ export function initFiles({ shell, request, exclusive }) {
 
 	// ------------------------------------------------------------- send ---
 
-	async function send(name, bytes) {
+	/** A request's response, or null for one the board passed over. */
+	function answer(response) {
+		return response.catch((err) => {
+			if (err.lost) {
+				return null;
+			}
+			throw err;
+		});
+	}
+
+	/**
+	 * Where the board says an upload has got to: after a piece it took, the
+	 * end of that piece; after one it refused as out of place, the size of
+	 * what it holds. Null if it said neither.
+	 */
+	function uploadPosition(reply) {
+		if (smp.responseError(reply)) {
+			return typeof reply.len === "number" ? reply.len : null;
+		}
+		return typeof reply.off === "number" ? reply.off : null;
+	}
+
+	/*
+	 * Several pieces are in flight at once, so that the next arrives while
+	 * the board stores the last. The first goes alone: it starts the upload.
+	 * The board takes a piece only where the last one ended. If one goes
+	 * astray it refuses those sent after it, saying how much it holds (which
+	 * it only says in version 2 of the protocol), and sending carries on from
+	 * there.
+	 */
+	function send(name, bytes) {
 		const path = MOUNT + name + PART;
-		const started = performance.now();
-		let offset = 0;
 
-		while (offset < bytes.length) {
-			const fields = { off: offset, name: path };
+		return pipeline(async ({ packetSize, depth, send: sendRequest }) => {
+			const started = performance.now();
+			const ends = new Set([0]); // where pieces sent so far began and ended
+			const flight = []; // { end, response }, in the order sent
+			let next = 0; // where the next piece starts
+			let done = 0; // how far the board has said it has got
+			let stalled = 0;
 
-			if (offset === 0) {
-				fields.len = bytes.length;
+			while (done < bytes.length) {
+				while (flight.length < (done === 0 ? 1 : depth) && next < bytes.length) {
+					const fields = { off: next, name: path };
+
+					if (next === 0) {
+						fields.len = bytes.length;
+					}
+
+					// As much as fits in one packet beside the other fields.
+					const room = packetSize - smp.HEADER_SIZE -
+						smp.cborEncode({ data: new Uint8Array(0), ...fields }).length - 2;
+					const data = bytes.subarray(next, next + room);
+
+					flight.push({
+						end: next + data.length,
+						response: sendRequest(smp.OP_WRITE, smp.GROUP_FS, smp.FS_FILE,
+								      { data, ...fields }, smp.VERSION_2),
+					});
+					next += data.length;
+					ends.add(next);
+				}
+
+				const { end, response } = flight.shift();
+				const reply = await answer(response);
+				let position = reply ? uploadPosition(reply) : null;
+
+				if (reply && position === null) {
+					const rc = smp.responseError(reply);
+
+					// The file commands' own codes are not the general ones.
+					throw new Error(reply.err ? `The board could not store the upload (file error ${rc}).`
+						: rc ? `Board refused the request: ${smp.describeError(rc)}`
+						: "The board sent an unexpected reply to the upload");
+				}
+				if (!reply || smp.responseError(reply) || position !== end) {
+					// Out of step. The answers still to come say where the
+					// board ends up.
+					for (const later of flight.splice(0)) {
+						const after = await answer(later.response);
+
+						position = (after && uploadPosition(after)) ?? position;
+					}
+					if (position === null) {
+						throw new Error("No response from the board");
+					}
+					// Anywhere but between two pieces sent here means this is
+					// not the only transfer writing the file: stop, rather
+					// than carry on into a mix.
+					if (!ends.has(position)) {
+						throw new Error("The upload was disturbed by another transfer and was abandoned.");
+					}
+					stalled = position <= done ? stalled + 1 : 0;
+					if (stalled > 3) {
+						throw new Error("The upload is not making progress.");
+					}
+					next = position;
+				}
+				done = position;
+				transferProgress(`Sending ${name}`, Math.min(done, bytes.length), bytes.length, started);
 			}
+		});
+	}
 
-			// As much as fits in one packet beside the other fields.
-			const room = PACKET - smp.HEADER_SIZE -
-				smp.cborEncode({ data: new Uint8Array(0), ...fields }).length - 2;
-			const data = bytes.subarray(offset, offset + room);
-			const reply = await request(smp.OP_WRITE, smp.GROUP_FS, smp.FS_FILE, { data, ...fields });
-
-			if (typeof reply.off !== "number") {
-				throw new Error("The board sent an unexpected reply to the upload");
+	/**
+	 * Has the board check the upload and put it in place. After an upload
+	 * that fell out of step the board keeps it open for a few seconds more,
+	 * and says it has not finished: asked again until it has.
+	 */
+	async function commit(name, size, crc) {
+		for (let tries = 0; ; tries++) {
+			try {
+				return await shell.run(`files commit ${name} ${size} ${crc}`);
+			} catch (err) {
+				if (!(err instanceof ShellError) || !/has not finished/.test(err.message) ||
+				    tries >= COMMIT_TRIES - 1) {
+					throw err;
+				}
+				await sleep(COMMIT_WAIT_MS);
 			}
-			// Anything but straight on means this is not the only transfer
-			// writing the file: stop, rather than carry on into a mix.
-			if (reply.off !== offset + data.length) {
-				throw new Error("The upload was disturbed by another transfer and was abandoned.");
-			}
-			offset = reply.off;
-			transferProgress(`Sending ${name}`, Math.min(offset, bytes.length), bytes.length, started);
 		}
 	}
 
@@ -310,7 +404,7 @@ export function initFiles({ shell, request, exclusive }) {
 				await send(name, bytes);
 				showProgress(1, `Checking ${name}…`);
 				// The board compares, and only then puts the file in place.
-				await shell.run(`files commit ${name} ${bytes.length} ${crc}`);
+				await commit(name, bytes.length, crc);
 			} catch (err) {
 				await discard(name);
 				throw err;
@@ -330,21 +424,69 @@ export function initFiles({ shell, request, exclusive }) {
 
 		const size = Number(match[1]);
 		const bytes = new Uint8Array(size);
-		const started = performance.now();
-		let offset = 0;
 
-		while (offset < size) {
-			const piece = await request(smp.OP_READ, smp.GROUP_FS, smp.FS_FILE,
-						    { off: offset, name: MOUNT + name });
+		if (size === 0) {
+			return match[2] === "00000000" ? bytes : null;
+		}
 
-			if (!(piece.data instanceof Uint8Array) || piece.off !== offset ||
-			    !piece.data.length || offset + piece.data.length > size) {
-				// Shorter, longer or elsewhere than it was a moment ago.
-				return null;
+		/*
+		 * Each piece is asked for by where it starts. The first is asked for
+		 * alone, and shows how large the board's pieces are; after it several
+		 * requests are in flight at once. A piece that is refused, or is not
+		 * the one asked for or as long as it should be (shorter, longer or
+		 * elsewhere than it was a moment ago), ends the attempt.
+		 */
+		const whole = await pipeline(async ({ depth, send: sendRequest }) => {
+			const started = performance.now();
+			const flight = []; // { off, response }, in the order sent
+			let pieceSize = 0;
+			let next = 0;
+			let done = 0;
+
+			while (done < size) {
+				while (flight.length < (pieceSize ? depth : 1) && next < size) {
+					flight.push({
+						off: next,
+						response: sendRequest(smp.OP_READ, smp.GROUP_FS, smp.FS_FILE,
+								      { off: next, name: MOUNT + name }),
+					});
+					next += pieceSize; // 0 until the first piece has shown it
+				}
+
+				const { off, response } = flight.shift();
+				const piece = await answer(response);
+
+				if (!piece) {
+					return false; // passed over by the board
+				}
+
+				const rc = smp.responseError(piece);
+
+				if (rc) {
+					throw new Error(`Board refused the request: ${smp.describeError(rc)}`);
+				}
+				if (!(piece.data instanceof Uint8Array) || piece.off !== off || !piece.data.length) {
+					return false;
+				}
+				if (off === 0) {
+					if (piece.len !== size) {
+						return false;
+					}
+					pieceSize = piece.data.length;
+					next = pieceSize;
+				}
+				if (piece.data.length !== Math.min(pieceSize, size - off)) {
+					return false;
+				}
+				bytes.set(piece.data, off);
+				done = off + piece.data.length;
+				transferProgress(`Fetching ${name}`, done, size, started);
 			}
-			bytes.set(piece.data, offset);
-			offset += piece.data.length;
-			transferProgress(`Fetching ${name}`, offset, size, started);
+			return true;
+		});
+
+		if (!whole) {
+			return null;
 		}
 
 		return crc32(bytes).toString(16).padStart(8, "0") === match[2] ? bytes : null;

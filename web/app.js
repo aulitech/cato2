@@ -6,6 +6,7 @@
 import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation, ORIENTATION_SERVICE, ORIENTATION_VALUE } from "./orientation.js";
+import { initBattery } from "./battery.js";
 import { ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
@@ -18,10 +19,16 @@ const NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"; // board -> browser
 const SMP_SERVICE = "8d53dc1d-1db7-4cd3-868b-8a527460aa84";
 const SMP_CHAR = "da2e7828-fbce-4e01-ae9e-261174997c48";
 
-// Largest write that fits the 247-byte ATT MTU desktop browsers negotiate.
-// If the link turns out to have a smaller MTU, writes fall back to SMALL_WRITE.
-const LARGE_WRITE = 244;
-const SMALL_WRITE = 20;
+// Writes start at the size that fits a 247-byte ATT MTU, which every desktop
+// browser's link has. Before a transfer the link is tried at the largest size
+// the board takes (its MTU is 498), see tuneLink(). A write the browser
+// refuses is taken to be larger than the link's MTU, and the next size down
+// is used from then on.
+const WRITE_SIZES = [495, 244, 20];
+const LARGE_WRITE = WRITE_SIZES[1];
+const SMALL_WRITE = WRITE_SIZES[2];
+const PROBE_TIMEOUT_MS = 3000;
+const MAX_DEPTH = 5; // upload requests in flight at once; the board has a buffer more than this
 
 const SMP_TIMEOUT_MS = 10000;
 const REBOOT_TIMEOUT_MS = 120000;
@@ -56,6 +63,8 @@ const ui = {
 	usbFindLegacy: $("usb-find-legacy"),
 	usbFind: $("usb-find"),
 	usbResult: $("usb-result"),
+	usbGuide: $("usb-guide"),
+	firmwareAdvanced: $("firmware-advanced"),
 	upgradeProgress: $("upgrade-progress"),
 	progress: $("progress"),
 	progressText: $("progress-text"),
@@ -67,13 +76,19 @@ const state = {
 	nusRx: null,
 	smpChar: null,
 	writeSize: LARGE_WRITE,
+	packetSize: LARGE_WRITE, // the largest SMP packet a transfer sends
+	tuning: null, // tuneLink() under way or done, for this connection
+	depth: 1, // upload requests the board takes at once, see uploadImage()
+	flight: new Map(), // those sent and not yet answered, by sequence number
 	seq: 0,
 	pending: null, // { seq, resolve, reject, timer }
 	firmware: null, // a file chosen under Advanced
 	latest: null, // the published build: { info, firmware }, see loadLatest()
 	latestFailed: false,
 	images: [], // what the board last reported
-	legacyOnUsb: false, // a legacy Cato this page knows is plugged in
+	legacy: [], // the names of the legacy Catos this page knows are connected
+	legacyPicked: null, // the name of a legacy Cato picked with Connect
+	legacyLink: false, // the Bluetooth link to that Cato is open
 	busy: false, // an upgrade is running
 	expectDisconnect: false, // a Bluetooth upgrade is resetting the board
 	userDisconnect: false, // the user pressed Disconnect
@@ -201,6 +216,7 @@ const shell = new ShellRunner({
 	display: consoleWrite,
 });
 
+const battery = initBattery();
 const orientation = initOrientation({
 	setForward: (axis) => controls.setForward(axis),
 });
@@ -240,7 +256,7 @@ async function exclusive(task) {
 	}
 }
 
-const files = initFiles({ shell, request, exclusive });
+const files = initFiles({ shell, exclusive, pipeline });
 
 function termNote(text) {
 	consoleWrite(`\r\n\x1b[2m-- ${text} --\x1b[0m\r\n`);
@@ -272,9 +288,12 @@ function write(characteristic, bytes) {
 				if (state.writeSize === SMALL_WRITE || !state.device?.gatt.connected) {
 					throw err;
 				}
-				// Most likely larger than this link's MTU: retry in small pieces.
-				state.writeSize = SMALL_WRITE;
-				log("Link has a small MTU; using 20-byte writes (slower).");
+				// Most likely larger than this link's MTU: retry in smaller
+				// pieces. The board puts a packet's pieces together again.
+				state.writeSize = WRITE_SIZES[WRITE_SIZES.indexOf(state.writeSize) + 1];
+				if (state.writeSize === SMALL_WRITE) {
+					log("Link has a small MTU; using 20-byte writes (slower).");
+				}
 				continue;
 			}
 			offset += chunk.length;
@@ -285,6 +304,9 @@ function write(characteristic, bytes) {
 async function openServices() {
 	const server = await state.device.gatt.connect();
 
+	// First the service only this firmware has: a legacy Cato has the console
+	// service too, and must not get as far as having its console attached.
+	const smpService = await server.getPrimaryService(SMP_SERVICE);
 	const nus = await server.getPrimaryService(NUS_SERVICE);
 	const nusTx = await nus.getCharacteristic(NUS_TX);
 
@@ -296,8 +318,6 @@ async function openServices() {
 		shell.feed(new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice());
 	});
 	await nusTx.startNotifications();
-
-	const smpService = await server.getPrimaryService(SMP_SERVICE);
 
 	state.smpChar = await smpService.getCharacteristic(SMP_CHAR);
 	state.smpChar.addEventListener("characteristicvaluechanged", onSmpNotification);
@@ -314,9 +334,14 @@ async function openServices() {
 		// no orientation stream
 	}
 	orientation.setSource(orientationValue, true);
+	// Not awaited: the gauge fills in when the board answers.
+	battery.setSource(server);
 
 	assembler.reset();
 	state.writeSize = LARGE_WRITE;
+	state.packetSize = LARGE_WRITE;
+	state.depth = 1;
+	state.tuning = null;
 }
 
 // The board the user last connected to is remembered by the id the browser
@@ -346,17 +371,80 @@ function useDevice(device) {
 	device.addEventListener("gattserverdisconnected", onDisconnected);
 }
 
+// A legacy Cato says what it is in the Device Information service's PnP ID:
+// Nordic's vendor ID and the product ID the earlier firmware used.
+const DEVICE_INFORMATION = 0x180a;
+const PNP_ID = 0x2a50;
+const LEGACY_VENDOR = 0x1915;
+const LEGACY_PRODUCT = 0x52dd;
+
+/**
+ * Whether a connected device that lacks this firmware's services is a legacy
+ * Cato. One that will not say (the PnP ID cannot be read) is taken for one if
+ * it has the console service, which the earlier firmware had too.
+ */
+async function isLegacyCato(server) {
+	try {
+		const info = await server.getPrimaryService(DEVICE_INFORMATION);
+		const pnp = await (await info.getCharacteristic(PNP_ID)).readValue();
+
+		// Source of the IDs, then vendor, product and version, little endian.
+		return pnp.byteLength >= 5 && pnp.getUint16(1, true) === LEGACY_VENDOR &&
+			pnp.getUint16(3, true) === LEGACY_PRODUCT;
+	} catch {
+		return server.getPrimaryService(NUS_SERVICE).then(() => true, () => false);
+	}
+}
+
 async function connect() {
 	const device = await navigator.bluetooth.requestDevice({
 		filters: [{ services: [NUS_SERVICE] }, { namePrefix: "Cato" }, { namePrefix: "XIAO" }],
-		optionalServices: [NUS_SERVICE, SMP_SERVICE, ORIENTATION_SERVICE],
+		optionalServices: [NUS_SERVICE, SMP_SERVICE, ORIENTATION_SERVICE, DEVICE_INFORMATION, "battery_service"],
 	});
 
 	useDevice(device);
 	setStatus("connecting", "Connecting…");
-	await openServices();
+	state.legacyPicked = null;
+	state.legacyLink = false;
+	try {
+		await openServices();
+	} catch (err) {
+		// Connected, but without this firmware's services.
+		if (err.name !== "NotFoundError" || !device.gatt.connected) {
+			throw err;
+		}
+
+		const name = device.name || "The device chosen";
+
+		if (await isLegacyCato(device.gatt)) {
+			// A legacy Cato stays connected, for the page to know it is
+			// there, but there is nothing on it for the tabs or the console
+			// to talk to: all that is offered is its upgrade over USB.
+			state.legacyPicked = name;
+			state.legacyLink = true;
+			battery.setSource(device.gatt);
+			setStatus("connected", "Connected: legacy Cato");
+			ui.deviceName.textContent = name;
+			termNote(`connected to ${name}, a legacy Cato: it can only be upgraded, over USB`);
+			log(`${name} is a legacy Cato. It can only be upgraded over USB: plug it into ` +
+			    "this computer, then press Upgrade over USB.", "warn");
+		} else {
+			state.userDisconnect = true;
+			device.gatt.disconnect();
+			setStatus("disconnected", "Disconnected");
+			log(`${name} is not a Cato this page can use.`, "error");
+		}
+		showFirmwareStatus();
+		updateControls();
+		return;
+	}
 	rememberDevice(device.id);
 	onConnected();
+}
+
+/** A legacy Cato is known to be connected, or one was picked with Connect. */
+function legacyFound() {
+	return state.legacy.length > 0 || Boolean(state.legacyPicked);
 }
 
 /**
@@ -467,6 +555,25 @@ function onDisconnected() {
 	const wasConnected = Boolean(state.nusRx);
 	const byUser = state.userDisconnect;
 
+	battery.setSource(null);
+
+	if (state.legacyLink) {
+		// A legacy Cato going: by Disconnect, or restarting for its upgrade.
+		// There is no connection to get back; restarted, it stays the Cato
+		// the upgrade is about until that is done.
+		state.legacyLink = false;
+		state.userDisconnect = false;
+		if (byUser) {
+			state.legacyPicked = null;
+		}
+		ui.deviceName.textContent = "";
+		setStatus("disconnected", "Disconnected");
+		termNote("disconnected");
+		showFirmwareStatus();
+		updateControls();
+		return;
+	}
+
 	state.userDisconnect = false;
 	orientation.setSource(null);
 	queueMicrotask(showFirmwareStatus);
@@ -479,6 +586,7 @@ function onDisconnected() {
 		state.pending.reject(new Error("Disconnected"));
 		state.pending = null;
 	}
+	dropFlight(new Error("Disconnected"));
 	if (state.reconnect) {
 		// A failed attempt at reconnecting: the loop carries on.
 		return;
@@ -557,20 +665,132 @@ function onSmpNotification(event) {
 			state.pending.reject(new Error(`Bad response: ${err.message}`));
 			state.pending = null;
 		}
+		dropFlight(new Error(`Bad response: ${err.message}`));
 		return;
 	}
 
-	if (packet && state.pending && packet.seq === state.pending.seq) {
-		clearTimeout(state.pending.timer);
-		state.pending.resolve(packet.payload);
-		state.pending = null;
+	// One notification may end one response and hold the next.
+	for (; packet; packet = assembler.push(new Uint8Array(0))) {
+		const flown = state.flight.get(packet.seq);
+
+		if (flown) {
+			// The board answers in the order it was asked. Requests sent
+			// before this one and still unanswered never reached it, or
+			// their answers were lost: no need to wait out their time.
+			for (const [seq, earlier] of state.flight) {
+				if (seq === packet.seq) {
+					break;
+				}
+				clearTimeout(earlier.timer);
+				state.flight.delete(seq);
+				earlier.reject(Object.assign(new Error("No response from the board"), { lost: true }));
+			}
+			clearTimeout(flown.timer);
+			state.flight.delete(packet.seq);
+			flown.resolve(packet.payload);
+		} else if (state.pending && packet.seq === state.pending.seq) {
+			clearTimeout(state.pending.timer);
+			state.pending.resolve(packet.payload);
+			state.pending = null;
+		}
 	}
+}
+
+/** Gives up on every upload request sent and not yet answered. */
+function dropFlight(err) {
+	for (const flown of state.flight.values()) {
+		clearTimeout(flown.timer);
+		flown.reject(err);
+	}
+	state.flight.clear();
+}
+
+/**
+ * Sends a request without waiting for the one before it to be answered.
+ * Gives a promise of its response, whatever the board answered.
+ */
+function flyAny(seq, packet) {
+	const response = new Promise((resolve, reject) => {
+		const timer = setTimeout(() => {
+			state.flight.delete(seq);
+			reject(new Error("No response from the board"));
+		}, SMP_TIMEOUT_MS);
+
+		state.flight.set(seq, { resolve, reject, timer });
+	});
+
+	// Awaited by the caller in its turn, which may be after it has failed.
+	response.catch(() => {});
+	write(state.smpChar, packet).catch((err) => {
+		const flown = state.flight.get(seq);
+
+		if (flown) {
+			clearTimeout(flown.timer);
+			state.flight.delete(seq);
+			flown.reject(err);
+		}
+	});
+	return response;
+}
+
+/** As flyAny(), for a request whose refusal is a failure. */
+function fly(seq, packet) {
+	const response = flyAny(seq, packet).then((payload) => {
+		const rc = smp.responseError(payload);
+
+		if (rc) {
+			throw new Error(`Board refused the request: ${smp.describeError(rc)}`);
+		}
+		return payload;
+	});
+
+	response.catch(() => {});
+	return response;
+}
+
+/**
+ * Runs a transfer that keeps several requests in flight, for the Files tab.
+ * The task is given the largest packet to send, how many requests the board
+ * takes at once, and send(), which sends a request without waiting for the
+ * ones before it and gives a promise of its response, a refusal included. A
+ * request that the board passed over (it answered a later one) is rejected
+ * with an error whose "lost" is true.
+ * The task runs in the queue of requests, so that no other is sent among its
+ * own, and whatever it leaves in flight is dropped when it ends.
+ */
+async function pipeline(task) {
+	const packetSize = await tuneLink();
+	const depth = state.depth;
+
+	const run = async () => {
+		if (!state.smpChar) {
+			throw new Error("Not connected");
+		}
+		assembler.reset();
+		try {
+			return await task({
+				packetSize,
+				depth,
+				send(op, group, id, payload, version) {
+					const seq = nextSeq();
+
+					return flyAny(seq, smp.encodePacket(op, group, id, seq, payload, version));
+				},
+			});
+		} finally {
+			dropFlight(new Error("Transfer stopped"));
+		}
+	};
+	const result = smpQueue.then(run);
+
+	smpQueue = result.catch(() => {});
+	return result;
 }
 
 // One request at a time: each waits for the previous response.
 let smpQueue = Promise.resolve();
 
-function sendPacket(seq, packet) {
+function sendPacket(seq, packet, timeout = SMP_TIMEOUT_MS) {
 	const run = async () => {
 		if (!state.smpChar) {
 			throw new Error("Not connected");
@@ -580,7 +800,7 @@ function sendPacket(seq, packet) {
 			const timer = setTimeout(() => {
 				state.pending = null;
 				reject(new Error("No response from the board"));
-			}, SMP_TIMEOUT_MS);
+			}, timeout);
 
 			state.pending = { seq, resolve, reject, timer };
 		});
@@ -620,10 +840,81 @@ function nextSeq() {
 	return state.seq;
 }
 
-function request(op, group, id, payload) {
+function request(op, group, id, payload, timeout) {
 	const seq = nextSeq();
 
-	return sendPacket(seq, smp.encodePacket(op, group, id, seq, payload));
+	return sendPacket(seq, smp.encodePacket(op, group, id, seq, payload), timeout);
+}
+
+/**
+ * Finds how fast this link can carry a transfer, once per connection, and
+ * gives the largest SMP packet to send. Two things are found out:
+ *
+ * - How large a packet the board takes. It puts a packet together from
+ *   several writes, so one request can carry about 2.4 kB and wait for one
+ *   answer, where a single write carries a tenth of that.
+ * - Whether the link carries writes of the board's full MTU. The browser does
+ *   not say what the MTU is, and some drop an oversized write silently, so
+ *   one full-size request is sent that the board echoes: no echo, no
+ *   full-size writes.
+ *
+ * A board that will not say (other firmware) is sent packets as before.
+ */
+function tuneLink() {
+	const link = state.smpChar;
+
+	if (state.tuning?.link === link) {
+		return state.tuning.done;
+	}
+
+	const tune = async () => {
+		let packet = LARGE_WRITE;
+
+		try {
+			const params = await request(smp.OP_READ, smp.GROUP_OS, smp.OS_PARAMS);
+
+			if (Number.isInteger(params.buf_size) && params.buf_size > LARGE_WRITE) {
+				// Short of the buffer, as the board's own tools leave it.
+				packet = params.buf_size - 16;
+			}
+			if (Number.isInteger(params.buf_count) && state.smpChar === link) {
+				// One buffer is kept back for the board's answers.
+				state.depth = Math.max(1, Math.min(MAX_DEPTH, params.buf_count - 1));
+			}
+		} catch {
+			// Not a board that says: as before.
+		}
+
+		if (state.smpChar === link && packet >= WRITE_SIZES[0] && state.writeSize === LARGE_WRITE) {
+			// A request of exactly one full-size write: the header, a map of
+			// one text string under "d", and the string.
+			const text = "x".repeat(WRITE_SIZES[0] - smp.HEADER_SIZE - 6);
+
+			state.writeSize = WRITE_SIZES[0];
+			try {
+				const echo = await request(smp.OP_WRITE, smp.GROUP_OS, smp.OS_ECHO, { d: text },
+							   PROBE_TIMEOUT_MS);
+
+				if (echo.r !== text) {
+					throw new Error("Not echoed");
+				}
+			} catch {
+				// Unless the link was found too small while trying (or was
+				// lost, or is another by now), back to the size known to work.
+				if (state.smpChar === link && state.writeSize === WRITE_SIZES[0]) {
+					state.writeSize = LARGE_WRITE;
+				}
+			}
+		}
+		// Only for the connection it was measured on.
+		if (state.smpChar === link) {
+			state.packetSize = packet;
+		}
+		return state.smpChar === link ? packet : LARGE_WRITE;
+	};
+
+	state.tuning = { link, done: tune() };
+	return state.tuning.done;
 }
 
 async function readSlots() {
@@ -745,8 +1036,14 @@ function showFirmwareStatus() {
 		text = state.latestFailed
 			? "The latest firmware could not be downloaded. Check the internet connection and reload."
 			: "Checking for the latest firmware…";
-	} else if (state.legacyOnUsb && !running) {
-		text = "A legacy Cato is connected by USB. Upgrade it over USB.";
+	} else if (legacyFound() && !running) {
+		const names = [...new Set([...state.legacy, state.legacyPicked].filter(Boolean))];
+
+		text = (names.length > 1
+			? `Legacy Catos are connected over Bluetooth (${names.join(", ")}). They `
+			: `A legacy Cato (${names[0]}) is connected over Bluetooth. It `) +
+			"can only be upgraded over USB: plug it into this computer with a USB cable, " +
+			"then press Upgrade over USB. Its settings and paired devices are not kept.";
 		kind = "update";
 		badge = "Legacy Cato found";
 	} else if (!BLUETOOTH) {
@@ -792,36 +1089,88 @@ function setProgress(fraction, text) {
 	ui.progressText.textContent = text;
 }
 
+/**
+ * Sends the image to the board's standby slot.
+ *
+ * The board takes a while over each request (it erases and writes flash), and
+ * the link takes about as long to carry one. So a few requests are kept in
+ * flight: the next is on its way while the board works on the last. Each says
+ * where in the image it belongs, the board takes them in the order sent, and
+ * every answer says where the board has got to. An answer that is not where
+ * its request ended (the board dropped or refused one) puts the upload back
+ * in step: those in flight are let land, and sending carries on from where
+ * the board says it is. That also resumes a partial upload.
+ */
 async function uploadImage(image) {
 	const sha = new Uint8Array(await crypto.subtle.digest("SHA-256", image));
-	const started = performance.now();
-	let offset = 0;
-	let stalled = 0;
+	// As large as the board takes: write() splits a packet into as many
+	// writes as the link needs, and the board reassembles them.
+	const packetSize = await tuneLink();
+	const depth = state.depth;
 
-	while (offset < image.length) {
-		const seq = nextSeq();
-		// Packets stay this size even on a small-MTU link, where write()
-		// splits them and the board reassembles them.
-		const chunk = smp.encodeUploadChunk(image, sha, offset, seq, LARGE_WRITE);
-		const payload = await sendPacket(seq, chunk.packet);
+	const run = async () => {
+		const started = performance.now();
+		const flight = []; // { end, response }, in the order sent
+		let next = 0; // where the next request starts
+		let done = 0; // how far the board has said it has got
+		let stalled = 0;
 
-		if (typeof payload.off !== "number") {
-			throw new Error("Board sent an unexpected upload response");
+		if (!state.smpChar) {
+			throw new Error("Not connected");
 		}
+		assembler.reset();
+		try {
+			while (done < image.length) {
+				// The first request goes alone: it starts the upload, and
+				// its answer says where a partial one resumes.
+				while (flight.length < (done === 0 ? 1 : depth) && next < image.length) {
+					const seq = nextSeq();
+					const chunk = smp.encodeUploadChunk(image, sha, next, seq, packetSize);
 
-		// The board says where to continue, which also resumes a partial upload.
-		stalled = payload.off === offset ? stalled + 1 : 0;
-		if (stalled > 3) {
-			throw new Error("Upload is not making progress");
+					flight.push({ end: chunk.next, response: fly(seq, chunk.packet) });
+					next = chunk.next;
+				}
+
+				const { end, response } = flight.shift();
+				let { off } = await response;
+
+				if (typeof off !== "number") {
+					throw new Error("Board sent an unexpected upload response");
+				}
+				if (off !== end) {
+					// Out of step. The answers still to come say where the
+					// board ends up.
+					for (const later of flight.splice(0)) {
+						const payload = await later.response;
+
+						if (typeof payload.off === "number") {
+							off = payload.off;
+						}
+					}
+					stalled = off <= done ? stalled + 1 : 0;
+					if (stalled > 3) {
+						throw new Error("Upload is not making progress");
+					}
+					next = off;
+				}
+				done = off;
+
+				const seconds = (performance.now() - started) / 1000;
+				const rate = done / 1024 / Math.max(seconds, 0.1);
+
+				setProgress(done / image.length,
+					    `${Math.round((done / image.length) * 100)}% · ${rate.toFixed(1)} kB/s`);
+			}
+		} finally {
+			dropFlight(new Error("Upload stopped"));
 		}
-		offset = payload.off;
+	};
 
-		const seconds = (performance.now() - started) / 1000;
-		const rate = offset / 1024 / Math.max(seconds, 0.1);
+	// In the queue of requests, so that no other is sent among these.
+	const result = smpQueue.then(run);
 
-		setProgress(offset / image.length,
-			    `${Math.round((offset / image.length) * 100)}% · ${rate.toFixed(1)} kB/s`);
-	}
+	smpQueue = result.catch(() => {});
+	return result;
 }
 
 async function waitForReboot() {
@@ -928,12 +1277,19 @@ function setStatus(kind, text) {
 function updateControls() {
 	const connected = Boolean(state.smpChar);
 
-	ui.connect.textContent = connected ? "Disconnect" : state.reconnect ? "Stop" : "Connect";
+	ui.connect.textContent = connected || state.legacyLink ? "Disconnect"
+		: state.reconnect ? "Stop" : "Connect";
 	ui.connect.title = state.reconnect ? "Stop trying to reconnect" : "";
 	ui.connect.disabled = state.busy;
 	ui.refresh.disabled = !connected || state.busy;
 	ui.file.disabled = state.busy;
 	const latestFits = !state.latest || fitsBoard(state.latest.firmware);
+	// A legacy Cato takes this firmware over USB and no other way.
+	const usbOnly = legacyFound() && !connected;
+
+	ui.upgradeBle.hidden = usbOnly;
+	ui.firmwareAdvanced.hidden = usbOnly;
+	ui.upgradeUsb.classList.toggle("primary", usbOnly || !BLUETOOTH);
 
 	ui.upload.disabled = !connected || state.busy || !state.firmware;
 	ui.upgradeBle.disabled = !connected || state.busy || !state.latest || !latestFits;
@@ -954,7 +1310,7 @@ function updateControls() {
 }
 
 ui.connect.addEventListener("click", async () => {
-	if (state.smpChar) {
+	if (state.smpChar || state.legacyLink) {
 		disconnect();
 		return;
 	}
@@ -1032,13 +1388,37 @@ function usbBusy(busy) {
 	updateControls();
 }
 
+// An upgrade waits, not busy, while the user double-taps the board or picks
+// its drive, and another press may start a new attempt meanwhile. So an
+// attempt takes the page back only if it is still the latest (usbResume), and
+// at its end lets go only of what is still its own (usbRelease): never of a
+// newer attempt's hold.
+function usbResume() {
+	state.busy = true;
+	updateControls();
+}
+
+function usbRelease(attempt) {
+	if (attempt === usbAttempt) {
+		usbBusy(false);
+	}
+}
+
 /** Starts an upgrade: gets the board into USB mode by whatever way needs no asking. */
 async function upgradeOverUsb() {
+	if (!state.smpChar && legacyFound()) {
+		await upgradeLegacy();
+		return;
+	}
+	endGuide(true);
 	ui.usbPanel.hidden = false;
 	ui.usbChoices.hidden = true;
 	ui.usbDrive.hidden = true;
 	ui.log.replaceChildren();
 	usbBusy(true);
+
+	const mine = usbAttempt;
+
 	try {
 		// First, while the press still counts for the browser's permission.
 		const drives = await usableDrives(true);
@@ -1077,7 +1457,7 @@ async function upgradeOverUsb() {
 			      "the board in USB mode, then choose its drive.", "error");
 		ui.usbDrive.hidden = !usb.DRIVE_SUPPORTED;
 	} finally {
-		usbBusy(false);
+		usbRelease(mine);
 	}
 }
 
@@ -1137,41 +1517,318 @@ async function afterRestart(kind, drives) {
 		if (!drive || attempt !== usbAttempt) {
 			return;
 		}
-		usbBusy(true);
+		usbResume();
 	}
 	await installFromDrive(drive);
 }
 
-/** Writes the latest firmware onto the board's drive. */
+/**
+ * Writes the latest firmware onto the board's drive, then checks that the
+ * board started it: one that cannot start its firmware comes straight back as
+ * a drive, and a legacy Cato whose firmware was not replaced comes back on
+ * Bluetooth as it was.
+ */
 async function installFromDrive(drive) {
+	const legacy = guide.active ? guide.name : null;
+
 	ui.usbChoices.hidden = true;
 	ui.usbDrive.hidden = true;
-	showUsbResult("Downloading the firmware…");
+	// A restart that had to be done by hand stays marked as having failed.
+	if (guide.active && ui.usbGuide.children[1].dataset.state !== "failed") {
+		guideStep(1, "done");
+	}
+	guideStep(2, "done");
 
-	const bytes = await downloadUsbFirmware();
+	if (!guide.bytes) {
+		guideStep(0, "doing");
+		showUsbResult("Downloading the firmware…");
+	}
 
+	const bytes = guide.bytes || await downloadUsbFirmware();
+
+	guideStep(0, "done");
+	guideStep(3, "doing");
 	showUsbResult("Installing. Leave the board plugged in.");
 	ui.upgradeProgress.hidden = false;
 	try {
 		const taken = await usb.installOnDrive(drive, state.latest.info.usb, bytes,
 			(fraction) => setProgress(fraction, `${Math.round(fraction * 100)} %`));
 
-		if (taken) {
-			showUsbResult(`Firmware ${state.latest.info.version} is installed. The board ` +
-				      "has restarted with it.", "ok");
-		} else {
+		if (!taken) {
+			guideStep(3, "failed");
 			ui.usbDrive.hidden = false;
 			showUsbResult("The board did not take the firmware. Choose the drive to " +
 				      "try again.", "error");
+			return;
+		}
+		guideStep(3, "done");
+		guideStep(4, "doing");
+		setProgress(1, "Installed");
+		showUsbResult("Installed. Checking that the board starts the new firmware…");
+
+		const started = await usb.driveStaysGone(drive, STARTED_CHECK_MS);
+
+		if (!started) {
+			guideStep(4, "failed");
+			ui.usbDrive.hidden = false;
+			showUsbResult("The board went back to USB mode instead of starting the new " +
+				      "firmware. Choose the drive to install it again.", "error");
+		} else if (legacy && await usb.legacyConnected(legacy)) {
+			guideStep(4, "failed");
+			showUsbResult(`${legacy} is back on Bluetooth with its earlier firmware: the ` +
+				      "upgrade did not take. Press Upgrade over USB to try again.", "error");
+		} else {
+			guideStep(4, "done");
+			showUsbResult(`Firmware ${state.latest.info.version} is installed and the board ` +
+				      "has started it." + (legacy
+				? ` It is a new device now: it is called Cato_ and four characters, has default settings, and is paired with nothing. Remove ${legacy} in this computer's Bluetooth settings, then press Connect and pick the new name. The Firmware card then shows the version it runs.`
+				: ""), "ok");
+			state.legacyPicked = null;
+			endGuide();
+			showFirmwareStatus();
 		}
 	} finally {
 		ui.upgradeProgress.hidden = true;
 	}
 }
 
+// ------------------------------------------------ Upgrading a legacy Cato ---
+//
+// A legacy Cato is found over Bluetooth, where it takes the command to restart
+// into USB mode, and upgraded over USB, where its drive then appears. Each
+// step is shown, and none is taken for done until it has been seen to be:
+//
+//   1. The firmware is downloaded first, so that nothing has been done to
+//      the Cato if that fails.
+//   2. The command is sent. The Cato does not answer it: it has worked when
+//      the Cato drops off Bluetooth.
+//   3. Its drive appears. A Cato that is not plugged in finds no USB and goes
+//      back to normal after a few seconds, which shows as it returning on
+//      Bluetooth: the user is told to plug it in. One that does neither has
+//      to be double-tapped, as does one that never restarted.
+//   4. The firmware is written, and 5. seen to have started (installFromDrive).
+
+const GUIDE_STEPS = [
+	"Download the firmware",
+	"Restart the Cato into USB mode, over Bluetooth",
+	"Check that it restarted and is on USB",
+	"Install the firmware",
+	"Check that the new firmware started",
+];
+const LEGACY_GONE_MS = 8000; // to drop off Bluetooth once told to restart
+const LEGACY_DRIVE_MS = 20000; // for its drive to mount, or for it to come back instead
+const STARTED_CHECK_MS = 10000; // watching that the new firmware stays up
+const DOUBLE_TAP_LEGACY = "With the Cato plugged into this computer, double-tap its reset " +
+	"button (two quick presses)";
+
+// The legacy upgrade under way: which Cato, and the firmware already fetched.
+const guide = { active: false, name: null, bytes: null };
+
+function startGuide(name) {
+	guide.active = true;
+	guide.name = name;
+	guide.bytes = null;
+	ui.usbGuide.replaceChildren(...GUIDE_STEPS.map((text) => {
+		const item = document.createElement("li");
+
+		item.textContent = text;
+		return item;
+	}));
+	ui.usbGuide.hidden = false;
+}
+
+/** Marks a step "doing", "done" or "failed". Nothing happens outside a legacy upgrade. */
+function guideStep(index, stepState) {
+	if (guide.active) {
+		ui.usbGuide.children[index].dataset.state = stepState;
+	}
+}
+
+function endGuide(hide = false) {
+	guide.active = false;
+	guide.name = null;
+	guide.bytes = null;
+	if (hide) {
+		ui.usbGuide.hidden = true;
+	}
+}
+
+/**
+ * After the restart command: the Cato's drive if it mounts, "back" if the
+ * Cato returns on Bluetooth instead, null if neither happens in time. Without
+ * a drive the page may look at, only the return can be seen.
+ */
+async function legacyDriveOrReturn(name, drives, attempt) {
+	const deadline = Date.now() + LEGACY_DRIVE_MS;
+
+	while (Date.now() < deadline && attempt === usbAttempt) {
+		const drive = await usb.mountedDrive(drives);
+
+		if (drive) {
+			return drive;
+		}
+		if (await usb.legacyConnected(name)) {
+			return "back";
+		}
+		await sleep(400);
+	}
+	return null;
+}
+
+function legacyNotOnUsb(name) {
+	guideStep(2, "failed");
+	ui.usbDrive.hidden = true;
+	showUsbResult(`${name} restarted, found no USB connection, and went back to normal. ` +
+		      "Plug it into this computer with a USB cable (one that carries data, not " +
+		      "only power), then press Upgrade over USB again.", "error");
+}
+
+/**
+ * Upgrades a legacy Cato. With choose, or when more than one is connected,
+ * the user picks it in the browser's list first.
+ */
+async function upgradeLegacy(choose = false) {
+	ui.usbPanel.hidden = false;
+	ui.usbChoices.hidden = true;
+	ui.usbDrive.hidden = true;
+	ui.log.replaceChildren();
+	endGuide(true);
+	usbBusy(true);
+
+	const attempt = usbAttempt;
+
+	try {
+		// While the press still counts for the browser: the Cato first, if it
+		// has to be picked, since that cannot be asked later.
+		// The one picked with Connect if there is one, else the only one known.
+		const known = choose ? [] : await usb.knownLegacyCatos();
+		let cato = known.find((entry) => entry.name === state.legacyPicked) ||
+			(known.length === 1 && !state.legacyPicked ? known[0] : null);
+
+		if (!cato) {
+			showUsbResult(known.length > 1
+				? "More than one legacy Cato is connected. Choose the one to upgrade in " +
+				  "the list the browser shows…"
+				: "Choose the legacy Cato in the list the browser shows…");
+			cato = await usb.chooseLegacyCato();
+			if (!cato) {
+				showUsbResult("Nothing was chosen.");
+				return;
+			}
+		}
+
+		const { name, device } = cato;
+		// If the Cato had to be picked, that used up the press: the drive is
+		// then looked at only if the page already may.
+		const drives = await usableDrives(known.includes(cato));
+
+		startGuide(name);
+
+		guideStep(0, "doing");
+		showUsbResult("Downloading the firmware…");
+		try {
+			guide.bytes = await downloadUsbFirmware();
+		} catch (err) {
+			guideStep(0, "failed");
+			showUsbResult(`Could not download the firmware (${err.message}). Nothing was ` +
+				      `done to ${name}. Check the internet connection and try again.`, "error");
+			return;
+		}
+		guideStep(0, "done");
+
+		// Already in USB mode, by a double-tap: straight to installing.
+		const mounted = await usb.mountedDrive(drives);
+
+		if (mounted) {
+			await installFromDrive(mounted);
+			return;
+		}
+
+		guideStep(1, "doing");
+		showUsbResult(`Telling ${name} to restart into USB mode…`);
+
+		let restarted = false;
+
+		try {
+			await usb.sendLegacyToUsbMode(device);
+			restarted = await usb.waitForLegacy(name, false, LEGACY_GONE_MS);
+		} catch (err) {
+			console.warn("Restarting the legacy Cato:", err.message);
+		}
+
+		let found = null;
+
+		if (restarted) {
+			guideStep(1, "done");
+			guideStep(2, "doing");
+			if (drives.length) {
+				showUsbResult(`${name} has restarted. Waiting for its drive…`);
+			} else {
+				// The page has no drive it may look at yet: the user points
+				// it at the one that appears. Meanwhile the Cato is watched
+				// for coming back, which means it is not plugged in.
+				ui.usbDrive.hidden = false;
+				showUsbResult(`${name} has restarted. A drive named ${usb.DRIVE_NAMES} ` +
+					      "appears within a few seconds: choose it to install the " +
+					      "firmware. If none appears, check the USB cable.", "ok");
+				usbBusy(false);
+				if (await legacyDriveOrReturn(name, drives, attempt) === "back") {
+					legacyNotOnUsb(name);
+				}
+				return;
+			}
+			found = await legacyDriveOrReturn(name, drives, attempt);
+			if (found === "back") {
+				legacyNotOnUsb(name);
+				return;
+			}
+		} else {
+			guideStep(1, "failed");
+		}
+
+		if (!found) {
+			// It did not restart, or restarted and shows no drive: the
+			// button on the board does what the command could not.
+			guideStep(2, "doing");
+			ui.usbDrive.hidden = false;
+			showUsbResult((restarted
+				? `${name} restarted, but no drive appeared. `
+				: `${name} did not restart when told to over Bluetooth. `) +
+				`${DOUBLE_TAP_LEGACY}: a drive named ${usb.DRIVE_NAMES} appears. ` +
+				(drives.length ? "The upgrade then carries on by itself."
+					       : "Then choose that drive."), "error");
+			if (!drives.length) {
+				return;
+			}
+			// Not busy meanwhile, so that the drive can be chosen by hand.
+			usbBusy(false);
+
+			const waiting = usbAttempt;
+
+			found = await usb.waitForDrive(drives, DOUBLE_TAP_WAIT_MS);
+			if (!found || waiting !== usbAttempt) {
+				return;
+			}
+			usbResume();
+		}
+		await installFromDrive(found);
+	} catch (err) {
+		showUsbResult(`Could not upgrade the legacy Cato (${err.message}). ` +
+			      `${DOUBLE_TAP_LEGACY}, then choose the drive named ${usb.DRIVE_NAMES}.`,
+			      "error");
+		ui.usbDrive.hidden = !usb.DRIVE_SUPPORTED;
+	} finally {
+		usbRelease(attempt);
+		checkLegacy();
+	}
+}
+
 // Runs one step that the user started with a button.
 async function usbStep(waiting, step) {
 	usbBusy(true);
+
+	const mine = usbAttempt;
+
 	showUsbResult(waiting);
 	try {
 		await step();
@@ -1185,41 +1842,39 @@ async function usbStep(waiting, step) {
 			       "it in USB mode, then choose its drive.", "error");
 		ui.usbDrive.hidden = !usb.DRIVE_SUPPORTED;
 	} finally {
-		usbBusy(false);
-		checkLegacyOnUsb();
+		usbRelease(mine);
+		checkLegacy();
 	}
 }
 
 ui.upgradeUsb.addEventListener("click", upgradeOverUsb);
-ui.usbFindLegacy.addEventListener("click", () => usbStep(
-	"Choose the board in the list the browser shows…", async () => {
-		if (!(await usb.restartLegacyIntoUsbMode())) {
-			throw new DOMException("Nothing chosen", "AbortError");
-		}
-		await afterRestart(usb.KIND_LEGACY);
-	}));
-ui.usbFind.addEventListener("click", () => usbStep(
-	"Choose the board in the list the browser shows…",
-	async () => afterRestart(await usb.restartSerialIntoUsbMode())));
+ui.usbFindLegacy.addEventListener("click", () => upgradeLegacy(true));
+ui.usbFind.addEventListener("click", () => {
+	endGuide(true); // not a legacy Cato after all
+	usbStep("Choose the board in the list the browser shows…",
+		async () => afterRestart(await usb.restartSerialIntoUsbMode()));
+});
 ui.usbDrive.addEventListener("click", () => usbStep(
 	`Choose the drive named ${usb.DRIVE_NAMES}…`,
 	async () => installFromDrive(await usb.chooseDrive())));
 
 // A legacy Cato the page has been given access to before is noticed as soon
-// as it is plugged in (the browser reveals no others without being asked).
-async function checkLegacyOnUsb() {
-	const present = (await usb.knownLegacyDevices().catch(() => [])).length > 0;
+// as it connects to this computer over Bluetooth (the browser reveals no
+// others without being asked).
+async function checkLegacy() {
+	const names = (await usb.knownLegacyCatos().catch(() => [])).map((cato) => cato.name);
 
-	if (present !== state.legacyOnUsb) {
-		state.legacyOnUsb = present;
+	if (names.join() !== state.legacy.join()) {
+		state.legacy = names;
 		showFirmwareStatus();
+		updateControls();
 	}
 }
 
 if (usb.HID_SUPPORTED) {
-	navigator.hid.addEventListener("connect", checkLegacyOnUsb);
-	navigator.hid.addEventListener("disconnect", checkLegacyOnUsb);
-	checkLegacyOnUsb();
+	navigator.hid.addEventListener("connect", checkLegacy);
+	navigator.hid.addEventListener("disconnect", checkLegacy);
+	checkLegacy();
 }
 
 ui.clear.addEventListener("click", () => {

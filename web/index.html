@@ -108,6 +108,37 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; }
 h2 { margin: 0; font-size: 13px; font-weight: 600; }
 
 #device-name { color: var(--muted); }
+/* The board's battery: a cell that fills with its level, and the percentage. */
+#battery { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border: 0; background: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; }
+#battery[hidden] { display: none; }
+#battery:hover { color: var(--text); }
+/* Its history, in the page the gauge opens. */
+#battery-chart { display: block; width: 100%; height: auto; }
+#battery-chart .grid { stroke: var(--border); stroke-width: 1; }
+#battery-chart .label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+#battery-chart .level { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#battery-chart .dot { fill: var(--ok); }
+#battery-body {
+	position: relative;
+	width: 26px;
+	height: 13px;
+	padding: 1px;
+	border: 1.5px solid var(--muted);
+	border-radius: 3px;
+}
+#battery-body::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	right: -4px;
+	width: 2px;
+	height: 4px;
+	border-radius: 0 1px 1px 0;
+	background: var(--muted);
+}
+#battery-fill { display: block; height: 100%; min-width: 1px; border-radius: 1px; background: var(--ok); }
+#battery[data-level="low"] #battery-fill { background: var(--warn); }
+#battery[data-level="empty"] #battery-fill { background: var(--error); }
 
 #status {
 	margin-left: auto;
@@ -272,6 +303,169 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .dock-buttons svg, #console-close svg { width: 16px; height: 16px; }
 #console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
+/* The orientation viewer: a translucent panel floating over the page, in the
+   browser's top layer (see orientation.js), moved by its heading and sized by
+   its corner. */
+#orientation-panel {
+	position: fixed;
+	inset: auto;
+	z-index: 1000;
+	display: none;
+	flex-direction: column;
+	width: 360px;
+	height: 520px;
+	min-width: 280px;
+	min-height: 300px;
+	max-width: calc(100vw - 16px);
+	max-height: calc(100dvh - 16px);
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--panel) 60%, transparent);
+	color: var(--text);
+	box-shadow: 0 8px 32px rgb(0 0 0 / 0.3);
+	-webkit-backdrop-filter: blur(6px);
+	backdrop-filter: blur(6px);
+	overflow: hidden;
+	resize: both;
+}
+#orientation-panel.open { display: flex; }
+#orientation-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 8px 8px 12px;
+	border-bottom: 1px solid var(--border);
+	cursor: move;
+	touch-action: none;
+	user-select: none;
+}
+#orientation-head h2 { margin-right: auto; }
+#orientation-zero { padding: 2px 8px; font-size: 12px; background: none; }
+#orientation-close {
+	display: inline-flex;
+	padding: 3px;
+	border-color: transparent;
+	background: none;
+	color: var(--muted);
+}
+#orientation-close:hover { color: var(--text); }
+#orientation-close svg { width: 16px; height: 16px; }
+#orientation-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	flex: 1;
+	min-height: 0;
+	padding: 12px;
+	overflow-y: auto;
+}
+/* A slab of six faces, turned as a whole by orientation.js. */
+#orientation-scene {
+	position: relative;
+	flex: 1;
+	min-height: 210px;
+	perspective: 700px;
+	background: color-mix(in srgb, var(--inset) 45%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	overflow: hidden;
+	--w: 150px; /* board X */
+	--d: 110px; /* board Y */
+	--h: 22px;  /* board Z */
+}
+#orientation-camera, #orientation-model, #orientation-floor, #orientation-model .face {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform-style: preserve-3d;
+}
+#orientation-camera { transform: rotateX(-24deg); }
+#orientation-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* With the case drawn on the canvas, the stand-in slab is not. */
+#orientation-scene.has-model .face { display: none; }
+#orientation-floor {
+	width: 260px;
+	height: 260px;
+	margin: -130px 0 0 -130px;
+	transform: translateY(95px) rotateX(90deg);
+	border-radius: 50%;
+	background: radial-gradient(closest-side, color-mix(in srgb, var(--muted) 30%, transparent), transparent);
+}
+#orientation-model .face {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	border: 1px solid rgba(0, 0, 0, 0.45);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: #ffffff;
+	backface-visibility: hidden;
+}
+#orientation-model .top, #orientation-model .bottom {
+	width: var(--w);
+	height: var(--d);
+	margin: calc(var(--d) / -2) 0 0 calc(var(--w) / -2);
+}
+#orientation-model .front, #orientation-model .back {
+	width: var(--w);
+	height: var(--h);
+	margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+}
+#orientation-model .left, #orientation-model .right {
+	width: var(--d);
+	height: var(--h);
+	margin: calc(var(--h) / -2) 0 0 calc(var(--d) / -2);
+}
+#orientation-model .top    { transform: rotateX(90deg) translateZ(calc(var(--h) / 2)); background: #1f7a4d; font-size: 14px; }
+#orientation-model .bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)); background: #4a5560; }
+#orientation-model .front  { transform: translateZ(calc(var(--d) / 2)); background: #2f8f5d; }
+#orientation-model .back   { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: #17603c; }
+#orientation-model .right  { transform: rotateY(90deg) translateZ(calc(var(--w) / 2)); background: #c2410c; }
+#orientation-model .left   { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2)); background: #17603c; }
+#orientation-model .axis { position: absolute; font-size: 11px; font-weight: 600; opacity: 0.85; }
+#orientation-model .axis.x { right: 6px; top: 50%; transform: translateY(-50%); }
+#orientation-model .axis.y { top: 4px; left: 50%; transform: translateX(-50%); }
+/* Where the screen is, as the board sees it: one spot on each side of the
+   board, and the chosen one drawn as a screen. They always face the viewer. */
+#orientation-model .screen-spot {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 14px;
+	height: 14px;
+	margin: -7px 0 0 -7px;
+	padding: 0;
+	border: 1px solid var(--muted);
+	border-radius: 50%;
+	background: var(--panel);
+	opacity: 0.75;
+	font-size: 0;
+}
+#orientation-model .screen-spot:hover { border-color: var(--accent); opacity: 1; }
+#orientation-model .screen-spot[aria-pressed="true"] {
+	width: 46px;
+	height: 30px;
+	margin: -15px 0 0 -23px;
+	border: 2px solid var(--accent);
+	border-bottom-width: 5px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--accent) 25%, var(--panel));
+	color: var(--text);
+	opacity: 1;
+	font-size: 9px;
+	font-weight: 600;
+	cursor: default;
+}
+#orientation-roll, #orientation-pitch, #orientation-yaw {
+	display: inline-block;
+	min-width: 3.2em;
+	font-variant-numeric: tabular-nums;
+}
+
 .card-head {
 	display: flex;
 	align-items: center;
@@ -392,6 +586,13 @@ input[type="file"] { width: 100%; }
 #usb-panel[hidden] { display: none; }
 #usb-steps { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
 #usb-steps li { margin-bottom: 6px; }
+/* The steps of a legacy Cato's upgrade, each marked as it is reached. */
+#usb-guide { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+#usb-guide li[data-state="doing"] { color: var(--text); font-weight: 600; }
+#usb-guide li[data-state="done"] { color: var(--ok); }
+#usb-guide li[data-state="done"]::after { content: " ✓"; }
+#usb-guide li[data-state="failed"] { color: var(--error); font-weight: 600; }
+#usb-guide li[data-state="failed"]::after { content: " ✗"; }
 #usb-result { margin: 0; }
 #usb-result:empty { display: none; }
 #usb-result.ok { color: var(--ok); }
@@ -500,7 +701,11 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	<h1>MyCato</h1>
 	<span id="device-name"></span>
 	<span id="status" data-state="disconnected">Disconnected</span>
-	<button id="orientation-toggle" aria-pressed="false" title="Show the board's orientation in its own window">Orientation</button>
+	<button id="battery" hidden>
+		<span id="battery-body"><span id="battery-fill"></span></span>
+		<span id="battery-percent"></span>
+	</button>
+	<button id="orientation-toggle" aria-pressed="false" title="Show the board's orientation in a panel over the page">Orientation</button>
 	<button id="console-toggle" aria-pressed="true">Console</button>
 	<button id="connect" class="primary">Connect</button>
 	<button id="menu-button" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
@@ -755,7 +960,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 						up-down (Y). With acceleration, slower turns than the rate given move
 						the pointer less than that and faster turns more. Automatic directions work however
 						the board is held, as long as it knows where the screen is: show it
-						in the Orientation window.
+						in the Orientation panel.
 					</p>
 				</div>
 				</details>
@@ -828,6 +1033,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 				</div>
 
 				<div id="usb-panel" hidden>
+					<ol id="usb-guide" hidden></ol>
 					<p id="usb-result" class="note"></p>
 					<div id="usb-choices" class="row" hidden>
 						<button id="usb-find-legacy" class="small" hidden>Legacy Cato</button>
@@ -928,6 +1134,44 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	</section>
 </div>
 
+<aside id="orientation-panel" popover="manual" aria-labelledby="orientation-title">
+	<div id="orientation-head">
+		<h2 id="orientation-title">Orientation</h2>
+		<span id="orientation-rate" class="note"></span>
+		<button id="orientation-zero" disabled>Face forward</button>
+		<button id="orientation-close" title="Close" aria-label="Close">
+			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+		</button>
+	</div>
+	<div id="orientation-body">
+		<div id="orientation-scene">
+			<canvas id="orientation-canvas"></canvas>
+			<div id="orientation-camera">
+				<div id="orientation-floor"></div>
+				<div id="orientation-model">
+					<div class="face top">TOP<span class="axis x">X →</span><span class="axis y">Y ↑</span></div>
+					<div class="face bottom">BOTTOM</div>
+					<div class="face front">−Y</div>
+					<div class="face back">+Y</div>
+					<div class="face right">+X</div>
+					<div class="face left">−X</div>
+				</div>
+			</div>
+		</div>
+		<div class="row">
+			<span>Roll <strong id="orientation-roll">–</strong></span>
+			<span>Pitch <strong id="orientation-pitch">–</strong></span>
+			<span>Heading <strong id="orientation-yaw">–</strong></span>
+		</div>
+		<p id="orientation-screen-note" class="note" hidden>
+			Point the board at the screen as you will use it. If the screen drawn
+			here is not where the real one is, click the dot that is: the pointer
+			then moves the right way however the board is held.
+		</p>
+		<p id="orientation-note" class="note"></p>
+	</div>
+</aside>
+
 <dialog id="ask" class="ask" aria-labelledby="ask-question" aria-describedby="ask-details">
 	<h2 id="ask-question"></h2>
 	<div id="ask-details"></div>
@@ -983,6 +1227,26 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	</div>
 </dialog>
 
+<dialog id="page-battery" class="page" aria-labelledby="battery-title">
+	<div class="page-head"><h2 id="battery-title">Battery</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+	<div class="page-body">
+		<div class="setting">
+			<p id="battery-summary"></p>
+			<select id="battery-range" aria-label="Period shown">
+				<option value="24">24 hours</option>
+				<option value="168">7 days</option>
+				<option value="720" selected>30 days</option>
+			</select>
+		</div>
+		<svg id="battery-chart" viewBox="0 0 600 260" role="img" aria-label="Battery level over time"></svg>
+		<div class="row">
+			<button id="battery-export">Export CSV…</button>
+			<span id="battery-export-note" class="note" role="status"></span>
+		</div>
+		<p class="note">These are the levels this browser read while it was connected to this board, kept here for 30 days. The line breaks where it was not connected. The level reads high while the board is charging over USB.</p>
+	</div>
+</dialog>
+
 <dialog id="page-help" class="page" aria-labelledby="help-title">
 	<div class="page-head"><h2 id="help-title">Help</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
@@ -1003,7 +1267,8 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 		</div>
 		<div>
 			<h3>Tabs</h3>
-			<p>Each tab controls one part of the board. Drag a tab sideways to change the order. <strong>Orientation</strong> in the top row opens a live 3D view of the board in its own window. Changes made on a tab are sent to the board as the same commands you could type in the console.</p>
+			<p>The gauge beside <strong>Orientation</strong> in the top row is the board's battery level. It reads high while the board is charging over USB. Press it to see how the level has gone while this browser was connected, over up to 30 days, and to export that as a CSV file.</p>
+			<p>Each tab controls one part of the board. Drag a tab sideways to change the order. <strong>Orientation</strong> in the top row shows a live 3D view of the board in a see-through panel that floats over the page: drag its heading to move it, its corner to size it. Changes made on a tab are sent to the board as the same commands you could type in the console.</p>
 			<p>The IMU tab shows the sensor's configuration and live readings while it is showing. The readings use the console's line to the board, so typing in the console is off meanwhile: <strong>Pause</strong> on the tab gives it back. Changing the configuration needs <strong>Developer mode</strong>, under Settings.</p>
 			<p>The Files tab lists what is on the board's storage, and sends, downloads and deletes files. Names on the board are plain: letters, digits, <code>.</code> <code>_</code> and <code>-</code>, up to 40 characters; anything else in a name is turned into <code>_</code>. A file is sent under a temporary name and takes its place only once the board has checked it, so a transfer that is interrupted leaves the earlier file as it was. Only one transfer runs at a time: if another device is in the middle of one, the board says it is busy.</p>
 		</div>
@@ -1016,8 +1281,9 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			<p>The Firmware upgrade card says whether the board is up to date. Settings and paired devices are kept.</p>
 			<ul>
 				<li><strong>Upgrade over Bluetooth</strong> works on a connected board.</li>
-				<li><strong>Upgrade over USB</strong> works on any board plugged into this computer, including a legacy Cato. The first time, the browser asks you to pick the board, and then its drive, named XIAO-SENSE or AULI-UPDAT. After that one press does it all.</li>
+				<li><strong>Upgrade over USB</strong> works on any board plugged into this computer. The first time, the browser asks you to pick the board, and then its drive, named XIAO-SENSE or AULI-UPDAT. After that one press does it all.</li>
 				<li>If the board does not switch to its drive by itself, double-tap its reset button.</li>
+				<li>A legacy Cato (one with the earlier firmware) can only be upgraded over USB. It has to be connected to this computer both ways: over Bluetooth, which is how the page tells it to restart, and by a USB cable, where its drive then appears. <strong>Connect</strong> to it as to any board (the page says it is a legacy Cato and leaves the tabs off), then press <strong>Upgrade over USB</strong> and follow the steps shown. If it does not restart by itself, double-tap its reset button.</li>
 				<li>A legacy Cato starts afresh after its upgrade: forget it in the computer's Bluetooth settings and pair again.</li>
 			</ul>
 		</div>
