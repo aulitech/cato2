@@ -19,9 +19,9 @@ import { ask } from "./dialog.js";
 
 // { active: <role id>, roles: [{ id, name, tabs: { <tab>: level }, connectedOnly: { <tab>: boolean }, console }] }
 const STORE_KEY = "cato-roles";
-// With the built-in role these tabs are active without a board too: upgrading
-// over USB needs none, and nor does setting up roles.
-const FULL_OFFLINE = ["firmware", "roles"];
+// With the built-in role this tab is active without a board too: setting up
+// roles needs none. Upgrade is not: it waits for Connect.
+const FULL_OFFLINE = ["roles"];
 const FULL = "full"; // the built-in role's id
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
 const CONTROLS = "button, input, select, textarea";
@@ -194,8 +194,8 @@ export function initRoles() {
 		nameInput.value = role ? role.name : "";
 		for (const tab of names.keys()) {
 			$(`role-tab-${tab}`).value = role ? level(role, tab) : "write";
-			// A new role: Software stays usable with no board, to upgrade over USB.
-			$(`role-live-${tab}`).checked = role ? connectedOnly(role, tab) : tab !== "firmware";
+			// A new role: every tab active only when connected.
+			$(`role-live-${tab}`).checked = role ? connectedOnly(role, tab) : true;
 		}
 		consoleBox.checked = role ? role.console : true;
 		$("role-form-title").textContent = role ? `Edit ${role.name}` : "Add a role";

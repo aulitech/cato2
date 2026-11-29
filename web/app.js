@@ -13,6 +13,7 @@ import * as usb from "./usb.js";
 import { initLayout } from "./layout.js";
 import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
+import { ask } from "./dialog.js";
 
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // browser -> board
@@ -38,6 +39,9 @@ const $ = (id) => document.getElementById(id);
 
 // Web Bluetooth is missing in Safari, Firefox and every browser on iOS.
 const BLUETOOTH = Boolean(navigator.bluetooth);
+// Upgrade over USB is offered only for a board already in USB mode: its
+// drive (usb.DRIVE_NAMES) in the file system, or its port, seen by checkUsbMode().
+const usbOffered = () => Boolean(state.usbMode);
 
 const ui = {
 	unsupported: $("unsupported"),
@@ -56,6 +60,7 @@ const ui = {
 	firmwareLatest: $("firmware-latest"),
 	upgradeBle: $("upgrade-ble"),
 	upgradeUsb: $("upgrade-usb"),
+	revertUsb: $("revert-usb"),
 	usbPanel: $("usb-panel"),
 	usbChoices: $("usb-choices"),
 	usbDrive: $("usb-drive"),
@@ -65,12 +70,31 @@ const ui = {
 	usbFind: $("usb-find"),
 	usbResult: $("usb-result"),
 	usbGuide: $("usb-guide"),
+	legacyGuide: $("legacy-guide"),
+	legacyOrder: $("legacy-order"),
+	legacyFind: $("legacy-find"),
+	legacyNote: $("legacy-guide-note"),
 	firmwareAdvanced: $("firmware-advanced"),
 	upgradeProgress: $("upgrade-progress"),
 	progress: $("progress"),
 	progressText: $("progress-text"),
 	log: $("log"),
 };
+
+let softwareOpen = false; // the Upgrade tab was showing at the last look, see checkUsbMode()
+
+// A legacy Cato being got onto USB (renderLegacyGuide). It is kept from when
+// the Cato is first seen over Bluetooth, through the double-click that takes
+// it off Bluetooth, until it is upgraded, a board with this firmware is
+// connected, or the user disconnects it.
+const legacyGuide = {
+	name: null, // the Cato's name; null: no guide
+	onUsb: false, // its own drive (AULI_CATO) is plugged in: not double-clicked
+	sawOnUsb: false, // it was, so the drive going means the double-click worked
+	note: null, // what the last press of Find the Cato's drive came to: [text, isError]
+	picking: false, // the browser's chooser is open
+};
+let legacyDriveCheck = 0; // the latest look for its drive: one overtaken by a later look, or a pick, is dropped
 
 const state = {
 	device: null,
@@ -88,6 +112,9 @@ const state = {
 	latestFailed: false,
 	images: [], // what the board last reported
 	legacy: [], // the names of the legacy Catos this page knows are connected
+	// A board in USB mode is plugged in, noticed by itself: { drive } with
+	// the name of its drive if the page may write to it, else { drive: null }.
+	usbMode: null,
 	legacyPicked: null, // the name of a legacy Cato picked with Connect
 	legacyLink: false, // the Bluetooth link to that Cato is open
 	busy: false, // an upgrade is running
@@ -116,6 +143,46 @@ function fitsBoard(firmware) {
 function boardIsAhead() {
 	return Boolean(state.latest) && !fitsBoard(state.latest.firmware) &&
 		state.latest.firmware.loadAddress === LEGACY_SLOT;
+}
+
+/** The image the connected board runs, once its image list has been read. */
+function runningImage() {
+	return state.smpChar ? state.images.find((image) => image.slot === 0) ?? null : null;
+}
+
+/** The connected board already runs the published build. */
+function boardUpToDate() {
+	const running = runningImage();
+	const latest = state.latest?.firmware;
+
+	return Boolean(running?.hash && latest?.hash) && smp.toHex(running.hash) === smp.toHex(latest.hash);
+}
+
+/**
+ * Why the published build cannot go to the board over Bluetooth now, or ""
+ * when it can: a board with this firmware connected, its images read, and a
+ * build for its flash layout that it does not already run.
+ */
+function bleUpgradeBlocker() {
+	if (!state.smpChar) {
+		return "Connect to a board with this firmware first.";
+	}
+	if (!state.latest) {
+		return state.latestFailed ? "The latest firmware could not be downloaded." : "Checking for the latest firmware…";
+	}
+	if (!runningImage()) {
+		return "Reading the board's firmware…";
+	}
+	if (boardIsAhead()) {
+		return "The board's firmware is newer than the published build.";
+	}
+	if (!fitsBoard(state.latest.firmware)) {
+		return "The published build changes the flash layout: it cannot go over Bluetooth.";
+	}
+	if (boardUpToDate()) {
+		return "The board has the latest firmware.";
+	}
+	return "";
 }
 
 async function readSlot() {
@@ -180,7 +247,7 @@ initMenu({
 	refit: () => fit.fit(),
 	about: () => {
 		const info = state.latest && state.latest.info;
-		const running = state.smpChar ? state.images.find((image) => image.slot === 0) : null;
+		const running = runningImage();
 		const built = info ? new Date(info.built) : null;
 		const can = (yes) => (yes ? "yes" : "not in this browser");
 
@@ -323,6 +390,7 @@ async function openServices() {
 	});
 	await nusTx.startNotifications();
 
+	state.images = []; // read below: none from a board connected before
 	state.smpChar = await smpService.getCharacteristic(SMP_CHAR);
 	state.smpChar.addEventListener("characteristicvaluechanged", onSmpNotification);
 	await state.smpChar.startNotifications();
@@ -424,14 +492,15 @@ async function connect() {
 			// A legacy Cato stays connected, for the page to know it is
 			// there, but there is nothing on it for the tabs or the console
 			// to talk to: all that is offered is its upgrade over USB.
-			state.legacyPicked = name;
+			// Without the " (1)" it adds for the host: see usb.legacyBaseName().
+			state.legacyPicked = usb.legacyBaseName(name);
 			state.legacyLink = true;
 			battery.setSource(device.gatt);
 			setStatus("connected", "Connected: legacy Cato");
 			ui.deviceName.textContent = name;
 			termNote(`connected to ${name}, a legacy Cato: it can only be upgraded, over USB`);
-			log(`${name} is a legacy Cato. It can only be upgraded over USB: plug it into ` +
-			    "this computer, then press Upgrade over USB.", "warn");
+			log(`${name} is a legacy Cato. It can only be upgraded over USB: follow the ` +
+			    "steps on the Upgrade tab, in their order.", "warn");
 		} else {
 			state.userDisconnect = true;
 			device.gatt.disconnect();
@@ -440,6 +509,14 @@ async function connect() {
 		}
 		showFirmwareStatus();
 		updateControls();
+		if (state.legacyLink) {
+			// Nothing to do with a legacy Cato but upgrade it.
+			const tab = $("tab-firmware");
+
+			if (!tab.hidden) {
+				tab.click();
+			}
+		}
 		return;
 	}
 	rememberDevice(device.id);
@@ -543,6 +620,7 @@ async function restoreConnection() {
 }
 
 function onConnected() {
+	endLegacyGuide(); // a board with this firmware: no legacy Cato to see to
 	setStatus("connected", "Connected");
 	ui.deviceName.textContent = state.device.name || "Unnamed device";
 	termNote(`connected to ${state.device.name || "device"}`);
@@ -569,6 +647,7 @@ function onDisconnected() {
 		state.userDisconnect = false;
 		if (byUser) {
 			state.legacyPicked = null;
+			endLegacyGuide();
 		}
 		ui.deviceName.textContent = "";
 		setStatus("disconnected", "Disconnected");
@@ -584,6 +663,7 @@ function onDisconnected() {
 	state.nusRx = null;
 	state.smpChar = null;
 	state.slot = null;
+	state.images = []; // the next board connected is read afresh
 	shell.reset();
 	if (state.pending) {
 		clearTimeout(state.pending.timer);
@@ -957,6 +1037,7 @@ async function refreshSlots() {
 	state.images = images;
 	renderSlots(images);
 	showFirmwareStatus();
+	updateControls(); // Upgrade over Bluetooth waits on the board's images
 	return images;
 }
 
@@ -1031,31 +1112,48 @@ async function loadLatest() {
 /** One line on where the board stands against the latest build. */
 function showFirmwareStatus() {
 	const latest = state.latest;
-	const running = state.smpChar ? state.images.find((image) => image.slot === 0) : null;
+	const running = runningImage();
 	let text;
 	let kind = "";
 	let badge = "";
 
-	if (!latest) {
+	// How to get Upgrade over USB, which shows only for a board in USB mode.
+	const toUsb = usb.DRIVE_SUPPORTED
+		? "plug it into this computer by USB and double-tap its reset button: " +
+		  `Upgrade over USB shows when its drive (${usb.DRIVE_NAMES}) appears.`
+		: "open this page in Chrome or Edge on a computer.";
+
+	if (state.usbMode && !state.busy && latest) {
+		text = `A board in USB mode is plugged in` +
+			(state.usbMode.drive ? ` (drive ${state.usbMode.drive})` : "") +
+			". Press Upgrade over USB to install the latest firmware on it" +
+			(state.usbMode.drive ? "." : `: the first time, choose its drive (${usb.DRIVE_NAMES}).`);
+		kind = "update";
+		badge = "Board in USB mode found";
+	} else if (!latest) {
 		text = state.latestFailed
 			? "The latest firmware could not be downloaded. Check the internet connection and reload."
 			: "Checking for the latest firmware…";
-	} else if (legacyFound() && !running) {
-		const names = [...new Set([...state.legacy, state.legacyPicked].filter(Boolean))];
+	} else if ((legacyFound() || legacyGuide.name) && !running) {
+		const names = legacyNames();
+		const several = names.length > 1;
+		const how = usb.DRIVE_SUPPORTED ? "follow the steps below, in their order." : toUsb;
 
-		text = (names.length > 1
-			? `Legacy Catos are connected over Bluetooth (${names.join(", ")}). They `
-			: `A legacy Cato (${names[0]}) is connected over Bluetooth. It `) +
-			"can only be upgraded over USB: plug it into this computer with a USB cable, " +
-			"then press Upgrade over USB. Its settings and paired devices are not kept.";
+		text = (several
+			? `Legacy Catos were found (${names.join(", ")}). They ` +
+			  "can only be upgraded over USB, one at a time: for each, " + how +
+			  " Their settings and paired devices are not kept."
+			: `A legacy Cato (${names[0]}) was found. It can only be ` +
+			  "upgraded over USB: " + how + " Its settings and paired devices are not kept.");
 		kind = "update";
 		badge = "Legacy Cato found";
 	} else if (!BLUETOOTH) {
-		text = "Upgrade the board over USB.";
+		text = usb.DRIVE_SUPPORTED
+			? "To upgrade the board, " + toUsb
+			: "This browser has no Bluetooth: open the page in Chrome or Edge to upgrade the board.";
 	} else if (!running) {
-		text = "Connect to check the board's firmware, or upgrade it over USB.";
-	} else if (running.hash && latest.firmware.hash &&
-		   smp.toHex(running.hash) === smp.toHex(latest.firmware.hash)) {
+		text = "Connect to check the board's firmware.";
+	} else if (boardUpToDate()) {
 		text = "The board has the latest firmware.";
 		kind = "ok";
 		badge = "Up to date";
@@ -1064,7 +1162,8 @@ function showFirmwareStatus() {
 			"an earlier flash layout and cannot be installed on it.";
 	} else if (!fitsBoard(latest.firmware)) {
 		text = "A newer firmware is available. It changes the board's flash layout, so this " +
-			"once it has to be installed over USB. Settings and paired devices are kept.";
+			"once it has to be installed over USB: " + toUsb +
+			" Settings and paired devices are kept.";
 		kind = "update";
 		badge = "Update available";
 	} else {
@@ -1307,18 +1406,25 @@ function updateControls() {
 	ui.connect.disabled = state.busy;
 	ui.refresh.disabled = !connected || state.busy;
 	ui.file.disabled = state.busy;
-	const latestFits = !state.latest || fitsBoard(state.latest.firmware);
 	// A legacy Cato takes this firmware over USB and no other way.
 	const usbOnly = legacyFound() && !connected;
 
-	ui.upgradeBle.hidden = usbOnly;
+	// Shown only for a board connected now that can take the latest build
+	// over Bluetooth and does not have it (bleUpgradeBlocker); disabled while
+	// anything is under way.
+	const bleBlocker = bleUpgradeBlocker();
+	ui.upgradeBle.hidden = Boolean(bleBlocker);
 	ui.firmwareAdvanced.hidden = usbOnly;
-	ui.upgradeUsb.classList.toggle("primary", usbOnly || !BLUETOOTH);
+	// Kept while an upgrade over USB runs (its steps showing): the board
+	// leaves USB mode as it installs.
+	ui.upgradeUsb.hidden = !usbOffered() && !(state.busy && !ui.usbPanel.hidden);
+	// Beside it, with Developer mode on (index.html): the way back.
+	ui.revertUsb.hidden = ui.upgradeUsb.hidden;
+	ui.revertUsb.disabled = state.busy;
+	ui.upgradeUsb.classList.toggle("primary", usbOnly || !BLUETOOTH || Boolean(state.usbMode));
 
 	ui.upload.disabled = !connected || state.busy || !state.firmware;
-	ui.upgradeBle.disabled = !connected || state.busy || !state.latest || !latestFits;
-	ui.upgradeBle.title = !connected ? "Connect to the board first"
-		: latestFits ? "" : "This build changes the flash layout: upgrade over USB";
+	ui.upgradeBle.disabled = state.busy || Boolean(bleBlocker);
 	// Writing a build for the earlier layout over a board that has moved on
 	// leaves it unable to start, until a current build is written by USB.
 	ui.upgradeUsb.disabled = state.busy || !state.latest || boardIsAhead();
@@ -1332,11 +1438,14 @@ function updateControls() {
 	// are dimmed (index.html).
 	document.body.classList.toggle("no-board", !connected);
 	// The tabs are for a board that is there: also while an upgrade waits for
-	// it to restart, which the Software tab is showing the progress of.
-	layout.setConnected(connected || state.legacyLink || state.busy);
+	// it to restart, which the Upgrade tab is showing the progress of.
+	// And for a legacy Cato picked with Connect that has gone off Bluetooth
+	// on its way to USB mode, whose guide is on the Upgrade tab.
+	layout.setConnected(connected || state.legacyLink || state.busy || Boolean(state.legacyPicked));
 	// No shell commands while an upgrade has the link busy.
 	controls.setConnected(connected && !state.busy);
 	files.setConnected(connected);
+	renderLegacyGuide();
 }
 
 ui.connect.addEventListener("click", async () => {
@@ -1366,6 +1475,11 @@ ui.refresh.addEventListener("click", () => {
 ui.file.addEventListener("change", chooseFile);
 ui.upload.addEventListener("click", () => upgrade(state.firmware));
 ui.upgradeBle.addEventListener("click", () => {
+	// Things may have changed since the button was last brought up to date.
+	if (state.busy || bleUpgradeBlocker()) {
+		updateControls();
+		return;
+	}
 	ui.usbPanel.hidden = true;
 	upgrade(state.latest.firmware);
 });
@@ -1436,7 +1550,13 @@ function usbRelease(attempt) {
 
 /** Starts an upgrade: gets the board into USB mode by whatever way needs no asking. */
 async function upgradeOverUsb() {
-	if (!state.smpChar && legacyFound()) {
+	if (!usbOffered() || state.busy) {
+		updateControls(); // the board left USB mode since the button was shown
+		return;
+	}
+	// A board already in USB mode is installed on straight away, below,
+	// whatever else is about.
+	if (!state.smpChar && legacyFound() && !state.usbMode) {
 		await upgradeLegacy();
 		return;
 	}
@@ -1559,7 +1679,7 @@ async function afterRestart(kind, drives) {
  * Bluetooth as it was.
  */
 async function installFromDrive(drive) {
-	const legacy = guide.active ? guide.name : null;
+	const legacy = guide.active ? guide.name : legacyGuide.name;
 
 	ui.usbChoices.hidden = true;
 	ui.usbDrive.hidden = true;
@@ -1615,10 +1735,102 @@ async function installFromDrive(drive) {
 				: ""), "ok");
 			state.legacyPicked = null;
 			endGuide();
+			endLegacyGuide();
 			showFirmwareStatus();
 		}
 	} finally {
 		ui.upgradeProgress.hidden = true;
+	}
+}
+
+// ----------------------------------------------------- Revert over USB ---
+//
+// The way back to a legacy Cato: recovery.uf2 (built by tools/recovery, served
+// with the page) puts back the legacy firmware and its flash layout, and on
+// the board's next start wipes its settings, paired devices and files. Only
+// a board already in USB mode, and only with Developer mode on.
+
+const RECOVERY_FILE = "recovery.uf2";
+const RECOVERY_VERSION = "1.0.1";
+
+async function revertOverUsb() {
+	if (!usbOffered() || state.busy) {
+		updateControls();
+		return;
+	}
+	if (!await ask(`Revert the board to the legacy Cato firmware ${RECOVERY_VERSION}?\n\n` +
+		       "Everything on it is erased: settings, paired devices and files. It then " +
+		       "starts as a legacy Cato on its first day, and can be upgraded again over USB.",
+		       { action: "Revert", danger: true })) {
+		return;
+	}
+	// The board may have left USB mode, or something else started, meanwhile.
+	if (!usbOffered() || state.busy) {
+		updateControls();
+		return;
+	}
+	endGuide(true);
+	ui.usbPanel.hidden = false;
+	ui.usbChoices.hidden = true;
+	ui.usbDrive.hidden = true;
+	ui.log.replaceChildren();
+	usbBusy(true);
+
+	const mine = usbAttempt;
+
+	try {
+		// The drive first, while the press on Revert still counts for the browser.
+		let drive = await usb.mountedDrive(await usableDrives(true));
+
+		if (!drive) {
+			showUsbResult(`Choose the board's drive, named ${usb.DRIVE_NAMES}…`);
+			drive = await usb.chooseDrive();
+		}
+
+		showUsbResult(`Downloading the legacy firmware ${RECOVERY_VERSION}…`);
+
+		const response = await fetch(RECOVERY_FILE, { cache: "no-cache" });
+
+		if (!response.ok) {
+			throw new Error(`${RECOVERY_FILE} could not be downloaded (${response.status})`);
+		}
+
+		const bytes = new Uint8Array(await response.arrayBuffer());
+
+		if (!usb.isUf2(bytes)) {
+			throw new Error(`${RECOVERY_FILE} is not a firmware file`);
+		}
+
+		showUsbResult("Reverting. Leave the board plugged in.");
+		ui.upgradeProgress.hidden = false;
+
+		const taken = await usb.installOnDrive(drive, RECOVERY_FILE, bytes,
+			(fraction) => setProgress(fraction, `${Math.round(fraction * 100)} %`));
+
+		if (!taken) {
+			showUsbResult("The board did not take the file. Press Revert over USB to try again.", "error");
+			return;
+		}
+		setProgress(1, "Written");
+		showUsbResult("Written. The board is wiping itself, its red LED lit, and restarting…");
+		if (!await usb.driveStaysGone(drive, STARTED_CHECK_MS)) {
+			showUsbResult("The board went back to USB mode instead of starting the legacy " +
+				      "firmware. Press Revert over USB to try again.", "error");
+			return;
+		}
+		showUsbResult(`Reverted: the board runs the legacy Cato firmware ${RECOVERY_VERSION} ` +
+			      "with nothing kept from before, and its drive is AULI_CATO again. Remove it " +
+			      "in this computer's Bluetooth settings, then pair again.", "ok");
+	} catch (err) {
+		showUsbResult(err.name === "AbortError"
+			? "Nothing was chosen: the board was not changed."
+			: err.name === "NotFoundError"
+			? `That is not the board's drive. Choose the one named ${usb.DRIVE_NAMES}.`
+			: `Could not revert (${err.message}). The board was not changed if it is still ` +
+			  "in USB mode.", "error");
+	} finally {
+		ui.upgradeProgress.hidden = true;
+		usbRelease(mine);
 	}
 }
 
@@ -1732,8 +1944,9 @@ async function upgradeLegacy(choose = false) {
 		// has to be picked, since that cannot be asked later.
 		// The one picked with Connect if there is one, else the only one known.
 		const known = choose ? [] : await usb.knownLegacyCatos();
-		let cato = known.find((entry) => entry.name === state.legacyPicked) ||
-			(known.length === 1 && !state.legacyPicked ? known[0] : null);
+		const wanted = state.legacyPicked;
+		let cato = known.find((entry) => wanted && usb.sameLegacy(entry.name, wanted)) ||
+			(known.length === 1 && !wanted ? known[0] : null);
 
 		if (!cato) {
 			showUsbResult(known.length > 1
@@ -1778,10 +1991,20 @@ async function upgradeLegacy(choose = false) {
 		showUsbResult(`Telling ${name} to restart into USB mode…`);
 
 		let restarted = false;
+		// Firmware before 1.0.0 takes no commands over Bluetooth: it is
+		// upgraded by a double-tap. Set to its version, or "" if it did not
+		// answer "init" (which such firmware does not).
+		let tooOld = null;
 
 		try {
-			await usb.sendLegacyToUsbMode(device);
-			restarted = await usb.waitForLegacy(name, false, LEGACY_GONE_MS);
+			const { restarting, version } = await usb.sendLegacyToUsbMode(device);
+
+			if (restarting) {
+				log(`${name} has firmware ${version.text}: told it to restart into USB mode.`);
+				restarted = await usb.waitForLegacy(name, false, LEGACY_GONE_MS);
+			} else {
+				tooOld = version ? version.text : "";
+			}
 		} catch (err) {
 			console.warn("Restarting the legacy Cato:", err.message);
 		}
@@ -1812,6 +2035,10 @@ async function upgradeLegacy(choose = false) {
 				legacyNotOnUsb(name);
 				return;
 			}
+		} else if (tooOld !== null) {
+			// Not a failure: for this firmware the button is the way.
+			ui.usbGuide.children[1].textContent = "Restart the Cato into USB mode: double-tap its reset button";
+			guideStep(1, "doing");
 		} else {
 			guideStep(1, "failed");
 		}
@@ -1823,6 +2050,9 @@ async function upgradeLegacy(choose = false) {
 			ui.usbDrive.hidden = false;
 			showUsbResult((restarted
 				? `${name} restarted, but no drive appeared. `
+				: tooOld !== null
+				? `${name} has firmware ${tooOld ? `${tooOld}, ` : ""}older than 1.0.0, which ` +
+				  "cannot be told to restart into USB mode over Bluetooth. "
 				: `${name} did not restart when told to over Bluetooth. `) +
 				`${DOUBLE_TAP_LEGACY}: a drive named ${usb.DRIVE_NAMES} appears. ` +
 				(drives.length ? "The upgrade then carries on by itself."
@@ -1878,6 +2108,7 @@ async function usbStep(waiting, step) {
 }
 
 ui.upgradeUsb.addEventListener("click", upgradeOverUsb);
+ui.revertUsb.addEventListener("click", revertOverUsb);
 ui.usbFindLegacy.addEventListener("click", () => upgradeLegacy(true));
 ui.usbFind.addEventListener("click", () => {
 	endGuide(true); // not a legacy Cato after all
@@ -1891,9 +2122,16 @@ ui.usbDrive.addEventListener("click", () => usbStep(
 // A legacy Cato the page has been given access to before is noticed as soon
 // as it connects to this computer over Bluetooth (the browser reveals no
 // others without being asked).
-async function checkLegacy() {
-	const names = (await usb.knownLegacyCatos().catch(() => [])).map((cato) => cato.name);
+let legacyCheck = 0; // the latest look: one that ends after a later one began is dropped
 
+async function checkLegacy() {
+	const mine = ++legacyCheck;
+	const catos = await usb.knownLegacyCatos().catch(() => []);
+	const names = catos.map((cato) => cato.name);
+
+	if (mine !== legacyCheck) {
+		return; // a device came or went meanwhile, and a later look has it
+	}
 	if (names.join() !== state.legacy.join()) {
 		state.legacy = names;
 		showFirmwareStatus();
@@ -1901,11 +2139,227 @@ async function checkLegacy() {
 	}
 }
 
+// Each time the Upgrade tab is opened (layout.js marks it "open").
+new MutationObserver(() => {
+	const open = $("panel-firmware").classList.contains("open");
+
+	if (open && !softwareOpen) {
+		checkLegacy();
+		checkUsbMode();
+		checkLegacyDrive();
+	}
+	softwareOpen = open;
+}).observe($("panel-firmware"), { attributes: true, attributeFilter: ["class"] });
+
 if (usb.HID_SUPPORTED) {
 	navigator.hid.addEventListener("connect", checkLegacy);
 	navigator.hid.addEventListener("disconnect", checkLegacy);
-	checkLegacy();
 }
+if (usb.SERIAL_SUPPORTED) {
+	navigator.serial.addEventListener("connect", checkLegacy);
+	navigator.serial.addEventListener("disconnect", checkLegacy);
+}
+checkLegacy();
+
+// ------------------------------------------------- the legacy guide ---
+//
+// A legacy Cato seen over Bluetooth is upgraded over USB, and the user gets
+// it there: double-click, then plug in, then let the page at its drive. The
+// order is the user's to keep, and the guide says so. The page watches for
+// the Cato's own drive (AULI_CATO), which means it is plugged in but was not
+// double-clicked, and for its drive in USB mode (checkUsbMode), which means it
+// is ready: Upgrade over USB then shows.
+
+// A function declaration, not a constant: updateControls() may draw the
+// guide before this part of the module has run.
+function permissionReminder() {
+	return "A browser lets a page use a USB drive only once you have chosen it and " +
+		"allowed access: when the browser asks, allow it. If no " +
+		`${usb.DRIVE_NAMES} drive appears on this computer, or the browser will not let ` +
+		"you choose it or allow access, USB access may be disallowed on this computer: " +
+		"consult your IT department.";
+}
+
+function legacyNames() {
+	return [...new Set([...state.legacy, state.legacyPicked, legacyGuide.name].filter(Boolean))];
+}
+
+function endLegacyGuide() {
+	legacyDriveCheck++; // a look under way is for the guide that was
+	Object.assign(legacyGuide, { name: null, onUsb: false, sawOnUsb: false, note: null });
+	ui.legacyGuide.hidden = true;
+}
+
+function renderLegacyGuide() {
+	if (!legacyGuide.name && !state.smpChar && legacyFound()) {
+		legacyGuide.name = legacyNames()[0];
+	}
+
+	// While an upgrade over USB runs, its own steps show instead.
+	const show = Boolean(legacyGuide.name) && !state.smpChar && Boolean(state.latest) &&
+		usb.DRIVE_SUPPORTED && !(state.busy && !ui.usbPanel.hidden);
+
+	ui.legacyGuide.hidden = !show;
+	if (!show) {
+		return;
+	}
+
+	const steps = [...ui.legacyOrder.children];
+	const mark = (...marks) => steps.forEach((step, i) => {
+		if (marks[i]) {
+			step.dataset.state = marks[i];
+		} else {
+			delete step.dataset.state;
+		}
+	});
+	let text;
+	let isError = false;
+
+	if (state.usbMode) {
+		mark("done", "done", "done");
+		text = `Found the Cato's drive${state.usbMode.drive ? `, ${state.usbMode.drive}` : ""}. ` +
+			"Press Upgrade over USB.";
+	} else if (legacyGuide.onUsb) {
+		mark("doing", "done");
+		text = `The Cato is plugged in but not ready: its own drive, ${usb.LEGACY_DRIVE_NAME}, ` +
+			"is showing. Double-click its reset button now: two quick presses.";
+		isError = true;
+	} else if (legacyGuide.note) {
+		mark("", "", "doing");
+		[text, isError] = legacyGuide.note;
+	} else if (legacyGuide.sawOnUsb) {
+		mark("done", "done", "doing");
+		text = `${usb.LEGACY_DRIVE_NAME} has gone: the double-click worked. Now press Find the ` +
+			"Cato's drive and choose AULI-UPDAT.";
+	} else {
+		mark();
+		text = "MyCato does not see the Cato's drive yet. " + permissionReminder();
+	}
+	ui.legacyFind.hidden = Boolean(state.usbMode);
+	ui.legacyFind.disabled = legacyGuide.picking || state.busy;
+	ui.legacyNote.textContent = text;
+	ui.legacyNote.classList.toggle("error", isError);
+}
+
+/** Looks for the legacy Cato's own drive, AULI_CATO: plugged in, not double-clicked. */
+async function checkLegacyDrive() {
+	if (!legacyGuide.name) {
+		return;
+	}
+
+	const mine = ++legacyDriveCheck;
+	const onUsb = await usb.legacyOnUsb().catch(() => false);
+
+	if (mine !== legacyDriveCheck || !legacyGuide.name || onUsb === legacyGuide.onUsb) {
+		return;
+	}
+	legacyGuide.onUsb = onUsb;
+	legacyGuide.sawOnUsb ||= onUsb;
+	legacyGuide.note = null; // about how things were
+	renderLegacyGuide();
+}
+
+ui.legacyFind.addEventListener("click", async () => {
+	if (legacyGuide.picking || state.busy) {
+		return;
+	}
+	legacyGuide.picking = true;
+	legacyGuide.note = null;
+	renderLegacyGuide();
+	try {
+		// Straight to the chooser, while the press still counts for the browser.
+		const { kind } = await usb.pickCatoDrive();
+
+		legacyDriveCheck++; // what was chosen is newer than any look under way
+		if (kind === "legacy") {
+			legacyGuide.onUsb = true;
+			legacyGuide.sawOnUsb = true;
+		} else if (kind === "other") {
+			legacyGuide.note = ["That is not the Cato's drive. Choose the one named AULI-UPDAT. " +
+					    "If it is not there, check the three steps above, in their order.", true];
+		} else {
+			legacyGuide.onUsb = false;
+		}
+		await checkUsbMode();
+	} catch (err) {
+		legacyGuide.note = err.name === "AbortError"
+			? [`No drive was chosen. ${permissionReminder()}`, true]
+			: err.name === "SecurityError" || err.name === "NotAllowedError"
+			? ["This browser is not allowed to open USB drives on this computer. Consult your " +
+			   "IT department.", true]
+			: [`Could not open the drive (${err.message}). ${permissionReminder()}`, true];
+	} finally {
+		legacyGuide.picking = false;
+		renderLegacyGuide();
+	}
+});
+
+// ------------------------------------------- a board in USB mode, noticed ---
+//
+// No browser says when a drive is plugged in. But a board in USB mode is also
+// a serial port, and the browser does say when a port it has been allowed
+// before is plugged in or out. That is the cue to look at the drives the page
+// may write to. A drive is also looked for when the page loads and when the
+// Upgrade tab is opened, for a board put in USB mode while the page was not
+// looking. Nothing is installed without a press of Upgrade over USB.
+
+let usbModeCheck = 0; // the latest look: one that ends after a later one began is dropped
+
+async function checkUsbMode() {
+	const mine = ++usbModeCheck;
+	const [ports, drives] = await Promise.all([
+		usb.knownBootloaderPorts().catch(() => []),
+		usableDrives(false).catch(() => []),
+	]);
+	const drive = drives.length ? await usb.mountedDrive(drives).catch(() => null) : null;
+
+	if (mine !== usbModeCheck) {
+		return;
+	}
+
+	const found = ports.length > 0 || Boolean(drive);
+	const before = state.usbMode;
+
+	state.usbMode = found ? { drive: drive ? drive.name : null } : null;
+	if (JSON.stringify(before) === JSON.stringify(state.usbMode)) {
+		return;
+	}
+	if (found && state.busy && !ui.usbDrive.hidden) {
+		// An upgrade is waiting for the drive to be chosen by hand.
+		showUsbResult(`A board in USB mode is plugged in: press Choose the board's drive… ` +
+			      `and pick ${usb.DRIVE_NAMES}.`, "ok");
+	}
+	showFirmwareStatus();
+	updateControls();
+}
+
+if (usb.SERIAL_SUPPORTED) {
+	for (const event of ["connect", "disconnect"]) {
+		navigator.serial.addEventListener(event, checkUsbMode);
+		navigator.serial.addEventListener(event, checkLegacyDrive);
+	}
+}
+checkUsbMode();
+
+// A drive chosen before but whose port never was makes no event: while the
+// Upgrade tab is in view it, and a legacy Cato's own drive, are looked for
+// every few seconds. Not during an
+// upgrade, which watches the drive itself, and one look at a time.
+const USB_MODE_POLL_MS = 2000;
+let usbModeLooking = false;
+
+setInterval(async () => {
+	if (usbModeLooking || state.busy || document.hidden || !usb.DRIVE_SUPPORTED ||
+	    !$("panel-firmware").classList.contains("open")) {
+		return;
+	}
+	usbModeLooking = true;
+	try {
+		await Promise.all([checkUsbMode(), checkLegacyDrive()]);
+	} finally {
+		usbModeLooking = false;
+	}
+}, USB_MODE_POLL_MS);
 
 ui.clear.addEventListener("click", () => {
 	layout.clear();
@@ -1931,8 +2385,9 @@ if (!BLUETOOTH) {
 	// Bluetooth upgrades are not offered: USB is the way.
 	document.body.classList.add("no-bluetooth");
 	ui.upgradeUsb.classList.add("primary");
+	ui.upgradeUsb.hidden = !usbOffered();
 	// Nor, without Bluetooth, is there usually any way to reach USB devices.
-	if (!usb.DRIVE_SUPPORTED) {
+	if (!usb.DRIVE_SUPPORTED && document.body.classList.contains("developer")) {
 		ui.usbPanel.hidden = false;
 		ui.usbManual.open = true;
 	}

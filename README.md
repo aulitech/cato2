@@ -493,12 +493,14 @@ connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press **Connect**.
 
 The page is laid out as tabs, one for each part of the board (General, Blink,
-IMU, Connections, Sleep, HID, Pointer, Files, Software). One shows
+IMU, Connections, Sleep, HID, Pointer, Files, Upgrade). One shows
 at a time, and dragging a tab sideways changes the order. The tabs stay in
 one row, which scrolls sideways when the window is too narrow for them. With
 no board connected the tabs are dimmed and cannot be opened, but for those
-the role in use keeps active then: with "Full access" that is Software, which
-upgrades over USB without a connection, and Roles. The Orientation
+the role in use keeps active then: with "Full access" that is Roles only.
+Upgrade waits for **Connect**, unless it has its dot: a board in USB mode or a
+legacy Cato has been found, and the tab can be opened to upgrade it. If the
+dot goes while the tab is showing, it stays open until another is chosen. The Orientation
 view is not a tab: **Orientation** in the top row, there while a board is
 connected, shows it in a translucent
 panel that floats over the page and stays on top of it. Drag the panel by its
@@ -508,8 +510,7 @@ orientation only while the panel is showing.
 **Roles** decide how much of the app a person gets. A role says for each tab
 (the Roles tab among them) whether it is hidden, read only, or read and
 write, and whether it is active only when a board is connected, which is how
-a new role starts for every tab but Software; and whether the console is
-there. With Developer mode on (Settings), the Roles tab adds, changes and
+a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings, and "Full access" is
 always there. On a read-only tab everything still shows and refreshes, and
 nothing can be changed. Roles are kept in the browser and shape the page
@@ -551,13 +552,31 @@ the VS Code serial terminal or `screen`.
 
 ## Firmware upgrade
 
-MyCato's **Software** tab says whether the board already has the most
+MyCato's **Upgrade** tab says whether the board already has the most
 recent build of `main` (see [Published builds](#published-builds)) and
 installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new board or one that does not accept the Bluetooth upgrade. A
 board with the [earlier flash layout](#boards-with-the-earlier-layout) is
-offered the upgrade over USB only, which it needs once.
+offered the upgrade over USB only, which it needs once. **Upgrade over
+Bluetooth** shows only while a board with this firmware is connected, its
+images have been read, and the published build is for its flash layout and is
+not what it already runs. **Upgrade over USB** shows only while a board is
+already in USB mode (double-tapped) and the page can see it: its drive,
+`XIAO-SENSE` or `AULI-UPDAT`, or its serial port. Otherwise the Upgrade tab
+says when a board has to be upgraded over USB and how to get it there.
 Settings and paired devices are kept either way, except on a legacy Cato (below).
+
+A board already in USB mode is noticed by itself: the Upgrade tab says so,
+flags its tab and shows **Upgrade over USB**, which then installs straight
+away. No browser says when a drive is
+plugged in, but a board in USB mode is also a serial port (Seeed's vendor
+ID, `2886:0045` on a board whose drive is `AULI-UPDAT`), and the browser does
+say when a port it has been allowed before comes or goes. The drives the page
+may write to are also looked at when it loads, when the Upgrade tab is
+opened, and every two seconds while that tab is in view. The page can only
+see a port or drive the browser has been given once, which happens under
+**Upgrade over USB**, so a browser that has never upgraded a board over USB
+does not show the button. Nothing is installed without a press of the button.
 
 ### Upgrading over Bluetooth
 
@@ -595,7 +614,8 @@ that, a file went to the board at 14 kB/s and came back at 13 kB/s, and a
 350 kB firmware image, which the board also has to write to its own flash
 between radio events, took 35 seconds.
 
-For your own build, upload `build/cato.zip` under **Advanced** in the same
+For your own build, upload `build/cato.zip` under **Advanced** (shown with
+Developer mode on, under Settings) in the same
 card, or with **nRF Connect Device Manager** (iOS/Android). The board accepts
 it only if it is signed with the key its bootloader has (see
 [Signing key](#signing-key)).
@@ -634,40 +654,51 @@ can only be upgraded over USB, and MyCato offers nothing else for it: the
 Bluetooth upgrade and **Advanced** are hidden while one is found and no board
 with this firmware is connected.
 
-It has to be connected to the computer both ways. Over Bluetooth it is a HID
-device (`1915:52DD`), and that is where it takes commands: the page sends
-`reboot uf2` in feature report 6, as the earlier MyCato did. On USB it is a
-serial port and a disk (`0205:0205`) that take none, but the USB cable is
-where its drive, `XIAO-SENSE` or `AULI-UPDAT`, appears once it has restarted.
-
 **Connect** takes a legacy Cato too. The page knows it by the PnP ID in its
-Device Information service and keeps the link open, showing **Connected:
-legacy Cato**, but leaves the tabs and the console off: there is nothing on it
-for them to talk to. The browser's list shows a legacy Cato only if its name
-still begins with `Cato`, because it does not advertise while it is connected
-to the computer; a renamed one is reached with **Upgrade over USB**, then
-**Legacy Cato**. The page also finds, without being asked, any legacy Cato it
-has been given access to before, as soon as that connects to the computer. **Upgrade over USB** then goes through five steps, shown as a list,
-and takes none for done until it has seen it:
+Device Information service (`1915:52DD`), keeps the link open, showing
+**Connected: legacy Cato**, and goes to the Upgrade tab: there is nothing on
+the Cato for the other tabs or the console to talk to. The browser's list
+shows a legacy Cato only if its name still begins with `Cato`, because it
+does not advertise while it is connected to the computer. The page also
+finds, without being asked, any legacy Cato it has been given access to
+before (WebHID), as soon as that connects to the computer.
 
-1. **Download the firmware**, first, so that a failure leaves the Cato alone.
-2. **Restart it over Bluetooth.** The Cato does not answer the command: it has
-   worked when the Cato drops off Bluetooth. If it does not within eight
-   seconds, the page says to double-tap the reset button, and carries on when
-   the drive appears.
-3. **Check that it is on USB.** The drive appears. A Cato that is not plugged
-   in finds no USB, goes back to normal after a few seconds and returns on
-   Bluetooth: the page says to plug it in and try again. If neither happens,
-   it says to double-tap.
-4. **Install**: the file is written to the drive, which the Cato takes away
-   when it has all of it.
-5. **Check that the new firmware started.** A board that cannot start what it
-   was given comes back as the drive, and a Cato still on its earlier firmware
-   comes back on Bluetooth. Neither happening for ten seconds is the check.
-   Pressing **Connect** afterwards shows the version the board runs.
+With a legacy Cato found, the Upgrade tab shows three steps and says they
+must be done in that order:
 
-With more than one legacy Cato connected, the browser's list is shown to pick
-which. The first time, the browser also asks for the Cato and for the drive.
+1. **First**, double-click the Cato's reset button.
+2. **Then**, plug it into the computer with a USB cable that carries data.
+3. **Last**, press **Find the Cato's drive**, choose `AULI-UPDAT`, and allow
+   access if the browser asks.
+
+The guide stays up when the double-click takes the Cato off Bluetooth, until
+the Cato is upgraded, a board with this firmware is connected, or
+**Disconnect** is pressed. Meanwhile the page watches (every two seconds
+while the tab is in view, and when a serial port comes or goes):
+
+- **The Cato's own drive, `AULI_CATO`** (its settings disk, USB `0205:0205`),
+  told by `current_config.json` or `boot_out.txt` on it, or its serial port
+  if the browser was ever allowed that. It means the Cato is plugged in but
+  was not double-clicked: the guide says to double-click now. When the drive
+  goes, the guide says the double-click worked and to find `AULI-UPDAT`.
+  Choosing `AULI_CATO` under **Find the Cato's drive** is remembered, so that
+  it is noticed by itself afterwards.
+- **No drive**: the guide reminds the user that a browser uses a USB drive
+  only once it has been chosen and allowed, and to consult their IT
+  department if no drive appears or the browser will not allow it. A browser
+  that may not open drives at all (refused by policy) is told apart, and the
+  guide says to consult IT.
+- **`AULI-UPDAT`**, the Cato in USB mode (its drive, or the bootloader's
+  serial port `2886:0045`): the steps are ticked and **Upgrade over USB**
+  shows, which installs the firmware and then checks that the new firmware
+  started. A board that cannot start what it was given comes back as the
+  drive, and a Cato still on its earlier firmware comes back on Bluetooth;
+  neither happening for ten seconds is the check.
+
+The earlier MyCato could restart a Cato on 1.x.x firmware into USB mode over
+Bluetooth (`init`, then `reboot uf2` in HID feature report 6; firmware before
+1.0.0 takes neither). That code is still in `web/usb.js`, but the page no
+longer starts it: the double-click does that job, for every version.
 
 On its first start after such an upgrade, this firmware finds the earlier
 firmware's data where its settings belong, with none of its own in it, and
@@ -711,7 +742,7 @@ when its own files do:
 The patch number goes up with every commit to `preview` that changes that
 part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what
-`firmware.json` and the Software tab report; MyCato's is shown under
+`firmware.json` and the Upgrade tab report; MyCato's is shown under
 **About** and names the cache of the installed app, so a new version replaces
 the old one's files.
 
@@ -799,6 +830,19 @@ and refuses a file that writes there, so `usb-upgrade.uf2` must not. After
 refusing a file it takes no other until it is reset: press the reset button
 once (the firmware already on the board starts), or send the firmware by the
 bootloader's serial protocol with `adafruit-nrfutil dfu serial`.
+
+### Back to the legacy firmware
+
+`tools/recovery/` builds `recovery.uf2`, which puts a board back as a legacy
+Cato with firmware 1.0.1 and the SoftDevice layout, settings, paired devices
+and files all wiped. A small wiper in the file does what the UF2 bootloader
+cannot (erase the settings pages and the QSPI chip) on the first start, then
+removes itself. See [tools/recovery/README.md](tools/recovery/README.md).
+
+MyCato serves the file as `web/recovery.uf2` and, with Developer mode on,
+shows **Revert over USB** beside **Upgrade over USB** whenever a board in USB
+mode is seen. It asks first, then writes the file to the board's drive and
+checks that the board left USB mode to start the legacy firmware.
 
 ## Before shipping a product
 

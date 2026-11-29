@@ -63,8 +63,9 @@ function initTabs(layout, persist) {
 	};
 
 	// With no board connected (see setLive) only the tabs the role in use
-	// keeps active then can be chosen: roles.js marks them.
-	const activeOffline = (tab) => tab.dataset.offline === "on";
+	// keeps active then can be chosen (roles.js marks them), and a tab with
+	// news on it (its dot, "flagged", below).
+	const activeOffline = (tab) => tab.dataset.offline === "on" || tab.classList.contains("flagged");
 
 	function select(name, focus = false) {
 		if (!live && !activeOffline(tabs.get(name))) {
@@ -263,8 +264,20 @@ function initTabs(layout, persist) {
 	// offer puts a dot on its tab.
 	const badge = $("firmware-badge");
 
+	// With no board connected that also makes it a tab that can be chosen.
+	// Losing the dot does not shut it if it is showing (an upgrade over USB
+	// ends that way, with its outcome on the tab): it is shut on leaving it.
 	new MutationObserver(() => {
-		tabs.get("firmware").classList.toggle("flagged", /available|found/i.test(badge.textContent));
+		const tab = tabs.get("firmware");
+
+		tab.classList.toggle("flagged", /available|found/i.test(badge.textContent));
+		if (!live) {
+			if (tab.getAttribute("aria-selected") === "true") {
+				tab.setAttribute("aria-disabled", String(!activeOffline(tab)));
+			} else {
+				settle(); // which tabs can be chosen, and reached by keyboard
+			}
+		}
 	}).observe(badge, { childList: true, characterData: true, subtree: true });
 
 	return { setLive };

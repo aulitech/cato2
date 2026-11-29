@@ -39,9 +39,24 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const LEGACY_FILTERS = [{ vendorId: 0x1915, productId: 0x52dd }];
 const LEGACY_REPORT_ID = 6; // its command channel
 const LEGACY_REPORT_LENGTH = 244;
-const LEGACY_FIRST_PACKET = 0;
+const LEGACY_HEADER = 5; // recipient, 0xFF, message type, length (16 bit, little endian)
+const LEGACY_PAYLOAD = LEGACY_REPORT_LENGTH - LEGACY_HEADER;
+const LEGACY_INIT = "init"; // answers with its version, among other things
 const LEGACY_TO_BOOTLOADER = "reboot uf2";
 const LEGACY_POLL_MS = 300;
+const LEGACY_REPLY_TRIES = 15; // reads of an empty reply before giving up
+const LEGACY_REPLY_WAIT_MS = 100;
+
+// The message types of its command channel (z_cato src/util/ota_control.c).
+const MSG_FIRST = 0;
+const MSG_MID = 1;
+const MSG_ACK_NO_REPLY = 2;
+const MSG_ACK_REPLY = 3;
+const MSG_NACK = 4;
+const MSG_EMPTY = 5;
+
+/** The first firmware version of a legacy Cato that takes "reboot uf2" over Bluetooth. */
+export const LEGACY_OTA_MAJOR = 1;
 
 /**
  * A legacy Cato command as its feature report: 0x00, 0xFF, the packet type,
@@ -52,9 +67,23 @@ export function legacyCommandReport(command) {
 	const text = new TextEncoder().encode(command);
 	const report = new Uint8Array(LEGACY_REPORT_LENGTH);
 
-	report.set([0x00, 0xff, LEGACY_FIRST_PACKET, text.length & 0xff, text.length >> 8]);
+	report.set([0x00, 0xff, MSG_FIRST, text.length & 0xff, text.length >> 8]);
 	report.set(text, 5);
 	return report;
+}
+
+/**
+ * A legacy Cato's name without the suffix it adds on Bluetooth for the host
+ * it is talking to: " (1)", " (2)" or " (3)". "Red (1)" and "Red" are the
+ * same Cato, and so are "Red (1)" and "Red (2)".
+ */
+export function legacyBaseName(name) {
+	return String(name || "").replace(/ \([123]\)$/, "");
+}
+
+/** Whether two names are those of the same legacy Cato. */
+export function sameLegacy(a, b) {
+	return legacyBaseName(a) === legacyBaseName(b);
 }
 
 /**
@@ -89,7 +118,7 @@ export async function knownLegacyCatos() {
 	const catos = new Map();
 
 	for (const device of (await navigator.hid.getDevices()).filter(isLegacy)) {
-		const name = device.productName || "Legacy Cato";
+		const name = legacyBaseName(device.productName) || "Legacy Cato";
 
 		if (!catos.has(name) || (hasCommandChannel(device) && !hasCommandChannel(catos.get(name)))) {
 			catos.set(name, device);
@@ -100,7 +129,7 @@ export async function knownLegacyCatos() {
 
 /** Whether a legacy Cato of this name is connected and known to the page. */
 export async function legacyConnected(name) {
-	return (await knownLegacyCatos().catch(() => [])).some((cato) => cato.name === name);
+	return (await knownLegacyCatos().catch(() => [])).some((cato) => sameLegacy(cato.name, name));
 }
 
 /**
@@ -116,25 +145,150 @@ export async function chooseLegacyCato() {
 
 	const device = picked.find(hasCommandChannel) || picked[0];
 
-	return { name: device.productName || "Legacy Cato", device };
+	return { name: legacyBaseName(device.productName) || "Legacy Cato", device };
 }
 
 /**
- * Tells a legacy Cato, over Bluetooth, to restart into USB mode. It restarts
- * a moment later without answering, so that the command went out says little:
- * whether it worked shows in the Cato dropping off (see waitForLegacy).
+ * One packet of a legacy Cato's reply, read from its command channel:
+ * { type, remaining, payload }. The browser may or may not put the report's
+ * ID in front, and both are taken.
+ */
+function parseLegacyPacket(view) {
+	const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+	const at = bytes[0] === LEGACY_REPORT_ID && bytes[2] === 0xff ? 1 : 0;
+
+	if (bytes.length < at + LEGACY_HEADER || bytes[at + 1] !== 0xff) {
+		throw new Error("The legacy Cato sent something unexpected");
+	}
+
+	const remaining = bytes[at + 3] | (bytes[at + 4] << 8);
+	const payload = bytes.subarray(at + LEGACY_HEADER,
+				       at + LEGACY_HEADER + Math.min(remaining, LEGACY_PAYLOAD));
+
+	return { type: bytes[at + 2], remaining, payload };
+}
+
+/**
+ * Sends a command to a legacy Cato over its command channel and gives its
+ * reply as text ("" if it has none). The device must be open.
+ */
+async function legacyRequest(device, command) {
+	await device.sendFeatureReport(LEGACY_REPORT_ID, legacyCommandReport(command));
+
+	const decoder = new TextDecoder();
+	let text = "";
+	let expectReply = false;
+	let empty = 0;
+
+	for (;;) {
+		const packet = parseLegacyPacket(await device.receiveFeatureReport(LEGACY_REPORT_ID));
+
+		if (packet.type === MSG_EMPTY) {
+			// Not ready yet.
+			if (++empty > LEGACY_REPLY_TRIES) {
+				throw new Error(`No reply to ${command}`);
+			}
+			await sleep(LEGACY_REPLY_WAIT_MS);
+			continue;
+		}
+		if (packet.type === MSG_NACK) {
+			throw new Error(`The legacy Cato refused ${command}: ${decoder.decode(packet.payload)}`);
+		}
+		if (packet.type === MSG_ACK_NO_REPLY) {
+			return text;
+		}
+		if (packet.type === MSG_ACK_REPLY) {
+			expectReply = true;
+			continue;
+		}
+		if ((packet.type === MSG_FIRST || packet.type === MSG_MID) && expectReply) {
+			text += decoder.decode(packet.payload, { stream: true });
+			if (packet.remaining <= LEGACY_PAYLOAD) {
+				return text + decoder.decode();
+			}
+			continue;
+		}
+		throw new Error(`Unexpected reply to ${command} (type ${packet.type})`);
+	}
+}
+
+/**
+ * Parses a version, "1.0.0" or "v1.2.3-extra", into { major, minor, patch,
+ * text }, or null.
+ */
+export function parseLegacyVersion(text) {
+	const match = /(\d+)\.(\d+)\.(\d+)/.exec(String(text || ""));
+
+	return match ? { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]),
+			 text: `${match[1]}.${match[2]}.${match[3]}` } : null;
+}
+
+/** Whether a legacy Cato of this version can be told over Bluetooth to restart into USB mode. */
+export function legacyTakesOta(version) {
+	return Boolean(version) && version.major >= LEGACY_OTA_MAJOR;
+}
+
+/**
+ * Asks a legacy Cato its firmware version with "init". Resolves with
+ * { major, minor, patch, text }, or null if it does not answer that (as
+ * firmware before 1.0.0 does not). The device must be open.
+ */
+async function legacyVersion(device) {
+	let reply;
+
+	try {
+		reply = await legacyRequest(device, LEGACY_INIT);
+	} catch {
+		return null;
+	}
+	try {
+		const version = JSON.parse(reply).version;
+
+		if (version && Number.isInteger(version.major)) {
+			return { major: version.major, minor: version.minor | 0, patch: version.patch | 0,
+				 text: `${version.major}.${version.minor | 0}.${version.patch | 0}` };
+		}
+	} catch {
+		// Cut short, or not JSON: the version is near the start, as text.
+	}
+
+	const match = /"major"\s*:\s*(\d+)\s*,\s*"minor"\s*:\s*(\d+)\s*,\s*"patch"\s*:\s*(\d+)/.exec(reply);
+
+	return match ? parseLegacyVersion(`${match[1]}.${match[2]}.${match[3]}`) : null;
+}
+
+/**
+ * Tells a legacy Cato, over Bluetooth, to restart into USB mode: "init"
+ * first, which also gives its version, then "reboot uf2". Firmware before
+ * 1.0.0 does not take these, and is not sent the second: it is upgraded by a
+ * double-tap of its reset button. Resolves with { restarting, version }:
+ * restarting false means it was not told (too old, or no answer to "init").
+ *
+ * It restarts a moment later without answering, so that the command went out
+ * says little: whether it worked shows in the Cato dropping off (see
+ * waitForLegacy).
  */
 export async function sendLegacyToUsbMode(device) {
 	if (!device.opened) {
 		await device.open();
 	}
+
+	let version = null;
+
 	try {
-		await device.sendFeatureReport(LEGACY_REPORT_ID, legacyCommandReport(LEGACY_TO_BOOTLOADER));
-	} catch (err) {
-		// Gone before it could acknowledge: that is the command working.
-		if (err.name !== "NotAllowedError" && err.name !== "NetworkError") {
-			throw err;
+		version = await legacyVersion(device);
+		if (!legacyTakesOta(version)) {
+			return { restarting: false, version };
 		}
+		try {
+			await device.sendFeatureReport(LEGACY_REPORT_ID, legacyCommandReport(LEGACY_TO_BOOTLOADER));
+		} catch (err) {
+			// Gone before it could acknowledge: that is the command working.
+			if (err.name !== "NotAllowedError" && err.name !== "NetworkError") {
+				throw err;
+			}
+		}
+		return { restarting: true, version };
 	} finally {
 		await sleep(300);
 		await device.close().catch(() => {});
@@ -241,6 +395,23 @@ export async function restartSerialIntoUsbMode() {
 }
 
 /**
+ * Whether a serial port is a board in USB mode: the UF2 bootloader shows a
+ * serial port beside its drive, with Seeed's vendor ID (checked on a board
+ * whose drive is AULI-UPDAT: 2886:0045, a serial port and the drive).
+ */
+export function isBootloaderPort(port) {
+	return port.getInfo().usbVendorId === SEEED_VID;
+}
+
+/** The boards in USB mode plugged in now whose serial port the page may see. */
+export async function knownBootloaderPorts() {
+	if (!SERIAL_SUPPORTED) {
+		return [];
+	}
+	return (await navigator.serial.getPorts()).filter(isBootloaderPort);
+}
+
+/**
  * Restarts a board into USB mode without asking anything, which works for one
  * the page has been given access to before. Resolves with the kind found, or
  * null if no such board is plugged in.
@@ -286,21 +457,30 @@ const WRITE_CHUNK = 64 * UF2_BLOCK;
 const POLL_MS = 500;
 
 const DB_NAME = "cato-usb";
-const DB_STORE = "handles";
+const DB_VERSION = 2;
+const DB_STORE = "handles"; // the boards' UF2 drives, chosen for upgrades
+const LEGACY_STORE = "legacy-drives"; // legacy Catos' own drives (AULI_CATO), chosen with pickCatoDrive()
 
-function withStore(mode, action) {
+function withStore(mode, action, storeName = DB_STORE) {
 	return new Promise((resolve, reject) => {
-		const open = indexedDB.open(DB_NAME, 1);
+		const open = indexedDB.open(DB_NAME, DB_VERSION);
 
-		open.onupgradeneeded = () => open.result.createObjectStore(DB_STORE);
+		open.onupgradeneeded = () => {
+			for (const name of [DB_STORE, LEGACY_STORE]) {
+				if (!open.result.objectStoreNames.contains(name)) {
+					open.result.createObjectStore(name);
+				}
+			}
+		};
 		open.onerror = () => reject(open.error);
 		open.onsuccess = () => {
 			const db = open.result;
-			const transaction = db.transaction(DB_STORE, mode);
+			let transaction;
 			let request;
 
 			try {
-				request = action(transaction.objectStore(DB_STORE));
+				transaction = db.transaction(storeName, mode);
+				request = action(transaction.objectStore(storeName));
 			} catch (err) {
 				db.close();
 				reject(err);
@@ -331,9 +511,12 @@ export async function rememberedDrives() {
 	}
 }
 
-/** Forgets every remembered drive. */
+/** Forgets every remembered drive, legacy Catos' included. */
 export function forgetDrives() {
-	return withStore("readwrite", (store) => store.clear()).catch(() => {});
+	return Promise.all([
+		withStore("readwrite", (store) => store.clear()).catch(() => {}),
+		withStore("readwrite", (store) => store.clear(), LEGACY_STORE).catch(() => {}),
+	]);
 }
 
 /** Whether a UF2 file is well formed: whole blocks, each with the magic number. */
@@ -393,6 +576,89 @@ export async function chooseDrive() {
 	}
 	await withStore("readwrite", (store) => store.put(drive, drive.name)).catch(() => {});
 	return drive;
+}
+
+// ------------------------------------------- a legacy Cato's own drive ---
+//
+// A legacy Cato running its firmware is a drive too, AULI_CATO, holding its
+// settings: plugged in but not in USB mode. It is told by its files, and
+// also by its serial port (vendor ID 0205), if the browser was ever allowed it.
+
+export const LEGACY_DRIVE_NAME = "AULI_CATO";
+const LEGACY_USB_VID = 0x0205;
+const LEGACY_DRIVE_MARKERS = ["current_config.json", "boot_out.txt"];
+// Chosen in this visit: looked at even where the browser will not store them.
+const pickedLegacyDrives = new Set();
+
+/** Whether the folder is a legacy Cato's own drive, mounted right now. */
+export async function isLegacyDrive(drive) {
+	for (const name of LEGACY_DRIVE_MARKERS) {
+		try {
+			await drive.getFileHandle(name);
+			return true;
+		} catch {
+			// not this one, or not mounted
+		}
+	}
+	return false;
+}
+
+/** Whether a legacy Cato running its firmware is plugged in, as far as the page may see. */
+export async function legacyOnUsb() {
+	if (SERIAL_SUPPORTED) {
+		try {
+			const ports = await navigator.serial.getPorts();
+
+			if (ports.some((port) => port.getInfo().usbVendorId === LEGACY_USB_VID)) {
+				return true;
+			}
+		} catch {
+			// no serial access: the drives may still tell
+		}
+	}
+	if (!DRIVE_SUPPORTED) {
+		return false;
+	}
+
+	let drives = [];
+
+	try {
+		drives = (await withStore("readonly", (store) => store.getAll(), LEGACY_STORE)) || [];
+	} catch {
+		// not stored: those chosen in this visit still count
+	}
+	for (const drive of [...pickedLegacyDrives, ...drives]) {
+		try {
+			if ((await drive.queryPermission({ mode: "read" })) === "granted" && await isLegacyDrive(drive)) {
+				return true;
+			}
+		} catch {
+			// gone, or no longer allowed
+		}
+	}
+	return false;
+}
+
+/**
+ * Asks the user to choose the Cato's drive and says which it is:
+ * { kind: "bootloader" | "legacy" | "other", drive }. A board's drive and a
+ * legacy Cato's own one are remembered, to be noticed without asking later.
+ * Rejects with an AbortError if nothing was chosen, and with a SecurityError
+ * or NotAllowedError if the browser may not open drives at all.
+ */
+export async function pickCatoDrive() {
+	const drive = await window.showDirectoryPicker({ id: "cato-drive", mode: "readwrite" });
+
+	if (await isBootloaderDrive(drive)) {
+		await withStore("readwrite", (store) => store.put(drive, drive.name)).catch(() => {});
+		return { kind: "bootloader", drive };
+	}
+	if (await isLegacyDrive(drive)) {
+		pickedLegacyDrives.add(drive);
+		await withStore("readwrite", (store) => store.put(drive, drive.name), LEGACY_STORE).catch(() => {});
+		return { kind: "legacy", drive };
+	}
+	return { kind: "other", drive };
 }
 
 /** The first of the drives that is mounted right now, or null. */

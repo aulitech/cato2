@@ -263,8 +263,9 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
 	vertical-align: middle;
 }
 /* With no board connected the tabs are dimmed and cannot be chosen
-   (layout.js), but for those the role in use keeps active then (roles.js). */
-#tabbed.offline #tabs [role="tab"]:not([data-offline="on"]) { opacity: 0.5; pointer-events: none; }
+   (layout.js), but for those the role in use keeps active then (roles.js)
+   and one with a dot on it. */
+#tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { opacity: 0.5; pointer-events: none; }
 #tabbed.offline #panels:not(:has(> .open))::before { content: "Press Connect to scan for Cato devices"; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
@@ -628,6 +629,14 @@ input[type="file"] { width: 100%; }
 #usb-steps { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
 #usb-steps li { margin-bottom: 6px; }
 /* The steps of a legacy Cato's upgrade, each marked as it is reached. */
+#legacy-guide { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; }
+#legacy-guide[hidden] { display: none; }
+#legacy-guide p { margin: 0; }
+#legacy-order { margin: 0; padding-left: 20px; line-height: 1.6; }
+#legacy-order li[data-state="doing"] { color: var(--warn); font-weight: 600; }
+#legacy-order li[data-state="done"] { color: var(--ok); }
+#legacy-order li[data-state="done"]::after { content: " ✓"; }
+#legacy-guide-note { font-size: 13px; }
 #usb-guide { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 #usb-guide li[data-state="doing"] { color: var(--text); font-weight: 600; }
 #usb-guide li[data-state="done"] { color: var(--ok); }
@@ -762,7 +771,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 <p id="unsupported" hidden>
 	This browser has no Web Bluetooth. Use Chrome or Edge on a computer or
 	Android, and open the page from <code>localhost</code> or over HTTPS.
-	The firmware can still be upgraded over USB, under Software.
+	The firmware can still be upgraded over USB, under Upgrade.
 </p>
 
 <div id="workspace">
@@ -1068,7 +1077,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 
 		<section class="card" data-card="firmware">
 			<div class="card-head">
-				<h2>Software</h2>
+				<h2>Upgrade</h2>
 				<span id="firmware-badge" class="note"></span>
 			</div>
 			<div class="card-body">
@@ -1080,6 +1089,22 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 				<div class="row">
 					<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
 					<button id="upgrade-usb" disabled>Upgrade over USB…</button>
+					<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
+					<button id="revert-usb" class="danger developer-hidden" hidden>Revert over USB…</button>
+				</div>
+
+				<!-- A legacy Cato connected over Bluetooth: how to get it onto USB (app.js, legacy guide). -->
+				<div id="legacy-guide" role="region" aria-labelledby="legacy-guide-head" hidden>
+					<p id="legacy-guide-head">Do these three things <strong>in this order</strong>, and in no other:</p>
+					<ol id="legacy-order">
+						<li><strong>First,</strong> double-click the Cato's reset button: two quick presses.</li>
+						<li><strong>Then,</strong> plug the Cato into this computer with a USB cable that carries data.</li>
+						<li><strong>Last,</strong> press <strong>Find the Cato's drive</strong>, choose the drive named <strong>AULI-UPDAT</strong>, and allow access if the browser asks.</li>
+					</ol>
+					<div class="row">
+						<button id="legacy-find" class="primary">Find the Cato's drive…</button>
+					</div>
+					<p id="legacy-guide-note" class="message" aria-live="polite"></p>
 				</div>
 
 				<div id="usb-panel" hidden>
@@ -1123,7 +1148,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					up correctly is undone automatically.</span>
 				</p>
 
-				<details id="firmware-advanced" class="ble-only">
+				<details id="firmware-advanced" class="ble-only developer-hidden">
 					<summary>Advanced</summary>
 					<div class="card-body">
 						<div>
@@ -1177,7 +1202,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 						<label for="role-console">Console</label>
 						<input id="role-console" type="checkbox">
 					</div>
-					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is dimmed and cannot be opened while no board is connected. Software starts unticked, so a new role can upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the board.</p>
+					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is dimmed and cannot be opened while no board is connected: untick that for Upgrade to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the board.</p>
 					<div class="row">
 						<button id="role-save" class="primary" type="submit">Add role</button>
 						<button id="role-cancel" type="button" hidden>Cancel</button>
@@ -1288,7 +1313,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, and adds the Roles tab.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Advanced on the Upgrade tab (installing your own build, the board's images), and adds the Roles tab.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>
@@ -1368,12 +1393,12 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 		</div>
 		<div>
 			<h3>Upgrading the firmware</h3>
-			<p>The Software tab says whether the board is up to date. Settings and paired devices are kept.</p>
+			<p>The Upgrade tab says whether the board is up to date. Settings and paired devices are kept.</p>
 			<ul>
-				<li><strong>Upgrade over Bluetooth</strong> works on a connected board.</li>
-				<li><strong>Upgrade over USB</strong> works on any board plugged into this computer. The first time, the browser asks you to pick the board, and then its drive, named XIAO-SENSE or AULI-UPDAT. After that one press does it all.</li>
-				<li>If the board does not switch to its drive by itself, double-tap its reset button.</li>
-				<li>A legacy Cato (one with the earlier firmware) can only be upgraded over USB. It has to be connected to this computer both ways: over Bluetooth, which is how the page tells it to restart, and by a USB cable, where its drive then appears. <strong>Connect</strong> to it as to any board (the page says it is a legacy Cato and leaves the tabs off), then press <strong>Upgrade over USB</strong> and follow the steps shown. If it does not restart by itself, double-tap its reset button.</li>
+				<li><strong>Upgrade over Bluetooth</strong> shows while a connected board can take the latest firmware that way and does not have it yet.</li>
+				<li><strong>Upgrade over USB</strong> shows when a board in USB mode is plugged into this computer and the page can see its drive, named XIAO-SENSE or AULI-UPDAT. To put a board in USB mode, double-tap its reset button. Then press it.</li>
+				<li>A legacy Cato (one with the earlier firmware) can only be upgraded over USB. When one is connected, the Upgrade tab shows three steps: do them <strong>in that order</strong>. First double-click its reset button, then plug it in by USB, then press <strong>Find the Cato's drive</strong>, choose <strong>AULI-UPDAT</strong> and allow access if the browser asks. If no drive appears, or the browser will not allow it, USB access may be blocked on the computer: ask your IT department.</li>
+				<li>With <strong>Developer mode</strong> on, <strong>Revert over USB</strong> beside it puts a board in USB mode back to the legacy Cato firmware 1.0.1, erasing its settings, paired devices and files.</li>
 				<li>A legacy Cato starts afresh after its upgrade: forget it in the computer's Bluetooth settings and pair again.</li>
 			</ul>
 		</div>
