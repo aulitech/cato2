@@ -33,8 +33,23 @@ int hid_init(void);
 int hid_connected(struct bt_conn *conn);
 void hid_disconnected(struct bt_conn *conn);
 
+/*
+ * battery.c: start measuring the battery, which the Battery Service then
+ * reports. Call before Bluetooth is enabled.
+ */
+int battery_init(void);
+
 /* blink.c: turn the LED off and stop blinking, ahead of power-off. */
 void blink_stop(void);
+
+/*
+ * blink.c: a file transfer is under way and has got to this many bytes. Until
+ * blink_transfer_done(), or until a few seconds pass without another call,
+ * the LED shows the transfer instead of the configured blink: blue, white,
+ * cyan, white, a step for every 3 kB.
+ */
+void blink_transfer(uint32_t bytes);
+void blink_transfer_done(void);
 
 /*
  * imu.c: reset the IMU and apply the saved (or default) configuration. Call
@@ -80,6 +95,12 @@ int files_init(void);
  */
 int files_read(const char *name, void *buf, size_t size, size_t *len);
 int files_write(const char *name, const void *data, size_t len);
+
+/*
+ * link.c: keep the Bluetooth links from sleeping through connection events
+ * while a firmware upgrade or a file transfer is under way.
+ */
+void link_init(void);
 
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);

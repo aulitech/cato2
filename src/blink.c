@@ -3,6 +3,9 @@
  *
  * RGB LED blinker with a shell command to change its rate and pattern.
  * Both values are kept in the settings storage partition across resets.
+ *
+ * While a file transfer is under way the LED shows that instead: see
+ * blink_transfer().
  */
 
 #include <string.h>
@@ -26,6 +29,16 @@ LOG_MODULE_REGISTER(blink, LOG_LEVEL_INF);
 #define PATTERN_HELP \
 	"r g b = red green blue, y c m = yellow cyan magenta, w = white, - = off"
 
+/*
+ * During a file transfer: one step for every TRANSFER_STEP_BYTES, so the
+ * colour changes as fast as the transfer goes, once a second at 3 kB/s. A
+ * transfer that says nothing for TRANSFER_QUIET_MS is taken to be over, in
+ * case its end is never reported.
+ */
+#define TRANSFER_PATTERN    "bwcw"
+#define TRANSFER_STEP_BYTES (3 * 1024)
+#define TRANSFER_QUIET_MS   6000
+
 #define RED   BIT(0)
 #define GREEN BIT(1)
 #define BLUE  BIT(2)
@@ -41,6 +54,11 @@ static K_MUTEX_DEFINE(lock);
 static K_SEM_DEFINE(changed, 0, 1);
 static uint32_t rate_ms = RATE_DEFAULT_MS;
 static char pattern[PATTERN_MAX_LEN + 1] = PATTERN_DEFAULT;
+
+/* Guarded by the lock, like the two above. */
+static bool transfer_on;
+static uint32_t transfer_step;
+static int64_t transfer_seen_ms;
 
 /* LEDs lit for one pattern character, or -1 if the character is not valid. */
 static int step_leds(char c)
@@ -148,15 +166,29 @@ static void blink_thread(void *p1, void *p2, void *p3)
 	}
 
 	while (1) {
+		int64_t quiet_ms;
 		uint32_t ms;
 		int lit;
 
 		k_mutex_lock(&lock, K_FOREVER);
-		if (step >= strlen(pattern)) {
+		quiet_ms = k_uptime_get() - transfer_seen_ms;
+		if (transfer_on && quiet_ms >= TRANSFER_QUIET_MS) {
+			/* Its end was never reported. */
+			transfer_on = false;
 			step = 0;
 		}
-		lit = step_leds(pattern[step]);
-		ms = rate_ms;
+		if (transfer_on) {
+			/* Until the transfer moves on, ends or goes quiet. */
+			lit = step_leds(TRANSFER_PATTERN[transfer_step %
+							 (sizeof(TRANSFER_PATTERN) - 1)]);
+			ms = TRANSFER_QUIET_MS - quiet_ms;
+		} else {
+			if (step >= strlen(pattern)) {
+				step = 0;
+			}
+			lit = step_leds(pattern[step]);
+			ms = rate_ms;
+		}
 		k_mutex_unlock(&lock);
 
 		ARRAY_FOR_EACH(leds, i) {
@@ -165,7 +197,10 @@ static void blink_thread(void *p1, void *p2, void *p3)
 
 		step++;
 		if (k_sem_take(&changed, K_MSEC(ms)) == 0) {
-			/* New rate or pattern: start over. */
+			/*
+			 * New rate or pattern, or a transfer has moved or ended:
+			 * the configured blink starts over.
+			 */
 			step = 0;
 		}
 	}
@@ -173,6 +208,29 @@ static void blink_thread(void *p1, void *p2, void *p3)
 
 K_THREAD_DEFINE(blink_tid, 2048, blink_thread, NULL, NULL, NULL,
 		K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
+
+void blink_transfer(uint32_t bytes)
+{
+	k_mutex_lock(&lock, K_FOREVER);
+	transfer_on = true;
+	transfer_step = bytes / TRANSFER_STEP_BYTES;
+	transfer_seen_ms = k_uptime_get();
+	k_mutex_unlock(&lock);
+	k_sem_give(&changed);
+}
+
+void blink_transfer_done(void)
+{
+	bool was_on;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	was_on = transfer_on;
+	transfer_on = false;
+	k_mutex_unlock(&lock);
+	if (was_on) {
+		k_sem_give(&changed);
+	}
+}
 
 void blink_stop(void)
 {

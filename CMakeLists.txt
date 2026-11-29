@@ -13,6 +13,7 @@ project(xiao_nrf52840_sense_plus)
 
 target_sources(app PRIVATE
   src/main.c
+  src/battery.c
   src/ble_shell.c
   src/blink.c
   src/bonds.c
@@ -20,5 +21,10 @@ target_sources(app PRIVATE
   src/files.c
   src/hid.c
   src/imu.c
+  src/link.c
   src/sleep.c
 )
+
+# MCUmgr's Bluetooth transport calls bt_gatt_notify_cb() through src/link.c,
+# which see.
+zephyr_ld_options(-Wl,--wrap=bt_gatt_notify_cb)

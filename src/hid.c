@@ -1500,10 +1500,12 @@ static void print_link(struct bt_conn *conn, void *user_data)
 		return;
 	}
 
-	shell_print(sh, "link: interval %u.%02u ms, %s, MTU %u",
+	shell_print(sh, "link: interval %u.%02u ms, latency %u, %s, MTU %u, packets %u out %u in",
 		    info.le.interval_us / 1000, (info.le.interval_us % 1000) / 10,
+		    info.le.latency,
 		    info.le.phy->tx_phy == BT_GAP_LE_PHY_2M ? "2M" : "1M",
-		    bt_gatt_get_mtu(conn));
+		    bt_gatt_get_mtu(conn),
+		    info.le.data_len->tx_max_len, info.le.data_len->rx_max_len);
 }
 
 static void axis_name(int8_t axis, char name[3])

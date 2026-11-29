@@ -201,33 +201,51 @@ static void set_serial_number(void)
 
 /*
  * Both shells prompt with the board's name, so it is plain which board
- * answers. A shell that is busy refuses the change: the USB one is, from boot
- * until a terminal opens its port. So it is tried again until both have it.
+ * answers. A shell that is busy refuses the change, after making the caller
+ * wait for it: the USB one is busy from boot until a terminal opens its port,
+ * which on a board running from its battery is never. So it is tried again
+ * until both have it, and from a thread of its own. (It used to be tried from
+ * the system work queue, which the Bluetooth stack does its sending on: every
+ * try held that up for as long as the shell made it wait.)
  */
-static void prompt_work_handler(struct k_work *work);
-static K_WORK_DELAYABLE_DEFINE(prompt_work, prompt_work_handler);
+#define PROMPT_RETRY_MS 500
 
+static K_SEM_DEFINE(prompt_stale, 0, 1);
+
+/* The name has changed, or the shells have just started. */
 static void update_prompt(void)
 {
-	char prompt[CONFIG_BT_DEVICE_NAME_MAX + sizeof(":~$ ")];
-	int err;
-
-	snprintk(prompt, sizeof(prompt), "%s:~$ ", bt_get_name());
-
-	err = ble_shell_set_prompt(prompt);
-	if (IS_ENABLED(CONFIG_SHELL_BACKEND_SERIAL) &&
-	    shell_prompt_change(shell_backend_uart_get_ptr(), prompt) != 0) {
-		err = -EBUSY;
-	}
-	if (err) {
-		k_work_reschedule(&prompt_work, K_MSEC(500));
-	}
+	k_sem_give(&prompt_stale);
 }
 
-static void prompt_work_handler(struct k_work *work)
+static void prompt_thread(void *p1, void *p2, void *p3)
 {
-	update_prompt();
+	char prompt[CONFIG_BT_DEVICE_NAME_MAX + sizeof(":~$ ")];
+	bool ble_done = true;
+	bool usb_done = true;
+
+	while (1) {
+		/* Asked again while still trying: start over with the new name. */
+		if (k_sem_take(&prompt_stale, ble_done && usb_done ? K_FOREVER
+								   : K_MSEC(PROMPT_RETRY_MS)) == 0) {
+			ble_done = false;
+			usb_done = !IS_ENABLED(CONFIG_SHELL_BACKEND_SERIAL);
+		}
+
+		snprintk(prompt, sizeof(prompt), "%s:~$ ", bt_get_name());
+		if (!ble_done) {
+			ble_done = ble_shell_set_prompt(prompt) == 0;
+		}
+#if defined(CONFIG_SHELL_BACKEND_SERIAL)
+		if (!usb_done) {
+			usb_done = shell_prompt_change(shell_backend_uart_get_ptr(), prompt) == 0;
+		}
+#endif
+	}
 }
+
+K_THREAD_DEFINE(prompt_tid, 1024, prompt_thread, NULL, NULL, NULL,
+		K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
 
 /*
  * A board that has not been named is Cato_xxxx, the last four digits of its
@@ -592,8 +610,11 @@ int main(void)
 	}
 
 	imu_init();
+	/* The board works without its battery level: the failure is logged there. */
+	(void)battery_init();
 	/* The board works without its files: the failure is logged there. */
 	(void)files_init();
+	link_init();
 
 	k_work_init(&adv_work, adv_work_handler);
 	k_work_init_delayable(&security_timeout_work, security_timeout_handler);
