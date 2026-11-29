@@ -321,8 +321,8 @@ Cato_1A2B:~$ hid mouse move 50 -20
 `hid` also lists, for each connected device, the connection interval, radio
 mode, MTU and radio packet lengths it negotiated.
 
-**Air mouse** (called **Pointer** in MyCato, where it goes on and off with
-the Mouse report). With the mouse report enabled and `hid air on`, turning the
+**Air mouse** (called **Pointer** in MyCato, where it has a tab of its own
+and goes on and off with the Mouse report on the HID tab). With the mouse report enabled and `hid air on`, turning the
 board moves the pointer, like a presentation remote. A hundred times a second
 the gyroscope's turn rates, with its zero offset removed, become relative
 mouse movement:
@@ -493,12 +493,28 @@ connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press **Connect**.
 
 The page is laid out as tabs, one for each part of the board (General, Blink,
-IMU, Paired devices, Sleep, Mouse and keyboard, Files, Firmware upgrade). One shows
-at a time, and dragging a tab sideways changes the order. The Orientation
-view is not a tab: **Orientation** in the top row shows it in a translucent
+IMU, Connections, Sleep, HID, Pointer, Files, Software). One shows
+at a time, and dragging a tab sideways changes the order. The tabs stay in
+one row, which scrolls sideways when the window is too narrow for them. With
+no board connected the tabs are dimmed and cannot be opened, but for those
+the role in use keeps active then: with "Full access" that is Software, which
+upgrades over USB without a connection, and Roles. The Orientation
+view is not a tab: **Orientation** in the top row, there while a board is
+connected, shows it in a translucent
 panel that floats over the page and stays on top of it. Drag the panel by its
 heading and size it by its corner; both are remembered. The board streams its
 orientation only while the panel is showing.
+
+**Roles** decide how much of the app a person gets. A role says for each tab
+(the Roles tab among them) whether it is hidden, read only, or read and
+write, and whether it is active only when a board is connected, which is how
+a new role starts for every tab but Software; and whether the console is
+there. With Developer mode on (Settings), the Roles tab adds, changes and
+deletes roles; the role in use is chosen under Settings, and "Full access" is
+always there. On a read-only tab everything still shows and refreshes, and
+nothing can be changed. Roles are kept in the browser and shape the page
+only: anyone can choose another role in Settings, a role with the console can
+type any command, and the board itself knows nothing of them.
 
 The console is a drawer: the buttons in its heading dock it left, at the
 bottom or right, open it in a window of its own, or hide it. **Console** at
@@ -535,7 +551,7 @@ the VS Code serial terminal or `screen`.
 
 ## Firmware upgrade
 
-MyCato's **Firmware upgrade** card says whether the board already has the most
+MyCato's **Software** tab says whether the board already has the most
 recent build of `main` (see [Published builds](#published-builds)) and
 installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new board or one that does not accept the Bluetooth upgrade. A
@@ -695,7 +711,7 @@ when its own files do:
 The patch number goes up with every commit to `preview` that changes that
 part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what
-`firmware.json` and the Firmware upgrade card report; MyCato's is shown under
+`firmware.json` and the Software tab report; MyCato's is shown under
 **About** and names the cache of the installed app, so a new version replaces
 the old one's files.
 

@@ -47,6 +47,7 @@ function initTabs(layout, persist) {
 	const tablist = document.createElement("div");
 	const panels = document.createElement("div");
 	const tabs = new Map(); // section name -> its tab
+	let live = true; // a board is connected: see setLive()
 
 	tabbed.id = "tabbed";
 	tablist.id = "tabs";
@@ -61,7 +62,14 @@ function initTabs(layout, persist) {
 		persist();
 	};
 
+	// With no board connected (see setLive) only the tabs the role in use
+	// keeps active then can be chosen: roles.js marks them.
+	const activeOffline = (tab) => tab.dataset.offline === "on";
+
 	function select(name, focus = false) {
+		if (!live && !activeOffline(tabs.get(name))) {
+			return;
+		}
 		for (const [other, tab] of tabs) {
 			const selected = other === name;
 
@@ -71,10 +79,76 @@ function initTabs(layout, persist) {
 			if (selected && focus) {
 				tab.focus();
 			}
+			if (selected) {
+				tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+			}
 		}
 		layout.tab = name;
 		persist();
 	}
+
+	// With no board connected the tabs are dimmed and none of them is chosen
+	// (the "offline" class), but for those the role in use keeps active then.
+	// The tab that was showing comes back with the board.
+
+	/** With no board: shuts the tab showing, unless it is one that stays active. */
+	function settle() {
+		for (const [name, tab] of tabs) {
+			if (tab.getAttribute("aria-selected") === "true" && !(activeOffline(tab) && !tab.hidden)) {
+				tab.setAttribute("aria-selected", "false");
+				$(`panel-${name}`).classList.remove("open");
+			}
+		}
+		// One tab stays reachable from the keyboard: the one showing, or the
+		// first that can be chosen.
+		const stop = [...tablist.children].find((tab) => tab.getAttribute("aria-selected") === "true") ||
+			[...tablist.children].find((tab) => !tab.hidden && activeOffline(tab));
+
+		for (const tab of tablist.children) {
+			tab.tabIndex = tab === stop ? 0 : -1;
+			tab.setAttribute("aria-disabled", String(!activeOffline(tab)));
+		}
+	}
+
+	// The role in use, or what it says of the tabs, has changed.
+	window.addEventListener("roles-applied", () => {
+		if (!live) {
+			settle();
+		}
+	});
+
+	function setLive(value) {
+		if (value === live) {
+			return;
+		}
+		live = value;
+		tabbed.classList.toggle("offline", !live);
+		if (live) {
+			for (const tab of tablist.children) {
+				tab.removeAttribute("aria-disabled");
+			}
+
+			const back = tabs.get(layout.tab);
+			const first = [...tablist.children].find((tab) => !tab.hidden);
+
+			// Not one the role in use hides (roles.js).
+			if (back && !back.hidden) {
+				select(layout.tab);
+			} else if (first) {
+				select(first.dataset.tab);
+			}
+			return;
+		}
+		settle();
+	}
+
+	// A wheel that only turns up and down moves the row sideways.
+	tablist.addEventListener("wheel", (event) => {
+		if (tablist.scrollWidth > tablist.clientWidth && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+			event.preventDefault();
+			tablist.scrollLeft += event.deltaY;
+		}
+	}, { passive: false });
 
 	for (const card of sections) {
 		const name = card.dataset.card;
@@ -192,6 +266,8 @@ function initTabs(layout, persist) {
 	new MutationObserver(() => {
 		tabs.get("firmware").classList.toggle("flagged", /available|found/i.test(badge.textContent));
 	}).observe(badge, { childList: true, characterData: true, subtree: true });
+
+	return { setLive };
 }
 
 // ---------------------------------------------------------------- Console ---
@@ -199,7 +275,8 @@ function initTabs(layout, persist) {
 /**
  * @param term       the page's terminal
  * @param sendInput  (string) => void, what is typed in the popped-out console
- * @returns { output(bytes|string), clear() } to be told of everything shown
+ * @returns { output(bytes|string), clear(), setConnected(boolean) }: to be told
+ *          of everything shown, and of a board connecting or going
  */
 export function initLayout({ term, sendInput }) {
 	const layout = load();
@@ -219,7 +296,10 @@ export function initLayout({ term, sendInput }) {
 	}
 	layout.open = layout.open !== false;
 
-	initTabs(layout, persist);
+	const tabs = initTabs(layout, persist);
+
+	// The page starts with no board connected.
+	tabs.setLive(false);
 
 	const poppedOut = () => Boolean(popup && !popup.closed);
 
@@ -408,5 +488,7 @@ export function initLayout({ term, sendInput }) {
 			}
 		},
 		clear,
+		/** Whether a board is connected: without one no tab is chosen. */
+		setConnected: tabs.setLive,
 	};
 }

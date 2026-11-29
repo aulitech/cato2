@@ -317,6 +317,7 @@ export function initOrientation({ setForward }) {
 	const panel = $("orientation-panel");
 	const head = $("orientation-head");
 	let open = false;
+	let reopen = false; // closed by a disconnection, not by the user
 	let source = null; // the characteristic, while connected to firmware that has it
 	let supported = true;
 	let streaming = false;
@@ -557,6 +558,16 @@ export function initOrientation({ setForward }) {
 			streaming = false;
 			if (!connected) {
 				forward = null;
+			}
+			// The button, and with it the panel, is only there with a board:
+			// a panel that was showing comes back when the board does.
+			toggle.hidden = !connected;
+			if (!connected && open) {
+				reopen = true;
+				setOpen(false);
+			} else if (connected && reopen) {
+				reopen = false;
+				setOpen(true);
 			}
 			showState();
 			if (source) {

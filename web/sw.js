@@ -23,6 +23,7 @@ const FILES = [
 	"model.js",
 	"cato.stl",
 	"orientation.js",
+	"roles.js",
 	"shell.js",
 	"smp.js",
 	"usb.js",

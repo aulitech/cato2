@@ -11,6 +11,7 @@ import { ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
 import { initLayout } from "./layout.js";
+import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
@@ -199,6 +200,9 @@ initMenu({
 		];
 	},
 });
+
+// Which tabs the role chosen in Settings shows, and which it may change.
+initRoles();
 
 function consoleWrite(data) {
 	term.write(data);
@@ -1269,17 +1273,37 @@ function log(text, kind = "") {
 	line.scrollIntoView({ block: "nearest" });
 }
 
+/**
+ * The state of the connection, beside the board's name. Being disconnected
+ * is not put in words, nor is trying to reconnect: the Connect button says
+ * the one, and an amber dot alone the other.
+ */
 function setStatus(kind, text) {
+	const quiet = text === "Disconnected" || text === "Reconnecting…";
+
 	ui.status.dataset.state = kind;
-	ui.status.textContent = text;
+	ui.status.textContent = quiet ? "" : text;
+	if (text === "Reconnecting…") {
+		ui.status.title = "Trying to reconnect";
+		ui.status.setAttribute("aria-label", "Trying to reconnect");
+	} else {
+		ui.status.title = "";
+		ui.status.removeAttribute("aria-label");
+	}
 }
 
 function updateControls() {
 	const connected = Boolean(state.smpChar);
 
-	ui.connect.textContent = connected || state.legacyLink ? "Disconnect"
-		: state.reconnect ? "Stop" : "Connect";
-	ui.connect.title = state.reconnect ? "Stop trying to reconnect" : "";
+	// One button, two states: Connect, and Disconnect for as long as there is
+	// a connection or one is being won back.
+	const on = connected || state.legacyLink || Boolean(state.reconnect);
+
+	ui.connect.textContent = on ? "Disconnect" : "Connect";
+	ui.connect.classList.toggle("primary", !on);
+	ui.connect.classList.toggle("disconnect", on);
+	ui.connect.setAttribute("aria-pressed", String(on));
+	ui.connect.title = state.reconnect && !connected && !state.legacyLink ? "Stop trying to reconnect" : "";
 	ui.connect.disabled = state.busy;
 	ui.refresh.disabled = !connected || state.busy;
 	ui.file.disabled = state.busy;
@@ -1304,6 +1328,12 @@ function updateControls() {
 	ui.usbFindLegacy.disabled = state.busy;
 	ui.usbFind.disabled = state.busy;
 	ui.usbDrive.disabled = state.busy;
+	// The console has nothing to talk to without a board: it and its button
+	// are dimmed (index.html).
+	document.body.classList.toggle("no-board", !connected);
+	// The tabs are for a board that is there: also while an upgrade waits for
+	// it to restart, which the Software tab is showing the progress of.
+	layout.setConnected(connected || state.legacyLink || state.busy);
 	// No shell commands while an upgrade has the link busy.
 	controls.setConnected(connected && !state.busy);
 	files.setConnected(connected);
