@@ -5,9 +5,11 @@
 // legacy Catos), and writes firmware onto that drive. Works without Bluetooth, and for a board that has never
 // run this firmware.
 //
-//   legacy Cato     (the z_cato firmware) is a USB HID device. It takes text
-//                   commands in feature reports, one of which restarts it
-//                   into the bootloader. Reached with WebHID.
+//   legacy Cato     (the z_cato firmware) takes text commands in HID feature
+//                   reports over Bluetooth, one of which restarts it into the
+//                   bootloader. Reached with WebHID, which sees Bluetooth HID
+//                   devices too. It has to be plugged in as well, for the
+//                   bootloader's drive to appear.
 //   this firmware   has a USB serial console whose shell has a "bootloader"
 //                   command. Reached with Web Serial.
 //   the bootloader  a board already in USB mode also has a serial port, with
@@ -39,6 +41,7 @@ const LEGACY_REPORT_ID = 6; // its command channel
 const LEGACY_REPORT_LENGTH = 244;
 const LEGACY_FIRST_PACKET = 0;
 const LEGACY_TO_BOOTLOADER = "reboot uf2";
+const LEGACY_POLL_MS = 300;
 
 /**
  * A legacy Cato command as its feature report: 0x00, 0xFF, the packet type,
@@ -54,44 +57,106 @@ export function legacyCommandReport(command) {
 	return report;
 }
 
-/** Legacy Catos this page has been given access to before and are plugged in. */
-export async function knownLegacyDevices() {
-	if (!HID_SUPPORTED) {
-		return [];
-	}
-	return (await navigator.hid.getDevices()).filter((device) =>
-		LEGACY_FILTERS.some((filter) =>
-			device.vendorId === filter.vendorId && device.productId === filter.productId));
+/**
+ * A legacy Cato is reached over Bluetooth: it is a Bluetooth HID device, and
+ * these are the IDs it gives there. (Plugged in, it is a serial port and a
+ * disk with other IDs, and takes no commands.)
+ */
+function isLegacy(device) {
+	return LEGACY_FILTERS.some((filter) =>
+		device.vendorId === filter.vendorId && device.productId === filter.productId);
+}
+
+/** Whether a HID device has the legacy command channel among its reports. */
+function hasCommandChannel(device) {
+	return (device.collections || []).some(function has(collection) {
+		return (collection.featureReports || []).some((report) => report.reportId === LEGACY_REPORT_ID) ||
+			(collection.children || []).some(has);
+	});
 }
 
 /**
- * Restarts a legacy Cato into USB mode. Uses one the page has been given
- * access to before, or else asks the user to pick it. Resolves false if none
- * was picked.
+ * The legacy Catos connected to this computer that the page has been given
+ * access to before, one entry for each: { name, device }. The browser may
+ * show one Cato as several HID devices; the one with the command channel
+ * stands for it.
  */
-export async function restartLegacyIntoUsbMode() {
-	const known = await knownLegacyDevices();
-	const [device] = known.length
-		? known
-		: await navigator.hid.requestDevice({ filters: LEGACY_FILTERS });
-
-	if (!device) {
-		return false;
+export async function knownLegacyCatos() {
+	if (!HID_SUPPORTED) {
+		return [];
 	}
+
+	const catos = new Map();
+
+	for (const device of (await navigator.hid.getDevices()).filter(isLegacy)) {
+		const name = device.productName || "Legacy Cato";
+
+		if (!catos.has(name) || (hasCommandChannel(device) && !hasCommandChannel(catos.get(name)))) {
+			catos.set(name, device);
+		}
+	}
+	return [...catos].map(([name, device]) => ({ name, device }));
+}
+
+/** Whether a legacy Cato of this name is connected and known to the page. */
+export async function legacyConnected(name) {
+	return (await knownLegacyCatos().catch(() => [])).some((cato) => cato.name === name);
+}
+
+/**
+ * Has the user pick a legacy Cato in the browser's list. Needs a click just
+ * before. Resolves with { name, device }, or null if none was picked.
+ */
+export async function chooseLegacyCato() {
+	const picked = await navigator.hid.requestDevice({ filters: LEGACY_FILTERS });
+
+	if (!picked.length) {
+		return null;
+	}
+
+	const device = picked.find(hasCommandChannel) || picked[0];
+
+	return { name: device.productName || "Legacy Cato", device };
+}
+
+/**
+ * Tells a legacy Cato, over Bluetooth, to restart into USB mode. It restarts
+ * a moment later without answering, so that the command went out says little:
+ * whether it worked shows in the Cato dropping off (see waitForLegacy).
+ */
+export async function sendLegacyToUsbMode(device) {
 	if (!device.opened) {
 		await device.open();
 	}
 	try {
 		await device.sendFeatureReport(LEGACY_REPORT_ID, legacyCommandReport(LEGACY_TO_BOOTLOADER));
 	} catch (err) {
-		// It restarts a moment after the command and may never acknowledge it.
+		// Gone before it could acknowledge: that is the command working.
 		if (err.name !== "NotAllowedError" && err.name !== "NetworkError") {
 			throw err;
 		}
+	} finally {
+		await sleep(300);
+		await device.close().catch(() => {});
 	}
-	await sleep(300);
-	await device.close().catch(() => {});
-	return true;
+}
+
+/**
+ * Waits for a legacy Cato to be connected (present true) or gone (false).
+ * Resolves true if it got there within the timeout.
+ */
+export async function waitForLegacy(name, present, timeout) {
+	const deadline = Date.now() + timeout;
+
+	for (;;) {
+		if (await legacyConnected(name) === present) {
+			return true;
+		}
+		if (Date.now() >= deadline) {
+			return false;
+		}
+		await sleep(LEGACY_POLL_MS);
+	}
 }
 
 // --------------------------------------------- this firmware, bootloader ---
@@ -181,10 +246,6 @@ export async function restartSerialIntoUsbMode() {
  * null if no such board is plugged in.
  */
 export async function restartKnownIntoUsbMode() {
-	if ((await knownLegacyDevices().catch(() => [])).length) {
-		await restartLegacyIntoUsbMode();
-		return KIND_LEGACY;
-	}
 	if (!SERIAL_SUPPORTED) {
 		return null;
 	}
@@ -363,6 +424,23 @@ async function waitForDriveGone(drive, timeout) {
 
 	while (await isBootloaderDrive(drive)) {
 		if (Date.now() >= deadline) {
+			return false;
+		}
+		await sleep(POLL_MS);
+	}
+	return true;
+}
+
+/**
+ * Watches that the drive stays away for a time. A board that has taken a file
+ * and cannot start what is in it comes back as the drive. Resolves false if
+ * it did.
+ */
+export async function driveStaysGone(drive, time) {
+	const deadline = Date.now() + time;
+
+	while (Date.now() < deadline) {
+		if (await isBootloaderDrive(drive)) {
 			return false;
 		}
 		await sleep(POLL_MS);

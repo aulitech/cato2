@@ -41,6 +41,9 @@
  *  - Leftovers do not last. What an interrupted upload or write left behind is
  *    removed when the board starts.
  *
+ * While a transfer over Bluetooth is under way the LED shows it, in place of
+ * the configured blink (blink_transfer() in blink.c).
+ *
  * LittleFS itself survives power loss and spreads wear. The flash chip sleeps
  * (deep power-down) whenever it has been idle for a moment.
  */
@@ -149,6 +152,7 @@ static bool transfer_uses(const char *file)
 	if (k_uptime_get() - transfer.last_ms > TRANSFER_STALE_MS) {
 		/* Abandoned: MCUmgr has closed its file by now. */
 		transfer.active = false;
+		blink_transfer_done();
 		return false;
 	}
 	return strcmp(transfer.file, file) == 0;
@@ -359,9 +363,34 @@ static enum mgmt_cb_return transfer_begin(const struct fs_mgmt_file_access *acce
 	transfer.upload = upload;
 	strcpy(transfer.file, file);
 	transfer.last_ms = k_uptime_get();
+	/* With the lock held, so that it cannot come after the end of this transfer. */
+	blink_transfer(0);
 	k_mutex_unlock(&lock);
 
 	return MGMT_CB_OK;
+}
+
+/*
+ * With the lock held: how far into its file the transfer has got. MCUmgr
+ * does not say, so LittleFS is asked: the transfer's file is the one file
+ * open, since everything else here opens and closes its files with the lock
+ * held. False if MCUmgr has closed it already.
+ */
+static bool transfer_position(uint32_t *bytes)
+{
+	bool found = false;
+
+	k_mutex_lock(&lfs_data.mutex, K_FOREVER);
+	for (struct lfs_mlist *open = lfs_data.lfs.mlist; open != NULL; open = open->next) {
+		if (open->type == LFS_TYPE_REG) {
+			*bytes = ((lfs_file_t *)open)->pos;
+			found = true;
+			break;
+		}
+	}
+	k_mutex_unlock(&lfs_data.mutex);
+
+	return found;
 }
 
 static enum mgmt_cb_return on_file_access(uint32_t event, enum mgmt_cb_return prev_status,
@@ -375,6 +404,7 @@ static enum mgmt_cb_return on_file_access(uint32_t event, enum mgmt_cb_return pr
 	/* MGMT_EVT_OP_FS_MGMT_FILE_ACCESS_DONE: all of it sent or received, file closed. */
 	k_mutex_lock(&lock, K_FOREVER);
 	transfer.active = false;
+	blink_transfer_done();
 	k_mutex_unlock(&lock);
 
 	return MGMT_CB_OK;
@@ -390,7 +420,12 @@ static enum mgmt_cb_return on_command_done(uint32_t event, enum mgmt_cb_return p
 	if (command->group == MGMT_GROUP_ID_FS) {
 		k_mutex_lock(&lock, K_FOREVER);
 		if (transfer.active) {
+			uint32_t bytes;
+
 			transfer.last_ms = k_uptime_get();
+			if (transfer_position(&bytes)) {
+				blink_transfer(bytes);
+			}
 		}
 		k_mutex_unlock(&lock);
 	}

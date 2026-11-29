@@ -11,7 +11,9 @@ export const GROUP_OS = 0;
 export const GROUP_IMAGE = 1;
 export const GROUP_FS = 8;
 
+export const OS_ECHO = 0;
 export const OS_RESET = 5;
+export const OS_PARAMS = 6; // read: the size and number of the board's SMP buffers
 export const IMAGE_STATE = 0;
 export const IMAGE_UPLOAD = 1;
 export const FS_FILE = 0; // write: a piece of an upload; read: a piece of a download
@@ -192,12 +194,20 @@ export function cborDecode(bytes) {
 
 // ----------------------------------------------------------- SMP frames ----
 
-export function encodePacket(op, group, id, seq, payload = {}) {
+/**
+ * Version 2 of the protocol, for encodePacket(). What it changes is how the
+ * board answers a request it refuses: with the refusing group's own error
+ * code ("err") and whatever else that group adds, where version 1 answers
+ * with a general code ("rc") alone.
+ */
+export const VERSION_2 = 1;
+
+export function encodePacket(op, group, id, seq, payload = {}, version = 0) {
 	const body = cborEncode(payload);
 	const packet = new Uint8Array(HEADER_SIZE + body.length);
 	const view = new DataView(packet.buffer);
 
-	view.setUint8(0, op);
+	view.setUint8(0, (version << 3) | op);
 	view.setUint8(1, 0);
 	view.setUint16(2, body.length);
 	view.setUint16(4, group);

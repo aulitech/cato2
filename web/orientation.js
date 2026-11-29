@@ -2,10 +2,10 @@
 //
 // Orientation viewer: draws the Cato in 3D, turning with the real one (its
 // case from an STL model, see model.js; a plain slab if that cannot be drawn).
-// The viewer is a window of its own (orientation.html), opened from the app's
-// top row. The board notifies its fused orientation as a quaternion 50 times a
-// second (see "orientation stream" in src/hid.c); it is only asked to while
-// that window is open, and the app's page passes each one on to it.
+// The viewer is a translucent panel that floats over the page, shown from the
+// app's top row. The board notifies its fused orientation as a quaternion 50
+// times a second (see "orientation stream" in src/hid.c); it is only asked to
+// while the panel is showing.
 //
 // Around the board is a screen: where the board believes the screen it points
 // at to be, which the pointer (air mouse) needs to know. The user moves it to
@@ -135,14 +135,13 @@ const SCREEN_SPOTS = {
 };
 
 /**
- * The viewer itself, for the page that shows it (orientation.html). It is
- * told what to draw: it has no link to the board.
+ * The viewer itself. It is told what to draw: it has no link to the board.
  *
  * @param setForward  (axis) => void, asks for the screen to be moved to the
  *                    side of the board that axis points out of
  * @returns { sample(q), setState({ live, supported, forward }), setNote(text) }
  */
-export function initOrientationView({ setForward }) {
+function initOrientationView({ setForward }) {
 	const model = $("orientation-model");
 	const note = $("orientation-note");
 	let live = false; // connected to a board whose firmware has the stream
@@ -204,7 +203,7 @@ export function initOrientationView({ setForward }) {
 			if (axis === forward) {
 				return;
 			}
-			// Moved at once; the app puts it back if the board does not take it.
+			// Moved at once, and put back if the board does not take it.
 			forward = axis;
 			showSpots();
 			setForward(axis);
@@ -302,42 +301,63 @@ export function initOrientationView({ setForward }) {
 	};
 }
 
+const STORE_KEY = "cato-orientation";
+const EDGE = 8; // pixels kept between the panel and the edge of the page
+
 /**
- * The app's side of the viewer: opens its window from the Orientation button
- * in the top row, and has the board stream its orientation while that window
- * is open.
+ * The app's side of the viewer: shows and hides its panel from the Orientation
+ * button in the top row, lets the user move and size it, and has the board
+ * stream its orientation while the panel is showing.
  *
  * @param setForward  async (axis) => void, tells the board which of its axes
  *                    points at the screen
  */
 export function initOrientation({ setForward }) {
 	const toggle = $("orientation-toggle");
-	let popup = null;
-	let ready = false; // the window's page has loaded and is listening
+	const panel = $("orientation-panel");
+	const head = $("orientation-head");
+	let open = false;
 	let source = null; // the characteristic, while connected to firmware that has it
 	let supported = true;
 	let streaming = false;
 	let forward = null; // the axis pointing at the screen, once the board has said
+	let place = {}; // left, top, width, height: what the user chose, if anything
 
-	const isOpen = () => Boolean(popup && !popup.closed);
-	const tell = (message) => {
-		if (isOpen() && ready) {
-			popup.postMessage(message, location.origin);
+	try {
+		place = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+	} catch {
+		// Where it opens by default, then.
+	}
+
+	const view = initOrientationView({ setForward: (axis) => moveScreen(axis) });
+	const showState = () => view.setState({ live: Boolean(source), supported, forward });
+
+	function remember() {
+		try {
+			localStorage.setItem(STORE_KEY, JSON.stringify(place));
+		} catch {
+			// Private windows may refuse: it then lasts until reload.
 		}
-	};
-	const tellState = () => tell({
-		type: "orientation-state",
-		live: Boolean(source),
-		supported,
-		forward,
-	});
-	const show = () => toggle.setAttribute("aria-pressed", String(isOpen()));
+	}
+
+	// Puts the panel where the user left it (by default the top right corner,
+	// under the top row), moved as far as it takes to be wholly on the page.
+	function position() {
+		const maxLeft = Math.max(EDGE, window.innerWidth - panel.offsetWidth - EDGE);
+		const maxTop = Math.max(EDGE, window.innerHeight - panel.offsetHeight - EDGE);
+		const under = document.querySelector("header").getBoundingClientRect().bottom + EDGE;
+		const left = Number.isFinite(place.left) ? place.left : maxLeft;
+		const top = Number.isFinite(place.top) ? place.top : under;
+
+		panel.style.left = `${Math.min(Math.max(left, EDGE), maxLeft)}px`;
+		panel.style.top = `${Math.min(Math.max(top, EDGE), maxTop)}px`;
+	}
 
 	function onValue(event) {
 		const q = decodeQuaternion(event.target.value);
 
-		if (q) {
-			tell({ type: "orientation-sample", q });
+		if (q && open) {
+			view.sample(q);
 		}
 	}
 
@@ -358,11 +378,13 @@ export function initOrientation({ setForward }) {
 
 	let syncing = Promise.resolve();
 
-	// Starts or stops the stream to match: wanted while the window is open.
+	// Starts or stops the stream to match: wanted while the panel is showing.
+	// One at a time, each deciding afresh, so quick opening and closing ends
+	// with the stream as the panel is.
 	function sync() {
 		syncing = syncing.then(async () => {
 			const target = source;
-			const wanted = isOpen() && ready;
+			const wanted = open;
 
 			if (!target || streaming === wanted) {
 				return;
@@ -378,10 +400,7 @@ export function initOrientation({ setForward }) {
 				}
 			} catch (err) {
 				if (source === target) {
-					tell({
-						type: "orientation-note",
-						text: `Could not ${wanted ? "start" : "stop"} the stream: ${err.message}`,
-					});
+					view.setNote(`Could not ${wanted ? "start" : "stop"} the stream: ${err.message}`);
 				}
 			}
 		});
@@ -398,61 +417,123 @@ export function initOrientation({ setForward }) {
 		try {
 			await setForward(axis);
 		} catch (err) {
-			// The window has drawn it moved already: put it back.
-			forward = before;
-			tellState();
-			tell({ type: "orientation-note", text: `Could not move the screen: ${err.message}` });
+			// Put it back, unless it has been moved again or the board has said
+			// where it is since.
+			if (forward === axis) {
+				forward = before;
+				showState();
+			}
+			view.setNote(`Could not move the screen: ${err.message}`);
 		}
 	}
 
-	// A window closed without saying so (a crash, a kill) is noticed too.
-	function checkClosed() {
-		if (popup && popup.closed) {
-			popup = null;
-			ready = false;
-			show();
-			sync();
+	// The panel is in the browser's top layer, over everything else on the
+	// page. What enters that layer later is drawn over it, so it is put in
+	// again whenever a dialog opens.
+	function raise() {
+		if (!panel.showPopover) {
+			return; // an older browser: its z-index keeps it over the page
+		}
+		try {
+			if (panel.matches(":popover-open")) {
+				panel.hidePopover();
+			}
+			panel.showPopover();
+		} catch {
+			// Its z-index, then.
 		}
 	}
 
-	toggle.addEventListener("click", () => {
-		if (isOpen()) {
-			popup.focus();
+	function setOpen(value) {
+		open = value;
+		panel.classList.toggle("open", open);
+		toggle.setAttribute("aria-pressed", String(open));
+		if (open) {
+			raise();
+			position();
+		} else if (panel.hidePopover && panel.matches(":popover-open")) {
+			panel.hidePopover();
+		}
+		sync();
+	}
+
+	toggle.addEventListener("click", () => setOpen(!open));
+	$("orientation-close").addEventListener("click", () => setOpen(false));
+	panel.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			setOpen(false);
+			toggle.focus();
+		}
+	});
+
+	// Dragged by its heading.
+	head.addEventListener("pointerdown", (event) => {
+		if (event.button !== 0 || event.target.closest("button")) {
 			return;
 		}
-		ready = false;
-		// Null if the browser blocks it.
-		popup = window.open("orientation.html", "cato-orientation", "popup,width=460,height=600");
-		show();
+
+		const box = panel.getBoundingClientRect();
+		const dx = event.clientX - box.left;
+		const dy = event.clientY - box.top;
+		const move = (moved) => {
+			place.left = moved.clientX - dx;
+			place.top = moved.clientY - dy;
+			position();
+		};
+		const end = () => {
+			head.removeEventListener("pointermove", move);
+			head.removeEventListener("pointerup", end);
+			head.removeEventListener("pointercancel", end);
+			// Where it ended up, not where the pointer went beyond the page.
+			place.left = panel.offsetLeft;
+			place.top = panel.offsetTop;
+			remember();
+		};
+
+		head.setPointerCapture(event.pointerId);
+		head.addEventListener("pointermove", move);
+		head.addEventListener("pointerup", end);
+		head.addEventListener("pointercancel", end);
+		event.preventDefault();
 	});
 
-	window.addEventListener("message", (event) => {
-		if (event.origin !== location.origin || !popup || event.source !== popup) {
+	// Sized by its corner: the browser writes the size chosen into its style.
+	if (Number.isFinite(place.width) && Number.isFinite(place.height)) {
+		panel.style.width = `${place.width}px`;
+		panel.style.height = `${place.height}px`;
+	}
+	new ResizeObserver(() => {
+		const width = parseFloat(panel.style.width);
+		const height = parseFloat(panel.style.height);
+
+		if (!open) {
 			return;
 		}
-
-		const message = event.data || {};
-
-		if (message.type === "orientation-ready") {
-			ready = true;
-			tellState();
-			sync();
-		} else if (message.type === "orientation-forward") {
-			moveScreen(String(message.axis));
-		} else if (message.type === "orientation-closed") {
-			// Closed, or reloaded: a reloaded page says it is ready again.
-			ready = false;
-			sync();
-			setTimeout(checkClosed, 200);
+		if (Number.isFinite(width) && Number.isFinite(height) &&
+		    (width !== place.width || height !== place.height)) {
+			place.width = width;
+			place.height = height;
+			remember();
+		}
+		position();
+	}).observe(panel);
+	window.addEventListener("resize", () => {
+		if (open) {
+			position();
 		}
 	});
-	setInterval(checkClosed, 1000);
-	window.addEventListener("pagehide", () => {
-		if (popup) {
-			popup.close();
+
+	const dialogs = new MutationObserver((changes) => {
+		if (open && changes.some((change) => change.target.open)) {
+			raise();
 		}
 	});
-	show();
+
+	for (const dialog of document.querySelectorAll("dialog")) {
+		dialogs.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+	}
+
+	showState();
 
 	return {
 		/**
@@ -461,7 +542,7 @@ export function initOrientation({ setForward }) {
 		 */
 		showForward(axis) {
 			forward = axis in SCREEN_SPOTS ? axis : null;
-			tellState();
+			showState();
 		},
 		/**
 		 * Call with the orientation characteristic after connecting (null if
@@ -477,7 +558,7 @@ export function initOrientation({ setForward }) {
 			if (!connected) {
 				forward = null;
 			}
-			tellState();
+			showState();
 			if (source) {
 				source.addEventListener("characteristicvaluechanged", onValue);
 				sync();
