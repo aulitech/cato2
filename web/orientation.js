@@ -81,6 +81,8 @@ export function cssAxes(r) {
 	];
 }
 
+const boardToCss = (r) => [r[0], r[2].map((v) => -v), r[1].map((v) => -v)];
+
 export function cssMatrix(r) {
 	const m = cssAxes(r);
 
@@ -168,7 +170,7 @@ function initOrientationView({ setForward }) {
 				: Promise.reject(new Error(`cato.stl: ${response.status}`))))
 			.then((buffer) => {
 				view.setGeometry(parseStl(buffer));
-				view.draw(tilted(cssAxes(shown)));
+				view.draw(tilted(boardToCss(shown)));
 				scene.classList.add("has-model");
 			})
 			.catch((err) => console.warn("No 3D model, drawing a slab:", err.message));
@@ -232,7 +234,7 @@ function initOrientationView({ setForward }) {
 		placeSpots(rotation);
 		shown = rotation;
 		if (view) {
-			view.draw(tilted(cssAxes(rotation)));
+			view.draw(tilted(boardToCss(rotation)));
 		}
 		$("orientation-roll").textContent = `${roll.toFixed(0)}°`;
 		$("orientation-pitch").textContent = `${pitch.toFixed(0)}°`;
