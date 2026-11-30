@@ -60,6 +60,29 @@ int imu_init(void);
 /* One reading with the current ranges: acceleration in g, rotation in deg/s. */
 int imu_sample(float accel_g[3], float gyro_dps[3]);
 
+/*
+ * imu.c: which way up the board is, from the IMU's 6D orientation detection:
+ * the axis direction within 30 degrees of straight up, or none while the
+ * board is between positions. Kept up to date by the IMU's INT1 interrupt.
+ * The numbers are those of the HID feature report (hid.c) and of the web
+ * app's orientation stream.
+ */
+enum imu_face {
+	IMU_FACE_UNKNOWN,
+	IMU_FACE_X_UP,
+	IMU_FACE_X_DOWN,
+	IMU_FACE_Y_UP,
+	IMU_FACE_Y_DOWN,
+	IMU_FACE_Z_UP,
+	IMU_FACE_Z_DOWN,
+};
+
+int imu_6d_face(void);
+/* The chip's position bits as read (D6D_SRC: ZH ZL YH YL XH XL). */
+uint8_t imu_6d_bits(void);
+/* "+z up" and the like; "none" for IMU_FACE_UNKNOWN. */
+const char *imu_face_name(int face);
+
 /* Put the accelerometer and gyroscope in power-down. */
 int imu_power_down(void);
 

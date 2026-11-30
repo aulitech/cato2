@@ -192,8 +192,21 @@ until the board is removed ("forgotten") in their Bluetooth settings.
 ### IMU
 
 `imu` shows the accelerometer and gyroscope configuration and `imu read` takes
-one reading of acceleration, rotation rate and temperature (`accel` reads the
-accelerometer alone).
+one reading of acceleration, rotation rate and temperature, and gives the 6D
+position (`accel` reads the accelerometer alone).
+
+**6D position.** The IMU's 6D orientation detection is always on, whatever
+configuration is applied: it tells which of the six axis directions points
+up, within 30 degrees of vertical (`+z up` with the board flat, components
+up), and raises INT1 (P0.11) when that changes. The firmware reads the
+position then and only then, plus once a quarter second after start-up, since
+the chip interrupts only on a change. Between positions it keeps none
+(`6d    none`); it moves to a new one as soon as another axis points up. INT1
+is latched and taken as a level, and is handed back to the motion wake-up
+before the board sleeps. The position is in `imu read`, the HID feature
+report 6, and the orientation stream, and MyCato shows it as **Up** in the IMU
+tab and the Orientation panel. It needs the accelerometer running: with its
+rate set to 0 the position stays as it was.
 
 ```
 Cato_1A2B:~$ imu
@@ -274,6 +287,7 @@ two more devices can still connect for the console and OTA.
 | 3 Accelerometer | HID Sensor *Accelerometer 3D*: X, Y, Z in thousandths of a g |
 | 4 Gyroscope | HID Sensor *Gyrometer 3D*: X, Y, Z in tenths of a degree per second |
 | 5 Orientation | HID Sensor *Device Orientation*: quaternion x, y, z, w, scaled by 10000 |
+| 6 6D position | feature report only, vendor-defined (usage page `0xFF00`), read only: the 6D position (0 none, 1 +X up, 2 −X up, 3 +Y up, 4 −Y up, 5 +Z up, 6 −Z up), then the chip's position bits (`D6D_SRC`: ZH ZL YH YL XH XL) |
 
 **The settings are kept for each paired device separately**: which reports it
 is sent, how often the sensor ones, and how the air mouse behaves for it. One
@@ -361,10 +375,12 @@ the pointer creeps. Buttons and the wheel still come from `hid mouse`.
 
 **Orientation stream.** The fused orientation is also notified outside HID,
 for applications that are not HID hosts: service
-`7c3b0001-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic `7c3b0002-…`, eight
-bytes holding the quaternion x, y, z, w (board to room, Z up) as little-endian
-16-bit integers scaled by 10000, 50 times a second while anything is
-subscribed. It needs a paired link like everything else, and does not depend
+`7c3b0001-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic `7c3b0002-…`, nine
+bytes: the quaternion x, y, z, w (board to room, Z up) as little-endian
+16-bit integers scaled by 10000, then the 6D position as in HID report 6, 50
+times a second while anything is subscribed. Firmware before 0.6.1 sends the
+first eight only. Browsers keep web pages away from HID over GATT, so this is
+how MyCato gets the 6D position too. It needs a paired link like everything else, and does not depend
 on which HID reports are enabled. The web app's **Orientation** panel uses it
 to draw the board turning in 3D.
 

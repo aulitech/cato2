@@ -480,7 +480,7 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	font-weight: 600;
 	cursor: default;
 }
-#orientation-roll, #orientation-pitch, #orientation-yaw {
+#orientation-roll, #orientation-pitch, #orientation-yaw, #orientation-face {
 	display: inline-block;
 	min-width: 3.2em;
 	font-variant-numeric: tabular-nums;
@@ -864,6 +864,12 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					<span></span>
 					<span></span>
 					<span class="unit">°C</span>
+
+					<span class="label" title="Which axis points up, from the IMU's 6D detection">Up</span>
+					<span class="value" id="imu-face">–</span>
+					<span></span>
+					<span></span>
+					<span class="unit"></span>
 				</div>
 
 				<div class="row spread">
@@ -1270,6 +1276,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			<span>Roll <strong id="orientation-roll">–</strong></span>
 			<span>Pitch <strong id="orientation-pitch">–</strong></span>
 			<span>Heading <strong id="orientation-yaw">–</strong></span>
+			<span title="Which axis points up, from the IMU's 6D detection">Up <strong id="orientation-face">–</strong></span>
 		</div>
 		<p id="orientation-screen-note" class="note" hidden>
 			Point the board at the screen as you will use it. If the screen drawn

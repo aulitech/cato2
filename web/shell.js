@@ -180,8 +180,16 @@ export function parseImuRead(lines) {
 		return match.slice(1).map(Number);
 	};
 	const temp = /^temp\s+(-?[\d.]+)/.exec(lines.find((l) => l.startsWith("temp")) || "");
+	// The 6D position (firmware 0.6.1 on): "+z up", or "none" between positions.
+	const face = /^6d\s+(none|[+-][xyz] up)$/.exec(lines.find((l) => l.startsWith("6d")) || "");
 
-	return { accel: axes("accel"), gyro: axes("gyro"), temp: temp ? Number(temp[1]) : null };
+	return {
+		accel: axes("accel"),
+		gyro: axes("gyro"),
+		temp: temp ? Number(temp[1]) : null,
+		face: !face ? null : face[1] === "none" ? "Between"
+			: `${face[1][0] === "-" ? "−" : "+"}${face[1][1].toUpperCase()} up`,
+	};
 }
 
 export function parseBonds(lines) {
