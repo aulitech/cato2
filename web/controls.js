@@ -41,11 +41,15 @@ const LIVE_INTERVAL_MS = 400;
 const BOND_NAME_MAX = 14; // as on the board
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive }) {
-	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'])");
+	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'])");
 	let connected = false;
 	let liveTimer = null;
 
 	// ------------------------------------------------------------ helpers ---
+
+	/** A paired device, by its name; without one, by its address in Developer mode and its number otherwise. */
+	const describeBond = (bond) => bond.name ||
+		(document.body.classList.contains("developer") ? bond.address : `paired device ${bond.index}`);
 
 	function message(card, text = "", isError = false) {
 		const el = document.querySelector(`[data-card="${card}"] .message`);
@@ -347,7 +351,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 			  "before pairing again."
 			: "";
 
-		if (!(await ask(`Remove ${bond.name || bond.address}?${warning}`,
+		if (!(await ask(`Remove ${describeBond(bond)}?${warning}`,
 				{ action: "Remove", danger: true }))) {
 			return;
 		}
@@ -382,7 +386,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 
 			row.insertCell().textContent = bond.index;
 
-			// A name for the device, kept on the board; its address underneath.
+			// A name for the device, kept on the board; its Bluetooth address
+			// underneath, with Developer mode on (the class, see index.html).
 			name.type = "text";
 			name.maxLength = BOND_NAME_MAX;
 			name.value = bond.name;
@@ -395,7 +400,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 					await loadBonds().catch(() => {});
 				}
 			}, "Saved."));
-			address.className = "note mono";
+			address.className = "note mono developer-hidden";
 			address.textContent = bond.address;
 			row.insertCell().append(name, address);
 			row.insertCell().textContent = bond.connected ? "this device" : "";
@@ -491,7 +496,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 
 	fill($("air-axis-x"), AIR_AXES);
 	fill($("air-axis-y"), AIR_AXES);
-	const airSetting = (id, command) => $(id).addEventListener("change", () => act("hid", async () => {
+	// The Pointer tab: its settings are part of what "hid" reports.
+	const airSetting = (id, command) => $(id).addEventListener("change", () => act("pointer", async () => {
 		try {
 			await shell.run(command());
 		} finally {
@@ -562,8 +568,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 		// Shown, and set, on the orientation viewer.
 		onForward(hid.air ? hid.air.forward : null);
 		$("hid-air").hidden = !hid.air;
+		$("pointer-none").hidden = Boolean(hid.air);
+		$("pointer-none").textContent = "This board's firmware has no pointer.";
+		$("air-state").textContent = "";
 		if (hid.air) {
-			$("air-state").textContent = hid.air.on && hid.enabled.includes("mouse") ? "(on)" : "(off)";
+			$("air-state").textContent = hid.air.on && hid.enabled.includes("mouse") ? "On" : "Off";
 			$("air-speed-x").value = hid.air.speedX;
 			$("air-speed-y").value = hid.air.speedY;
 			$("air-accel").value = hid.air.accel;

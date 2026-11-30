@@ -81,6 +81,8 @@ export function cssAxes(r) {
 	];
 }
 
+const boardToCss = (r) => [r[0], r[2].map((v) => -v), r[1].map((v) => -v)];
+
 export function cssMatrix(r) {
 	const m = cssAxes(r);
 
@@ -168,7 +170,7 @@ function initOrientationView({ setForward }) {
 				: Promise.reject(new Error(`cato.stl: ${response.status}`))))
 			.then((buffer) => {
 				view.setGeometry(parseStl(buffer));
-				view.draw(tilted(cssAxes(shown)));
+				view.draw(tilted(boardToCss(shown)));
 				scene.classList.add("has-model");
 			})
 			.catch((err) => console.warn("No 3D model, drawing a slab:", err.message));
@@ -232,7 +234,7 @@ function initOrientationView({ setForward }) {
 		placeSpots(rotation);
 		shown = rotation;
 		if (view) {
-			view.draw(tilted(cssAxes(rotation)));
+			view.draw(tilted(boardToCss(rotation)));
 		}
 		$("orientation-roll").textContent = `${roll.toFixed(0)}°`;
 		$("orientation-pitch").textContent = `${pitch.toFixed(0)}°`;
@@ -317,6 +319,7 @@ export function initOrientation({ setForward }) {
 	const panel = $("orientation-panel");
 	const head = $("orientation-head");
 	let open = false;
+	let reopen = false; // closed by a disconnection, not by the user
 	let source = null; // the characteristic, while connected to firmware that has it
 	let supported = true;
 	let streaming = false;
@@ -557,6 +560,16 @@ export function initOrientation({ setForward }) {
 			streaming = false;
 			if (!connected) {
 				forward = null;
+			}
+			// The button, and with it the panel, is only there with a board:
+			// a panel that was showing comes back when the board does.
+			toggle.hidden = !connected;
+			if (!connected && open) {
+				reopen = true;
+				setOpen(false);
+			} else if (connected && reopen) {
+				reopen = false;
+				setOpen(true);
 			}
 			showState();
 			if (source) {

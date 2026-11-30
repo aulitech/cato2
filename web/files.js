@@ -186,6 +186,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 			row.insertCell().textContent = formatSize(file.size);
 			download.className = "small";
 			download.textContent = "Download";
+			download.dataset.read = ""; // fetching changes nothing: see roles.js
 			download.addEventListener("click", () => downloadFile(file.name));
 			remove.className = "small danger";
 			remove.textContent = "Delete";

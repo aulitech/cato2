@@ -156,6 +156,8 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 	background: var(--muted);
 }
 
+/* Disconnected goes without saying: no dot, and no words (setStatus() in app.js). */
+#status[data-state="disconnected"]::before { display: none; }
 #status[data-state="connected"]::before { background: var(--ok); }
 #status[data-state="connecting"]::before { background: var(--warn); }
 
@@ -180,6 +182,13 @@ button.primary {
 }
 
 button.danger { color: var(--error); }
+/* The Connect button while it reads Disconnect: a muted red. */
+#connect.disconnect {
+	border-color: color-mix(in srgb, var(--error) 45%, var(--border));
+	background: color-mix(in srgb, var(--error) 14%, var(--panel));
+	color: color-mix(in srgb, var(--error) 80%, var(--text));
+	font-weight: 600;
+}
 button.small { padding: 2px 8px; font-size: 12px; }
 button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: default; }
 
@@ -216,14 +225,19 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
 	overflow-y: auto;
 }
 #tabbed { flex: 1 1 380px; min-width: 0; }
+/* One row, however many tabs: it scrolls sideways when they do not fit. */
 #tabs {
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	gap: 2px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: thin;
 	border-bottom: 1px solid var(--border);
 }
 #tabs [role="tab"] {
-	margin-bottom: -1px;
+	flex: none;
+	white-space: nowrap;
 	padding: 8px 12px;
 	border: 1px solid transparent;
 	border-bottom: 2px solid transparent;
@@ -248,6 +262,12 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
 	background: var(--warn);
 	vertical-align: middle;
 }
+/* With no board connected the tabs are dimmed and cannot be chosen
+   (layout.js), but for those the role in use keeps active then (roles.js)
+   and one with a dot on it. */
+#tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { opacity: 0.5; pointer-events: none; }
+#tabbed.offline #panels:not(:has(> .open))::before { content: "Press Connect to scan for Cato devices"; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
 
@@ -519,6 +539,28 @@ body:not([data-console="open"]) #console-resizer { display: none; }
    controls.js, which keeps .developer-only controls disabled without it. */
 body:not(.developer) .developer-hidden { display: none; }
 
+/* Roles (roles.js): a tab the role in force leaves out, one it may only read,
+   and the console left out. */
+#tabs [role="tab"][hidden] { display: none; }
+.card[data-access="none"] { display: none !important; }
+.card[data-access="read"] .card-head h2::after { content: " · read only"; font-weight: 400; color: var(--muted); }
+.card [inert], #orientation-zero[inert] { opacity: 0.5; }
+/* No board connected (app.js): the console and its button are dimmed. */
+body.no-board #console, body.no-board #console-toggle { opacity: 0.5; }
+body.no-console #console, body.no-console #console-resizer, body.no-console #console-toggle { display: none; }
+body.no-tabs #panels::before { content: "The role in use has no tabs. Choose another under Settings."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+.card-body-group { display: flex; flex-direction: column; gap: 12px; }
+.card-body-group[hidden] { display: none; }
+#role-form { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
+#role-form h3 { margin: 6px 0 0; font-size: 13px; }
+#role-tabs { display: flex; flex-direction: column; gap: 8px; }
+.role-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 110px; align-items: center; gap: 12px; font-size: 13px; }
+.role-row > input[type="checkbox"] { justify-self: center; }
+.role-row > input[type="checkbox"]:nth-child(2) { justify-self: start; }
+.role-head { align-items: end; font-size: 12px; color: var(--muted); }
+.role-head > span:last-child { text-align: center; }
+.role-row input[type="text"] { grid-column: 2 / 4; }
+
 /* Blink pattern */
 #blink-preview { display: flex; gap: 4px; flex-wrap: wrap; min-height: 18px; }
 #blink-preview span, .swatch {
@@ -587,6 +629,14 @@ input[type="file"] { width: 100%; }
 #usb-steps { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
 #usb-steps li { margin-bottom: 6px; }
 /* The steps of a legacy Cato's upgrade, each marked as it is reached. */
+#legacy-guide { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; }
+#legacy-guide[hidden] { display: none; }
+#legacy-guide p { margin: 0; }
+#legacy-order { margin: 0; padding-left: 20px; line-height: 1.6; }
+#legacy-order li[data-state="doing"] { color: var(--warn); font-weight: 600; }
+#legacy-order li[data-state="done"] { color: var(--ok); }
+#legacy-order li[data-state="done"]::after { content: " ✓"; }
+#legacy-guide-note { font-size: 13px; }
 #usb-guide { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 #usb-guide li[data-state="doing"] { color: var(--text); font-weight: 600; }
 #usb-guide li[data-state="done"] { color: var(--ok); }
@@ -695,17 +745,17 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 }
 </style>
 </head>
-<body>
+<body class="no-board">
 
 <header>
 	<h1>MyCato</h1>
 	<span id="device-name"></span>
-	<span id="status" data-state="disconnected">Disconnected</span>
+	<span id="status" data-state="disconnected"></span>
 	<button id="battery" hidden>
 		<span id="battery-body"><span id="battery-fill"></span></span>
 		<span id="battery-percent"></span>
 	</button>
-	<button id="orientation-toggle" aria-pressed="false" title="Show the board's orientation in a panel over the page">Orientation</button>
+	<button id="orientation-toggle" hidden aria-pressed="false" title="Show the board's orientation in a panel over the page">Orientation</button>
 	<button id="console-toggle" aria-pressed="true">Console</button>
 	<button id="connect" class="primary">Connect</button>
 	<button id="menu-button" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
@@ -721,7 +771,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 <p id="unsupported" hidden>
 	This browser has no Web Bluetooth. Use Chrome or Edge on a computer or
 	Android, and open the page from <code>localhost</code> or over HTTPS.
-	The firmware can still be upgraded over USB, under Firmware upgrade.
+	The firmware can still be upgraded over USB, under Upgrade.
 </p>
 
 <div id="workspace">
@@ -818,7 +868,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 
 				<div class="row spread">
 					<div class="row">
-						<button id="imu-live-toggle" class="small" aria-pressed="true" disabled>Pause</button>
+						<button id="imu-live-toggle" data-read class="small" aria-pressed="true" disabled>Pause</button>
 						<span id="imu-live-note" class="note"></span>
 					</div>
 					<div class="row developer-only developer-hidden">
@@ -833,12 +883,12 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					<div class="card-body">
 						<div class="row">
 							<label for="reg-read-addr">Read</label>
-							<input id="reg-read-addr" class="mono" type="text" placeholder="0x10"
+							<input id="reg-read-addr" data-read class="mono" type="text" placeholder="0x10"
 							       size="6" disabled>
 							<label for="reg-read-count">count</label>
-							<input id="reg-read-count" type="number" min="1" max="128" value="1"
+							<input id="reg-read-count" data-read type="number" min="1" max="128" value="1"
 							       disabled>
-							<button id="reg-read" disabled>Read</button>
+							<button id="reg-read" data-read disabled>Read</button>
 						</div>
 						<div class="row">
 							<label for="reg-write-addr">Write</label>
@@ -857,7 +907,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 
 		<section class="card" data-card="bonds">
 			<div class="card-head">
-				<h2>Paired devices</h2>
+				<h2>Connections</h2>
 				<span id="bonds-summary" class="note"></span>
 			</div>
 			<div class="card-body">
@@ -895,13 +945,13 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 
 		<section class="card" data-card="hid">
 			<div class="card-head">
-				<h2>Mouse, keyboard, sensors</h2>
+				<h2>HID</h2>
 				<span id="hid-hosts" class="note"></span>
 			</div>
 			<div class="card-body">
 				<div class="row" id="hid-peer-row" hidden>
 					<label for="hid-peer">Settings for</label>
-					<select id="hid-peer" class="grow" disabled></select>
+					<select id="hid-peer" data-read class="grow" disabled></select>
 				</div>
 				<div>
 					<div class="row" id="hid-reports"></div>
@@ -921,9 +971,37 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					<button id="hid-scroll-up" class="small" disabled>Scroll up</button>
 					<button id="hid-scroll-down" class="small" disabled>Scroll down</button>
 				</div>
-				<details id="hid-air" hidden>
-					<summary>Pointer <span id="air-state"></span></summary>
-					<div class="card-body">
+				<div class="row">
+					<label for="hid-key">Key</label>
+					<input id="hid-key" class="grow mono" type="text" placeholder="enter, ctrl+c, shift+f5"
+					       spellcheck="false" autocapitalize="off" disabled>
+					<button id="hid-key-send" disabled>Tap</button>
+				</div>
+				<div class="row">
+					<label for="hid-text">Text</label>
+					<input id="hid-text" class="grow" type="text" maxlength="100"
+					       spellcheck="false" disabled>
+					<button id="hid-type" disabled>Type</button>
+				</div>
+				<div class="row">
+					<label for="hid-rate">Sensor report rate</label>
+					<select id="hid-rate" disabled></select>
+				</div>
+				<p class="note">
+					Each paired device has its own settings, and the buttons here act
+					on the device chosen above, which may be this one.
+				</p>
+				<p class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="pointer">
+			<div class="card-head">
+				<h2>Pointer</h2>
+				<span id="air-state" class="note"></span>
+			</div>
+			<div class="card-body">
+				<div id="hid-air" class="card-body-group" hidden>
 					<div class="row">
 						<label for="air-deadzone">Dead zone</label>
 						<input id="air-deadzone" type="number" min="0" max="20" disabled>
@@ -955,7 +1033,8 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					</div>
 					<p class="note">
 						Turning the board moves the pointer. It is on whenever the Mouse
-						report above is.
+						report is, which is switched on the HID tab, and these settings
+						are those of the paired device chosen there.
 						Speed is pointer steps per degree, set separately for sideways (X) and
 						up-down (Y). With acceleration, slower turns than the rate given move
 						the pointer less than that and faster turns more. Automatic directions work however
@@ -963,27 +1042,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 						in the Orientation panel.
 					</p>
 				</div>
-				</details>
-				<div class="row">
-					<label for="hid-key">Key</label>
-					<input id="hid-key" class="grow mono" type="text" placeholder="enter, ctrl+c, shift+f5"
-					       spellcheck="false" autocapitalize="off" disabled>
-					<button id="hid-key-send" disabled>Tap</button>
-				</div>
-				<div class="row">
-					<label for="hid-text">Text</label>
-					<input id="hid-text" class="grow" type="text" maxlength="100"
-					       spellcheck="false" disabled>
-					<button id="hid-type" disabled>Type</button>
-				</div>
-				<div class="row">
-					<label for="hid-rate">Sensor report rate</label>
-					<select id="hid-rate" disabled></select>
-				</div>
-				<p class="note">
-					Each paired device has its own settings, and the buttons here act
-					on the device chosen above, which may be this one.
-				</p>
+				<p id="pointer-none" class="note">Connect to a board to see its pointer settings.</p>
 				<p class="message"></p>
 			</div>
 		</section>
@@ -1018,7 +1077,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 
 		<section class="card" data-card="firmware">
 			<div class="card-head">
-				<h2>Firmware upgrade</h2>
+				<h2>Upgrade</h2>
 				<span id="firmware-badge" class="note"></span>
 			</div>
 			<div class="card-body">
@@ -1030,6 +1089,22 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 				<div class="row">
 					<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
 					<button id="upgrade-usb" disabled>Upgrade over USB…</button>
+					<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
+					<button id="revert-usb" class="danger developer-hidden" hidden>Revert over USB…</button>
+				</div>
+
+				<!-- A legacy Cato connected over Bluetooth: how to get it onto USB (app.js, legacy guide). -->
+				<div id="legacy-guide" role="region" aria-labelledby="legacy-guide-head" hidden>
+					<p id="legacy-guide-head">Do these three things <strong>in this order</strong>, and in no other:</p>
+					<ol id="legacy-order">
+						<li><strong>First,</strong> double-click the Cato's reset button: two quick presses.</li>
+						<li><strong>Then,</strong> plug the Cato into this computer with a USB cable that carries data.</li>
+						<li><strong>Last,</strong> press <strong>Find the Cato's drive</strong>, choose the drive named <strong>AULI-UPDAT</strong>, and allow access if the browser asks.</li>
+					</ol>
+					<div class="row">
+						<button id="legacy-find" class="primary">Find the Cato's drive…</button>
+					</div>
+					<p id="legacy-guide-note" class="message" aria-live="polite"></p>
 				</div>
 
 				<div id="usb-panel" hidden>
@@ -1073,7 +1148,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					up correctly is undone automatically.</span>
 				</p>
 
-				<details id="firmware-advanced" class="ble-only">
+				<details id="firmware-advanced" class="ble-only developer-hidden">
 					<summary>Advanced</summary>
 					<div class="card-body">
 						<div>
@@ -1088,7 +1163,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 						<div>
 							<div class="row">
 								<span class="note">Images on the board</span>
-								<button id="refresh" class="small" disabled>Refresh</button>
+								<button id="refresh" data-read class="small" disabled>Refresh</button>
 							</div>
 							<table>
 								<thead>
@@ -1101,6 +1176,39 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 						</div>
 					</div>
 				</details>
+			</div>
+		</section>
+		<section class="card" data-card="roles">
+			<div class="card-head"><h2>Roles</h2></div>
+			<div class="card-body">
+				<p class="note">A role is what of this app a person gets to use: which tabs, whether each can be changed or only read and whether it needs a board connected, and whether the console is there. Choose the role in use under Settings. Roles are kept in this browser and shape the page only: they do not lock the board.</p>
+				<table>
+					<thead><tr><th>Role</th><th>Can use</th><th></th></tr></thead>
+					<tbody id="roles-list"></tbody>
+				</table>
+				<form id="role-form">
+					<h3 id="role-form-title">Add a role</h3>
+					<div class="role-row">
+						<label for="role-name">Name</label>
+						<input id="role-name" type="text" autocomplete="off">
+					</div>
+					<div class="role-row role-head">
+						<span>Tab</span>
+						<span>Access</span>
+						<span>Active only when connected</span>
+					</div>
+					<div id="role-tabs"></div>
+					<div class="role-row">
+						<label for="role-console">Console</label>
+						<input id="role-console" type="checkbox">
+					</div>
+					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is dimmed and cannot be opened while no board is connected: untick that for Upgrade to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the board.</p>
+					<div class="row">
+						<button id="role-save" class="primary" type="submit">Add role</button>
+						<button id="role-cancel" type="button" hidden>Cancel</button>
+					</div>
+				</form>
+				<p id="roles-message" class="message" role="status"></p>
 			</div>
 		</section>
 	</main>
@@ -1205,9 +1313,16 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU card change the sensor's configuration and registers. Without it the card only shows them.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Advanced on the Upgrade tab (installing your own build, the board's images), and adds the Roles tab.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
+		</div>
+		<div class="setting">
+			<div>
+				<label for="setting-role">Role</label>
+				<p class="note">Which tabs show, and whether they can be changed. Roles are made on the Roles tab, which shows with Developer mode on.</p>
+			</div>
+			<select id="setting-role"></select>
 		</div>
 		<div class="setting">
 			<div>
@@ -1253,14 +1368,14 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 		<div>
 			<h3>Connecting</h3>
 			<p>Press <strong>Connect</strong> and pick the board from the browser's list. The first time, the computer asks to pair with it. This needs Chrome or Edge, on a computer or Android.</p>
-			<p>If the connection drops, because the board restarted, slept or went out of range, the app reconnects by itself as soon as the board is back. Press <strong>Stop</strong> to give up, or <strong>Disconnect</strong> to end a connection for good.</p>
+			<p>If the connection drops, because the board restarted, slept or went out of range, the app reconnects by itself as soon as the board is back. While it is trying, an amber dot shows beside the board's name. <strong>Connect</strong> turns into <strong>Disconnect</strong> for as long as there is a connection or one is being won back: press it to end the connection, or to stop the trying.</p>
 			<p>After the page is reloaded, press <strong>Connect</strong> again. Some browsers let the app find the board it last used, and it then reconnects without being asked.</p>
 		</div>
 		<div>
 			<h3>If the board is not listed, or will not pair</h3>
 			<ul>
 				<li>Check that it has power and is not asleep: press its reset button once.</li>
-				<li>A board accepts new devices only while pairing is allowed. On a device already paired with it, switch on <strong>Allow new devices to pair</strong> under Paired devices.</li>
+				<li>A board accepts new devices only while pairing is allowed. On a device already paired with it, switch on <strong>Allow new devices to pair</strong> under Connections.</li>
 				<li>If pairing keeps failing, remove ("forget") the board in the computer's Bluetooth settings and connect again.</li>
 				<li>After <strong>Reset to factory defaults</strong> the app forgets the board and does not reconnect. Forget the board in the computer's Bluetooth settings too, then press <strong>Connect</strong> and pair again.</li>
 			</ul>
@@ -1278,18 +1393,19 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 		</div>
 		<div>
 			<h3>Upgrading the firmware</h3>
-			<p>The Firmware upgrade card says whether the board is up to date. Settings and paired devices are kept.</p>
+			<p>The Upgrade tab says whether the board is up to date. Settings and paired devices are kept.</p>
 			<ul>
-				<li><strong>Upgrade over Bluetooth</strong> works on a connected board.</li>
-				<li><strong>Upgrade over USB</strong> works on any board plugged into this computer. The first time, the browser asks you to pick the board, and then its drive, named XIAO-SENSE or AULI-UPDAT. After that one press does it all.</li>
-				<li>If the board does not switch to its drive by itself, double-tap its reset button.</li>
-				<li>A legacy Cato (one with the earlier firmware) can only be upgraded over USB. It has to be connected to this computer both ways: over Bluetooth, which is how the page tells it to restart, and by a USB cable, where its drive then appears. <strong>Connect</strong> to it as to any board (the page says it is a legacy Cato and leaves the tabs off), then press <strong>Upgrade over USB</strong> and follow the steps shown. If it does not restart by itself, double-tap its reset button.</li>
+				<li><strong>Upgrade over Bluetooth</strong> shows while a connected board can take the latest firmware that way and does not have it yet.</li>
+				<li><strong>Upgrade over USB</strong> shows when a board in USB mode is plugged into this computer and the page can see its drive, named XIAO-SENSE or AULI-UPDAT. To put a board in USB mode, double-tap its reset button. Then press it.</li>
+				<li>A legacy Cato (one with the earlier firmware) can only be upgraded over USB. When one is connected, the Upgrade tab shows three steps: do them <strong>in that order</strong>. First double-click its reset button, then plug it in by USB, then press <strong>Find the Cato's drive</strong>, choose <strong>AULI-UPDAT</strong> and allow access if the browser asks. If no drive appears, or the browser will not allow it, USB access may be blocked on the computer: ask your IT department.</li>
+				<li>With <strong>Developer mode</strong> on, <strong>Revert over USB</strong> beside it puts a board in USB mode back to the legacy Cato firmware 1.0.1, erasing its settings, paired devices and files.</li>
 				<li>A legacy Cato starts afresh after its upgrade: forget it in the computer's Bluetooth settings and pair again.</li>
 			</ul>
 		</div>
 		<div>
 			<h3>Settings</h3>
 			<p>The menu at the end of the top row has the app's own settings: light or dark appearance, the console's text size, putting the cards and console back where they started, and forgetting the USB drives chosen for upgrades.</p>
+			<p><strong>Role</strong> chooses how much of the app shows. A role leaves tabs out, makes them read only, says which stay active with no board connected, and can leave out the console. With <strong>Developer mode</strong> on, the <strong>Roles</strong> tab adds, changes and deletes roles. Roles are kept in this browser and only shape the page: they do not lock the board.</p>
 		</div>
 		<p>More in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>.</p>
 	</div>
