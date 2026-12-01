@@ -1,14 +1,25 @@
 # SPDX-License-Identifier: MIT
 #
-# Builds the firmware with the project's signing key and publishes it twice:
-# as the rolling "firmware-latest" release, and as the only commit on the
-# "firmware" branch, which is where the web app's Firmware card reads it from.
+# Builds every catalog variant of the firmware (variants/variants.json) with
+# the project's signing key and publishes them as one GitHub release:
+#
+#   main     "firmware-v<version>", one release per version: the catalog's
+#            stable builds. A later push with the same version replaces its
+#            files.
+#   preview  "firmware-preview", a prerelease replaced on every push.
+#
+# Each release has, per variant, <variant>-cato.zip (Bluetooth upgrade) and
+# <variant>-usb-upgrade.uf2 (USB), and catalog.json describing them. The same
+# description is in the release notes, inside an HTML comment, where MyCato's
+# Builds tab reads it through the GitHub API. The catalog workflow then
+# mirrors the releases' files onto the "firmware" branch, which, unlike
+# release downloads, a web page on another site may read.
 
 name: Firmware
 
 on:
   push:
-    branches: [main]
+    branches: [main, preview]
     paths-ignore:
       - "web/**"
       - "tools/**"
@@ -16,7 +27,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: firmware
+  group: firmware-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -25,7 +36,6 @@ permissions:
 env:
   NCS_VERSION: v3.4.2
   BOARD: xiao_ble/nrf52840/sense
-  RELEASE_TAG: firmware-latest
 
 jobs:
   build:
@@ -52,13 +62,14 @@ jobs:
 
       # The image's entrypoint is "bash -c", which also sets up the toolchain
       # environment, so the whole script is passed as one argument.
-      - name: Build
+      - name: Build every variant
         run: |
           mkdir -p ncs
+          export VARIANTS="$(jq -r '.[].id' app/variants/variants.json | tr '\n' ' ')"
           docker run --rm \
             -v "$PWD:/work" -v "$RUNNER_TEMP/key:/key:ro" \
             -e MCUBOOT_SIGNING_KEY=/key/signing.pem \
-            -e NCS_VERSION -e BOARD \
+            -e NCS_VERSION -e BOARD -e VARIANTS \
             -w /work/ncs \
             "ghcr.io/nrfconnect/sdk-nrf-toolchain:$NCS_VERSION" \
             '
@@ -68,28 +79,39 @@ jobs:
                 west init -m https://github.com/nrfconnect/sdk-nrf --mr "$NCS_VERSION" .
                 west update --narrow -o=--depth=1
               fi
-              west build -p -b "$BOARD" --sysbuild -d /work/app/build /work/app
+              for v in $VARIANTS; do
+                west build -p -b "$BOARD" --sysbuild -d "/work/build-$v" /work/app \
+                  -- -DEXTRA_CONF_FILE="/work/app/variants/$v.conf"
+              done
             '
           rm -rf "$RUNNER_TEMP/key"
 
-      - name: Collect the files
+      - name: Collect the files and describe them
+        id: collect
         run: |
           mkdir out
-          cp app/build/usb-upgrade.uf2 app/build/cato.zip out/
           version=$(awk -F' *= *' '
             /^VERSION_MAJOR/ { a = $2 } /^VERSION_MINOR/ { b = $2 } /^PATCHLEVEL/ { c = $2 }
             END { print a "." b "." c }' app/VERSION)
-          cat > out/firmware.json <<JSON
-          {
-            "version": "$version",
-            "commit": "$GITHUB_SHA",
-            "built": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "dfu": "cato.zip",
-            "usb": "usb-upgrade.uf2"
-          }
-          JSON
-          cat out/firmware.json
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            channel=stable; tag="firmware-v$version"
+          else
+            channel=preview; tag=firmware-preview
+          fi
+          for v in $(jq -r '.[].id' app/variants/variants.json); do
+            cp "build-$v/cato.zip" "out/$v-cato.zip"
+            cp "build-$v/usb-upgrade.uf2" "out/$v-usb-upgrade.uf2"
+          done
+          jq --arg version "$version" --arg commit "$GITHUB_SHA" --arg channel "$channel" \
+             --arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{
+               schema: 1, version: $version, commit: $commit, built: $built, channel: $channel,
+               variants: map(. + { dfu: "\(.id)-cato.zip", usb: "\(.id)-usb-upgrade.uf2" })
+             }' app/variants/variants.json > out/catalog.json
+          cat out/catalog.json
           ls -l out
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -99,27 +121,44 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.collect.outputs.version }}
+          CHANNEL: ${{ steps.collect.outputs.channel }}
+          TAG: ${{ steps.collect.outputs.tag }}
         working-directory: app
         run: |
-          gh release delete "$RELEASE_TAG" --yes --cleanup-tag || true
-          gh release create "$RELEASE_TAG" ../out/* \
-            --target "$GITHUB_SHA" \
-            --title "Latest firmware" \
-            --notes "Built from ${GITHUB_SHA} and signed with the project key. Replaced on every push to main.
+          {
+            if [ "$CHANNEL" = stable ]; then
+              echo "Firmware $VERSION, built from $GITHUB_SHA and signed with the project key."
+            else
+              echo "Preview firmware $VERSION, built from the preview branch at $GITHUB_SHA and signed"
+              echo "with the project key. Replaced on every push to preview."
+            fi
+            echo
+            jq -r '.variants[] | "- **\(.title)** (`\(.id)`): \(.description) `\(.dfu)` over Bluetooth, `\(.usb)` over USB."' ../out/catalog.json
+            echo
+            echo "Install from MyCato's Builds tab, or copy a .uf2 onto the board's bootloader drive."
+            echo
+            echo "<!-- cato-catalog"
+            cat ../out/catalog.json
+            echo "-->"
+          } > "$RUNNER_TEMP/notes.md"
 
-          - \`usb-upgrade.uf2\`: first flash over USB (copy to the bootloader drive)
-          - \`cato.zip\`: upgrade over Bluetooth"
+          if [ "$CHANNEL" = preview ]; then
+            gh release delete "$TAG" --yes --cleanup-tag || true
+            gh release create "$TAG" ../out/* --prerelease --target "$GITHUB_SHA" \
+              --title "Preview firmware $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          elif gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" ../out/* --clobber
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" ../out/* --target "$GITHUB_SHA" --latest \
+              --title "Firmware $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          # The rolling release that came before the catalog.
+          gh release delete firmware-latest --yes --cleanup-tag 2> /dev/null || true
 
-      # Release downloads cannot be read by a web page on another site, raw
-      # branch content can. One commit, replaced each time, so nothing piles up.
-      - name: Publish the firmware branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        working-directory: out
-        run: |
-          git init -q -b firmware
-          git add .
-          git -c user.name="github-actions[bot]" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -q -m "Firmware built from ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" firmware
+  # Releases made with this workflow's token start no other workflow, so the
+  # mirror is brought up to date from here.
+  catalog:
+    needs: build
+    uses: ./.github/workflows/catalog.yml

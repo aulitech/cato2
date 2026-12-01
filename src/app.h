@@ -60,6 +60,35 @@ int imu_init(void);
 /* One reading with the current ranges: acceleration in g, rotation in deg/s. */
 int imu_sample(float accel_g[3], float gyro_dps[3]);
 
+/*
+ * imu.c: which way up the board is, from the IMU's 6D orientation detection:
+ * the axis direction within 30 degrees of straight up, or none while the
+ * board is between positions. Kept up to date by the IMU's INT1 interrupt.
+ * The numbers are those of the HID feature report (hid.c) and of the web
+ * app's orientation stream.
+ */
+enum imu_face {
+	IMU_FACE_UNKNOWN,
+	IMU_FACE_X_UP,
+	IMU_FACE_X_DOWN,
+	IMU_FACE_Y_UP,
+	IMU_FACE_Y_DOWN,
+	IMU_FACE_Z_UP,
+	IMU_FACE_Z_DOWN,
+};
+
+int imu_6d_face(void);
+
+/*
+ * hid.c: the 6D position has changed: tell the hosts (HID input report 6) and
+ * the orientation service's subscribers (the web app) now. Any context.
+ */
+void hid_6d_changed(void);
+/* The chip's position bits as read (D6D_SRC: ZH ZL YH YL XH XL). */
+uint8_t imu_6d_bits(void);
+/* "+z up" and the like; "none" for IMU_FACE_UNKNOWN. */
+const char *imu_face_name(int face);
+
 /* Put the accelerometer and gyroscope in power-down. */
 int imu_power_down(void);
 
@@ -101,6 +130,46 @@ int files_write(const char *name, const void *data, size_t len);
  * while a firmware upgrade or a file transfer is under way.
  */
 void link_init(void);
+
+/*
+ * mic.c: switch the microphone and its power off for good, ahead of
+ * power-off. It streams only while a connected device asks (see there).
+ * Nothing to do in a build without it.
+ */
+#if defined(CONFIG_APP_MIC)
+void mic_off(void);
+#else
+static inline void mic_off(void) {}
+#endif
+
+/*
+ * hid.c, for tv.c: turn the consumer and keyboard reports on for a peer (and
+ * save that); send it a consumer control usage (0: none) or a keyboard report
+ * (0, 0: no key). The sends give -EPERM if that report is off for the peer,
+ * -EACCES if it has not subscribed to it.
+ */
+int hid_tv_reports_on(const bt_addr_le_t *addr);
+int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
+int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage);
+/* Whether the peer has subscribed to the consumer report. */
+bool hid_consumer_listening(struct bt_conn *conn);
+/* "volup", "home", or a number 1-0x3ff. */
+bool hid_parse_consumer(const char *text, uint16_t *usage);
+/* "enter", "a", "ctrl+c", "f5"... as "hid key" takes them. */
+bool hid_parse_key(const char *text, uint8_t *modifiers, uint8_t *usage);
+
+/*
+ * tv.c: whether pairing is open for a TV ("tv pair"): new devices may pair
+ * even with pairing switched off, and the advertising says keyboard.
+ */
+#if defined(CONFIG_APP_TV)
+bool tv_pairing_open(void);
+#else
+static inline bool tv_pairing_open(void) { return false; }
+#endif
+
+/* main.c: advertise again with what is to be advertised now. Any context. */
+void app_advertising_update(void);
 
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);

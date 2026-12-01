@@ -21,11 +21,19 @@ it up, controls it and upgrades it (<https://auli-ng.netlify.app>, source in
   cut down to 20 KB
 - **Files** – a file system on the board's 2 MB QSPI flash, shared safely by
   the firmware, the shell and MyCato over Bluetooth
+- **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
+  Mic tab records, plays, shows and saves as WAV files
+- **TV remote** – the board pairs with a TV as its Bluetooth keyboard and
+  remote, and MyCato's TV tab presses any consumer control or key on it
+- **Builds** – the microphone and the TV remote are optional, and every
+  firmware version is published in a few builds; MyCato's Builds tab installs
+  any of them, from the catalog kept as GitHub releases
 
 The app blinks the RGB LED and adds shell commands to set the blink rate and
 pattern (`blink`), rename the board (`name`), manage paired devices (`bonds`),
-read and fully configure the on-board LSM6DS3TR-C IMU (`imu`), send mouse and
-keyboard input and use the board as an air mouse (`hid`), sleep until reset
+read and fully configure the on-board LSM6DS3TR-C IMU (`imu`), set the
+microphone's gain (`mic`), send mouse, keyboard and consumer control
+input and use the board as an air mouse (`hid`), work a paired TV (`tv`), sleep until reset
 or motion (`sleep`), restart (`reboot`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
@@ -78,6 +86,39 @@ Outputs:
 | --- | --- |
 | `build/usb-upgrade.uf2` | MCUboot + signed app, for the first flash over USB |
 | `build/cato.zip` | OTA update package |
+
+### Builds (variants)
+
+The core of the firmware – Bluetooth, pairing, the shell, HID (all of its
+reports), the IMU, files, upgrades and settings – is always built. The
+microphone stream and the TV remote are optional, Kconfig options in the
+`Kconfig` file at the top of the repository:
+
+| Option | Default | Part |
+| --- | --- | --- |
+| `CONFIG_APP_MIC` | y | microphone stream and `mic` (`src/mic.c`), with the audio drivers |
+| `CONFIG_APP_TV` | y | TV remote and `tv` (`src/tv.c`) |
+| `CONFIG_APP_BUILD_NAME` | `custom` | the build's name, which `version` reports |
+
+The builds published to the catalog are listed in `variants/variants.json`,
+each with a `variants/<id>.conf` of its options:
+
+| Build | Leaves out | Flash | RAM |
+| --- | --- | --- | --- |
+| `standard` | nothing | 371 kB | 131 kB |
+| `remote` | the microphone | 362 kB | 124 kB |
+| `core` | the microphone and the TV remote | 358 kB | 124 kB |
+
+To build one:
+
+```sh
+west build -p -b xiao_ble/nrf52840/sense --sysbuild -- -DEXTRA_CONF_FILE=$PWD/variants/remote.conf
+```
+
+A build of a part left out has no shell command for it, and MyCato's tab for
+it says so. Settings of a part are kept while a build without it runs, and
+apply again when a build with it is installed. To add a build, add its
+`.conf` and an entry in `variants.json`; the workflow builds every one listed.
 
 ## First flash (USB)
 
@@ -179,9 +220,13 @@ made with, and where in flash the firmware runs from, which tells the
 
 ```
 Cato_1A2B:~$ version
-firmware 0.5.0
+firmware 0.6.4
+build standard: mic tv
 image slot at 0x6000
 ```
+
+The `build` line names the [build](#builds-variants) and its optional parts
+(`none` for the core alone). Firmware from before the builds has no such line.
 
 `factory_reset confirm` erases everything the board has stored – name, blink,
 IMU and HID settings, the pairing switch and all paired devices – and restarts
@@ -192,8 +237,25 @@ until the board is removed ("forgotten") in their Bluetooth settings.
 ### IMU
 
 `imu` shows the accelerometer and gyroscope configuration and `imu read` takes
-one reading of acceleration, rotation rate and temperature (`accel` reads the
-accelerometer alone).
+one reading of acceleration, rotation rate and temperature, and gives the 6D
+position (`accel` reads the accelerometer alone).
+
+**6D position.** The IMU's 6D orientation detection is always on, whatever
+configuration is applied: it tells which of the six axis directions points
+up, within 30 degrees of vertical (`+z up` with the board flat, components
+up), and raises INT1 (P0.11) when that changes. The firmware reads the
+position then and only then, plus once a quarter second after start-up, since
+the chip interrupts only on a change. Between positions it keeps none
+(`6d    none`); it moves to a new one as soon as another axis points up. INT1
+is latched and taken as a level, and is handed back to the motion wake-up
+before the board sleeps. Nothing polls it: a change goes out at once, as HID
+input report 6 to the hosts and as a notification of the orientation
+service's 6D characteristic, which is how MyCato shows it as **Up** in the IMU
+tab and the Orientation panel the moment it changes. A notification that finds
+no free buffer is sent again 20 ms later, with the position as it is then, so
+a change is not lost. It can also be read at any time: HID feature report 6,
+the characteristic, or `imu read`. It needs the accelerometer running: with
+its rate set to 0 the position stays as it was.
 
 ```
 Cato_1A2B:~$ imu
@@ -261,7 +323,7 @@ fail: remove ("forget") the board on the phone or computer too, then pair
 again. The same applies to a device that was bonded to the board under other
 firmware.
 
-### HID: mouse, keyboard and sensors
+### HID: mouse, keyboard, consumer control and sensors
 
 The board is a Bluetooth HID device. A paired computer or phone sees a mouse
 and a keyboard, and keeps the connection open like any other Bluetooth mouse;
@@ -274,6 +336,8 @@ two more devices can still connect for the console and OTA.
 | 3 Accelerometer | HID Sensor *Accelerometer 3D*: X, Y, Z in thousandths of a g |
 | 4 Gyroscope | HID Sensor *Gyrometer 3D*: X, Y, Z in tenths of a degree per second |
 | 5 Orientation | HID Sensor *Device Orientation*: quaternion x, y, z, w, scaled by 10000 |
+| 7 Consumer control | one usage of the consumer page (`0x0C`), 1 to `0x3FF`, or 0 for none: volume, mute, play/pause, home, back, power and the rest. In the mouse and keyboard service |
+| 6 6D position | vendor-defined (usage page `0xFF00`), in the mouse and keyboard service: the 6D position (0 none, 1 +X up, 2 −X up, 3 +Y up, 4 −Y up, 5 +Z up, 6 −Z up), then the chip's position bits (`D6D_SRC`: ZH ZL YH YL XH XL). An input report sent when the position changes, to every host subscribed, whatever `hid enable` says; and a read-only feature report |
 
 **The settings are kept for each paired device separately**: which reports it
 is sent, how often the sensor ones, and how the air mouse behaves for it. One
@@ -304,7 +368,7 @@ Cato_1A2B:~$ hid mouse move 50 -20
 
 - `hid peer [number]` – show or choose the paired device the commands are about
 - `hid enable <report|all>`, `hid disable <report|all>` – `mouse`, `keyboard`,
-  `accel`, `gyro`, `orientation`
+  `accel`, `gyro`, `orientation`, `consumer`
 - `hid rate <Hz>` – rate of the sensor reports, 1 to 100 Hz (default 50)
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
@@ -317,6 +381,12 @@ Cato_1A2B:~$ hid mouse move 50 -20
   `down` `left` `right` `capslock` `f1`–`f12`), optionally with `ctrl` `shift`
   `alt` `gui` joined by `+`
 - `hid type <text>` – type text, assuming a US keyboard layout on the host
+- `hid consumer <name|usage>` – tap a consumer control: a name (`volup`
+  `voldown` `mute` `playpause` `play` `pause` `stop` `next` `prev` `ff`
+  `rewind` `record` `eject` `power` `sleep` `home` `back` `exit` `search`
+  `menu` `select` `up` `down` `left` `right` `info` `guide` `tv` `chup`
+  `chdown` `red` `green` `yellow` `blue` `brightup` `brightdown` `voice`
+  `settings` `keyboard`) or any usage number from 1 to `0x3ff`
 
 `hid` also lists, for each connected device, the connection interval, radio
 mode, MTU and radio packet lengths it negotiated.
@@ -364,12 +434,16 @@ for applications that are not HID hosts: service
 `7c3b0001-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic `7c3b0002-…`, eight
 bytes holding the quaternion x, y, z, w (board to room, Z up) as little-endian
 16-bit integers scaled by 10000, 50 times a second while anything is
-subscribed. It needs a paired link like everything else, and does not depend
+subscribed. Characteristic `7c3b0003-…` holds the 6D position, the two bytes
+of HID report 6: it can be read, and notifies the moment the position
+changes. Browsers keep web pages away from HID over GATT, so this is how
+MyCato gets it. It needs a paired link like everything else, and does not depend
 on which HID reports are enabled. The web app's **Orientation** panel uses it
 to draw the board turning in 3D.
 
 **Two HID services.** A HID over GATT report map is limited to 512 bytes, so
-the mouse and keyboard are one HID service and the three sensors another.
+the mouse, the keyboard and the 6D position are one HID service and the
+three sensors another (whose map has too little room left for the 6D report).
 
 **Sensor reports.** Each starts with the standard sensor state and event
 bytes. Each sensor also has the HID Sensor property (feature) report that
@@ -446,6 +520,106 @@ Bluetooth connections, and the firmware. They are kept apart like this:
 The transfers use MCUmgr's file commands (SMP group 8) on the same paired,
 encrypted link as the firmware upgrade. Another client can use them too, by
 the same steps: upload to `/lfs/<name>.part`, then `files commit` in the shell.
+
+### Microphone
+
+The board's PDM microphone is streamed over Bluetooth while a connected
+device asks for it, and MyCato's **Mic** tab records it. `mic` shows its
+state, and `mic gain <dB>` sets the microphone's own gain, -20 to +20 dB in
+steps of 0.5, kept across restarts (0 dB by default, which records a quiet
+room very quietly):
+
+```
+Cato_1A2B:~$ mic gain 12
+gain    +12.0 dB
+Cato_1A2B:~$ mic
+gain    +12.0 dB
+state   on, 1 listening
+frames  501 sent, 0 dropped
+format  16000 Hz mono, IMA ADPCM, 20 ms frames
+```
+
+The stream is service `7c3b0010-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic
+`7c3b0011-…`, on an encrypted link: 16 kHz mono, compressed 4:1 with IMA
+ADPCM to 8 kB/s, one 20 ms frame of 166 bytes per notification, so the link's
+MTU must be at least 169 (every desktop browser's is). A frame is:
+
+| Bytes | |
+| --- | --- |
+| 0–1 | sequence number, little endian, one more for every frame recorded |
+| 2–3 | ADPCM predictor at the frame's start, signed, little endian |
+| 4 | ADPCM step index at the frame's start, 0–88 |
+| 5 | flags: bit 0 on the first frame after the microphone started |
+| 6–165 | 320 four-bit codes, the earlier sample in each byte's low half |
+
+Each frame carries the decoder's state, so it decodes on its own, and a gap in
+the sequence numbers is a frame the link could not carry (MyCato puts it back
+as 20 ms of silence). A high-pass filter at about 10 Hz takes off the
+microphone's offset, and the first 100 ms after it starts are dropped while
+it settles.
+
+The microphone and its power are on only while a device connected now has
+subscribed on this connection. A subscription remembered from a bonded
+device's earlier connection, which Bluetooth restores when it reconnects,
+does not turn it on; unsubscribing or disconnecting turns it off, and so does
+`sleep`. Frames are sent with at most three in flight, so that a busy link
+holds up the audio rather than the mouse: a frame with no room is dropped
+(and counted) instead.
+
+A browser that was given the board before this service existed has to be
+given it again: in MyCato, Disconnect, then Connect and choose the board.
+
+### TV remote
+
+The board can be a TV's remote: it pairs with the TV as a Bluetooth keyboard
+(its appearance, which every TV's pairing menu lists) and is sent keys there,
+on the TV's own connection, while MyCato or a terminal stays connected on
+another and says what to press. MyCato's **TV** tab is a remote whose buttons
+are held on the TV for as long as they are held on the page, so the TV
+repeats them as it would for its own remote.
+
+```
+Cato_1A2B:~$ tv pair
+Pairing open for 120 s: pair from the TV's Bluetooth menu now
+Cato_1A2B:~$ tv
+tv 3  E4:5F:01:AA:BB:CC (public)  "[TV] Samsung"  connected, listening
+pairing closed
+held none
+Cato_1A2B:~$ tv tap volup
+Cato_1A2B:~$ tv tap key f5
+```
+
+- `tv` – the TV, whether it is connected and listening to the board's keys,
+  whether pairing is open, and what is held down
+- `tv pair [seconds|stop]` – let a TV pair, for 120 s by default (10 to 600).
+  It works with `bonds pairing off` too, puts HID and the keyboard appearance
+  in the advertising packet itself, and closes when the first device pairs,
+  which becomes the TV. Needs a free bond and a free connection
+- `tv peer <number|none>` – choose the TV among the bonds (`bonds`) instead;
+  this switches the consumer control and keyboard reports on for it, which is
+  all a TV is sent
+- `tv tap <usage> [ms]`, `tv tap key <key> [ms]` – press and release a consumer
+  control (the names and numbers of `hid consumer`) or a key (as `hid key`
+  takes it), held 60 ms or as given, up to 2000
+- `tv press <usage>`, `tv press key <key>` – press and hold; `tv release` lets
+  go. A key held lets go by itself 3 s after the last `tv press`, so that a
+  page that goes away mid-press cannot leave it stuck: press again to hold on
+
+TVs differ in what they act on. MyCato's TV tab sends, by the brand chosen:
+
+| Brand | Moving about (arrows, OK) | Back, Home | The rest |
+| --- | --- | --- | --- |
+| Sony, TCL, Hisense on Google TV / Android TV | consumer Menu Up/Down/Left/Right, Menu Pick | AC Back, AC Home | consumer controls |
+| Samsung (Tizen) | arrow keys, Enter | Esc, F5 (F6 Source, F7 Guide, GUI Settings) | consumer controls |
+| LG (webOS), Hisense (VIDAA) | arrow keys, Enter | AC Back, AC Home | consumer controls |
+
+Android-based TVs act on every consumer control Linux maps to a key; the
+Samsung keys are Samsung's own documented keyboard shortcuts. LG and VIDAA
+document no key map for Bluetooth keyboards, so try the **Consumer control**
+and **Key** rows of the tab for anything their buttons miss. TCL and Hisense
+TVs running Roku take no Bluetooth remotes or keyboards, and some VIDAA
+models have no Bluetooth. With a keyboard paired, some TVs (Android among
+them) hide their on-screen keyboard.
 
 ### Sleep
 
@@ -553,7 +727,7 @@ the VS Code serial terminal or `screen`.
 ## Firmware upgrade
 
 MyCato's **Upgrade** tab says whether the board already has the most
-recent build of `main` (see [Published builds](#published-builds)) and
+recent build of `main` (see [Published builds](#published-builds-the-catalog)) and
 installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new board or one that does not accept the Bluetooth upgrade. A
 board with the [earlier flash layout](#boards-with-the-earlier-layout) is
@@ -706,24 +880,51 @@ erases that area once. The board starts with default settings and no paired
 devices, so remove ("forget") the old Cato on phones and computers and pair
 again.
 
-## Published builds
+## Published builds: the catalog
 
-Every push to `main` that changes the firmware is built by GitHub Actions
-(`.github/workflows/firmware.yml`) with the project's signing key and published
-as the [`firmware-latest`](https://github.com/aulitech/cato2/releases/tag/firmware-latest)
-release:
+The catalog of published firmware is the repository's
+[GitHub releases](https://github.com/aulitech/cato2/releases). GitHub
+Actions (`.github/workflows/firmware.yml`) builds every variant in
+`variants/variants.json` with the project's signing key:
 
-| File | Use |
+| Pushed to | Release | |
+| --- | --- | --- |
+| `main` | `firmware-v<version>` | one per firmware version: the catalog's stable builds |
+| `preview` | `firmware-preview` | a prerelease, replaced on every push |
+
+Each release carries, for each build, `<id>-cato.zip` (upgrade over
+Bluetooth) and `<id>-usb-upgrade.uf2` (USB), and `catalog.json`, which
+describes them: version, commit, build time, channel and, for each build, its
+name, description, optional parts and files. The same description is in the
+release notes, inside a `<!-- cato-catalog … -->` comment, where MyCato reads
+it through the GitHub API.
+
+A web page on another site may read the GitHub API, but not release
+downloads. So the catalog workflow (`.github/workflows/catalog.yml`, with
+`tools/catalog_mirror.py`) copies the releases' files onto the `firmware`
+branch, as its only commit:
+
+| Path | |
 | --- | --- |
-| `usb-upgrade.uf2` | First flash over USB |
-| `cato.zip` | Upgrade over Bluetooth |
-| `firmware.json` | Version, commit and build time |
+| `catalog/index.json` | the releases mirrored, with their descriptions |
+| `catalog/<tag>/<commit>/` | each one's files |
+| `firmware.json`, `cato.zip`, `usb-upgrade.uf2` | the newest stable `standard` build: "the latest firmware" of the Upgrade tab |
 
-The same files are the only commit on the `firmware` branch, which is where the
-web app reads them from. A board accepts the published upgrade only if its
-bootloader has the project's key, that is, if it was last flashed over USB with
-a published `usb-upgrade.uf2`. A board flashed from a local build without the
-key needs that USB flash once.
+It runs after every build and whenever a release is published, edited or
+deleted on GitHub: **the releases are what to change**. Delete a release to
+take it out of the catalog; edit its notes (outside the comment) at will. The
+branch keeps every prerelease and the eight newest stable releases; MyCato
+lists older ones with a link to download their USB file from GitHub.
+
+MyCato's **Builds** tab shows the catalog: every release, newest first
+(previews when asked for), and its builds, marking the one the board runs.
+Choosing one makes it what the **Upgrade** tab installs, over Bluetooth or
+USB, instead of the latest firmware, also an earlier version. MCUboot accepts
+any build signed with the project key; settings and paired devices are kept.
+
+A board accepts a published build only if its bootloader has the project's
+key, that is, if it was last flashed over USB with a published `.uf2`. A
+board flashed from a local build without the key needs that USB flash once.
 
 ## Branches and versions
 

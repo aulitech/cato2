@@ -1,15 +1,21 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Bluetooth HID (HID over GATT) with five input reports, in two HID services
- * because a service's report map is limited to 512 bytes: mouse and keyboard
- * in one, the three sensors in the other.
+ * Bluetooth HID (HID over GATT) with seven reports, in two HID services because
+ * a service's report map is limited to 512 bytes: mouse, keyboard, the 6D
+ * position and consumer control in one, the three sensors in the other.
  *
  *   1  mouse          5 buttons, relative X/Y (16 bit), wheel
  *   2  keyboard       modifiers and six keys, plus the LED output report
  *   3  accelerometer  HID Sensor "Accelerometer 3D", X/Y/Z in mg
  *   4  gyroscope      HID Sensor "Gyrometer 3D", X/Y/Z in 0.1 deg/s
  *   5  orientation    HID Sensor "Device Orientation", quaternion x/y/z/w
+ *   6  6D position     vendor-defined: which way up the board is, from the
+ *                     IMU's 6D detection (imu.c). An input report sent the
+ *                     moment it changes, and a feature report to read it
+ *   7  consumer       one consumer control usage (HID usage page 0x0C: volume,
+ *                     play/pause, home, back, power...) or 0 for none. What a
+ *                     TV takes from a remote (tv.c)
  *
  * Every report is off until it is enabled with "hid enable"; the choice is
  * kept across resets. The mouse and keyboard reports are driven from the "hid"
@@ -20,7 +26,9 @@
  * that operating system sensor drivers use to start, stop and pace it.
  *
  * The orientation is also available outside HID, as a notification on a small
- * service of its own, which is what the web app's orientation viewer reads.
+ * service of its own, which is what the web app's orientation viewer reads,
+ * and so is the 6D position, notified when it changes: browsers keep web
+ * pages away from HID over GATT altogether.
  *
  * With "hid air on" the board is also an air mouse: turning it moves the
  * pointer. The gyroscope's turn rates are sent as mouse movement, 100 times a
@@ -53,6 +61,8 @@ LOG_MODULE_REGISTER(hid, LOG_LEVEL_INF);
 #define REPORT_ID_ACCEL       3
 #define REPORT_ID_GYRO        4
 #define REPORT_ID_ORIENTATION 5
+#define REPORT_ID_6D          6
+#define REPORT_ID_CONSUMER    7
 
 /* Order in which the input reports are registered with the service. */
 enum {
@@ -61,7 +71,14 @@ enum {
 	INPUT_ACCEL,
 	INPUT_GYRO,
 	INPUT_ORIENTATION,
+	INPUT_CONSUMER,
 	INPUT_COUNT,
+};
+
+/* Each input report's ID, by its INPUT_ index. */
+static const uint8_t report_ids[INPUT_COUNT] = {
+	REPORT_ID_MOUSE, REPORT_ID_KEYBOARD, REPORT_ID_ACCEL, REPORT_ID_GYRO,
+	REPORT_ID_ORIENTATION, REPORT_ID_CONSUMER,
 };
 
 #define MOUSE_REPORT_LEN       6 /* buttons, X (2), Y (2), wheel */
@@ -69,6 +86,8 @@ enum {
 #define KEYBOARD_LED_LEN       1
 #define SENSOR3_REPORT_LEN     8 /* state, event, 3 x int16 */
 #define ORIENTATION_REPORT_LEN 10 /* state, event, 4 x int16 */
+#define D6D_REPORT_LEN         2 /* enum imu_face, then the chip's position bits */
+#define CONSUMER_REPORT_LEN    2 /* one usage, little endian */
 
 /*
  * Sensor property (feature) report: connection type, reporting state, power
@@ -247,6 +266,52 @@ static const uint8_t pointer_report_map[] = {
 	0x95, 0x06,             /*   Report Count (6) */
 	0x81, 0x00,             /*   Input (Data, Array) */
 	0xC0,                   /* End Collection */
+
+	/*
+	 * Which way up the board is: sent as an input report the moment it
+	 * changes, and readable as a feature report at any time. Its own
+	 * application collection, so that mouse, keyboard and sensor drivers,
+	 * which do not know it, leave it alone. In this service's map because
+	 * the sensor service's is near its 512 bytes.
+	 */
+	0x06, 0x00, 0xFF,       /* Usage Page (Vendor Defined 0xFF00) */
+	0x09, 0x01,             /* Usage (Cato orientation) */
+	0xA1, 0x01,             /* Collection (Application) */
+	0x85, REPORT_ID_6D,     /*   Report ID */
+	0x15, 0x00,             /*   Logical Minimum (0) */
+	0x75, 0x08,             /*   Report Size (8) */
+	0x95, 0x01,             /*   Report Count (1) */
+	0x09, 0x02,             /*   Usage (6D position: 0 none, 1 +X up, 2 -X up, ... 6 -Z up) */
+	0x25, 0x06,             /*   Logical Maximum (6) */
+	0x81, 0x02,             /*   Input (Data, Variable, Absolute) */
+	0x09, 0x03,             /*   Usage (6D position bits: ZH ZL YH YL XH XL) */
+	0x25, 0x3F,             /*   Logical Maximum (63) */
+	0x81, 0x02,             /*   Input (Data, Variable, Absolute) */
+	0x09, 0x02,             /*   Usage (6D position) */
+	0x25, 0x06,             /*   Logical Maximum (6) */
+	0xB1, 0x03,             /*   Feature (Constant, Variable, Absolute): read only */
+	0x09, 0x03,             /*   Usage (6D position bits) */
+	0x25, 0x3F,             /*   Logical Maximum (63) */
+	0xB1, 0x03,             /*   Feature (Constant, Variable, Absolute): read only */
+	0xC0,                   /* End Collection */
+
+	/*
+	 * Consumer control: any usage of the consumer page up to 0x3FF, which
+	 * holds every one a TV or computer acts on, as one 16-bit array entry:
+	 * the key held, or 0 when none is. One at a time, as remotes send them.
+	 */
+	0x05, 0x0C,             /* Usage Page (Consumer) */
+	0x09, 0x01,             /* Usage (Consumer Control) */
+	0xA1, 0x01,             /* Collection (Application) */
+	0x85, REPORT_ID_CONSUMER, /* Report ID */
+	0x19, 0x00,             /*   Usage Minimum (0) */
+	0x2A, 0xFF, 0x03,       /*   Usage Maximum (0x3FF) */
+	0x15, 0x00,             /*   Logical Minimum (0) */
+	0x26, 0xFF, 0x03,       /*   Logical Maximum (0x3FF) */
+	0x75, 0x10,             /*   Report Size (16) */
+	0x95, 0x01,             /*   Report Count (1) */
+	0x81, 0x00,             /*   Input (Data, Array, Absolute) */
+	0xC0,                   /* End Collection */
 };
 
 /* Report map of the sensor service. */
@@ -307,7 +372,12 @@ BUILD_ASSERT(sizeof(pointer_report_map) <= 512 && sizeof(sensor_report_map) <= 5
 /* Bytes of the mouse report that are relative (movement and wheel). */
 static const uint8_t mouse_relative_mask[] = { 0x3E };
 
-BT_HIDS_DEF(pointer_hids, MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN, KEYBOARD_LED_LEN);
+BT_HIDS_DEF(pointer_hids, MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN, D6D_REPORT_LEN,
+	    CONSUMER_REPORT_LEN, KEYBOARD_LED_LEN, D6D_REPORT_LEN);
+
+/* The 6D and consumer input reports' places among the mouse and keyboard service's. */
+#define D6D_INPUT_INDEX      2
+#define CONSUMER_INPUT_INDEX 3
 BT_HIDS_DEF(sensor_hids, SENSOR3_REPORT_LEN, SENSOR3_REPORT_LEN, ORIENTATION_REPORT_LEN,
 	    SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN);
 
@@ -321,10 +391,11 @@ static const struct {
 	[INPUT_ACCEL] = { &sensor_hids, 0 },
 	[INPUT_GYRO] = { &sensor_hids, 1 },
 	[INPUT_ORIENTATION] = { &sensor_hids, 2 },
+	[INPUT_CONSUMER] = { &pointer_hids, CONSUMER_INPUT_INDEX },
 };
 
 static const char *const report_names[INPUT_COUNT] = {
-	"mouse", "keyboard", "accel", "gyro", "orientation",
+	"mouse", "keyboard", "accel", "gyro", "orientation", "consumer",
 };
 
 #define SENSOR_REPORTS (BIT(INPUT_ACCEL) | BIT(INPUT_GYRO) | BIT(INPUT_ORIENTATION))
@@ -372,6 +443,13 @@ static struct hid_profile defaults = {
 
 static struct peer_profile peers[CONFIG_BT_MAX_PAIRED];
 
+/*
+ * Held while peers[] is changed or stored: by the shell commands (each shell,
+ * USB and Bluetooth, has a thread of its own), by tv.c choosing a TV, and by a
+ * bond being removed. The sensor thread only reads, a byte at a time.
+ */
+static K_MUTEX_DEFINE(peers_lock);
+
 static struct peer_profile *peer_find(const bt_addr_le_t *addr)
 {
 	ARRAY_FOR_EACH_PTR(peers, peer) {
@@ -409,7 +487,7 @@ static struct {
 	[INPUT_ORIENTATION] = { REPORTING_ALL_EVENTS, POWER_D0_FULL },
 };
 
-/* Input reports that at least one host is currently subscribed to (bit per report). */
+/* Input reports that at least one host is currently subscribed to (bit per INPUT_ index). */
 static atomic_t subscribed;
 static atomic_t host_count;
 /* A report interval a host asked for in a property report; 0 if none has. */
@@ -527,13 +605,20 @@ void hid_disconnected(struct bt_conn *conn)
 
 static void on_subscription(uint8_t report_id, enum bt_hids_notify_evt evt)
 {
-	if (report_id < REPORT_ID_MOUSE || report_id > REPORT_ID_ORIENTATION) {
+	int index = -1;
+
+	for (int i = 0; i < INPUT_COUNT; i++) {
+		if (report_ids[i] == report_id) {
+			index = i;
+		}
+	}
+	if (index < 0) {
 		return;
 	}
 	if (evt == BT_HIDS_CCCD_EVT_NOTIFY_ENABLED) {
-		atomic_set_bit(&subscribed, report_id);
+		atomic_set_bit(&subscribed, index);
 	} else {
-		atomic_clear_bit(&subscribed, report_id);
+		atomic_clear_bit(&subscribed, index);
 	}
 	LOG_DBG("Report %u notifications %s", report_id,
 		evt == BT_HIDS_CCCD_EVT_NOTIFY_ENABLED ? "on" : "off");
@@ -595,6 +680,16 @@ static void on_orientation_feature(struct bt_hids_rep *rep, struct bt_conn *conn
 	sensor_feature(INPUT_ORIENTATION, rep, conn, write);
 }
 
+/* The 6D position, read only: a write is ignored. */
+static void on_6d_feature(struct bt_hids_rep *rep, struct bt_conn *conn, bool write)
+{
+	if (write || rep->size < D6D_REPORT_LEN) {
+		return;
+	}
+	rep->data[0] = (uint8_t)imu_6d_face();
+	rep->data[1] = imu_6d_bits();
+}
+
 static int peers_init(void);
 
 int hid_init(void)
@@ -617,12 +712,22 @@ int hid_init(void)
 	in[1].id = REPORT_ID_KEYBOARD;
 	in[1].size = KEYBOARD_REPORT_LEN;
 	in[1].handler_ext = on_subscription;
-	pointer.inp_rep_group_init.cnt = 2;
+	in[D6D_INPUT_INDEX].id = REPORT_ID_6D;
+	in[D6D_INPUT_INDEX].size = D6D_REPORT_LEN;
+	in[CONSUMER_INPUT_INDEX].id = REPORT_ID_CONSUMER;
+	in[CONSUMER_INPUT_INDEX].size = CONSUMER_REPORT_LEN;
+	in[CONSUMER_INPUT_INDEX].handler_ext = on_subscription;
+	pointer.inp_rep_group_init.cnt = 4;
 
 	pointer.outp_rep_group_init.reports[0].id = REPORT_ID_KEYBOARD;
 	pointer.outp_rep_group_init.reports[0].size = KEYBOARD_LED_LEN;
 	pointer.outp_rep_group_init.reports[0].handler = on_keyboard_leds;
 	pointer.outp_rep_group_init.cnt = 1;
+
+	pointer.feat_rep_group_init.reports[0].id = REPORT_ID_6D;
+	pointer.feat_rep_group_init.reports[0].size = D6D_REPORT_LEN;
+	pointer.feat_rep_group_init.reports[0].handler = on_6d_feature;
+	pointer.feat_rep_group_init.cnt = 1;
 
 	err = peers_init();
 	if (err) {
@@ -820,12 +925,16 @@ static void send_sensor_reports(struct bt_conn *conn, const struct hid_profile *
  * The fused orientation for applications that are not HID hosts, such as the
  * web app's viewer: one characteristic that notifies the quaternion x, y, z,
  * w (board to room, each scaled by 10000, little endian) 50 times a second
- * while anybody is subscribed. Like the rest, only on an encrypted link.
+ * while anybody is subscribed. A second one holds the 6D position as in HID
+ * report 6 (enum imu_face, then the chip's bits): read it, and it notifies
+ * the moment the position changes. Like the rest, only on an encrypted link.
  */
 #define UUID_ORIENTATION_SERVICE BT_UUID_DECLARE_128( \
 	BT_UUID_128_ENCODE(0x7c3b0001, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
 #define UUID_ORIENTATION_VALUE BT_UUID_DECLARE_128( \
 	BT_UUID_128_ENCODE(0x7c3b0002, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
+#define UUID_ORIENTATION_6D BT_UUID_DECLARE_128( \
+	BT_UUID_128_ENCODE(0x7c3b0003, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
 
 #define ORIENTATION_STREAM_HZ 50
 
@@ -836,12 +945,71 @@ static void on_stream_subscription(const struct bt_gatt_attr *attr, uint16_t val
 	atomic_set(&stream_wanted, value == BT_GATT_CCC_NOTIFY);
 }
 
+static void d6d_value(uint8_t value[D6D_REPORT_LEN])
+{
+	value[0] = (uint8_t)imu_6d_face();
+	value[1] = imu_6d_bits();
+}
+
+static ssize_t read_6d(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
+		       uint16_t len, uint16_t offset)
+{
+	uint8_t value[D6D_REPORT_LEN];
+
+	d6d_value(value);
+	return bt_gatt_attr_read(conn, attr, buf, len, offset, value, sizeof(value));
+}
+
 BT_GATT_SERVICE_DEFINE(orientation_service,
 	BT_GATT_PRIMARY_SERVICE(UUID_ORIENTATION_SERVICE),
 	BT_GATT_CHARACTERISTIC(UUID_ORIENTATION_VALUE, BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_NONE,
 			       NULL, NULL, NULL),
 	BT_GATT_CCC(on_stream_subscription, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
+	BT_GATT_CHARACTERISTIC(UUID_ORIENTATION_6D, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+			       BT_GATT_PERM_READ_ENCRYPT, read_6d, NULL, NULL),
+	BT_GATT_CCC(NULL, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
 );
+
+/* The 6D characteristic's declaration, as bt_gatt_notify() takes it. */
+#define D6D_ATTR (&orientation_service.attrs[4])
+
+/*
+ * A change of the 6D position goes out from a work item: hid_6d_changed() may
+ * be called from anywhere, and sending may find no buffer free. Then it is
+ * tried again shortly, with the position as it is by then, so that a change
+ * is never lost. A host or page that had it already is sent it again, which
+ * does no harm.
+ */
+#define D6D_RETRY_MS 20
+
+static void d6d_send(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(d6d_send_work, d6d_send);
+
+static bool out_of_buffers(int err)
+{
+	return err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN;
+}
+
+static void d6d_send(struct k_work *work)
+{
+	uint8_t value[D6D_REPORT_LEN];
+	int gatt_err;
+	int hid_err;
+
+	d6d_value(value);
+	/* To every subscriber; nobody subscribed is not an error. */
+	gatt_err = bt_gatt_notify(NULL, D6D_ATTR, value, sizeof(value));
+	hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value, sizeof(value),
+				       NULL);
+	if (out_of_buffers(gatt_err) || out_of_buffers(hid_err)) {
+		k_work_reschedule(&d6d_send_work, K_MSEC(D6D_RETRY_MS));
+	}
+}
+
+void hid_6d_changed(void)
+{
+	k_work_reschedule(&d6d_send_work, K_NO_WAIT);
+}
 
 static void send_orientation_stream(void)
 {
@@ -1277,6 +1445,99 @@ static bool ascii_to_key(char c, uint8_t *usage, uint8_t *modifiers)
 	return false;
 }
 
+/*
+ * Consumer control usages by name, for "hid consumer" and "tv": those a TV or
+ * computer acts on. Any other is given as a number.
+ */
+static const struct {
+	const char *name;
+	uint16_t usage;
+} named_consumer[] = {
+	{ "power", 0x030 },     { "sleep", 0x032 },      { "menu", 0x040 },
+	{ "select", 0x041 },    { "up", 0x042 },         { "down", 0x043 },
+	{ "left", 0x044 },      { "right", 0x045 },      { "info", 0x060 },
+	{ "red", 0x069 },       { "green", 0x06a },      { "blue", 0x06b },
+	{ "yellow", 0x06c },    { "brightup", 0x06f },   { "brightdown", 0x070 },
+	{ "tv", 0x089 },        { "guide", 0x08d },      { "chup", 0x09c },
+	{ "chdown", 0x09d },    { "play", 0x0b0 },       { "pause", 0x0b1 },
+	{ "record", 0x0b2 },    { "ff", 0x0b3 },         { "rewind", 0x0b4 },
+	{ "next", 0x0b5 },      { "prev", 0x0b6 },       { "stop", 0x0b7 },
+	{ "eject", 0x0b8 },     { "playpause", 0x0cd },  { "voice", 0x0cf },
+	{ "mute", 0x0e2 },      { "volup", 0x0e9 },      { "voldown", 0x0ea },
+	{ "settings", 0x183 },  { "search", 0x221 },     { "home", 0x223 },
+	{ "back", 0x224 },      { "exit", 0x204 },       { "keyboard", 0x1ae },
+};
+
+bool hid_parse_consumer(const char *text, uint16_t *usage)
+{
+	char *end;
+	unsigned long value;
+
+	ARRAY_FOR_EACH(named_consumer, i) {
+		if (strcmp(text, named_consumer[i].name) == 0) {
+			*usage = named_consumer[i].usage;
+			return true;
+		}
+	}
+	value = strtoul(text, &end, 0);
+	if (text[0] < '0' || text[0] > '9' || *end != '\0' || value < 1 || value > 0x3ff) {
+		return false;
+	}
+	*usage = value;
+	return true;
+}
+
+/*
+ * "enter", "a", "ctrl+c", "shift+f5", "cmd+space", or a modifier alone. The
+ * text is not changed. False if it names no key.
+ */
+bool hid_parse_key(const char *text, uint8_t *modifiers, uint8_t *usage)
+{
+	char copy[32];
+	char *part = copy;
+
+	if (strlen(text) >= sizeof(copy)) {
+		return false;
+	}
+	strcpy(copy, text);
+	*modifiers = 0;
+	*usage = 0;
+
+	while (part != NULL && *part != '\0') {
+		char *plus = strlen(part) > 1 ? strchr(part + 1, '+') : NULL;
+		uint8_t shift = 0;
+		bool known = false;
+
+		if (plus != NULL) {
+			*plus = '\0';
+		}
+
+		ARRAY_FOR_EACH(named_modifiers, i) {
+			if (strcmp(part, named_modifiers[i].name) == 0) {
+				*modifiers |= named_modifiers[i].modifier;
+				known = true;
+			}
+		}
+		ARRAY_FOR_EACH(named_keys, i) {
+			if (!known && *usage == 0 && strcmp(part, named_keys[i].name) == 0) {
+				*usage = named_keys[i].usage;
+				known = true;
+			}
+		}
+		if (!known && *usage == 0 && strlen(part) == 1 &&
+		    ascii_to_key(part[0], usage, &shift)) {
+			*modifiers |= shift;
+			known = true;
+		}
+		if (!known) {
+			return false;
+		}
+
+		part = plus != NULL ? plus + 1 : NULL;
+	}
+	return *modifiers != 0 || *usage != 0;
+}
+
 /* Presses and releases one key. Returns false if no host took the report. */
 static bool tap_key(uint8_t modifiers, uint8_t usage)
 {
@@ -1378,6 +1639,41 @@ static void find_unbonded(const struct bt_bond_info *info, void *user_data)
 }
 
 /*
+ * A peer's own settings, made from the defaults if it had none. NULL if there
+ * is no room. Call with peers_lock held.
+ */
+static struct peer_profile *peer_own(const bt_addr_le_t *addr)
+{
+	struct peer_profile *own = peer_find(addr);
+
+	if (own != NULL) {
+		return own;
+	}
+	ARRAY_FOR_EACH_PTR(peers, peer) {
+		if (!peer->used) {
+			own = peer;
+			break;
+		}
+	}
+	if (own == NULL) {
+		/* Full of peers that are no longer paired: take one of theirs. */
+		bt_foreach_bond(BT_ID_DEFAULT, find_unbonded, NULL);
+		ARRAY_FOR_EACH_PTR(peers, peer) {
+			if (peer->used == 1 && own == NULL) {
+				own = peer;
+			}
+			peer->used = peer->used != 0;
+		}
+	}
+	if (own != NULL) {
+		bt_addr_le_copy(&own->addr, addr);
+		own->profile = defaults;
+		own->used = 1;
+	}
+	return own;
+}
+
+/*
  * For a command that changes the selected peer's settings: gives the peer
  * settings of its own, starting from the defaults, if it had none.
  */
@@ -1390,30 +1686,13 @@ static bool edit_begin(const struct shell *sh)
 		return true;
 	}
 
-	ARRAY_FOR_EACH_PTR(peers, peer) {
-		if (!peer->used) {
-			edit_peer = peer;
-			break;
-		}
-	}
-	if (edit_peer == NULL) {
-		/* Full of peers that are no longer paired: take one of theirs. */
-		bt_foreach_bond(BT_ID_DEFAULT, find_unbonded, NULL);
-		ARRAY_FOR_EACH_PTR(peers, peer) {
-			if (peer->used == 1 && edit_peer == NULL) {
-				edit_peer = peer;
-			}
-			peer->used = peer->used != 0;
-		}
-	}
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	edit_peer = peer_own(&selected);
+	k_mutex_unlock(&peers_lock);
 	if (edit_peer == NULL) {
 		shell_error(sh, "No room for this device's settings");
 		return false;
 	}
-
-	bt_addr_le_copy(&edit_peer->addr, &selected);
-	edit_peer->profile = defaults;
-	edit_peer->used = 1;
 	edit = &edit_peer->profile;
 	return true;
 }
@@ -1421,10 +1700,14 @@ static bool edit_begin(const struct shell *sh)
 static int peer_store(const struct peer_profile *peer)
 {
 	char key[sizeof("hid/peer/") + 3];
+	int err;
 
 	snprintf(key, sizeof(key), "hid/peer/%u", (unsigned int)(peer - peers) & 0xff);
 
-	return peer->used ? settings_save_one(key, peer, sizeof(*peer)) : settings_delete(key);
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	err = peer->used ? settings_save_one(key, peer, sizeof(*peer)) : settings_delete(key);
+	k_mutex_unlock(&peers_lock);
+	return err;
 }
 
 /* Saves what a command that began with edit_begin() changed. */
@@ -1441,15 +1724,71 @@ static int edit_save(const struct shell *sh)
 /* A removed bond takes its settings with it. */
 static void peer_bond_deleted(uint8_t id, const bt_addr_le_t *addr)
 {
-	struct peer_profile *peer = peer_find(addr);
+	struct peer_profile *peer;
 
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	peer = peer_find(addr);
 	if (peer != NULL) {
 		peer->used = 0;
 		(void)peer_store(peer);
 	}
+	k_mutex_unlock(&peers_lock);
 	if (have_selected && bt_addr_le_eq(&selected, addr)) {
 		have_selected = false;
 	}
+}
+
+/* ----------------------------------------------------- for the TV remote --- */
+
+int hid_tv_reports_on(const bt_addr_le_t *addr)
+{
+	struct peer_profile *peer;
+	int err = -ENOMEM;
+
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	peer = peer_own(addr);
+	if (peer != NULL) {
+		peer->profile.enabled |= BIT(INPUT_CONSUMER) | BIT(INPUT_KEYBOARD);
+		err = peer_store(peer);
+	}
+	k_mutex_unlock(&peers_lock);
+	return err;
+}
+
+/*
+ * -EPERM if the report is off for this host, else as bt_hids_inp_rep_send():
+ * -EACCES if the host has not subscribed to it.
+ */
+static int send_enabled(struct bt_conn *conn, int index, const uint8_t *data, uint8_t len)
+{
+	if (!report_enabled(profile_for(conn), index)) {
+		return -EPERM;
+	}
+	return send_to(conn, index, data, len);
+}
+
+int hid_send_consumer(struct bt_conn *conn, uint16_t usage)
+{
+	uint8_t report[CONSUMER_REPORT_LEN];
+
+	sys_put_le16(usage, report);
+	return send_enabled(conn, INPUT_CONSUMER, report, sizeof(report));
+}
+
+int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage)
+{
+	uint8_t report[KEYBOARD_REPORT_LEN] = { modifiers, 0, usage };
+
+	return send_enabled(conn, INPUT_KEYBOARD, report, sizeof(report));
+}
+
+bool hid_consumer_listening(struct bt_conn *conn)
+{
+	const struct bt_hids_inp_rep *rep =
+		&pointer_hids.inp_rep_group.reports[CONSUMER_INPUT_INDEX];
+
+	return bt_gatt_is_subscribed(conn, &pointer_hids.gp.svc.attrs[rep->att_ind],
+				     BT_GATT_CCC_NOTIFY);
 }
 
 static struct bt_conn_auth_info_cb peer_callbacks = {
@@ -1575,7 +1914,7 @@ static int cmd_peer(const struct shell *sh, size_t argc, char **argv)
 
 static int cmd_hid(const struct shell *sh, size_t argc, char **argv)
 {
-	char list[48];
+	char list[64];
 
 	if (!view_begin(sh)) {
 		return -ENOENT;
@@ -1583,8 +1922,7 @@ static int cmd_hid(const struct shell *sh, size_t argc, char **argv)
 	print_peer(sh);
 	list_reports(list, sizeof(list), edit->enabled, 0);
 	shell_print(sh, "enabled:%s", list);
-	/* Subscriptions are tracked by report ID, which starts at 1. */
-	list_reports(list, sizeof(list), atomic_get(&subscribed), REPORT_ID_MOUSE);
+	list_reports(list, sizeof(list), atomic_get(&subscribed), 0);
 	shell_print(sh, "hosts %d, listening to:%s", (int)atomic_get(&host_count), list);
 	shell_print(sh, "sensor rate %d Hz", edit->rate);
 	shell_print(sh, "keyboard LEDs 0x%02x", keyboard_leds);
@@ -1604,7 +1942,8 @@ static int set_enabled(const struct shell *sh, const char *name, bool on)
 		}
 	}
 	if (mask == 0) {
-		shell_error(sh, "Report must be mouse, keyboard, accel, gyro, orientation or all");
+		shell_error(sh, "Report must be mouse, keyboard, accel, gyro, orientation, consumer "
+				"or all");
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
@@ -1708,12 +2047,10 @@ static int cmd_mouse_scroll(const struct shell *sh, size_t argc, char **argv)
 	return send_report(INPUT_MOUSE, report, sizeof(report)) > 0 ? 0 : no_host(sh);
 }
 
-/* "enter", "a", "ctrl+c", "shift+f5", "cmd+space", or a modifier alone. */
 static int cmd_key(const struct shell *sh, size_t argc, char **argv)
 {
-	uint8_t modifiers = 0;
-	uint8_t usage = 0;
-	char *part = argv[1];
+	uint8_t modifiers;
+	uint8_t usage;
 
 	if (!view_begin(sh)) {
 		return -ENOENT;
@@ -1721,44 +2058,42 @@ static int cmd_key(const struct shell *sh, size_t argc, char **argv)
 	if (!check_enabled(sh, INPUT_KEYBOARD)) {
 		return -EACCES;
 	}
-
-	while (part != NULL && *part != '\0') {
-		char *plus = strlen(part) > 1 ? strchr(part + 1, '+') : NULL;
-		uint8_t shift = 0;
-		bool known = false;
-
-		if (plus != NULL) {
-			*plus = '\0';
-		}
-
-		ARRAY_FOR_EACH(named_modifiers, i) {
-			if (strcmp(part, named_modifiers[i].name) == 0) {
-				modifiers |= named_modifiers[i].modifier;
-				known = true;
-			}
-		}
-		ARRAY_FOR_EACH(named_keys, i) {
-			if (!known && usage == 0 && strcmp(part, named_keys[i].name) == 0) {
-				usage = named_keys[i].usage;
-				known = true;
-			}
-		}
-		if (!known && usage == 0 && strlen(part) == 1 &&
-		    ascii_to_key(part[0], &usage, &shift)) {
-			modifiers |= shift;
-			known = true;
-		}
-		if (!known) {
-			shell_error(sh, "Unknown key \"%s\". Use a character, a name such as "
-				    "enter, esc, tab, space, up, f1, or ctrl/shift/alt/gui "
-				    "joined with +", part);
-			return -EINVAL;
-		}
-
-		part = plus != NULL ? plus + 1 : NULL;
+	if (!hid_parse_key(argv[1], &modifiers, &usage)) {
+		shell_error(sh, "Unknown key \"%s\". Use a character, a name such as "
+			    "enter, esc, tab, space, up, f1, or ctrl/shift/alt/gui "
+			    "joined with +", argv[1]);
+		return -EINVAL;
 	}
 
 	return tap_key(modifiers, usage) ? 0 : no_host(sh);
+}
+
+/* Presses and releases a consumer control: volume, play/pause and the like. */
+static int cmd_consumer(const struct shell *sh, size_t argc, char **argv)
+{
+	uint8_t report[CONSUMER_REPORT_LEN];
+	uint16_t usage;
+	bool sent;
+
+	if (!view_begin(sh)) {
+		return -ENOENT;
+	}
+	if (!check_enabled(sh, INPUT_CONSUMER)) {
+		return -EACCES;
+	}
+	if (!hid_parse_consumer(argv[1], &usage)) {
+		shell_error(sh, "Give a name such as volup, voldown, mute, playpause, home, "
+			    "back, or a usage number from 1 to 0x3ff");
+		return -EINVAL;
+	}
+
+	sys_put_le16(usage, report);
+	sent = send_report(INPUT_CONSUMER, report, sizeof(report)) > 0;
+	k_msleep(KEY_TAP_MS);
+	sys_put_le16(0, report);
+	send_report(INPUT_CONSUMER, report, sizeof(report));
+
+	return sent ? 0 : no_host(sh);
 }
 
 static int cmd_type(const struct shell *sh, size_t argc, char **argv)
@@ -1980,13 +2315,15 @@ SHELL_STATIC_SUBCMD_SET_CREATE(mouse_cmds,
 SHELL_STATIC_SUBCMD_SET_CREATE(hid_cmds,
 	SHELL_CMD_ARG(peer, NULL, "[number]  Show or choose the paired device the other "
 		      "commands are about, by its number in \"bonds\"", cmd_peer, 1, 1),
-	SHELL_CMD_ARG(enable, NULL, "<mouse|keyboard|accel|gyro|orientation|all>  Turn a report on",
-		      cmd_enable, 2, 0),
-	SHELL_CMD_ARG(disable, NULL, "<mouse|keyboard|accel|gyro|orientation|all>  Turn a report off",
-		      cmd_disable, 2, 0),
+	SHELL_CMD_ARG(enable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|all>  "
+		      "Turn a report on", cmd_enable, 2, 0),
+	SHELL_CMD_ARG(disable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|all>  "
+		      "Turn a report off", cmd_disable, 2, 0),
 	SHELL_CMD(mouse, &mouse_cmds, "Send mouse movement, clicks and scrolling", NULL),
 	SHELL_CMD(air, &air_cmds, "Air mouse: show or change its settings", cmd_air),
 	SHELL_CMD_ARG(key, NULL, "<key>  Tap a key, e.g. enter, a, ctrl+c, shift+f5", cmd_key, 2, 0),
+	SHELL_CMD_ARG(consumer, NULL, "<name|usage>  Tap a consumer control, e.g. volup, mute, "
+		      "playpause, or a usage number such as 0xe9", cmd_consumer, 2, 0),
 	SHELL_CMD_ARG(type, NULL, "<text>  Type text (US keyboard layout)", cmd_type, 2,
 		      SHELL_OPT_ARG_CHECK_SKIP),
 	SHELL_CMD_ARG(rate, NULL, "<Hz>  Rate of the accelerometer, gyroscope and orientation "

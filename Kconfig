@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+#
+# Optional parts of the firmware. The core (Bluetooth, pairing, the shell,
+# HID, IMU, files, upgrades and settings) is always built; these may be left
+# out of a build. The builds published to the catalog are listed in
+# variants/variants.json, each with the options of its own .conf file there.
+
+menu "Cato features"
+
+config APP_BUILD_NAME
+	string "Name of this build"
+	default "custom"
+	help
+	  Which build this is, as the catalog names it ("standard", "remote",
+	  "core"). The "version" shell command reports it, and MyCato uses it
+	  to tell which catalog build a board runs.
+
+config APP_MIC
+	bool "Microphone stream (src/mic.c)"
+	default y
+	select AUDIO
+	select AUDIO_DMIC
+	help
+	  The PDM microphone, streamed over Bluetooth to MyCato's Mic tab,
+	  and the "mic" shell command.
+
+config APP_TV
+	bool "TV remote (src/tv.c)"
+	default y
+	help
+	  Pairing with a TV as its Bluetooth keyboard and remote, and the "tv"
+	  shell command. The consumer control HID report is part of the core
+	  and stays either way.
+
+endmenu
+
+source "Kconfig.zephyr"

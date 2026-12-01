@@ -30,7 +30,7 @@ const MODE_OPTIONS = [["high", "High perf."], ["low", "Low power"]];
 
 const HID_RATE_OPTIONS = [["10", "10 Hz"], ["25", "25 Hz"], ["50", "50 Hz"], ["100", "100 Hz"]];
 const HID_REPORTS = [["mouse", "Mouse"], ["keyboard", "Keyboard"], ["accel", "Accelerometer"],
-		     ["gyro", "Gyroscope"], ["orientation", "Orientation"]];
+		     ["gyro", "Gyroscope"], ["orientation", "Orientation"], ["consumer", "Consumer control"]];
 
 const LIVE_INTERVAL_MS = 400;
 
@@ -41,11 +41,18 @@ const LIVE_INTERVAL_MS = 400;
 const BOND_NAME_MAX = 14; // as on the board
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive }) {
-	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'])");
+	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='builds'])");
 	let connected = false;
 	let liveTimer = null;
 
 	// ------------------------------------------------------------ helpers ---
+
+	// The bond that is the TV (tv.js), if any. The board says which bonds are
+	// connected, not which one this page uses, so a connected bond is taken
+	// to be this device unless it is the TV, which has its own connection.
+	let tvAddress = null;
+	const isMe = (bond) => bond.connected && bond.address !== tvAddress;
+	const isTv = (bond) => bond.address === tvAddress;
 
 	/** A paired device, by its name; without one, by its address in Developer mode and its number otherwise. */
 	const describeBond = (bond) => bond.name ||
@@ -345,7 +352,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 	// -------------------------------------------------------------- bonds ---
 
 	async function removeBond(bond) {
-		const warning = bond.connected
+		const warning = isMe(bond)
 			? "\n\nThis is the device you are connected with: removing it disconnects you, " +
 			  "and you must also forget the board in this device's Bluetooth settings " +
 			  "before pairing again."
@@ -356,7 +363,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 			return;
 		}
 		act("bonds", async () => {
-			if (bond.connected) {
+			if (isMe(bond)) {
 				await shell.fire(`bonds remove ${bond.index}`);
 			} else {
 				await shell.run(`bonds remove ${bond.index}`);
@@ -403,7 +410,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 			address.className = "note mono developer-hidden";
 			address.textContent = bond.address;
 			row.insertCell().append(name, address);
-			row.insertCell().textContent = bond.connected ? "this device" : "";
+			row.insertCell().textContent = isTv(bond) ? (bond.connected ? "TV, connected" : "TV")
+				: isMe(bond) ? "this device" : "";
 			remove.textContent = "Remove";
 			remove.className = "small";
 			remove.addEventListener("click", () => removeBond(bond));
@@ -530,7 +538,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 			if (!(err instanceof ShellError) || !/hid peer/.test(err.message)) {
 				throw err;
 			}
-			await shell.run(`hid peer ${(knownBonds.find((bond) => bond.connected) ||
+			await shell.run(`hid peer ${(knownBonds.find(isMe) ||
 						     knownBonds[0] || { index: 1 }).index}`);
 			return parseHid(await shell.run("hid"));
 		}
@@ -540,7 +548,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 		let hid = await readHid();
 
 		if (hid.peer) {
-			const mine = knownBonds.find((bond) => bond.connected);
+			const mine = knownBonds.find(isMe);
 			const wanted = hidPeer || (mine && mine.index);
 
 			// Someone else may have chosen another device since.
@@ -556,7 +564,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 
 		$("hid-peer-row").hidden = !hid.peer;
 		select.replaceChildren(...(hid.peer ? knownBonds : []).map((bond) => new Option(
-			`${bond.name || bond.address}${bond.connected ? " (this device)" : ""}`,
+			`${bond.name || bond.address}${isTv(bond) ? " (TV)" : isMe(bond) ? " (this device)" : ""}`,
 			bond.index)));
 		if (hid.peer) {
 			select.value = String(hid.peer.index);
@@ -672,6 +680,15 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 				await shell.run(`hid air forward ${axis}`);
 			} finally {
 				await loadHid().catch(() => {});
+			}
+		},
+		/** The bond that is the TV, by address, or null: see isMe(). */
+		setTv(address) {
+			if (address !== tvAddress) {
+				tvAddress = address;
+				if (connected) {
+					act("bonds", loadBonds);
+				}
 			}
 		},
 		setConnected(value) {

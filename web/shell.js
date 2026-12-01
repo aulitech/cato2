@@ -180,7 +180,6 @@ export function parseImuRead(lines) {
 		return match.slice(1).map(Number);
 	};
 	const temp = /^temp\s+(-?[\d.]+)/.exec(lines.find((l) => l.startsWith("temp")) || "");
-
 	return { accel: axes("accel"), gyro: axes("gyro"), temp: temp ? Number(temp[1]) : null };
 }
 

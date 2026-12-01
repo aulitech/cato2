@@ -8,6 +8,12 @@
  * readings are decoded from what the chip currently holds, so raw register
  * writes and the named commands can be mixed freely. "imu save" stores the
  * configuration registers in settings; they are applied again at boot.
+ *
+ * On top of whatever configuration is applied, the chip's 6D orientation
+ * detection is kept on: it tells which of the six axis directions points up
+ * (within 30 degrees), and raises INT1 when that changes. The position is
+ * read then, and only then, is what imu_6d_face() gives (see app.h), and is
+ * passed on at once with hid_6d_changed().
  */
 
 #include <stdlib.h>
@@ -34,10 +40,12 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define REG_CTRL6_C     0x15
 #define REG_CTRL7_G     0x16
 #define REG_WAKE_UP_SRC 0x1b
+#define REG_D6D_SRC     0x1d
 #define REG_OUT_TEMP_L  0x20
 #define REG_OUTX_L_G    0x22
 #define REG_OUTX_L_XL   0x28
 #define REG_TAP_CFG     0x58
+#define REG_TAP_THS_6D  0x59
 #define REG_WAKE_UP_THS 0x5b
 #define REG_WAKE_UP_DUR 0x5c
 #define REG_MD1_CFG     0x5e
@@ -61,6 +69,20 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define TAP_CFG_INT_EN    BIT(7)
 #define TAP_CFG_LATCH     BIT(0)
 #define MD1_CFG_INT1_WU   BIT(5)
+#define MD1_CFG_INT1_6D   BIT(2)
+
+/* 6D: an axis counts as pointing up within 30 degrees of vertical. */
+#define TAP_THS_6D_SIXD_MASK (0x3 << 5)
+#define TAP_THS_6D_SIXD_60   (0x2 << 5)
+#define D6D_SRC_POSITION     0x3f /* ZH ZL YH YL XH XL */
+/* Read again this long after a failed read of the position. */
+#define D6D_RETRY_MS 100
+/*
+ * The first read, this long after detection is turned on: the chip finds the
+ * position from a few samples, and interrupts only when it changes, not for
+ * the first one found.
+ */
+#define D6D_SETTLE_MS 250
 
 /* Used when nothing has been saved: both sensors at 104 Hz, +-2 g, +-250 dps. */
 #define DEFAULT_CTRL1_XL (4 << CTRL_ODR_SHIFT)
@@ -109,6 +131,8 @@ static const struct {
 static uint8_t saved_config[SAVED_SIZE];
 static bool have_saved_config;
 static bool ready;
+
+static const struct gpio_dt_spec int1 = GPIO_DT_SPEC_GET(IMU_NODE, irq_gpios);
 
 static int reg_read(uint8_t reg, uint8_t *value)
 {
@@ -177,6 +201,141 @@ static int software_reset(void)
 	return err;
 }
 
+/* ------------------------------------------------------------------ 6D --- */
+/*
+ * INT1 is latched (TAP_CFG LIR) and taken as a level, not an edge: an edge
+ * missed while the interrupt was off would otherwise leave the latch set and
+ * INT1 high for good. The interrupt is switched off in the handler, and on
+ * again once the position has been read, which clears the latch.
+ *
+ * d6d_lock orders starting, stopping and the read, so that nothing switches
+ * the interrupt back on after d6d_stop(): the sleep commands rearm INT1 for a
+ * motion wake-up, and that must not be undone.
+ */
+
+static atomic_t d6d_running;
+static atomic_t d6d_bits; /* D6D_SRC position bits; 0 if none or not known */
+static struct gpio_callback int1_callback;
+static bool int1_callback_added;
+static K_MUTEX_DEFINE(d6d_lock);
+
+static void d6d_read(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(d6d_work, d6d_read);
+
+static void d6d_read(struct k_work *work)
+{
+	bool changed = false;
+	uint8_t source;
+
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	if (atomic_get(&d6d_running)) {
+		if (reg_read(REG_D6D_SRC, &source) == 0) {
+			uint8_t bits = source & D6D_SRC_POSITION;
+
+			changed = atomic_set(&d6d_bits, bits) != bits;
+			(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_LEVEL_ACTIVE);
+		} else {
+			/* INT1 stays high until the read works: not on again yet. */
+			k_work_reschedule(&d6d_work, K_MSEC(D6D_RETRY_MS));
+		}
+	}
+	k_mutex_unlock(&d6d_lock);
+
+	if (changed) {
+		LOG_DBG("6D position %s", imu_face_name(imu_6d_face()));
+		hid_6d_changed();
+	}
+}
+
+static void on_int1(const struct device *port, struct gpio_callback *callback, uint32_t pins)
+{
+	if (atomic_get(&d6d_running)) {
+		(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_DISABLE);
+		k_work_reschedule(&d6d_work, K_NO_WAIT);
+	}
+}
+
+/* Turns 6D detection on, over whatever configuration the chip has. */
+static int d6d_start(void)
+{
+	int err;
+
+	if (!gpio_is_ready_dt(&int1)) {
+		return -ENODEV;
+	}
+
+	err = reg_update(REG_TAP_THS_6D, TAP_THS_6D_SIXD_MASK, TAP_THS_6D_SIXD_60);
+	if (!err) {
+		err = reg_update(REG_TAP_CFG, TAP_CFG_INT_EN | TAP_CFG_LATCH,
+				 TAP_CFG_INT_EN | TAP_CFG_LATCH);
+	}
+	if (!err) {
+		err = reg_update(REG_MD1_CFG, MD1_CFG_INT1_6D, MD1_CFG_INT1_6D);
+	}
+	if (!err) {
+		err = gpio_pin_configure_dt(&int1, GPIO_INPUT);
+	}
+	if (!err && !int1_callback_added) {
+		gpio_init_callback(&int1_callback, on_int1, BIT(int1.pin));
+		err = gpio_add_callback_dt(&int1, &int1_callback);
+		int1_callback_added = (err == 0);
+	}
+	if (err) {
+		LOG_ERR("6D orientation detection not started (err %d)", err);
+		return err;
+	}
+
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	atomic_set(&d6d_running, 1);
+	k_mutex_unlock(&d6d_lock);
+	/* The position once found, which also clears the latch and turns INT1 on. */
+	k_work_reschedule(&d6d_work, K_MSEC(D6D_SETTLE_MS));
+	return 0;
+}
+
+/* Turns the reading of the position off, and leaves INT1 to its next user. */
+static void d6d_stop(void)
+{
+	struct k_work_sync sync;
+
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	atomic_set(&d6d_running, 0);
+	(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_DISABLE);
+	k_mutex_unlock(&d6d_lock);
+	k_work_cancel_delayable_sync(&d6d_work, &sync);
+	atomic_set(&d6d_bits, 0);
+}
+
+int imu_6d_face(void)
+{
+	switch (atomic_get(&d6d_bits)) {
+	case BIT(1): return IMU_FACE_X_UP;
+	case BIT(0): return IMU_FACE_X_DOWN;
+	case BIT(3): return IMU_FACE_Y_UP;
+	case BIT(2): return IMU_FACE_Y_DOWN;
+	case BIT(5): return IMU_FACE_Z_UP;
+	case BIT(4): return IMU_FACE_Z_DOWN;
+	default: return IMU_FACE_UNKNOWN;
+	}
+}
+
+uint8_t imu_6d_bits(void)
+{
+	return (uint8_t)atomic_get(&d6d_bits);
+}
+
+const char *imu_face_name(int face)
+{
+	static const char *const names[] = {
+		[IMU_FACE_UNKNOWN] = "none", [IMU_FACE_X_UP] = "+x up",
+		[IMU_FACE_X_DOWN] = "-x up", [IMU_FACE_Y_UP] = "+y up",
+		[IMU_FACE_Y_DOWN] = "-y up", [IMU_FACE_Z_UP] = "+z up",
+		[IMU_FACE_Z_DOWN] = "-z up",
+	};
+
+	return face >= 0 && face < ARRAY_SIZE(names) ? names[face] : names[0];
+}
+
 int imu_init(void)
 {
 	uint8_t id = 0;
@@ -205,6 +364,7 @@ int imu_init(void)
 
 	ready = true;
 	LOG_INF("IMU ready, %s configuration", have_saved_config ? "saved" : "default");
+	(void)d6d_start();
 
 	return 0;
 }
@@ -217,6 +377,7 @@ int imu_power_down(void)
 		return -ENODEV;
 	}
 
+	d6d_stop();
 	err = reg_write(REG_CTRL1_XL, 0);
 	if (!err) {
 		err = reg_write(REG_CTRL2_G, 0);
@@ -236,6 +397,9 @@ int imu_arm_wake(uint32_t *threshold_mg)
 
 	ths = CLAMP(ths, 1, WAKE_THS_MAX);
 	*threshold_mg = (uint32_t)(ths * WAKE_MG_PER_LSB + 0.5);
+
+	/* INT1 is the wake-up's from here on. */
+	d6d_stop();
 
 	/* Start from a known state so that no other interrupt source is routed. */
 	err = software_reset();
@@ -426,6 +590,7 @@ static int cmd_read(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "gyro  x=%.2f y=%.2f z=%.2f dps",
 		    axes[0] * scale, axes[1] * scale, axes[2] * scale);
 	shell_print(sh, "temp  %.1f C", 25.0 + (int16_t)sys_get_le16(raw_temp) / 256.0);
+	shell_print(sh, "6d    %s", imu_face_name(imu_6d_face()));
 
 	return 0;
 }
@@ -685,6 +850,9 @@ static int cmd_reset(const struct shell *sh, size_t argc, char **argv)
 	err = software_reset();
 	if (!err) {
 		err = apply_default_config();
+	}
+	if (!err) {
+		err = d6d_start();
 	}
 	return report(sh, err);
 }

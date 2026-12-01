@@ -480,7 +480,7 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	font-weight: 600;
 	cursor: default;
 }
-#orientation-roll, #orientation-pitch, #orientation-yaw {
+#orientation-roll, #orientation-pitch, #orientation-yaw, #orientation-face {
 	display: inline-block;
 	min-width: 3.2em;
 	font-variant-numeric: tabular-nums;
@@ -534,6 +534,38 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .message { margin: 0; min-height: 1.45em; font-size: 12px; color: var(--muted); }
 .message.error { color: var(--error); }
 .note { margin: 0; font-size: 12px; color: var(--muted); }
+
+/* Mic tab (mic.js): the waveform is drawn in the theme's colours. */
+#mic-wave { display: block; width: 100%; height: 120px; background: var(--inset); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; touch-action: none; }
+#mic-gain-value { min-width: 5.5em; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+#mic-time { font-variant-numeric: tabular-nums; }
+
+/* Builds tab (builds.js): the catalog, a release to a group. */
+#builds-list { min-height: 1px; display: flex; flex-direction: column; gap: 14px; }
+.build-release { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.build-release:last-child { border-bottom: none; }
+.build-variant { display: flex; align-items: center; gap: 12px; padding: 6px 0 6px 12px; }
+.build-name { font-size: 13px; font-weight: 600; }
+.build-chip, .build-badge { display: inline-block; margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 9px; font-size: 11px; font-weight: 400; color: var(--muted); }
+.build-badge { color: var(--warn); border-color: var(--warn); }
+.build-here { color: var(--ok); }
+#builds-chosen { padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; font-size: 13px; }
+
+/* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
+#tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
+#tv-pad button { min-width: 56px; touch-action: none; }
+#tv-pad button[hidden] { display: none; }
+#tv-pad button.held { background: var(--accent); color: var(--accent-text, #fff); border-color: var(--accent); }
+.tv-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.tv-rocker { display: flex; flex-direction: column; gap: 4px; }
+.tv-dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 44px); gap: 4px; }
+.tv-dpad button { min-width: 0 !important; }
+.tv-up { grid-column: 2; grid-row: 1; }
+.tv-left { grid-column: 1; grid-row: 2; }
+.tv-ok { grid-column: 2; grid-row: 2; border-radius: 50%; }
+.tv-right { grid-column: 3; grid-row: 2; }
+.tv-down { grid-column: 2; grid-row: 3; }
+.tv-power { color: var(--error); }
 
 /* Shown only with Developer mode on (Settings); see also setEnabled() in
    controls.js, which keeps .developer-only controls disabled without it. */
@@ -864,6 +896,12 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					<span></span>
 					<span></span>
 					<span class="unit">°C</span>
+
+					<span class="label" title="Which axis points up, from the IMU's 6D detection">Up</span>
+					<span class="value" id="imu-face">–</span>
+					<span></span>
+					<span></span>
+					<span class="unit"></span>
 				</div>
 
 				<div class="row spread">
@@ -1075,6 +1113,155 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			</div>
 		</section>
 
+		<section class="card" data-card="mic">
+			<div class="card-head">
+				<h2>Mic</h2>
+				<span id="mic-state" class="note"></span>
+			</div>
+			<div class="card-body">
+				<div class="row">
+					<label for="mic-gain">Gain</label>
+					<input id="mic-gain" class="grow" type="range" min="-20" max="20" step="0.5" value="0" disabled>
+					<output id="mic-gain-value" class="mono" for="mic-gain">–</output>
+				</div>
+				<canvas id="mic-wave" data-read aria-label="Waveform. Press it to choose where playing starts."></canvas>
+				<div class="row spread" data-read>
+					<div class="row">
+						<button id="mic-record" class="primary" disabled>Record</button>
+						<button id="mic-play" disabled>Play</button>
+						<label><input id="mic-listen" type="checkbox"> Listen while recording</label>
+					</div>
+					<span id="mic-time" class="note mono">0:00.0</span>
+				</div>
+				<div class="row" data-read>
+					<button id="mic-save" disabled>Save…</button>
+					<button id="mic-load">Load…</button>
+					<input id="mic-file" type="file" accept="audio/*,.wav" hidden>
+				</div>
+				<p class="note">
+					Records the board's microphone over Bluetooth, 16 kHz mono. Gain is the
+					microphone's own and is kept on the board. Recordings are saved to this
+					computer as WAV files; any audio file the browser can read can be
+					loaded, and plays at the same 16 kHz.
+				</p>
+				<p id="mic-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="tv">
+			<div class="card-head">
+				<h2>TV</h2>
+				<span id="tv-state" class="note"></span>
+			</div>
+			<div class="card-body">
+				<div class="row">
+					<label for="tv-peer">TV</label>
+					<select id="tv-peer" class="grow" disabled><option value="none">None</option></select>
+					<button id="tv-pair" disabled>Pair a TV…</button>
+				</div>
+				<div class="row">
+					<label for="tv-brand">Brand</label>
+					<select id="tv-brand" class="grow"></select>
+				</div>
+				<div id="tv-pad" aria-label="Remote">
+					<div class="tv-row">
+						<button data-tv="power" class="tv-power" aria-label="Power">⏻&#xFE0E;</button>
+						<button data-tv="input">Input</button>
+						<button data-tv="settings">Settings</button>
+					</div>
+					<div class="tv-row">
+						<button data-tv="back">Back</button>
+						<button data-tv="home">Home</button>
+						<button data-tv="menu">Menu</button>
+					</div>
+					<div class="tv-dpad">
+						<button data-tv="up" class="tv-up" aria-label="Up">▲</button>
+						<button data-tv="left" class="tv-left" aria-label="Left">◀</button>
+						<button data-tv="ok" class="tv-ok">OK</button>
+						<button data-tv="right" class="tv-right" aria-label="Right">▶</button>
+						<button data-tv="down" class="tv-down" aria-label="Down">▼</button>
+					</div>
+					<div class="tv-row">
+						<div class="tv-rocker">
+							<button data-tv="volup" aria-label="Volume up">Vol +</button>
+							<button data-tv="voldown" aria-label="Volume down">Vol −</button>
+						</div>
+						<button data-tv="mute">Mute</button>
+						<div class="tv-rocker">
+							<button data-tv="chup" aria-label="Channel up">Ch +</button>
+							<button data-tv="chdown" aria-label="Channel down">Ch −</button>
+						</div>
+					</div>
+					<div class="tv-row">
+						<button data-tv="prev" aria-label="Previous">⏮&#xFE0E;</button>
+						<button data-tv="rewind" aria-label="Rewind">⏪&#xFE0E;</button>
+						<button data-tv="playpause" aria-label="Play or pause">⏯&#xFE0E;</button>
+						<button data-tv="ff" aria-label="Fast forward">⏩&#xFE0E;</button>
+						<button data-tv="next" aria-label="Next">⏭&#xFE0E;</button>
+						<button data-tv="stop" aria-label="Stop">⏹&#xFE0E;</button>
+					</div>
+					<div class="tv-row">
+						<button data-tv="search">Search</button>
+						<button data-tv="voice">Voice</button>
+						<button data-tv="info">Info</button>
+						<button data-tv="guide">Guide</button>
+					</div>
+				</div>
+				<div class="row">
+					<label for="tv-usage">Consumer control</label>
+					<input id="tv-usage" class="grow mono" type="text" list="tv-usages"
+					       placeholder="Volume Up (0x0e9), or a number" spellcheck="false"
+					       autocapitalize="off" disabled>
+					<datalist id="tv-usages"></datalist>
+					<button id="tv-usage-send" disabled>Send</button>
+				</div>
+				<div class="row">
+					<label for="tv-key">Key</label>
+					<input id="tv-key" class="grow mono" type="text" placeholder="enter, esc, f5, ctrl+c"
+					       spellcheck="false" autocapitalize="off" disabled>
+					<button id="tv-key-send" disabled>Tap</button>
+				</div>
+				<p id="tv-pair-help" class="note"></p>
+				<p class="note">
+					The board is the TV's Bluetooth keyboard and remote, on a connection of its
+					own, and presses what you press here, for as long as you hold it. To pair,
+					press Pair a TV, then look for the board in the TV's Bluetooth menu: the first
+					device to pair becomes the TV. What each button sends depends on the brand;
+					any other consumer control (HID usage page 0x0C) or key can be sent below the
+					remote. With a keyboard paired, some TVs hide their on-screen keyboard.
+				</p>
+				<p id="tv-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="builds">
+			<div class="card-head">
+				<h2>Builds</h2>
+				<span id="builds-board" class="note"></span>
+			</div>
+			<div class="card-body">
+				<div class="row spread" data-read>
+					<label><input id="builds-preview" type="checkbox"> Show preview builds</label>
+					<button id="builds-refresh" class="small">Refresh</button>
+				</div>
+				<div id="builds-chosen" class="row spread" hidden>
+					<span id="builds-chosen-text" class="grow"></span>
+					<button id="builds-to-upgrade" class="primary">Install on the Upgrade tab</button>
+					<button id="builds-unchoose" class="small">Use the latest instead</button>
+				</div>
+				<div id="builds-list" data-read></div>
+				<p class="note">
+					Every firmware version is published in a few builds that leave out parts
+					some boards do without: Remote has no microphone, Core neither microphone nor
+					TV remote. Choose one here, then install it on the Upgrade tab, over
+					Bluetooth or USB, as you would the latest firmware. Settings and paired
+					devices are kept, also going back to an earlier version. Preview builds come
+					from work in progress.
+				</p>
+				<p id="builds-message" class="message"></p>
+			</div>
+		</section>
+
 		<section class="card" data-card="firmware">
 			<div class="card-head">
 				<h2>Upgrade</h2>
@@ -1270,6 +1457,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			<span>Roll <strong id="orientation-roll">–</strong></span>
 			<span>Pitch <strong id="orientation-pitch">–</strong></span>
 			<span>Heading <strong id="orientation-yaw">–</strong></span>
+			<span title="Which axis points up, from the IMU's 6D detection">Up <strong id="orientation-face">–</strong></span>
 		</div>
 		<p id="orientation-screen-note" class="note" hidden>
 			Point the board at the screen as you will use it. If the screen drawn
@@ -1385,6 +1573,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			<p>The gauge beside <strong>Orientation</strong> in the top row is the board's battery level. It reads high while the board is charging over USB. Press it to see how the level has gone while this browser was connected, over up to 30 days, and to export that as a CSV file.</p>
 			<p>Each tab controls one part of the board. Drag a tab sideways to change the order. <strong>Orientation</strong> in the top row shows a live 3D view of the board in a see-through panel that floats over the page: drag its heading to move it, its corner to size it. Changes made on a tab are sent to the board as the same commands you could type in the console.</p>
 			<p>The IMU tab shows the sensor's configuration and live readings while it is showing. The readings use the console's line to the board, so typing in the console is off meanwhile: <strong>Pause</strong> on the tab gives it back. Changing the configuration needs <strong>Developer mode</strong>, under Settings.</p>
+			<p>The Mic tab records the board's microphone. <strong>Record</strong> starts it and <strong>Stop</strong> ends it; tick <strong>Listen while recording</strong> to hear it as it comes. <strong>Gain</strong> sets the microphone's own gain, which the board keeps. <strong>Play</strong> plays the recording from where the line on the waveform is: press the waveform to move it. <strong>Save…</strong> writes it to this computer as a WAV file, and <strong>Load…</strong> opens one (or any audio file the browser can read), also with no board connected. The microphone is on only while this page records.</p>
 			<p>The Files tab lists what is on the board's storage, and sends, downloads and deletes files. Names on the board are plain: letters, digits, <code>.</code> <code>_</code> and <code>-</code>, up to 40 characters; anything else in a name is turned into <code>_</code>. A file is sent under a temporary name and takes its place only once the board has checked it, so a transfer that is interrupted leaves the earlier file as it was. Only one transfer runs at a time: if another device is in the middle of one, the board says it is busy.</p>
 		</div>
 		<div>

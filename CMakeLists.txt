@@ -25,6 +25,10 @@ target_sources(app PRIVATE
   src/sleep.c
 )
 
+# Optional parts (Kconfig): left out of builds that do without them.
+target_sources_ifdef(CONFIG_APP_MIC app PRIVATE src/mic.c)
+target_sources_ifdef(CONFIG_APP_TV app PRIVATE src/tv.c)
+
 # MCUmgr's Bluetooth transport calls bt_gatt_notify_cb() through src/link.c,
 # which see.
 zephyr_ld_options(-Wl,--wrap=bt_gatt_notify_cb)

@@ -52,26 +52,64 @@ static const struct bt_data sd[] = {
 		      BT_BYTES_LIST_LE16(CONFIG_BT_DEVICE_APPEARANCE)),
 };
 
-/* The advertised name can change at run time, so the data is built on demand. */
-static void build_ad(struct bt_data ad[2])
+/*
+ * While pairing is open for a TV ("tv pair") the advertising packet itself
+ * also says HID and keyboard, for TVs that list only what it holds without
+ * asking for the scan response. The name is then cut to what fits.
+ */
+static const uint8_t tv_appearance[] = { BT_BYTES_LIST_LE16(CONFIG_BT_DEVICE_APPEARANCE) };
+static const uint8_t tv_uuids[] = { BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL) };
+#define AD_MAX         4
+#define AD_TV_NAME_MAX (BT_GAP_ADV_MAX_ADV_DATA_LEN - 3 - 4 - 4 - 2)
+
+/*
+ * The advertised name can change at run time, so the data is built on demand.
+ * Returns how many elements it filled.
+ */
+static size_t build_ad(struct bt_data ad[AD_MAX])
 {
 	const char *name = bt_get_name();
+	size_t len = strlen(name);
+	size_t n = 0;
 
-	ad[0] = (struct bt_data)BT_DATA(BT_DATA_FLAGS, ad_flags, sizeof(ad_flags));
-	ad[1] = (struct bt_data)BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name));
+	ad[n++] = (struct bt_data)BT_DATA(BT_DATA_FLAGS, ad_flags, sizeof(ad_flags));
+	if (tv_pairing_open()) {
+		ad[n++] = (struct bt_data)BT_DATA(BT_DATA_GAP_APPEARANCE, tv_appearance,
+						  sizeof(tv_appearance));
+		ad[n++] = (struct bt_data)BT_DATA(BT_DATA_UUID16_ALL, tv_uuids, sizeof(tv_uuids));
+		if (len > AD_TV_NAME_MAX) {
+			ad[n++] = (struct bt_data)BT_DATA(BT_DATA_NAME_SHORTENED, name,
+							  AD_TV_NAME_MAX);
+			return n;
+		}
+	}
+	ad[n++] = (struct bt_data)BT_DATA(BT_DATA_NAME_COMPLETE, name, len);
+	return n;
 }
 
-/* Advertises whenever there is room for another connection. */
+/*
+ * Advertises whenever there is room for another connection, with the data
+ * of the moment: already advertising, only the data changes. On the system
+ * work queue, so one change at a time.
+ */
 static void adv_work_handler(struct k_work *work)
 {
-	struct bt_data ad[2];
+	struct bt_data ad[AD_MAX];
+	size_t n = build_ad(ad);
 	int err;
 
-	build_ad(ad);
-	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
+	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, n, sd, ARRAY_SIZE(sd));
+	if (err == -EALREADY) {
+		err = bt_le_adv_update_data(ad, n, sd, ARRAY_SIZE(sd));
+	}
 	if (err && err != -EALREADY && err != -ENOMEM && err != -ECONNREFUSED) {
 		LOG_ERR("Advertising failed to start (err %d)", err);
 	}
+}
+
+void app_advertising_update(void)
+{
+	k_work_submit(&adv_work);
 }
 
 static void unsecured_remove(struct bt_conn *conn)
@@ -296,7 +334,6 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
 static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 {
 	char name[CONFIG_BT_DEVICE_NAME_MAX + 1] = "";
-	struct bt_data ad[2];
 	size_t len = 0;
 	int err;
 
@@ -339,8 +376,7 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 	}
 
 	/* Takes effect now if advertising; otherwise when advertising next starts. */
-	build_ad(ad);
-	(void)bt_le_adv_update_data(ad, ARRAY_SIZE(ad), sd, ARRAY_SIZE(sd));
+	app_advertising_update();
 	update_prompt();
 
 	/* Bluetooth stores the name in settings itself. */
@@ -367,7 +403,7 @@ SHELL_CMD_REGISTER(bootloader, NULL,
 		   cmd_bootloader);
 
 /* Settings subtrees that belong to the application; "bt" is Bluetooth's. */
-static const char *const own_subtrees[] = { "app", "blink", "imu", "hid" };
+static const char *const own_subtrees[] = { "app", "blink", "imu", "hid", "mic", "tv" };
 
 /* Written to GPREGRET2 across the restart that follows erasing foreign storage. */
 #define STORAGE_ERASED_MAGIC 0xA5
@@ -500,6 +536,15 @@ SHELL_CMD_REGISTER(reboot, NULL, "Restart the board", cmd_reboot);
 static int cmd_version(const struct shell *sh, size_t argc, char **argv)
 {
 	shell_print(sh, "firmware %s", APP_VERSION_STRING);
+	/*
+	 * Which catalog build this is, and its optional parts (Kconfig).
+	 * MyCato's Builds tab reads it. Firmware that does not print it is a
+	 * standard build from before the catalog.
+	 */
+	shell_print(sh, "build %s:%s%s%s", CONFIG_APP_BUILD_NAME,
+		    IS_ENABLED(CONFIG_APP_MIC) ? " mic" : "",
+		    IS_ENABLED(CONFIG_APP_TV) ? " tv" : "",
+		    IS_ENABLED(CONFIG_APP_MIC) || IS_ENABLED(CONFIG_APP_TV) ? "" : " none");
 	/*
 	 * Where in flash the image runs from. An image built for another flash
 	 * layout runs from somewhere else and cannot be installed over
