@@ -367,7 +367,7 @@ SHELL_CMD_REGISTER(bootloader, NULL,
 		   cmd_bootloader);
 
 /* Settings subtrees that belong to the application; "bt" is Bluetooth's. */
-static const char *const own_subtrees[] = { "app", "blink", "imu", "hid" };
+static const char *const own_subtrees[] = { "app", "blink", "imu", "hid", "mic" };
 
 /* Written to GPREGRET2 across the restart that follows erasing foreign storage. */
 #define STORAGE_ERASED_MAGIC 0xA5

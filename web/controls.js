@@ -41,7 +41,7 @@ const LIVE_INTERVAL_MS = 400;
 const BOND_NAME_MAX = 14; // as on the board
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive }) {
-	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'])");
+	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'])");
 	let connected = false;
 	let liveTimer = null;
 

@@ -14,6 +14,7 @@ import * as usb from "./usb.js";
 import { initLayout } from "./layout.js";
 import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
+import { AUDIO_SERVICE, initMic } from "./mic.js";
 import { ask } from "./dialog.js";
 
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
@@ -330,6 +331,7 @@ async function exclusive(task) {
 }
 
 const files = initFiles({ shell, exclusive, pipeline });
+const mic = initMic({ shell, enqueue });
 
 function termNote(text) {
 	consoleWrite(`\r\n\x1b[2m-- ${text} --\x1b[0m\r\n`);
@@ -412,6 +414,8 @@ async function openServices() {
 	face.setSource(orientationService);
 	// Not awaited: the gauge fills in when the board answers.
 	battery.setSource(server);
+	// Not awaited: the Mic tab can record once it has found the stream.
+	mic.setSource(server);
 
 	assembler.reset();
 	state.writeSize = LARGE_WRITE;
@@ -475,7 +479,7 @@ async function isLegacyCato(server) {
 async function connect() {
 	const device = await navigator.bluetooth.requestDevice({
 		filters: [{ services: [NUS_SERVICE] }, { namePrefix: "Cato" }, { namePrefix: "XIAO" }],
-		optionalServices: [NUS_SERVICE, SMP_SERVICE, ORIENTATION_SERVICE, DEVICE_INFORMATION, "battery_service"],
+		optionalServices: [NUS_SERVICE, SMP_SERVICE, ORIENTATION_SERVICE, AUDIO_SERVICE, DEVICE_INFORMATION, "battery_service"],
 	});
 
 	useDevice(device);
@@ -664,6 +668,7 @@ function onDisconnected() {
 	state.userDisconnect = false;
 	orientation.setSource(null);
 	face.setSource(null);
+	mic.setSource(null);
 	queueMicrotask(showFirmwareStatus);
 	state.nusRx = null;
 	state.smpChar = null;
@@ -1450,6 +1455,7 @@ function updateControls() {
 	// No shell commands while an upgrade has the link busy.
 	controls.setConnected(connected && !state.busy);
 	files.setConnected(connected);
+	mic.setAvailable(connected, state.busy);
 	renderLegacyGuide();
 }
 

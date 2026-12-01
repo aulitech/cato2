@@ -22,6 +22,7 @@ target_sources(app PRIVATE
   src/hid.c
   src/imu.c
   src/link.c
+  src/mic.c
   src/sleep.c
 )
 

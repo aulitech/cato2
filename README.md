@@ -21,10 +21,13 @@ it up, controls it and upgrades it (<https://auli-ng.netlify.app>, source in
   cut down to 20 KB
 - **Files** – a file system on the board's 2 MB QSPI flash, shared safely by
   the firmware, the shell and MyCato over Bluetooth
+- **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
+  Mic tab records, plays, shows and saves as WAV files
 
 The app blinks the RGB LED and adds shell commands to set the blink rate and
 pattern (`blink`), rename the board (`name`), manage paired devices (`bonds`),
-read and fully configure the on-board LSM6DS3TR-C IMU (`imu`), send mouse and
+read and fully configure the on-board LSM6DS3TR-C IMU (`imu`), set the
+microphone's gain (`mic`), send mouse and
 keyboard input and use the board as an air mouse (`hid`), sleep until reset
 or motion (`sleep`), restart (`reboot`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
@@ -468,6 +471,54 @@ Bluetooth connections, and the firmware. They are kept apart like this:
 The transfers use MCUmgr's file commands (SMP group 8) on the same paired,
 encrypted link as the firmware upgrade. Another client can use them too, by
 the same steps: upload to `/lfs/<name>.part`, then `files commit` in the shell.
+
+### Microphone
+
+The board's PDM microphone is streamed over Bluetooth while a connected
+device asks for it, and MyCato's **Mic** tab records it. `mic` shows its
+state, and `mic gain <dB>` sets the microphone's own gain, -20 to +20 dB in
+steps of 0.5, kept across restarts (0 dB by default, which records a quiet
+room very quietly):
+
+```
+Cato_1A2B:~$ mic gain 12
+gain    +12.0 dB
+Cato_1A2B:~$ mic
+gain    +12.0 dB
+state   on, 1 listening
+frames  501 sent, 0 dropped
+format  16000 Hz mono, IMA ADPCM, 20 ms frames
+```
+
+The stream is service `7c3b0010-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic
+`7c3b0011-…`, on an encrypted link: 16 kHz mono, compressed 4:1 with IMA
+ADPCM to 8 kB/s, one 20 ms frame of 166 bytes per notification, so the link's
+MTU must be at least 169 (every desktop browser's is). A frame is:
+
+| Bytes | |
+| --- | --- |
+| 0–1 | sequence number, little endian, one more for every frame recorded |
+| 2–3 | ADPCM predictor at the frame's start, signed, little endian |
+| 4 | ADPCM step index at the frame's start, 0–88 |
+| 5 | flags: bit 0 on the first frame after the microphone started |
+| 6–165 | 320 four-bit codes, the earlier sample in each byte's low half |
+
+Each frame carries the decoder's state, so it decodes on its own, and a gap in
+the sequence numbers is a frame the link could not carry (MyCato puts it back
+as 20 ms of silence). A high-pass filter at about 10 Hz takes off the
+microphone's offset, and the first 100 ms after it starts are dropped while
+it settles.
+
+The microphone and its power are on only while a device connected now has
+subscribed on this connection. A subscription remembered from a bonded
+device's earlier connection, which Bluetooth restores when it reconnects,
+does not turn it on; unsubscribing or disconnecting turns it off, and so does
+`sleep`. Frames are sent with at most three in flight, so that a busy link
+holds up the audio rather than the mouse: a frame with no room is dropped
+(and counted) instead.
+
+A browser that was given the board before this service existed has to be
+given it again: in MyCato, Disconnect, then Connect and choose the board.
 
 ### Sleep
 

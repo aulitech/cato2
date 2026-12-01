@@ -535,6 +535,11 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .message.error { color: var(--error); }
 .note { margin: 0; font-size: 12px; color: var(--muted); }
 
+/* Mic tab (mic.js): the waveform is drawn in the theme's colours. */
+#mic-wave { display: block; width: 100%; height: 120px; background: var(--inset); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; touch-action: none; }
+#mic-gain-value { min-width: 5.5em; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+#mic-time { font-variant-numeric: tabular-nums; }
+
 /* Shown only with Developer mode on (Settings); see also setEnabled() in
    controls.js, which keeps .developer-only controls disabled without it. */
 body:not(.developer) .developer-hidden { display: none; }
@@ -1081,6 +1086,41 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			</div>
 		</section>
 
+		<section class="card" data-card="mic">
+			<div class="card-head">
+				<h2>Mic</h2>
+				<span id="mic-state" class="note"></span>
+			</div>
+			<div class="card-body">
+				<div class="row">
+					<label for="mic-gain">Gain</label>
+					<input id="mic-gain" class="grow" type="range" min="-20" max="20" step="0.5" value="0" disabled>
+					<output id="mic-gain-value" class="mono" for="mic-gain">–</output>
+				</div>
+				<canvas id="mic-wave" data-read aria-label="Waveform. Press it to choose where playing starts."></canvas>
+				<div class="row spread" data-read>
+					<div class="row">
+						<button id="mic-record" class="primary" disabled>Record</button>
+						<button id="mic-play" disabled>Play</button>
+						<label><input id="mic-listen" type="checkbox"> Listen while recording</label>
+					</div>
+					<span id="mic-time" class="note mono">0:00.0</span>
+				</div>
+				<div class="row" data-read>
+					<button id="mic-save" disabled>Save…</button>
+					<button id="mic-load">Load…</button>
+					<input id="mic-file" type="file" accept="audio/*,.wav" hidden>
+				</div>
+				<p class="note">
+					Records the board's microphone over Bluetooth, 16 kHz mono. Gain is the
+					microphone's own and is kept on the board. Recordings are saved to this
+					computer as WAV files; any audio file the browser can read can be
+					loaded, and plays at the same 16 kHz.
+				</p>
+				<p id="mic-message" class="message"></p>
+			</div>
+		</section>
+
 		<section class="card" data-card="firmware">
 			<div class="card-head">
 				<h2>Upgrade</h2>
@@ -1392,6 +1432,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			<p>The gauge beside <strong>Orientation</strong> in the top row is the board's battery level. It reads high while the board is charging over USB. Press it to see how the level has gone while this browser was connected, over up to 30 days, and to export that as a CSV file.</p>
 			<p>Each tab controls one part of the board. Drag a tab sideways to change the order. <strong>Orientation</strong> in the top row shows a live 3D view of the board in a see-through panel that floats over the page: drag its heading to move it, its corner to size it. Changes made on a tab are sent to the board as the same commands you could type in the console.</p>
 			<p>The IMU tab shows the sensor's configuration and live readings while it is showing. The readings use the console's line to the board, so typing in the console is off meanwhile: <strong>Pause</strong> on the tab gives it back. Changing the configuration needs <strong>Developer mode</strong>, under Settings.</p>
+			<p>The Mic tab records the board's microphone. <strong>Record</strong> starts it and <strong>Stop</strong> ends it; tick <strong>Listen while recording</strong> to hear it as it comes. <strong>Gain</strong> sets the microphone's own gain, which the board keeps. <strong>Play</strong> plays the recording from where the line on the waveform is: press the waveform to move it. <strong>Save…</strong> writes it to this computer as a WAV file, and <strong>Load…</strong> opens one (or any audio file the browser can read), also with no board connected. The microphone is on only while this page records.</p>
 			<p>The Files tab lists what is on the board's storage, and sends, downloads and deletes files. Names on the board are plain: letters, digits, <code>.</code> <code>_</code> and <code>-</code>, up to 40 characters; anything else in a name is turned into <code>_</code>. A file is sent under a temporary name and takes its place only once the board has checked it, so a transfer that is interrupted leaves the earlier file as it was. Only one transfer runs at a time: if another device is in the middle of one, the board says it is busy.</p>
 		</div>
 		<div>

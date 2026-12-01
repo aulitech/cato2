@@ -131,6 +131,12 @@ int files_write(const char *name, const void *data, size_t len);
  */
 void link_init(void);
 
+/*
+ * mic.c: switch the microphone and its power off for good, ahead of
+ * power-off. It streams only while a connected device asks (see there).
+ */
+void mic_off(void);
+
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);
 

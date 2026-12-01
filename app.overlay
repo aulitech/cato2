@@ -42,6 +42,14 @@
 };
 
 /*
+ * The PDM microphone (src/mic.c). Its power, the board's
+ * msm261d3526hicpm-c-en regulator, is switched on only while it records.
+ */
+&pdm0 {
+	status = "okay";
+};
+
+/*
  * The board's 2 MB QSPI flash holds a file system (src/files.c), all of it.
  * The chip is put in deep power-down whenever it is not in use.
  */

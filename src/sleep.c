@@ -25,6 +25,8 @@ static void power_off(void)
 	/* Let the message reach the terminal before the link drops. */
 	k_msleep(500);
 	blink_stop();
+	/* Its power pin would stay on through System OFF. */
+	mic_off();
 	sys_poweroff();
 }
 
