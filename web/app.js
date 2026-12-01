@@ -15,6 +15,7 @@ import { initLayout } from "./layout.js";
 import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 import { AUDIO_SERVICE, initMic } from "./mic.js";
+import { initTv } from "./tv.js";
 import { ask } from "./dialog.js";
 
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
@@ -332,6 +333,7 @@ async function exclusive(task) {
 
 const files = initFiles({ shell, exclusive, pipeline });
 const mic = initMic({ shell, enqueue });
+const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
 
 function termNote(text) {
 	consoleWrite(`\r\n\x1b[2m-- ${text} --\x1b[0m\r\n`);
@@ -1456,6 +1458,7 @@ function updateControls() {
 	controls.setConnected(connected && !state.busy);
 	files.setConnected(connected);
 	mic.setAvailable(connected, state.busy);
+	tv.setAvailable(connected, state.busy);
 	renderLegacyGuide();
 }
 

@@ -1,0 +1,478 @@
+// SPDX-License-Identifier: MIT
+//
+// The TV tab: a remote for a TV the board is paired with. The board is the
+// TV's Bluetooth keyboard and remote, on a connection of its own, and this
+// page tells it over the console what to press ("tv press", "tv release",
+// "tv tap"; firmware 0.6.4 on, src/tv.c). Buttons are held as long as they
+// are held here, so the TV repeats them (volume, scrolling) as it would for
+// its own remote.
+//
+// TVs take different keys for the same thing: Google TV and Android TV (Sony,
+// TCL, Hisense) act on consumer controls for everything, Samsung's Tizen on
+// keyboard keys for moving about (Esc is Back, F5 Home), so what each button
+// sends depends on the brand chosen. Any other consumer control, or key, can
+// be sent from the row under the remote.
+
+import { parseBonds, ShellError } from "./shell.js";
+
+const $ = (id) => document.getElementById(id);
+
+const BRAND_KEY = "cato-tv-brand";
+// "tv press" lets go by itself 3 s after the last one: press again sooner.
+const HOLD_RENEW_MS = 1500;
+const POLL_MS = 4000;
+const PAIR_POLL_MS = 1500;
+
+// What each button sends, by brand: a consumer control (name or number, as
+// "tv" takes it) or "key <key>". null: the brand has no such button.
+const ANDROID = {
+	power: "power", input: "tv", settings: "settings",
+	home: "home", back: "back", menu: "menu",
+	up: "up", down: "down", left: "left", right: "right", ok: "select",
+	volup: "volup", voldown: "voldown", mute: "mute", chup: "chup", chdown: "chdown",
+	prev: "prev", rewind: "rewind", playpause: "playpause", ff: "ff", next: "next", stop: "stop",
+	search: "search", voice: "voice", info: "info", guide: "guide",
+};
+// Keyboard for moving about, consumer controls for the rest.
+const KEYBOARD_NAV = {
+	...ANDROID,
+	up: "key up", down: "key down", left: "key left", right: "key right", ok: "key enter",
+};
+const BRANDS = {
+	samsung: {
+		name: "Samsung (Tizen)",
+		keys: { ...KEYBOARD_NAV, back: "key esc", home: "key f5", input: "key f6", settings: "key gui",
+			guide: "key f7", menu: null, voice: null },
+		pair: "On the TV: Settings › Connection (or General) › External Device Manager › " +
+			"Input Device Manager › Bluetooth Device List, or Add Bluetooth Keyboard & Gamepad.",
+	},
+	lg: {
+		name: "LG (webOS)",
+		keys: { ...KEYBOARD_NAV, input: null, settings: null, voice: null },
+		pair: "On the TV: Settings › General › Devices › External Devices › Connect " +
+			"Bluetooth Controller (the path varies by year).",
+	},
+	sony: {
+		name: "Sony (Google TV / Android TV)",
+		keys: ANDROID,
+		pair: "On the TV: Settings › Remotes & Accessories › Pair remote or accessory.",
+	},
+	tcl: {
+		name: "TCL (Google TV / Android TV)",
+		keys: ANDROID,
+		pair: "On the TV: Settings › Remotes & Accessories › Pair remote or accessory. " +
+			"TCL Roku TVs take no Bluetooth remotes or keyboards.",
+	},
+	hisense: {
+		name: "Hisense (Google TV / Android TV)",
+		keys: ANDROID,
+		pair: "On the TV: Settings › Remotes & Accessories › Pair remote or accessory.",
+	},
+	vidaa: {
+		name: "Hisense (VIDAA)",
+		keys: { ...KEYBOARD_NAV, input: null, settings: null, voice: null },
+		pair: "On the TV: Settings › System › Bluetooth (or Network › Bluetooth) › " +
+			"Equipment Management, and pair the board there. Only models with Bluetooth.",
+	},
+	android: {
+		name: "Other Google TV / Android TV",
+		keys: ANDROID,
+		pair: "On the TV: Settings › Remotes & Accessories › Pair remote or accessory.",
+	},
+};
+
+// Consumer controls (HID usage page 0x0C) to pick from; any other number works too.
+const USAGES = [
+	[0x030, "Power"], [0x032, "Sleep"], [0x040, "Menu"], [0x041, "Menu Pick (OK)"],
+	[0x042, "Menu Up"], [0x043, "Menu Down"], [0x044, "Menu Left"], [0x045, "Menu Right"],
+	[0x046, "Menu Escape"], [0x047, "Menu Value Increase"], [0x048, "Menu Value Decrease"],
+	[0x060, "Data On Screen (Info)"], [0x061, "Closed Caption"], [0x063, "VCR/TV"],
+	[0x065, "Snapshot"], [0x067, "Picture-in-Picture Toggle"], [0x069, "Red"], [0x06a, "Green"],
+	[0x06b, "Blue"], [0x06c, "Yellow"], [0x06d, "Aspect"], [0x06f, "Brightness Up"],
+	[0x070, "Brightness Down"], [0x082, "Mode Step"], [0x083, "Recall Last"],
+	[0x084, "Enter Channel"], [0x088, "Media Select Computer"], [0x089, "Media Select TV"],
+	[0x08a, "Media Select WWW"], [0x08b, "Media Select DVD"], [0x08d, "Program Guide"],
+	[0x08f, "Media Select Games"], [0x091, "Media Select CD"], [0x093, "Media Select Tuner"],
+	[0x094, "Quit"], [0x095, "Help"], [0x097, "Media Select Cable"],
+	[0x098, "Media Select Satellite"], [0x09a, "Media Select Home"], [0x09c, "Channel Up"],
+	[0x09d, "Channel Down"], [0x0b0, "Play"], [0x0b1, "Pause"], [0x0b2, "Record"],
+	[0x0b3, "Fast Forward"], [0x0b4, "Rewind"], [0x0b5, "Next Track"], [0x0b6, "Previous Track"],
+	[0x0b7, "Stop"], [0x0b8, "Eject"], [0x0b9, "Random Play"], [0x0bc, "Repeat"],
+	[0x0cd, "Play/Pause"], [0x0cf, "Voice Command"], [0x0e2, "Mute"], [0x0e5, "Bass Boost"],
+	[0x0e9, "Volume Up"], [0x0ea, "Volume Down"], [0x183, "Media Player / Config"],
+	[0x18a, "Email"], [0x192, "Calculator"], [0x194, "My Computer"], [0x1ae, "On-screen Keyboard"],
+	[0x204, "Exit"], [0x209, "Properties"], [0x221, "Search"], [0x223, "Home"], [0x224, "Back"],
+	[0x225, "Forward"], [0x226, "Stop (browser)"], [0x227, "Refresh"], [0x22a, "Bookmarks"],
+	[0x22d, "Zoom In"], [0x22e, "Zoom Out"], [0x232, "Full Screen"],
+];
+
+const hex = (n) => `0x${n.toString(16).padStart(3, "0")}`;
+
+/** The reply to "tv", or null from firmware without it. */
+export function parseTv(lines) {
+	const find = (pattern) => lines.map((line) => pattern.exec(line)).find(Boolean);
+	const tv = find(/^tv (\d+)\s+(\S+ \(\w+\))(?:\s+"(.*)")?\s+(not connected|connected, listening|connected)$/);
+	const none = find(/^tv none$/);
+	const pairing = find(/^pairing (?:open, (\d+) s left|closed)$/);
+
+	if ((!tv && !none) || !pairing) {
+		throw new Error("Unexpected reply to tv");
+	}
+	return {
+		tv: tv && {
+			index: Number(tv[1]),
+			address: tv[2],
+			name: tv[3] || "",
+			connected: tv[4] !== "not connected",
+			listening: tv[4] === "connected, listening",
+		},
+		pairingLeft: pairing[1] !== undefined ? Number(pairing[1]) : 0,
+	};
+}
+
+/**
+ * @param shell  ShellRunner
+ * @param onTv   (address or null) => void: the bond that is the TV, so that
+ *               the other tabs do not take it for this device
+ * @returns { refresh(), setAvailable(connected, busy) }
+ */
+export function initTv({ shell, onTv }) {
+	const ui = {
+		card: document.querySelector('[data-card="tv"]'),
+		state: $("tv-state"),
+		peer: $("tv-peer"),
+		pair: $("tv-pair"),
+		brand: $("tv-brand"),
+		pairHelp: $("tv-pair-help"),
+		pad: $("tv-pad"),
+		usage: $("tv-usage"),
+		usages: $("tv-usages"),
+		usageSend: $("tv-usage-send"),
+		key: $("tv-key"),
+		keySend: $("tv-key-send"),
+		message: $("tv-message"),
+	};
+
+	let available = false;
+	let supported = true;
+	let status = null; // the last parseTv()
+	let bonds = [];
+	let held = null; // { target, button, timer }
+	let pollTimer = null;
+	let loading = false;
+
+	for (const [value, label] of USAGES) {
+		ui.usages.append(new Option(`${label} (${hex(value)})`, hex(value)));
+	}
+	for (const [id, brand] of Object.entries(BRANDS)) {
+		ui.brand.add(new Option(brand.name, id));
+	}
+	try {
+		ui.brand.value = BRANDS[localStorage.getItem(BRAND_KEY)] ? localStorage.getItem(BRAND_KEY) : "android";
+	} catch {
+		ui.brand.value = "android";
+	}
+
+	function message(text = "", isError = false) {
+		ui.message.textContent = text;
+		ui.message.classList.toggle("error", isError);
+	}
+
+	const brand = () => BRANDS[ui.brand.value] || BRANDS.android;
+	const visible = () => Boolean(ui.card.offsetParent);
+
+	function update() {
+		const ready = available && supported;
+		const connected = Boolean(status && status.tv && status.tv.connected);
+
+		ui.peer.disabled = !ready;
+		ui.pair.disabled = !ready;
+		ui.pair.textContent = status && status.pairingLeft ? `Stop pairing (${status.pairingLeft} s)` : "Pair a TV…";
+		for (const button of ui.pad.querySelectorAll("button")) {
+			const target = brand().keys[button.dataset.tv];
+
+			button.hidden = target === null;
+			button.disabled = !ready || !connected || !target;
+			button.title = target ? `Sends ${target.startsWith("key ") ? `the ${target.slice(4)} key` : target}` : "";
+		}
+		for (const el of [ui.usage, ui.usageSend, ui.key, ui.keySend]) {
+			el.disabled = !ready || !connected;
+		}
+		ui.pairHelp.textContent = brand().pair;
+
+		if (!available) {
+			ui.state.textContent = "";
+		} else if (!supported) {
+			ui.state.textContent = "";
+		} else if (!status || !status.tv) {
+			ui.state.textContent = status && status.pairingLeft ? "Pairing…" : "No TV";
+		} else {
+			ui.state.textContent = `${status.tv.name || "TV"} · ` +
+				(status.tv.listening ? "connected" : status.tv.connected ? "connecting" : "not connected");
+		}
+	}
+
+	// ---------------------------------------------------------- the board ---
+
+	async function load() {
+		if (!available || loading) {
+			return;
+		}
+		loading = true;
+		try {
+			const lines = await shell.run("tv", { quiet: true });
+
+			supported = true;
+			bonds = parseBonds(await shell.run("bonds", { quiet: true })).bonds;
+			showStatus(parseTv(lines));
+		} catch (err) {
+			if (err instanceof ShellError && /not found|unknown/i.test(err.message)) {
+				supported = false;
+				message("This board's firmware has no TV remote: upgrade it to use this tab.", true);
+			} else if (available) {
+				message(err.message, true);
+			}
+		} finally {
+			loading = false;
+			update();
+			schedulePoll();
+		}
+	}
+
+	function showStatus(next) {
+		const before = status && status.tv && status.tv.address;
+		const wasPairing = Boolean(status && status.pairingLeft);
+
+		status = next;
+		if (wasPairing && !status.pairingLeft) {
+			if (status.tv && status.tv.address !== before) {
+				message(`Paired: ${status.tv.name || "the new device"} is the TV.`);
+			} else {
+				message("Pairing closed: no TV paired.");
+			}
+		}
+		ui.peer.replaceChildren(new Option("None", "none"), ...bonds.map((bond) => new Option(
+			bond.name || bond.address, String(bond.index))));
+		ui.peer.value = status.tv ? String(status.tv.index) : "none";
+		if ((status.tv && status.tv.address) !== before) {
+			onTv(status.tv ? status.tv.address : null);
+		}
+		if (status.tv && status.tv.connected && !status.tv.listening) {
+			message("The TV is connected but has not started listening to the board yet. " +
+				"If this lasts, pair it again.");
+		}
+		update();
+	}
+
+	// While pairing is open the TV is looked for often; otherwise now and
+	// then, while the tab shows, for the TV coming and going.
+	function schedulePoll() {
+		clearTimeout(pollTimer);
+		pollTimer = null;
+		if (available && supported) {
+			pollTimer = setTimeout(() => {
+				if (visible() && !held) {
+					load();
+				} else {
+					schedulePoll();
+				}
+			}, status && status.pairingLeft ? PAIR_POLL_MS : POLL_MS);
+		}
+	}
+
+	async function run(command, { quiet = false } = {}) {
+		try {
+			await shell.run(command, { quiet, timeout: 6000 });
+			return true;
+		} catch (err) {
+			if (available) {
+				message(err.message, true);
+			}
+			return false;
+		}
+	}
+
+	ui.peer.addEventListener("change", async () => {
+		message();
+		await release();
+		if (await run(`tv peer ${ui.peer.value}`)) {
+			message(ui.peer.value === "none" ? "No TV." : "Saved. Consumer control and keyboard " +
+				"reports are on for it.");
+		}
+		await load();
+	});
+
+	ui.pair.addEventListener("click", async () => {
+		message();
+		if (status && status.pairingLeft) {
+			await run("tv pair stop");
+		} else if (await run("tv pair")) {
+			message(`Pairing open for 2 minutes. ${brand().pair} Choose ${
+				document.getElementById("device-name")?.textContent || "the board"} there.`);
+		}
+		await load();
+	});
+
+	ui.brand.addEventListener("change", () => {
+		try {
+			localStorage.setItem(BRAND_KEY, ui.brand.value);
+		} catch {
+			// kept for this visit only
+		}
+		update();
+	});
+
+	// ------------------------------------------------------------ buttons ---
+
+	async function press(target, button) {
+		if (held) {
+			await release();
+		}
+		message();
+		const entry = { target, button, timer: null };
+
+		held = entry;
+		button.classList.add("held");
+		if (!(await run(`tv press ${target}`, { quiet: true }))) {
+			if (held === entry) {
+				endHeld();
+			}
+			return;
+		}
+		// Held still: keep it pressed on the board.
+		if (held === entry) {
+			entry.timer = setInterval(() => run(`tv press ${target}`, { quiet: true }), HOLD_RENEW_MS);
+		}
+	}
+
+	function endHeld() {
+		if (held) {
+			clearInterval(held.timer);
+			held.button.classList.remove("held");
+			held = null;
+		}
+	}
+
+	async function release() {
+		if (!held) {
+			return;
+		}
+		endHeld();
+		if (available) {
+			await run("tv release", { quiet: true });
+		}
+	}
+
+	for (const button of ui.pad.querySelectorAll("button")) {
+		button.addEventListener("pointerdown", (event) => {
+			const target = brand().keys[button.dataset.tv];
+
+			if (event.button !== 0 || button.disabled || !target) {
+				return;
+			}
+			button.setPointerCapture(event.pointerId);
+			press(target, button);
+		});
+		for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+			button.addEventListener(type, () => {
+				if (held && held.button === button) {
+					release();
+				}
+			});
+		}
+		// From the keyboard: a tap.
+		button.addEventListener("click", (event) => {
+			const target = brand().keys[button.dataset.tv];
+
+			if (event.detail === 0 && target) {
+				run(`tv tap ${target}`, { quiet: true });
+			}
+		});
+		button.addEventListener("contextmenu", (event) => event.preventDefault());
+	}
+
+	// Let go when the page loses the pointer or the user.
+	window.addEventListener("blur", release);
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) {
+			release();
+		} else if (available) {
+			load();
+		}
+	});
+
+	function usageTarget() {
+		// A number ("0x0e9", "233"), a name from the list, or both as the list shows them.
+		const text = ui.usage.value.trim();
+		const number = /0x[0-9a-f]+/i.exec(text) || /^\d+$/.exec(text);
+		const named = USAGES.find(([, label]) => label.toLowerCase() === text.toLowerCase());
+		const value = number ? Number(number[0]) : named ? named[0] : NaN;
+
+		if (!(value >= 1 && value <= 0x3ff)) {
+			throw new Error("Choose a consumer control, or give its usage number from 0x001 to 0x3ff");
+		}
+		return hex(value);
+	}
+
+	ui.usageSend.addEventListener("click", async () => {
+		message();
+		try {
+			const target = usageTarget();
+
+			if (await run(`tv tap ${target}`)) {
+				message(`Sent consumer control ${target}.`);
+			}
+		} catch (err) {
+			message(err.message, true);
+		}
+	});
+	ui.usage.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			ui.usageSend.click();
+		}
+	});
+
+	ui.keySend.addEventListener("click", async () => {
+		const key = ui.key.value.trim();
+
+		message();
+		if (!key || /[\s"\\]/.test(key)) {
+			message("Enter one key, such as enter, esc, f5 or ctrl+c", true);
+			return;
+		}
+		if (await run(`tv tap key ${key}`)) {
+			message(`Sent the ${key} key.`);
+		}
+	});
+	ui.key.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			ui.keySend.click();
+		}
+	});
+
+	update();
+
+	return {
+		refresh: load,
+		/** Whether the link may be used: connected, and not busy with an upgrade. */
+		setAvailable(connected, busy) {
+			const was = available;
+
+			available = connected && !busy;
+			if (!available) {
+				endHeld();
+				clearTimeout(pollTimer);
+				pollTimer = null;
+				if (!connected) {
+					status = null;
+					supported = true;
+					message();
+				}
+			}
+			update();
+			if (available && !was) {
+				load();
+			}
+		},
+	};
+}

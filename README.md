@@ -23,12 +23,14 @@ it up, controls it and upgrades it (<https://auli-ng.netlify.app>, source in
   the firmware, the shell and MyCato over Bluetooth
 - **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
   Mic tab records, plays, shows and saves as WAV files
+- **TV remote** – the board pairs with a TV as its Bluetooth keyboard and
+  remote, and MyCato's TV tab presses any consumer control or key on it
 
 The app blinks the RGB LED and adds shell commands to set the blink rate and
 pattern (`blink`), rename the board (`name`), manage paired devices (`bonds`),
 read and fully configure the on-board LSM6DS3TR-C IMU (`imu`), set the
-microphone's gain (`mic`), send mouse and
-keyboard input and use the board as an air mouse (`hid`), sleep until reset
+microphone's gain (`mic`), send mouse, keyboard and consumer control
+input and use the board as an air mouse (`hid`), work a paired TV (`tv`), sleep until reset
 or motion (`sleep`), restart (`reboot`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
@@ -281,7 +283,7 @@ fail: remove ("forget") the board on the phone or computer too, then pair
 again. The same applies to a device that was bonded to the board under other
 firmware.
 
-### HID: mouse, keyboard and sensors
+### HID: mouse, keyboard, consumer control and sensors
 
 The board is a Bluetooth HID device. A paired computer or phone sees a mouse
 and a keyboard, and keeps the connection open like any other Bluetooth mouse;
@@ -294,6 +296,7 @@ two more devices can still connect for the console and OTA.
 | 3 Accelerometer | HID Sensor *Accelerometer 3D*: X, Y, Z in thousandths of a g |
 | 4 Gyroscope | HID Sensor *Gyrometer 3D*: X, Y, Z in tenths of a degree per second |
 | 5 Orientation | HID Sensor *Device Orientation*: quaternion x, y, z, w, scaled by 10000 |
+| 7 Consumer control | one usage of the consumer page (`0x0C`), 1 to `0x3FF`, or 0 for none: volume, mute, play/pause, home, back, power and the rest. In the mouse and keyboard service |
 | 6 6D position | vendor-defined (usage page `0xFF00`), in the mouse and keyboard service: the 6D position (0 none, 1 +X up, 2 −X up, 3 +Y up, 4 −Y up, 5 +Z up, 6 −Z up), then the chip's position bits (`D6D_SRC`: ZH ZL YH YL XH XL). An input report sent when the position changes, to every host subscribed, whatever `hid enable` says; and a read-only feature report |
 
 **The settings are kept for each paired device separately**: which reports it
@@ -325,7 +328,7 @@ Cato_1A2B:~$ hid mouse move 50 -20
 
 - `hid peer [number]` – show or choose the paired device the commands are about
 - `hid enable <report|all>`, `hid disable <report|all>` – `mouse`, `keyboard`,
-  `accel`, `gyro`, `orientation`
+  `accel`, `gyro`, `orientation`, `consumer`
 - `hid rate <Hz>` – rate of the sensor reports, 1 to 100 Hz (default 50)
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
@@ -338,6 +341,12 @@ Cato_1A2B:~$ hid mouse move 50 -20
   `down` `left` `right` `capslock` `f1`–`f12`), optionally with `ctrl` `shift`
   `alt` `gui` joined by `+`
 - `hid type <text>` – type text, assuming a US keyboard layout on the host
+- `hid consumer <name|usage>` – tap a consumer control: a name (`volup`
+  `voldown` `mute` `playpause` `play` `pause` `stop` `next` `prev` `ff`
+  `rewind` `record` `eject` `power` `sleep` `home` `back` `exit` `search`
+  `menu` `select` `up` `down` `left` `right` `info` `guide` `tv` `chup`
+  `chdown` `red` `green` `yellow` `blue` `brightup` `brightdown` `voice`
+  `settings` `keyboard`) or any usage number from 1 to `0x3ff`
 
 `hid` also lists, for each connected device, the connection interval, radio
 mode, MTU and radio packet lengths it negotiated.
@@ -519,6 +528,58 @@ holds up the audio rather than the mouse: a frame with no room is dropped
 
 A browser that was given the board before this service existed has to be
 given it again: in MyCato, Disconnect, then Connect and choose the board.
+
+### TV remote
+
+The board can be a TV's remote: it pairs with the TV as a Bluetooth keyboard
+(its appearance, which every TV's pairing menu lists) and is sent keys there,
+on the TV's own connection, while MyCato or a terminal stays connected on
+another and says what to press. MyCato's **TV** tab is a remote whose buttons
+are held on the TV for as long as they are held on the page, so the TV
+repeats them as it would for its own remote.
+
+```
+Cato_1A2B:~$ tv pair
+Pairing open for 120 s: pair from the TV's Bluetooth menu now
+Cato_1A2B:~$ tv
+tv 3  E4:5F:01:AA:BB:CC (public)  "[TV] Samsung"  connected, listening
+pairing closed
+held none
+Cato_1A2B:~$ tv tap volup
+Cato_1A2B:~$ tv tap key f5
+```
+
+- `tv` – the TV, whether it is connected and listening to the board's keys,
+  whether pairing is open, and what is held down
+- `tv pair [seconds|stop]` – let a TV pair, for 120 s by default (10 to 600).
+  It works with `bonds pairing off` too, puts HID and the keyboard appearance
+  in the advertising packet itself, and closes when the first device pairs,
+  which becomes the TV. Needs a free bond and a free connection
+- `tv peer <number|none>` – choose the TV among the bonds (`bonds`) instead;
+  this switches the consumer control and keyboard reports on for it, which is
+  all a TV is sent
+- `tv tap <usage> [ms]`, `tv tap key <key> [ms]` – press and release a consumer
+  control (the names and numbers of `hid consumer`) or a key (as `hid key`
+  takes it), held 60 ms or as given, up to 2000
+- `tv press <usage>`, `tv press key <key>` – press and hold; `tv release` lets
+  go. A key held lets go by itself 3 s after the last `tv press`, so that a
+  page that goes away mid-press cannot leave it stuck: press again to hold on
+
+TVs differ in what they act on. MyCato's TV tab sends, by the brand chosen:
+
+| Brand | Moving about (arrows, OK) | Back, Home | The rest |
+| --- | --- | --- | --- |
+| Sony, TCL, Hisense on Google TV / Android TV | consumer Menu Up/Down/Left/Right, Menu Pick | AC Back, AC Home | consumer controls |
+| Samsung (Tizen) | arrow keys, Enter | Esc, F5 (F6 Source, F7 Guide, GUI Settings) | consumer controls |
+| LG (webOS), Hisense (VIDAA) | arrow keys, Enter | AC Back, AC Home | consumer controls |
+
+Android-based TVs act on every consumer control Linux maps to a key; the
+Samsung keys are Samsung's own documented keyboard shortcuts. LG and VIDAA
+document no key map for Bluetooth keyboards, so try the **Consumer control**
+and **Key** rows of the tab for anything their buttons miss. TCL and Hisense
+TVs running Roku take no Bluetooth remotes or keyboards, and some VIDAA
+models have no Bluetooth. With a keyboard paired, some TVs (Android among
+them) hide their on-screen keyboard.
 
 ### Sleep
 

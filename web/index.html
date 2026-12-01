@@ -540,6 +540,22 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #mic-gain-value { min-width: 5.5em; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
 #mic-time { font-variant-numeric: tabular-nums; }
 
+/* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
+#tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
+#tv-pad button { min-width: 56px; touch-action: none; }
+#tv-pad button[hidden] { display: none; }
+#tv-pad button.held { background: var(--accent); color: var(--accent-text, #fff); border-color: var(--accent); }
+.tv-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.tv-rocker { display: flex; flex-direction: column; gap: 4px; }
+.tv-dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 44px); gap: 4px; }
+.tv-dpad button { min-width: 0 !important; }
+.tv-up { grid-column: 2; grid-row: 1; }
+.tv-left { grid-column: 1; grid-row: 2; }
+.tv-ok { grid-column: 2; grid-row: 2; border-radius: 50%; }
+.tv-right { grid-column: 3; grid-row: 2; }
+.tv-down { grid-column: 2; grid-row: 3; }
+.tv-power { color: var(--error); }
+
 /* Shown only with Developer mode on (Settings); see also setEnabled() in
    controls.js, which keeps .developer-only controls disabled without it. */
 body:not(.developer) .developer-hidden { display: none; }
@@ -1118,6 +1134,92 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					loaded, and plays at the same 16 kHz.
 				</p>
 				<p id="mic-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="tv">
+			<div class="card-head">
+				<h2>TV</h2>
+				<span id="tv-state" class="note"></span>
+			</div>
+			<div class="card-body">
+				<div class="row">
+					<label for="tv-peer">TV</label>
+					<select id="tv-peer" class="grow" disabled><option value="none">None</option></select>
+					<button id="tv-pair" disabled>Pair a TV…</button>
+				</div>
+				<div class="row">
+					<label for="tv-brand">Brand</label>
+					<select id="tv-brand" class="grow"></select>
+				</div>
+				<div id="tv-pad" aria-label="Remote">
+					<div class="tv-row">
+						<button data-tv="power" class="tv-power" aria-label="Power">⏻&#xFE0E;</button>
+						<button data-tv="input">Input</button>
+						<button data-tv="settings">Settings</button>
+					</div>
+					<div class="tv-row">
+						<button data-tv="back">Back</button>
+						<button data-tv="home">Home</button>
+						<button data-tv="menu">Menu</button>
+					</div>
+					<div class="tv-dpad">
+						<button data-tv="up" class="tv-up" aria-label="Up">▲</button>
+						<button data-tv="left" class="tv-left" aria-label="Left">◀</button>
+						<button data-tv="ok" class="tv-ok">OK</button>
+						<button data-tv="right" class="tv-right" aria-label="Right">▶</button>
+						<button data-tv="down" class="tv-down" aria-label="Down">▼</button>
+					</div>
+					<div class="tv-row">
+						<div class="tv-rocker">
+							<button data-tv="volup" aria-label="Volume up">Vol +</button>
+							<button data-tv="voldown" aria-label="Volume down">Vol −</button>
+						</div>
+						<button data-tv="mute">Mute</button>
+						<div class="tv-rocker">
+							<button data-tv="chup" aria-label="Channel up">Ch +</button>
+							<button data-tv="chdown" aria-label="Channel down">Ch −</button>
+						</div>
+					</div>
+					<div class="tv-row">
+						<button data-tv="prev" aria-label="Previous">⏮&#xFE0E;</button>
+						<button data-tv="rewind" aria-label="Rewind">⏪&#xFE0E;</button>
+						<button data-tv="playpause" aria-label="Play or pause">⏯&#xFE0E;</button>
+						<button data-tv="ff" aria-label="Fast forward">⏩&#xFE0E;</button>
+						<button data-tv="next" aria-label="Next">⏭&#xFE0E;</button>
+						<button data-tv="stop" aria-label="Stop">⏹&#xFE0E;</button>
+					</div>
+					<div class="tv-row">
+						<button data-tv="search">Search</button>
+						<button data-tv="voice">Voice</button>
+						<button data-tv="info">Info</button>
+						<button data-tv="guide">Guide</button>
+					</div>
+				</div>
+				<div class="row">
+					<label for="tv-usage">Consumer control</label>
+					<input id="tv-usage" class="grow mono" type="text" list="tv-usages"
+					       placeholder="Volume Up (0x0e9), or a number" spellcheck="false"
+					       autocapitalize="off" disabled>
+					<datalist id="tv-usages"></datalist>
+					<button id="tv-usage-send" disabled>Send</button>
+				</div>
+				<div class="row">
+					<label for="tv-key">Key</label>
+					<input id="tv-key" class="grow mono" type="text" placeholder="enter, esc, f5, ctrl+c"
+					       spellcheck="false" autocapitalize="off" disabled>
+					<button id="tv-key-send" disabled>Tap</button>
+				</div>
+				<p id="tv-pair-help" class="note"></p>
+				<p class="note">
+					The board is the TV's Bluetooth keyboard and remote, on a connection of its
+					own, and presses what you press here, for as long as you hold it. To pair,
+					press Pair a TV, then look for the board in the TV's Bluetooth menu: the first
+					device to pair becomes the TV. What each button sends depends on the brand;
+					any other consumer control (HID usage page 0x0C) or key can be sent below the
+					remote. With a keyboard paired, some TVs hide their on-screen keyboard.
+				</p>
+				<p id="tv-message" class="message"></p>
 			</div>
 		</section>
 

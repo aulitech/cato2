@@ -24,6 +24,7 @@ target_sources(app PRIVATE
   src/link.c
   src/mic.c
   src/sleep.c
+  src/tv.c
 )
 
 # MCUmgr's Bluetooth transport calls bt_gatt_notify_cb() through src/link.c,

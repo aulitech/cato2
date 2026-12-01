@@ -137,6 +137,31 @@ void link_init(void);
  */
 void mic_off(void);
 
+/*
+ * hid.c, for tv.c: turn the consumer and keyboard reports on for a peer (and
+ * save that); send it a consumer control usage (0: none) or a keyboard report
+ * (0, 0: no key). The sends give -EPERM if that report is off for the peer,
+ * -EACCES if it has not subscribed to it.
+ */
+int hid_tv_reports_on(const bt_addr_le_t *addr);
+int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
+int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage);
+/* Whether the peer has subscribed to the consumer report. */
+bool hid_consumer_listening(struct bt_conn *conn);
+/* "volup", "home", or a number 1-0x3ff. */
+bool hid_parse_consumer(const char *text, uint16_t *usage);
+/* "enter", "a", "ctrl+c", "f5"... as "hid key" takes them. */
+bool hid_parse_key(const char *text, uint8_t *modifiers, uint8_t *usage);
+
+/*
+ * tv.c: whether pairing is open for a TV ("tv pair"): new devices may pair
+ * even with pairing switched off, and the advertising says keyboard.
+ */
+bool tv_pairing_open(void);
+
+/* main.c: advertise again with what is to be advertised now. Any context. */
+void app_advertising_update(void);
+
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);
 
