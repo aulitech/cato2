@@ -27,7 +27,11 @@ import sys
 import urllib.request
 
 BLOCK = re.compile(r"<!--\s*cato-catalog\s*(.*?)-->", re.S)
-FIRMWARE_PATHS = [".", ":(exclude)web", ":(exclude)tools", ":(exclude)*.md"]
+# What goes into the firmware: everything but the web app, its server
+# functions, the tools, the workflows, the brand files and the documents.
+FIRMWARE_PATHS = [".", ":(exclude)web", ":(exclude)netlify", ":(exclude)netlify.toml", ":(exclude)tools",
+                  ":(exclude).github", ":(exclude)brand", ":(exclude)*.md", ":(exclude)LICENSE",
+                  ":(exclude).gitignore"]
 MAX_CHANGES = 100
 
 

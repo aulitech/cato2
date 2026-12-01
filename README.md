@@ -54,9 +54,10 @@ show the firmware version and build (`version`), return to factory defaults
 > MTU 498) and its gain; the `tv` commands and the pairing window's
 > advertising; and moving a board between the `standard` and `core` builds
 > with its settings kept. MyCato's Files tab has sent its own packets to a real board
-> but has not been used against one from the browser. Not exercised: pairing
-> with a real TV, the Help tab's reports against the real GitHub and Claude,
-> MCUboot's automatic revert of a
+> but has not been used against one from the browser. On the hosted MyCato,
+> signing in with GitHub and with Google and Claude's review of a report have
+> been used. Not exercised: pairing with a real TV, sending a Help tab report
+> to the real GitHub, MCUboot's automatic revert of a
 > bad image, refusing a sixth or locked-out device, more than one device
 > connected at once, and any host other than macOS (no phone, Windows or
 > Linux). Also not yet tried on a real board: `factory_reset`, the erasing of a
@@ -717,9 +718,15 @@ remembered in the browser.
 The menu at the right end of the top row opens **Settings** (light or dark
 appearance, console text size, Developer mode, the role in use, resetting the
 arrangement, forgetting USB drives, and the **Account** signed in for
-reports), **Help** (how to use the app; reporting a problem is the Help
-*tab*) and **About**, which shows the app's version, the board's firmware
-version and the latest published one.
+reports), the **User guide** and **About**, which shows the app's version,
+the board's firmware version and the latest published one.
+
+The **User guide** is `web/guide.md`: plain English, an overview and a section
+for each tab, for the people who use a Cato rather than for developers. The
+page shows it with a list of its sections, and the Help tab opens it at the
+section Claude points to. Keep it true to the app when the app changes; each
+`##` heading is a section that can be linked to, so keep those short and
+unique.
 
 To run it locally instead:
 
@@ -907,13 +914,26 @@ again.
 MyCato's **Help** tab turns what a user says or types about a problem, an
 idea or a question into a GitHub issue:
 
-1. **Describe it.** Record (the computer's microphone; the browser's speech
-   recognition writes it down as they speak, in Chrome and Edge) and/or type.
+1. **Describe it**, in one box. **Record** takes the computer's microphone,
+   and the browser's speech recognition (Chrome and Edge) writes the words
+   into the box where the cursor is, as they are spoken; the user can type
+   there too. While recording, and for the second after **Stop** that the
+   last words take to come in, the box takes no typing, so speech and typing
+   never overwrite each other.
 2. **Make it clear, with Claude.** Claude reads the description with a
-   summary of the setup, the end of the console log and any screenshots,
-   drafts a title, summary, steps, expected and actual, tidies the user's own
-   account, and asks up to three questions. The user answers, edits, and asks
-   again; fields they changed keep their words.
+   summary of the setup, the end of the console log and any screenshots (up
+   to three), drafts a title, summary, steps, expected and actual, tidies the
+   user's own account, and asks up to three questions. The user answers,
+   edits, and asks again; fields they changed keep their words.
+   Claude also checks the report before it is sent: against the
+   [User guide](web/guide.md), which the function reads from the site
+   itself, saying in plain words what the guide answers and which sections
+   help (the tab links straight to them); and against the 100 issues most
+   recently active in the issues repository, open or closed, naming up to
+   three about the same problem or wish. Only sections and issues that exist
+   are shown, with their titles and links from the guide and GitHub. A site
+   without Claude offers **Write the report** instead: the same fields, for
+   the user to fill in.
 3. **What to send**, each of which can be looked at first and left out:
    the recording, `configuration.json` (MyCato's version and settings, the
    browser and system, and the connected board: firmware, build, images and
@@ -921,10 +941,15 @@ idea or a question into a GitHub issue:
    and `tv`), `console.txt` (the board's console, the upgrade log and the
    page's own errors), screenshots (taken through the browser's sharing
    dialog, added from files, or pasted), and the user's verified email
-   addresses.
-4. **Send.** The files go to the `reports` branch of the reports repository,
-   in `reports/<login>/<report id>/`, and the issue links them: the draft, the
-   user's words, the transcript, a setup table and the attachments.
+   addresses, which go to the team privately.
+4. **Send.** The files go to the `reports` branch of the files repository,
+   in `reports/<login>/<report id>/`, with the email addresses ticked as
+   `contact.json` beside them. Then the issue is made in the issues
+   repository: the draft, the user's words, the transcript of what they said,
+   a setup table and links to the attachments, but never an email address.
+   If the user chose to add theirs to an issue Claude found, it goes in as a
+   comment on that issue instead (headed with its title), so the team sees it
+   with the others.
 
 Sending (and Claude) needs the user signed in, under **Settings › Account**,
 with GitHub or with Google. MyCato asks GitHub for the login and the verified

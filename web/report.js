@@ -2,24 +2,30 @@
 //
 // The Help tab: report a problem or an idea, in the user's own words.
 //
-//   1  Describe it: speak (recorded, and transcribed as they speak by the
-//      browser's speech recognition) and/or type.
+//   1  Describe it, in one box: speak (recorded, and written into the box
+//      where the cursor is by the browser's speech recognition) and/or type.
 //   2  Make it clear: Claude reads it, with a summary of the setup, the end
-//      of the console log and any screenshots, and drafts the report: title,
+//      of the console log and any screenshots, checks it against the user
+//      guide (guide.md) and the issues already reported, saying what the
+//      guide answers and which issues are about the same thing (the user may
+//      add theirs to one of those instead), and drafts the report: title,
 //      summary, steps, expected and actual, and the user's own account
 //      tidied up. It asks what it still needs; the user answers, edits the
 //      draft, and asks again as often as they like.
 //   3  What to send: the recording, the configuration of MyCato and the
 //      board (a JSON file), the console log (a text file), screenshots, and
-//      the user's verified email addresses (Settings › Account). Each can be
-//      looked at, and left out.
-//   4  Send: the files are stored in the reports repository and the GitHub
-//      issue is made, linking them.
+//      the user's verified email addresses (Settings › Account), which go
+//      to the team privately, never into the issue. Each can be looked at,
+//      and left out.
+//   4  Send: the files are stored in the reports' files repository and the
+//      GitHub issue is made, linking them.
 //
 // The work is done by the site's server functions (netlify/functions):
 // Claude and GitHub need keys that a web page cannot hold. Sending needs the
-// user signed in with GitHub, which is also what makes their email addresses
-// verified ones.
+// user signed in with GitHub or Google, which is also what makes their email
+// addresses verified ones.
+
+import { showGuide } from "./guide.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_RECORDING_S = 5 * 60;
@@ -78,7 +84,7 @@ export function initReport({ account, collect }) {
 		"review", "reviewNote", "draft", "kind", "title", "summary", "steps", "bugFields", "expected", "actual",
 		"description", "questions", "update", "incAudio", "incConfig", "viewConfig", "incLog", "viewLog",
 		"incShots", "shot", "shotAdd", "shotFile", "shots", "emails", "where", "send", "progress", "result",
-		"message", "preview", "previewTitle", "previewBody",
+		"message", "preview", "previewTitle", "previewBody", "checks",
 	].map((name) => [name, $(`help-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)]));
 
 	// The layout gives the card an id of its own (layout.js).
@@ -96,6 +102,8 @@ export function initReport({ account, collect }) {
 	let lastDraft = null; // the fields as Claude last filled them, to tell the user's edits
 	let reviewing = 0; // counts reviews: an overtaken answer is dropped
 	let sending = false;
+	let checks = null; // what Claude found in the guide and the issues
+	let addTo = null; // the number of an issue to add the report to, or null
 
 	for (const [value, label] of KINDS) {
 		ui.kind.add(new Option(label, value));
@@ -428,7 +436,7 @@ export function initReport({ account, collect }) {
 		ui.reviewNote.textContent = "Claude is reading it…";
 		try {
 			const facts = await collect();
-			const { draft } = await api("report-assist", {
+			const { draft, checks: found } = await api("report-assist", {
 				text,
 				spoken: Boolean(spoken.trim()),
 				answers: answered,
@@ -440,6 +448,7 @@ export function initReport({ account, collect }) {
 
 			if (attempt === reviewing) {
 				showDraft(draft);
+				renderChecks(found || null);
 			}
 		} catch (err) {
 			if (attempt === reviewing) {
@@ -692,6 +701,7 @@ export function initReport({ account, collect }) {
 				emails,
 				setup: facts.setup,
 				files: files.map(({ name, kind, label }) => ({ name, kind, label })),
+				addTo,
 			});
 
 			setProgress(total, total, "Sent");
@@ -706,6 +716,87 @@ export function initReport({ account, collect }) {
 		}
 	}
 
+	// ------------------------------------------------------------ checks ---
+
+	/** What the guide says about it, and the issues about the same thing. */
+	function renderChecks(found) {
+		checks = found;
+		if (!checks?.similar?.some((issue) => issue.number === addTo)) {
+			addTo = null;
+		}
+		ui.checks.replaceChildren();
+		ui.checks.hidden = !checks;
+		if (!checks) {
+			update();
+			return;
+		}
+		const line = (...parts) => {
+			const p = document.createElement("p");
+
+			p.append(...parts);
+			return p;
+		};
+		const strong = (text) => Object.assign(document.createElement("strong"), { textContent: text });
+
+		ui.checks.append(line(strong("Checked before sending")));
+		if (checks.answer) {
+			const links = document.createElement("div");
+
+			links.className = "row";
+			for (const section of checks.sections || []) {
+				const open = document.createElement("button");
+
+				open.type = "button";
+				open.className = "small";
+				open.textContent = `Open “${section.title}” in the user guide`;
+				open.addEventListener("click", () => showGuide(section.id));
+				links.append(open);
+			}
+			ui.checks.append(line(strong("The user guide: "), checks.answer));
+			if (links.children.length) {
+				ui.checks.append(links);
+			}
+		} else if (checks.guide) {
+			ui.checks.append(line("The user guide does not cover this."));
+		}
+		if (checks.similar?.length) {
+			ui.checks.append(line(strong("Already reported: "),
+				"you can add yours to one of these, so the team sees it with the others, or send it as a new report."));
+			const choice = (value, ...label) => {
+				const wrap = document.createElement("label");
+				const radio = document.createElement("input");
+
+				radio.type = "radio";
+				radio.name = "help-add-to";
+				radio.value = value;
+				radio.checked = String(addTo ?? "") === value;
+				radio.addEventListener("change", () => {
+					addTo = value ? Number(value) : null;
+					update();
+				});
+				wrap.append(radio, ...label);
+				return wrap;
+			};
+
+			for (const issue of checks.similar) {
+				const link = document.createElement("a");
+				const why = document.createElement("span");
+
+				link.href = issue.url;
+				link.target = "_blank";
+				link.rel = "noopener noreferrer";
+				link.textContent = `#${issue.number} ${issue.title}`;
+				why.className = "note";
+				why.textContent = ` (${issue.state}) ${issue.why}`;
+				ui.checks.append(choice(String(issue.number), "Add mine to ", link, why));
+			}
+			ui.checks.append(choice("", "Send it as a new report"));
+		} else if (checks.issues) {
+			ui.checks.append(line(`No report already sent is about the same thing (${checks.issues} looked at).`));
+		}
+		update();
+	}
+
 	function showResult(made) {
 		const link = document.createElement("a");
 		const again = document.createElement("button");
@@ -718,7 +809,8 @@ export function initReport({ account, collect }) {
 		again.className = "small";
 		again.textContent = "Start a new report";
 		again.addEventListener("click", reset);
-		ui.result.replaceChildren("Thank you! Your report is in: ", link, ". ", again);
+		ui.result.replaceChildren(made.added ? "Thank you! Your report was added to " : "Thank you! Your report is in: ",
+			link, ". ", again);
 		ui.result.hidden = false;
 	}
 
@@ -738,6 +830,7 @@ export function initReport({ account, collect }) {
 		answered = [];
 		drafted = false;
 		lastDraft = null;
+		renderChecks(null);
 		ui.result.hidden = true;
 		ui.reviewNote.textContent = "";
 		ui.state.textContent = "";
@@ -774,6 +867,7 @@ export function initReport({ account, collect }) {
 		ui.incAudio.parentElement.lastChild.textContent = audio ? ` The recording (${formatTime(audio.seconds)})` : " The recording";
 		ui.incShots.disabled = !shots.length;
 		ui.send.disabled = sending || Boolean(recording || listening) || !drafted || !user || !config?.submit;
+		ui.send.textContent = addTo ? `Add to report #${addTo}` : "Send report";
 		if (config?.submit) {
 			const files = config.filesRepo && config.filesRepo !== config.repo ? `, and the files to ${config.filesRepo}` : "";
 			const issuePublic = config.private === false;

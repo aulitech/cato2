@@ -9,6 +9,9 @@
 // to http(s) addresses. Anything else, raw HTML included, shows as text, and
 // HTML comments (the catalog's own block among them) are left out.
 
+/** A heading's id: "Pointer tab" is "pointer-tab" (as netlify/functions/report-assist.mjs makes it). */
+export const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
 const escape = (text) => text.replace(/[&<>"']/g, (c) =>
 	({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -29,8 +32,11 @@ function inline(escaped) {
 		.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
 }
 
-/** The notes as HTML, safe to put in a page. */
-export function renderNotes(markdown) {
+/**
+ * The notes as HTML, safe to put in a page. With anchors, a prefix, each
+ * heading gets the id <prefix><slug of its text>, to be scrolled to.
+ */
+export function renderNotes(markdown, { anchors = "" } = {}) {
 	const lines = String(markdown || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\r/g, "").split("\n");
 	const out = [];
 	let paragraph = [];
@@ -74,7 +80,9 @@ export function renderNotes(markdown) {
 			endList();
 			const level = Math.min(6, heading[1].length + 2);
 
-			out.push(`<h${level}>${inline(escape(heading[2]))}</h${level}>`);
+			const id = anchors ? ` id="${escape(anchors + slug(heading[2]))}"` : "";
+
+			out.push(`<h${level}${id}>${inline(escape(heading[2]))}</h${level}>`);
 		} else if (item) {
 			flush();
 			const kind = /\d/.test(item[1]) ? "ol" : "ul";
