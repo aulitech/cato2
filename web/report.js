@@ -2,24 +2,30 @@
 //
 // The Help tab: report a problem or an idea, in the user's own words.
 //
-//   1  Describe it: speak (recorded, and transcribed as they speak by the
-//      browser's speech recognition) and/or type.
+//   1  Describe it, in one box: speak (recorded, and written into the box
+//      where the cursor is by the browser's speech recognition) and/or type.
 //   2  Make it clear: Claude reads it, with a summary of the setup, the end
-//      of the console log and any screenshots, and drafts the report: title,
+//      of the console log and any screenshots, checks it against the user
+//      guide (guide.md) and the issues already reported, saying what the
+//      guide answers and which issues are about the same thing (the user may
+//      add theirs to one of those instead), and drafts the report: title,
 //      summary, steps, expected and actual, and the user's own account
 //      tidied up. It asks what it still needs; the user answers, edits the
 //      draft, and asks again as often as they like.
 //   3  What to send: the recording, the configuration of MyCato and the
 //      board (a JSON file), the console log (a text file), screenshots, and
-//      the user's verified email addresses (Settings › Account). Each can be
-//      looked at, and left out.
-//   4  Send: the files are stored in the reports repository and the GitHub
-//      issue is made, linking them.
+//      the user's verified email addresses (Settings › Account), which go
+//      to the team privately, never into the issue. Each can be looked at,
+//      and left out.
+//   4  Send: the files are stored in the reports' files repository and the
+//      GitHub issue is made, linking them.
 //
 // The work is done by the site's server functions (netlify/functions):
 // Claude and GitHub need keys that a web page cannot hold. Sending needs the
-// user signed in with GitHub, which is also what makes their email addresses
-// verified ones.
+// user signed in with GitHub or Google, which is also what makes their email
+// addresses verified ones.
+
+import { showGuide } from "./guide.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_RECORDING_S = 5 * 60;
@@ -74,11 +80,11 @@ async function toJpeg(source) {
  */
 export function initReport({ account, collect }) {
 	const ui = Object.fromEntries([
-		"state", "record", "level", "time", "audio", "deleteRecording", "transcript", "text",
+		"state", "record", "level", "time", "audio", "deleteRecording", "text",
 		"review", "reviewNote", "draft", "kind", "title", "summary", "steps", "bugFields", "expected", "actual",
 		"description", "questions", "update", "incAudio", "incConfig", "viewConfig", "incLog", "viewLog",
 		"incShots", "shot", "shotAdd", "shotFile", "shots", "emails", "where", "send", "progress", "result",
-		"message", "preview", "previewTitle", "previewBody",
+		"message", "preview", "previewTitle", "previewBody", "checks",
 	].map((name) => [name, $(`help-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)]));
 
 	// The layout gives the card an id of its own (layout.js).
@@ -87,7 +93,8 @@ export function initReport({ account, collect }) {
 	let config = null; // report-config: what this site can do
 	let recording = null; // { recorder, stream, chunks, started, context, recognition, timer }
 	let audio = null; // { blob, seconds, type }
-	let transcriptBase = ""; // what the transcript held when the recording began
+	let spoken = ""; // all that speech recognition heard, for the report's transcript
+	let listening = null; // the recording whose words may still come in
 	let shots = []; // data URLs
 	let questions = []; // [{ question, answer }] of the latest draft
 	let answered = []; // [{ question, answer }] of earlier rounds
@@ -95,6 +102,8 @@ export function initReport({ account, collect }) {
 	let lastDraft = null; // the fields as Claude last filled them, to tell the user's edits
 	let reviewing = 0; // counts reviews: an overtaken answer is dropped
 	let sending = false;
+	let checks = null; // what Claude found in the guide and the issues
+	let addTo = null; // the number of an issue to add the report to, or null
 
 	for (const [value, label] of KINDS) {
 		ui.kind.add(new Option(label, value));
@@ -165,7 +174,8 @@ export function initReport({ account, collect }) {
 		const context = new AudioContext();
 		const analyser = context.createAnalyser();
 		const samples = new Float32Array(analyser.fftSize);
-		const state = { recorder, stream, chunks: [], started: performance.now(), context, recognition: null, timer: 0 };
+		const state = { recorder, stream, chunks: [], started: performance.now(), context, recognition: null, timer: 0,
+				before: "", after: "", finals: "", done: false };
 
 		context.createMediaStreamSource(stream).connect(analyser);
 		recorder.addEventListener("dataavailable", (event) => event.data.size && state.chunks.push(event.data));
@@ -173,9 +183,22 @@ export function initReport({ account, collect }) {
 		recorder.start(1000);
 		recording = state;
 
-		transcriptBase = ui.transcript.value.trim() ? `${ui.transcript.value.trim()}\n` : "";
+		// The last words of a recording just stopped go in before this one starts.
+		if (listening) {
+			release(listening);
+		}
+		// Speech goes in where the cursor is; the box takes no typing meanwhile,
+		// so that the two never overwrite each other.
+		const at = ui.text.selectionEnd ?? ui.text.value.length;
+
+		state.before = ui.text.value.slice(0, at);
+		state.after = ui.text.value.slice(at);
 		if (Recognition) {
 			startRecognition(state);
+		}
+		if (state.recognition) {
+			listening = state;
+			ui.text.readOnly = true;
 		}
 
 		const tick = () => {
@@ -200,9 +223,34 @@ export function initReport({ account, collect }) {
 		update();
 	}
 
+	/** Puts what was heard so far into the box, where the cursor was. */
+	function place(state, interim = "") {
+		const said = `${state.finals}${interim ? ` ${interim}` : ""}`.trim();
+		const lead = state.before && !/\s$/.test(state.before) && said ? " " : "";
+		const tail = state.after && !/^\s/.test(state.after) && said ? " " : "";
+
+		ui.text.value = `${state.before}${lead}${said}${tail}${state.after}`;
+	}
+
+	/** A recording's words are all in (or given up on): the box is the user's again. */
+	function release(state, discard = false) {
+		if (state.done) {
+			return;
+		}
+		state.done = true;
+		if (!discard && state.finals) {
+			place(state);
+			spoken += `${spoken ? "\n" : ""}${state.finals}`;
+		}
+		if (listening === state) {
+			listening = null;
+			ui.text.readOnly = false;
+		}
+		update();
+	}
+
 	function startRecognition(state) {
 		const recognition = new Recognition();
-		let finals = "";
 
 		recognition.continuous = true;
 		recognition.interimResults = true;
@@ -214,28 +262,32 @@ export function initReport({ account, collect }) {
 				const piece = event.results[i][0].transcript;
 
 				if (event.results[i].isFinal) {
-					finals += `${finals && !finals.endsWith(" ") ? " " : ""}${piece.trim()}`;
+					state.finals += `${state.finals && !state.finals.endsWith(" ") ? " " : ""}${piece.trim()}`;
 				} else {
 					interim += piece;
 				}
 			}
-			if (recording === state) {
-				ui.transcript.value = `${transcriptBase}${finals}${interim ? ` ${interim}` : ""}`.trimStart();
+			if (!state.done) {
+				place(state, interim);
 			}
 		});
 		// Recognition stops by itself after a pause: go on while recording.
+		// Once stopped, its last words have come in when it ends.
 		recognition.addEventListener("end", () => {
-			if (recording === state) {
+			if (recording === state && state.recognition) {
 				try {
 					recognition.start();
 				} catch {
 					// already started again
 				}
+			} else {
+				release(state);
 			}
 		});
 		recognition.addEventListener("error", (event) => {
 			if (["not-allowed", "service-not-allowed", "language-not-supported"].includes(event.error)) {
 				state.recognition = null;
+				release(state);
 				message("This browser does not transcribe speech here: the recording is kept, and you " +
 					"can type what you said.");
 			}
@@ -248,7 +300,8 @@ export function initReport({ account, collect }) {
 		}
 	}
 
-	function stopRecording() {
+	/** Stops recording; discard drops words still to come (a new report). */
+	function stopRecording(discard = false) {
 		const state = recording;
 
 		if (!state) {
@@ -256,7 +309,14 @@ export function initReport({ account, collect }) {
 		}
 		recording = null;
 		cancelAnimationFrame(state.timer);
-		state.recognition?.stop();
+		if (state.recognition && !discard) {
+			state.recognition.stop();
+			// Should the browser never say it has ended.
+			setTimeout(() => release(state), 3000);
+		} else {
+			state.recognition?.abort();
+			release(state, discard);
+		}
 		if (state.recorder.state !== "inactive") {
 			state.recorder.stop();
 		}
@@ -360,11 +420,10 @@ export function initReport({ account, collect }) {
 
 	async function review() {
 		const attempt = ++reviewing;
-		const transcript = ui.transcript.value.trim();
 		const text = ui.text.value.trim();
 
 		message();
-		if (!transcript && !text) {
+		if (!text) {
 			message("Say or type what happened first.", true);
 			return;
 		}
@@ -377,9 +436,9 @@ export function initReport({ account, collect }) {
 		ui.reviewNote.textContent = "Claude is reading it…";
 		try {
 			const facts = await collect();
-			const { draft } = await api("report-assist", {
-				transcript,
+			const { draft, checks: found } = await api("report-assist", {
 				text,
+				spoken: Boolean(spoken.trim()),
 				answers: answered,
 				draft: drafted ? draftFromFields() : null,
 				setup: facts.setup,
@@ -389,6 +448,7 @@ export function initReport({ account, collect }) {
 
 			if (attempt === reviewing) {
 				showDraft(draft);
+				renderChecks(found || null);
 			}
 		} catch (err) {
 			if (attempt === reviewing) {
@@ -407,7 +467,7 @@ export function initReport({ account, collect }) {
 			review();
 		} else {
 			// No Claude on this site: the user writes the report themselves.
-			showDraft({ kind: "bug", title: "", summary: ui.text.value.trim() || ui.transcript.value.trim(),
+			showDraft({ kind: "bug", title: "", summary: ui.text.value.trim(),
 				    description: "", steps: [], expected: "", actual: "", questions: [] });
 			ui.title.focus();
 		}
@@ -547,13 +607,12 @@ export function initReport({ account, collect }) {
 			ui.emails.append(note);
 			return;
 		}
-		const open = config?.private === false;
 		const head = document.createElement("p");
 
 		head.className = "note";
 		head.textContent = `From ${user.provider === "google" ? user.name || "you" : user.login}. ` +
-			"Your email address, so that the team can write back" +
-			(open ? " (anyone can see it in a public repository):" : ":");
+			"Your email address, so that the team can write back. It is sent privately to the team, " +
+			"never shown in the public report:";
 		ui.emails.append(head);
 		for (const entry of user.emails) {
 			const label = document.createElement("label");
@@ -561,7 +620,7 @@ export function initReport({ account, collect }) {
 
 			box.type = "checkbox";
 			box.value = entry.email;
-			box.checked = entry.primary && !open;
+			box.checked = entry.primary;
 			label.append(box, ` ${entry.email}`);
 			ui.emails.append(label);
 		}
@@ -637,11 +696,12 @@ export function initReport({ account, collect }) {
 			const made = await api("report-submit", {
 				reportId: id,
 				draft,
-				transcript: ui.transcript.value.trim(),
+				transcript: spoken.trim(),
 				text: ui.text.value.trim(),
 				emails,
 				setup: facts.setup,
 				files: files.map(({ name, kind, label }) => ({ name, kind, label })),
+				addTo,
 			});
 
 			setProgress(total, total, "Sent");
@@ -656,6 +716,87 @@ export function initReport({ account, collect }) {
 		}
 	}
 
+	// ------------------------------------------------------------ checks ---
+
+	/** What the guide says about it, and the issues about the same thing. */
+	function renderChecks(found) {
+		checks = found;
+		if (!checks?.similar?.some((issue) => issue.number === addTo)) {
+			addTo = null;
+		}
+		ui.checks.replaceChildren();
+		ui.checks.hidden = !checks;
+		if (!checks) {
+			update();
+			return;
+		}
+		const line = (...parts) => {
+			const p = document.createElement("p");
+
+			p.append(...parts);
+			return p;
+		};
+		const strong = (text) => Object.assign(document.createElement("strong"), { textContent: text });
+
+		ui.checks.append(line(strong("Checked before sending")));
+		if (checks.answer) {
+			const links = document.createElement("div");
+
+			links.className = "row";
+			for (const section of checks.sections || []) {
+				const open = document.createElement("button");
+
+				open.type = "button";
+				open.className = "small";
+				open.textContent = `Open “${section.title}” in the user guide`;
+				open.addEventListener("click", () => showGuide(section.id));
+				links.append(open);
+			}
+			ui.checks.append(line(strong("The user guide: "), checks.answer));
+			if (links.children.length) {
+				ui.checks.append(links);
+			}
+		} else if (checks.guide) {
+			ui.checks.append(line("The user guide does not cover this."));
+		}
+		if (checks.similar?.length) {
+			ui.checks.append(line(strong("Already reported: "),
+				"you can add yours to one of these, so the team sees it with the others, or send it as a new report."));
+			const choice = (value, ...label) => {
+				const wrap = document.createElement("label");
+				const radio = document.createElement("input");
+
+				radio.type = "radio";
+				radio.name = "help-add-to";
+				radio.value = value;
+				radio.checked = String(addTo ?? "") === value;
+				radio.addEventListener("change", () => {
+					addTo = value ? Number(value) : null;
+					update();
+				});
+				wrap.append(radio, ...label);
+				return wrap;
+			};
+
+			for (const issue of checks.similar) {
+				const link = document.createElement("a");
+				const why = document.createElement("span");
+
+				link.href = issue.url;
+				link.target = "_blank";
+				link.rel = "noopener noreferrer";
+				link.textContent = `#${issue.number} ${issue.title}`;
+				why.className = "note";
+				why.textContent = ` (${issue.state}) ${issue.why}`;
+				ui.checks.append(choice(String(issue.number), "Add mine to ", link, why));
+			}
+			ui.checks.append(choice("", "Send it as a new report"));
+		} else if (checks.issues) {
+			ui.checks.append(line(`No report already sent is about the same thing (${checks.issues} looked at).`));
+		}
+		update();
+	}
+
 	function showResult(made) {
 		const link = document.createElement("a");
 		const again = document.createElement("button");
@@ -668,15 +809,20 @@ export function initReport({ account, collect }) {
 		again.className = "small";
 		again.textContent = "Start a new report";
 		again.addEventListener("click", reset);
-		ui.result.replaceChildren("Thank you! Your report is in: ", link, ". ", again);
+		ui.result.replaceChildren(made.added ? "Thank you! Your report was added to " : "Thank you! Your report is in: ",
+			link, ". ", again);
 		ui.result.hidden = false;
 	}
 
 	function reset() {
-		stopRecording();
+		stopRecording(true);
+		if (listening) {
+			release(listening, true);
+		}
 		reviewing++;
 		ui.deleteRecording.click();
-		for (const field of [ui.transcript, ui.text, ui.title, ui.summary, ui.description, ui.steps, ui.expected, ui.actual]) {
+		spoken = "";
+		for (const field of [ui.text, ui.title, ui.summary, ui.description, ui.steps, ui.expected, ui.actual]) {
 			field.value = "";
 		}
 		shots = [];
@@ -684,6 +830,7 @@ export function initReport({ account, collect }) {
 		answered = [];
 		drafted = false;
 		lastDraft = null;
+		renderChecks(null);
 		ui.result.hidden = true;
 		ui.reviewNote.textContent = "";
 		ui.state.textContent = "";
@@ -702,15 +849,16 @@ export function initReport({ account, collect }) {
 
 	function update() {
 		const user = account.get();
-		const said = Boolean(ui.transcript.value.trim() || ui.text.value.trim());
+		const said = Boolean(ui.text.value.trim());
 
 		ui.record.classList.toggle("recording", Boolean(recording));
 		ui.record.querySelector("span").textContent = recording ? "Stop" : audio ? "Record again" : "Record";
-		ui.record.disabled = sending || !navigator.mediaDevices?.getUserMedia;
+		// After Stop, Record waits (a second or so) for the last words to come in.
+		ui.record.disabled = sending || Boolean(listening && !recording) || !navigator.mediaDevices?.getUserMedia;
 		ui.audio.hidden = !audio || Boolean(recording);
 		ui.deleteRecording.hidden = !audio || Boolean(recording);
 		ui.review.textContent = config && !config.assist ? "Write the report" : drafted ? "Review again" : "Review with Claude";
-		ui.review.disabled = sending || Boolean(recording) || !said || (config?.assist && !user);
+		ui.review.disabled = sending || Boolean(recording || listening) || !said || (config?.assist && !user);
 		ui.update.disabled = sending || Boolean(recording) || !questions.length;
 		ui.update.hidden = !questions.length;
 		ui.draft.hidden = !drafted;
@@ -718,10 +866,19 @@ export function initReport({ account, collect }) {
 		ui.incAudio.disabled = !audio;
 		ui.incAudio.parentElement.lastChild.textContent = audio ? ` The recording (${formatTime(audio.seconds)})` : " The recording";
 		ui.incShots.disabled = !shots.length;
-		ui.send.disabled = sending || Boolean(recording) || !drafted || !user || !config?.submit;
+		ui.send.disabled = sending || Boolean(recording || listening) || !drafted || !user || !config?.submit;
+		ui.send.textContent = addTo ? `Add to report #${addTo}` : "Send report";
 		if (config?.submit) {
-			ui.where.textContent = `Reports go to ${config.repo} on GitHub` + (config.private === false
-				? ", which is public: anyone can read them. Leave out what you would rather not share."
+			const files = config.filesRepo && config.filesRepo !== config.repo ? `, and the files to ${config.filesRepo}` : "";
+			const issuePublic = config.private === false;
+			const filesPublic = config.filesPrivate === false;
+
+			ui.where.textContent = `Reports go to ${config.repo} on GitHub${files}` + (issuePublic && !filesPublic && files
+				? ". The report is public, so leave out of it what you would rather not share; " +
+				  "the files you include and your email address are kept for the team only."
+				: issuePublic || filesPublic
+				? ". They are public: anyone can read the report and open what you include with it, so " +
+				  "leave out what you would rather not share. Your email address is not kept."
 				: config.private ? ", which is private to the team." : ".");
 		} else {
 			ui.where.textContent = config === null
@@ -749,9 +906,7 @@ export function initReport({ account, collect }) {
 		}
 	}
 
-	for (const field of [ui.transcript, ui.text]) {
-		field.addEventListener("input", update);
-	}
+	ui.text.addEventListener("input", update);
 	ui.kind.addEventListener("change", update);
 	ui.audio.hidden = true;
 

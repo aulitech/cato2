@@ -567,6 +567,11 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .help-pair[hidden] { display: none; }
 @media (max-width: 600px) { .help-pair { grid-template-columns: 1fr; } }
 .help-questions { display: flex; flex-direction: column; gap: 8px; }
+.help-checks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--inset); font-size: 13px; }
+.help-checks p { margin: 0; }
+.help-checks .row { flex-wrap: wrap; gap: 6px; }
+.help-checks label { display: flex; align-items: baseline; gap: 6px; }
+.help-checks a { color: var(--accent); }
 .help-question { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--inset); border-radius: 4px; }
 .help-question label { font-size: 13px; }
 .help-shots { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -828,6 +833,13 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .page-body ul { padding-left: 18px; }
 .page-body li { margin-bottom: 4px; }
 .page-body a { color: var(--accent); }
+dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
+.guide-contents { display: flex; flex-wrap: wrap; gap: 6px; }
+.guide-text { font-size: 14px; line-height: 1.55; }
+.page-body .guide-text > * + * { margin-top: 10px; }
+.page-body .guide-text h4 { margin-top: 24px; font-size: 16px; scroll-margin-top: 60px; }
+.guide-text ul, .guide-text ol { padding-left: 20px; }
+.guide-text li + li { margin-top: 4px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .setting > div { min-width: 0; }
 .setting button, .setting select { flex: none; }
@@ -868,7 +880,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	</button>
 	<div id="menu" role="menu" hidden>
 		<button role="menuitem" data-page="settings">Settings</button>
-		<button role="menuitem" data-page="help">Help</button>
+		<button role="menuitem" data-page="guide">User guide</button>
 		<button role="menuitem" data-page="about">About</button>
 	</div>
 </header>
@@ -1356,10 +1368,8 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 						<audio id="help-audio" controls hidden></audio>
 						<button id="help-delete-recording" class="small" type="button" hidden>Delete recording</button>
 					</div>
-					<label class="help-label" for="help-transcript">What you said <span class="note">(appears as you speak; correct it if you like)</span></label>
-					<textarea id="help-transcript" rows="3" placeholder="Press Record and tell us what happened."></textarea>
-					<label class="help-label" for="help-text">Or type it</label>
-					<textarea id="help-text" rows="4" placeholder="What were you doing? What happened? What did you expect?"></textarea>
+					<label class="help-label" for="help-text">What happened <span class="note">(speak, type, or both: what you say is written in as you go, and you can correct it)</span></label>
+					<textarea id="help-text" rows="6" placeholder="Press Record and tell us, or type here. What were you doing? What happened? What did you expect?"></textarea>
 				</div>
 
 				<div class="help-step">
@@ -1369,6 +1379,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 						<span id="help-review-note" class="note grow"></span>
 					</div>
 					<div id="help-draft" class="help-draft" hidden>
+						<div id="help-checks" class="help-checks" hidden></div>
 						<div class="row">
 							<label class="help-label" for="help-kind">This is a</label>
 							<select id="help-kind"></select>
@@ -1730,63 +1741,12 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	</div>
 </dialog>
 
-<dialog id="page-help" class="page" aria-labelledby="help-title">
-	<div class="page-head"><h2 id="help-title">Help</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+<dialog id="page-guide" class="page guide-page" aria-labelledby="guide-title">
+	<div class="page-head"><h2 id="guide-title">User guide</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
-		<p><strong>Something not working, or an idea?</strong> Tell the team on the <strong>Help</strong> tab: see <em>Reporting a problem</em> below.</p>
-		<div>
-			<h3>Connecting</h3>
-			<p>Press <strong>Connect</strong> and pick the board from the browser's list. The first time, the computer asks to pair with it. This needs Chrome or Edge, on a computer or Android.</p>
-			<p>If the connection drops, because the board restarted, slept or went out of range, the app reconnects by itself as soon as the board is back. While it is trying, an amber dot shows beside the board's name. <strong>Connect</strong> turns into <strong>Disconnect</strong> for as long as there is a connection or one is being won back: press it to end the connection, or to stop the trying.</p>
-			<p>After the page is reloaded, press <strong>Connect</strong> again. Some browsers let the app find the board it last used, and it then reconnects without being asked.</p>
-		</div>
-		<div>
-			<h3>If the board is not listed, or will not pair</h3>
-			<ul>
-				<li>Check that it has power and is not asleep: press its reset button once.</li>
-				<li>A board accepts new devices only while pairing is allowed. On a device already paired with it, switch on <strong>Allow new devices to pair</strong> under Connections.</li>
-				<li>If pairing keeps failing, remove ("forget") the board in the computer's Bluetooth settings and connect again.</li>
-				<li>After <strong>Reset to factory defaults</strong> the app forgets the board and does not reconnect. Forget the board in the computer's Bluetooth settings too, then press <strong>Connect</strong> and pair again.</li>
-			</ul>
-		</div>
-		<div>
-			<h3>Tabs</h3>
-			<p>The gauge beside <strong>Orientation</strong> in the top row is the board's battery level. It reads high while the board is charging over USB. Press it to see how the level has gone while this browser was connected, over up to 30 days, and to export that as a CSV file.</p>
-			<p>Each tab controls one part of the board. Drag a tab sideways to change the order. <strong>Orientation</strong> in the top row shows a live 3D view of the board in a see-through panel that floats over the page: drag its heading to move it, its corner to size it. Changes made on a tab are sent to the board as the same commands you could type in the console. With no board connected the tabs are dimmed, except those that work without one: Mic, History and Help.</p>
-			<p>The HID tab chooses what the board is to each paired computer or phone (mouse, keyboard, sensors, consumer control), each with its own settings, and sends clicks, keys and text to it. The Pointer tab sets how the air mouse moves the pointer when the board is turned.</p>
-			<p>The IMU tab shows the sensor's configuration and live readings while it is showing. The readings use the console's line to the board, so typing in the console is off meanwhile: <strong>Pause</strong> on the tab gives it back. Changing the configuration needs <strong>Developer mode</strong>, under Settings.</p>
-			<p>The Mic tab records the board's microphone. <strong>Record</strong> starts it and <strong>Stop</strong> ends it; tick <strong>Listen while recording</strong> to hear it as it comes. <strong>Gain</strong> sets the microphone's own gain, which the board keeps. <strong>Play</strong> plays the recording from where the line on the waveform is: press the waveform to move it. <strong>Save…</strong> writes it to this computer as a WAV file, and <strong>Load…</strong> opens one (or any audio file the browser can read), also with no board connected. The microphone is on only while this page records.</p>
-			<p>The TV tab is a remote for a TV. Press <strong>Pair a TV…</strong>, then pair from the TV's Bluetooth menu (the tab says where it is for the brand chosen): the first device to pair in the next two minutes becomes the TV. Or choose an already paired device as the TV. Choose the TV's brand, since TVs take different keys. The buttons are held on the TV for as long as you hold them, so volume and scrolling repeat. Below the remote, <strong>Consumer control</strong> sends any media or system key by name or number, and <strong>Key</strong> any keyboard key. The board needs firmware with the TV remote: if the tab says it has none, install a build with it from History.</p>
-			<p>The History tab lists the published firmware, newest first; tick <strong>Show preview builds</strong> for work in progress. Each release has its notes (press the arrows on them for a bigger view) and its builds: Standard has everything, Remote leaves out the microphone, Core the microphone and the TV remote. The build on the board is marked. <strong>Choose</strong> makes a build the one the Upgrade tab installs; <strong>Use the latest instead</strong> goes back.</p>
-			<p>The Files tab lists what is on the board's storage, and sends, downloads and deletes files. Names on the board are plain: letters, digits, <code>.</code> <code>_</code> and <code>-</code>, up to 40 characters; anything else in a name is turned into <code>_</code>. A file is sent under a temporary name and takes its place only once the board has checked it, so a transfer that is interrupted leaves the earlier file as it was. Only one transfer runs at a time: if another device is in the middle of one, the board says it is busy.</p>
-		</div>
-		<div>
-			<h3>Console</h3>
-			<p>The board's command line. The buttons in its heading dock it left, at the bottom or right, open it in its own window, or hide it; <strong>Console</strong> in the top row brings it back. Type <code>help</code> for the list of commands.</p>
-		</div>
-		<div>
-			<h3>Upgrading the firmware</h3>
-			<p>The Upgrade tab says whether the board is up to date, and installs the latest firmware, or the build chosen on the History tab (an earlier version too). Settings and paired devices are kept.</p>
-			<ul>
-				<li><strong>Upgrade over Bluetooth</strong> shows while a connected board can take that firmware this way and does not have it yet.</li>
-				<li><strong>Upgrade over USB</strong> shows when a board in USB mode is plugged into this computer and the page can see its drive, named XIAO-SENSE or AULI-UPDAT. To put a board in USB mode, double-tap its reset button. Then press it.</li>
-				<li>A legacy Cato (one with the earlier firmware) can only be upgraded over USB. When one is connected, the Upgrade tab shows three steps: do them <strong>in that order</strong>. First double-click its reset button, then plug it in by USB, then press <strong>Find the Cato's drive</strong>, choose <strong>AULI-UPDAT</strong> and allow access if the browser asks. If no drive appears, or the browser will not allow it, USB access may be blocked on the computer: ask your IT department.</li>
-				<li>With <strong>Developer mode</strong> on, <strong>Revert over USB</strong> beside it puts a board in USB mode back to the legacy Cato firmware 1.0.1, erasing its settings, paired devices and files.</li>
-				<li>A legacy Cato starts afresh after its upgrade: forget it in the computer's Bluetooth settings and pair again.</li>
-			</ul>
-		</div>
-		<div>
-			<h3>Reporting a problem</h3>
-			<p>On the <strong>Help</strong> tab, say what happened (press <strong>Record</strong> and speak; your words are written down as you go) or type it, or both. <strong>Review with Claude</strong> turns it into a clear report and asks what it still needs to know: answer, change anything you like, and review again. Then choose what goes with it: the recording, the configuration of the app and the board, the console log, screenshots (<strong>Take a screenshot</strong>, add an image, or paste one), and your email address so the team can write back. <strong>View</strong> shows exactly what a file holds. <strong>Send report</strong> files it with the team and links you to it.</p>
-			<p>Reviewing and sending need you signed in (Settings › Account). The tab says where reports go, and whether others can read them.</p>
-		</div>
-		<div>
-			<h3>Settings</h3>
-			<p>The menu at the end of the top row has the app's own settings: light or dark appearance, the console's text size, <strong>Developer mode</strong> (changing the IMU's configuration, Bluetooth addresses, Advanced on the Upgrade tab, and the Roles tab), putting the tabs and console back where they started, and forgetting the USB drives chosen for upgrades.</p>
-			<p><strong>Account</strong> signs you in with GitHub or Google, for reports. The app reads your name (or GitHub login) and verified email addresses, nothing else, and keeps the sign-in in this browser for 30 days. <strong>Sign out</strong> forgets it.</p>
-			<p><strong>Role</strong> chooses how much of the app shows. A role leaves tabs out, makes them read only, says which stay active with no board connected, and can leave out the console. With <strong>Developer mode</strong> on, the <strong>Roles</strong> tab adds, changes and deletes roles. Roles are kept in this browser and only shape the page: they do not lock the board.</p>
-		</div>
-		<p>More in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
+		<nav id="guide-contents" class="guide-contents" aria-label="Sections"></nav>
+		<div id="guide-text" class="guide-text">Loading…</div>
+		<p class="note">Something not working, or an idea? Tell the team on the <strong>Help</strong> tab. More for developers in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
 	</div>
 </dialog>
 

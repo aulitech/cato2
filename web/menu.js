@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 //
-// The menu at the end of the top row, and the pages it opens: Settings, Help
-// and About. Settings are the app's own (how it looks, what it remembers);
+// The menu at the end of the top row, and the pages it opens: Settings, the
+// User guide (guide.js) and About. Settings are the app's own (how it looks, what it remembers);
 // the board's settings are on the cards.
 
+import { showGuide } from "./guide.js";
 import { forgetDrives } from "./usb.js";
 
 const STORE_KEY = "cato-settings";
@@ -75,6 +76,10 @@ export function initMenu({ term, refit, about }) {
 			const page = $(`page-${item.dataset.page}`);
 
 			setOpen(false);
+			if (item.dataset.page === "guide") {
+				showGuide();
+				return;
+			}
 			if (item.dataset.page === "about") {
 				showAbout();
 			}
