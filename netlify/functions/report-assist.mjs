@@ -85,7 +85,9 @@ export default handle(async (req) => {
 		.map((entry) => `Q: ${text(entry?.question, 500)}\nA: ${text(entry?.answer, 2000)}`).join("\n\n");
 	const parts = [
 		transcript && `What the user said (speech transcript):\n${transcript}`,
-		typed && `What the user typed:\n${typed}`,
+		typed && (body.spoken
+			? `What the user described, spoken (speech transcript, perhaps corrected) and/or typed:\n${typed}`
+			: `What the user typed:\n${typed}`),
 		answers && `Their answers to your earlier questions:\n${answers}`,
 		body.draft && `The draft as the user last left it (their edits win):\n${JSON.stringify(body.draft).slice(0, 8000)}`,
 		body.setup && `Their setup:\n${JSON.stringify(body.setup).slice(0, 4000)}`,

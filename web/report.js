@@ -74,7 +74,7 @@ async function toJpeg(source) {
  */
 export function initReport({ account, collect }) {
 	const ui = Object.fromEntries([
-		"state", "record", "level", "time", "audio", "deleteRecording", "transcript", "text",
+		"state", "record", "level", "time", "audio", "deleteRecording", "text",
 		"review", "reviewNote", "draft", "kind", "title", "summary", "steps", "bugFields", "expected", "actual",
 		"description", "questions", "update", "incAudio", "incConfig", "viewConfig", "incLog", "viewLog",
 		"incShots", "shot", "shotAdd", "shotFile", "shots", "emails", "where", "send", "progress", "result",
@@ -87,7 +87,8 @@ export function initReport({ account, collect }) {
 	let config = null; // report-config: what this site can do
 	let recording = null; // { recorder, stream, chunks, started, context, recognition, timer }
 	let audio = null; // { blob, seconds, type }
-	let transcriptBase = ""; // what the transcript held when the recording began
+	let spoken = ""; // all that speech recognition heard, for the report's transcript
+	let listening = null; // the recording whose words may still come in
 	let shots = []; // data URLs
 	let questions = []; // [{ question, answer }] of the latest draft
 	let answered = []; // [{ question, answer }] of earlier rounds
@@ -165,7 +166,8 @@ export function initReport({ account, collect }) {
 		const context = new AudioContext();
 		const analyser = context.createAnalyser();
 		const samples = new Float32Array(analyser.fftSize);
-		const state = { recorder, stream, chunks: [], started: performance.now(), context, recognition: null, timer: 0 };
+		const state = { recorder, stream, chunks: [], started: performance.now(), context, recognition: null, timer: 0,
+				before: "", after: "", finals: "", done: false };
 
 		context.createMediaStreamSource(stream).connect(analyser);
 		recorder.addEventListener("dataavailable", (event) => event.data.size && state.chunks.push(event.data));
@@ -173,9 +175,22 @@ export function initReport({ account, collect }) {
 		recorder.start(1000);
 		recording = state;
 
-		transcriptBase = ui.transcript.value.trim() ? `${ui.transcript.value.trim()}\n` : "";
+		// The last words of a recording just stopped go in before this one starts.
+		if (listening) {
+			release(listening);
+		}
+		// Speech goes in where the cursor is; the box takes no typing meanwhile,
+		// so that the two never overwrite each other.
+		const at = ui.text.selectionEnd ?? ui.text.value.length;
+
+		state.before = ui.text.value.slice(0, at);
+		state.after = ui.text.value.slice(at);
 		if (Recognition) {
 			startRecognition(state);
+		}
+		if (state.recognition) {
+			listening = state;
+			ui.text.readOnly = true;
 		}
 
 		const tick = () => {
@@ -200,9 +215,34 @@ export function initReport({ account, collect }) {
 		update();
 	}
 
+	/** Puts what was heard so far into the box, where the cursor was. */
+	function place(state, interim = "") {
+		const said = `${state.finals}${interim ? ` ${interim}` : ""}`.trim();
+		const lead = state.before && !/\s$/.test(state.before) && said ? " " : "";
+		const tail = state.after && !/^\s/.test(state.after) && said ? " " : "";
+
+		ui.text.value = `${state.before}${lead}${said}${tail}${state.after}`;
+	}
+
+	/** A recording's words are all in (or given up on): the box is the user's again. */
+	function release(state, discard = false) {
+		if (state.done) {
+			return;
+		}
+		state.done = true;
+		if (!discard && state.finals) {
+			place(state);
+			spoken += `${spoken ? "\n" : ""}${state.finals}`;
+		}
+		if (listening === state) {
+			listening = null;
+			ui.text.readOnly = false;
+		}
+		update();
+	}
+
 	function startRecognition(state) {
 		const recognition = new Recognition();
-		let finals = "";
 
 		recognition.continuous = true;
 		recognition.interimResults = true;
@@ -214,28 +254,32 @@ export function initReport({ account, collect }) {
 				const piece = event.results[i][0].transcript;
 
 				if (event.results[i].isFinal) {
-					finals += `${finals && !finals.endsWith(" ") ? " " : ""}${piece.trim()}`;
+					state.finals += `${state.finals && !state.finals.endsWith(" ") ? " " : ""}${piece.trim()}`;
 				} else {
 					interim += piece;
 				}
 			}
-			if (recording === state) {
-				ui.transcript.value = `${transcriptBase}${finals}${interim ? ` ${interim}` : ""}`.trimStart();
+			if (!state.done) {
+				place(state, interim);
 			}
 		});
 		// Recognition stops by itself after a pause: go on while recording.
+		// Once stopped, its last words have come in when it ends.
 		recognition.addEventListener("end", () => {
-			if (recording === state) {
+			if (recording === state && state.recognition) {
 				try {
 					recognition.start();
 				} catch {
 					// already started again
 				}
+			} else {
+				release(state);
 			}
 		});
 		recognition.addEventListener("error", (event) => {
 			if (["not-allowed", "service-not-allowed", "language-not-supported"].includes(event.error)) {
 				state.recognition = null;
+				release(state);
 				message("This browser does not transcribe speech here: the recording is kept, and you " +
 					"can type what you said.");
 			}
@@ -248,7 +292,8 @@ export function initReport({ account, collect }) {
 		}
 	}
 
-	function stopRecording() {
+	/** Stops recording; discard drops words still to come (a new report). */
+	function stopRecording(discard = false) {
 		const state = recording;
 
 		if (!state) {
@@ -256,7 +301,14 @@ export function initReport({ account, collect }) {
 		}
 		recording = null;
 		cancelAnimationFrame(state.timer);
-		state.recognition?.stop();
+		if (state.recognition && !discard) {
+			state.recognition.stop();
+			// Should the browser never say it has ended.
+			setTimeout(() => release(state), 3000);
+		} else {
+			state.recognition?.abort();
+			release(state, discard);
+		}
 		if (state.recorder.state !== "inactive") {
 			state.recorder.stop();
 		}
@@ -360,11 +412,10 @@ export function initReport({ account, collect }) {
 
 	async function review() {
 		const attempt = ++reviewing;
-		const transcript = ui.transcript.value.trim();
 		const text = ui.text.value.trim();
 
 		message();
-		if (!transcript && !text) {
+		if (!text) {
 			message("Say or type what happened first.", true);
 			return;
 		}
@@ -378,8 +429,8 @@ export function initReport({ account, collect }) {
 		try {
 			const facts = await collect();
 			const { draft } = await api("report-assist", {
-				transcript,
 				text,
+				spoken: Boolean(spoken.trim()),
 				answers: answered,
 				draft: drafted ? draftFromFields() : null,
 				setup: facts.setup,
@@ -407,7 +458,7 @@ export function initReport({ account, collect }) {
 			review();
 		} else {
 			// No Claude on this site: the user writes the report themselves.
-			showDraft({ kind: "bug", title: "", summary: ui.text.value.trim() || ui.transcript.value.trim(),
+			showDraft({ kind: "bug", title: "", summary: ui.text.value.trim(),
 				    description: "", steps: [], expected: "", actual: "", questions: [] });
 			ui.title.focus();
 		}
@@ -636,7 +687,7 @@ export function initReport({ account, collect }) {
 			const made = await api("report-submit", {
 				reportId: id,
 				draft,
-				transcript: ui.transcript.value.trim(),
+				transcript: spoken.trim(),
 				text: ui.text.value.trim(),
 				emails,
 				setup: facts.setup,
@@ -672,10 +723,14 @@ export function initReport({ account, collect }) {
 	}
 
 	function reset() {
-		stopRecording();
+		stopRecording(true);
+		if (listening) {
+			release(listening, true);
+		}
 		reviewing++;
 		ui.deleteRecording.click();
-		for (const field of [ui.transcript, ui.text, ui.title, ui.summary, ui.description, ui.steps, ui.expected, ui.actual]) {
+		spoken = "";
+		for (const field of [ui.text, ui.title, ui.summary, ui.description, ui.steps, ui.expected, ui.actual]) {
 			field.value = "";
 		}
 		shots = [];
@@ -701,15 +756,16 @@ export function initReport({ account, collect }) {
 
 	function update() {
 		const user = account.get();
-		const said = Boolean(ui.transcript.value.trim() || ui.text.value.trim());
+		const said = Boolean(ui.text.value.trim());
 
 		ui.record.classList.toggle("recording", Boolean(recording));
 		ui.record.querySelector("span").textContent = recording ? "Stop" : audio ? "Record again" : "Record";
-		ui.record.disabled = sending || !navigator.mediaDevices?.getUserMedia;
+		// After Stop, Record waits (a second or so) for the last words to come in.
+		ui.record.disabled = sending || Boolean(listening && !recording) || !navigator.mediaDevices?.getUserMedia;
 		ui.audio.hidden = !audio || Boolean(recording);
 		ui.deleteRecording.hidden = !audio || Boolean(recording);
 		ui.review.textContent = config && !config.assist ? "Write the report" : drafted ? "Review again" : "Review with Claude";
-		ui.review.disabled = sending || Boolean(recording) || !said || (config?.assist && !user);
+		ui.review.disabled = sending || Boolean(recording || listening) || !said || (config?.assist && !user);
 		ui.update.disabled = sending || Boolean(recording) || !questions.length;
 		ui.update.hidden = !questions.length;
 		ui.draft.hidden = !drafted;
@@ -717,7 +773,7 @@ export function initReport({ account, collect }) {
 		ui.incAudio.disabled = !audio;
 		ui.incAudio.parentElement.lastChild.textContent = audio ? ` The recording (${formatTime(audio.seconds)})` : " The recording";
 		ui.incShots.disabled = !shots.length;
-		ui.send.disabled = sending || Boolean(recording) || !drafted || !user || !config?.submit;
+		ui.send.disabled = sending || Boolean(recording || listening) || !drafted || !user || !config?.submit;
 		if (config?.submit) {
 			const files = config.filesRepo && config.filesRepo !== config.repo ? `, and the files to ${config.filesRepo}` : "";
 			const issuePublic = config.private === false;
@@ -756,9 +812,7 @@ export function initReport({ account, collect }) {
 		}
 	}
 
-	for (const field of [ui.transcript, ui.text]) {
-		field.addEventListener("input", update);
-	}
+	ui.text.addEventListener("input", update);
 	ui.kind.addEventListener("change", update);
 	ui.audio.hidden = true;
 

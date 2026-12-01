@@ -108,7 +108,8 @@ export default handle(async (req) => {
 		clip(body.transcript, 20000) &&
 			`<details><summary>Transcript of the recording</summary>\n\n${quote(clip(body.transcript, 20000))}\n\n</details>`,
 		clip(body.text, 20000) && clip(body.text, 20000) !== clip(draft.description, 8000) &&
-			`<details><summary>As first typed</summary>\n\n${quote(clip(body.text, 20000))}\n\n</details>`,
+			clip(body.text, 20000) !== clip(body.transcript, 20000) &&
+			`<details><summary>As first described</summary>\n\n${quote(clip(body.text, 20000))}\n\n</details>`,
 		`### Setup\n\n| | |\n| --- | --- |\n` + [
 			["MyCato", setup.mycato],
 			["Browser", setup.browser],
