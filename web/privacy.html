@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MyCato's privacy policy: what the app, its sign-in and its problem
+     reports collect, where it goes and who sees it. Linked from Google's
+     sign-in screen and from the app's Help page. Keep it true to
+     netlify/functions, web/account.js and web/report.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy – MyCato</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; --text: #171717; --muted: #5c5c5c; --bg: #ffffff; --accent: #15803d; }
+@media (prefers-color-scheme: dark) { :root { --text: #f2f2f2; --muted: #a3a3a3; --bg: #0a0a0a; --accent: #22c55e; } }
+body { max-width: 720px; margin: 0 auto; padding: 24px 20px 48px; background: var(--bg); color: var(--text);
+       font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 28px 0 6px; }
+p, li { margin: 6px 0; }
+.note { color: var(--muted); font-size: 14px; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<h1>MyCato privacy</h1>
+<p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 1 December 2026</p>
+
+<p>MyCato is the web app that sets up, controls and upgrades a Cato. This page says what it collects, why, where
+it goes and who can see it. In short: almost everything stays on your computer and your Cato, and nothing
+leaves them unless you send a problem report.</p>
+
+<h2>Your Cato and this browser</h2>
+<p>MyCato talks to your Cato directly from your browser, over Bluetooth or USB. What it reads from the board
+(its settings, sensor readings, recordings from its microphone, its files) is shown to you and is not sent
+to us. The app keeps its own settings in your browser: appearance, the arrangement of tabs, roles, the TV
+brand you chose, the board's battery history for 30 days, and your sign-in if you sign in. Clearing the site's
+data in your browser removes them.</p>
+
+<h2>Firmware and hosting</h2>
+<p>The app is served by Netlify, and its firmware catalog and files come from GitHub. Like any website,
+they see your IP address and the requests your browser makes, under their own privacy policies.</p>
+
+<h2>Signing in</h2>
+<p>You only need to sign in to send a problem report. You can sign in with GitHub or with Google. MyCato then
+receives your name (and, for GitHub, your username) and your email addresses that GitHub or Google has
+verified, and nothing else: not your password, your repositories, your contacts or your files. The access
+GitHub or Google grants is used once, to read those details, and then thrown away.</p>
+<p>Your name and verified addresses are kept in your browser, for 30 days, in a token our server has signed so
+that a report cannot claim addresses you do not have. Our server does not store them. <strong>Sign out</strong>
+under Settings › Account removes them.</p>
+
+<h2>Problem reports</h2>
+<p>On the Help tab you can describe a problem or an idea, by speaking or typing, and send it to the team. You
+see everything before it is sent, and choose what goes with it.</p>
+<ul>
+	<li><strong>Speech.</strong> While you record, your browser's own speech recognition writes down what you say.
+		In Chrome and Edge this is done by Google or Microsoft, under their policies. The recording itself stays
+		in your browser unless you include it in the report.</li>
+	<li><strong>Help from Claude.</strong> When you press <strong>Review with Claude</strong>, what you said and typed,
+		a summary of your setup (app version, browser, system, firmware), the end of the console log if you
+		include it, and any screenshots you include are sent to Anthropic's Claude to draft the report. Anthropic
+		does not use this to train its models, and keeps it only as its
+		<a href="https://www.anthropic.com/legal/privacy">privacy policy</a> describes.</li>
+	<li><strong>What a report holds.</strong> The report as you approved it, your words and the transcript, and what
+		you chose to include: the recording, the configuration of the app and the board (which can name your
+		paired devices and their Bluetooth addresses), the console log, screenshots, and the email addresses you
+		ticked. Each can be viewed before sending, and left out.</li>
+	<li><strong>Where it goes.</strong> Reports are kept in a private GitHub repository that only the Auli.Tech team
+		can read, and are used only to answer you and to fix and improve MyCato and the Cato. GitHub hosts them
+		under its <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>.</li>
+</ul>
+
+<h2>Data from your Google or GitHub account</h2>
+<p>If you sign in with Google, MyCato receives your name and, if Google has verified it, your email address,
+through Google's <code>openid</code>, <code>email</code> and <code>profile</code> permissions. If you sign in with GitHub, it
+receives your name, username and verified email addresses (<code>user:email</code>). These are used only to
+let you send reports, to put on a report the addresses you choose, and so that the team can reply to you. They
+are not used for advertising, not sold, and not shared with anyone outside Auli.Tech except as part of a report
+you send, in the private repository described above. MyCato never receives access to your Google Drive,
+Gmail, contacts, repositories or anything else in your accounts.</p>
+
+<h2>How it is protected</h2>
+<ul>
+	<li>Everything travels encrypted (HTTPS), and the Bluetooth link to your Cato is encrypted after pairing.</li>
+	<li>The keys that reach Claude and GitHub stay on our server: the web page never holds them.</li>
+	<li>Your sign-in is a token signed by our server, so it cannot be forged or altered, and it expires after 30 days.</li>
+	<li>Reports are stored in a private repository that only the Auli.Tech team can open.</li>
+</ul>
+
+<h2>How long it is kept</h2>
+<ul>
+	<li>Your sign-in: 30 days in your browser, or until you sign out.</li>
+	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
+		delete them.</li>
+	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>
+	<li>Everything else MyCato keeps stays in your browser until you clear the site's data.</li>
+</ul>
+
+<h2>Your choices</h2>
+<p>To have a report deleted, or to ask what we hold about you, write to
+<a href="mailto:help@auli.tech">help@auli.tech</a>. We do not sell your information, use it for
+advertising, or share it with anyone other than the services named here.</p>
+
+<p class="note"><a href="./">Back to MyCato</a></p>
+</body>
+</html>

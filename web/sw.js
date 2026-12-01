@@ -23,7 +23,10 @@ const FILES = [
 	"menu.js",
 	"mic.js",
 	"tv.js",
-	"builds.js",
+	"history.js",
+	"report.js",
+	"account.js",
+	"notes.js",
 	"model.js",
 	"cato.stl",
 	"orientation.js",
@@ -36,9 +39,13 @@ const FILES = [
 	"vendor/xterm.js",
 	"vendor/xterm.css",
 	"vendor/addon-fit.js",
-	"icons/icon.svg",
+	"favicon.ico",
+	"icons/favicon.svg",
+	"icons/logo-on-dark.svg",
+	"icons/logo-on-light.svg",
 	"icons/icon-192.png",
 	"icons/icon-512.png",
+	"icons/maskable-192.png",
 	"icons/maskable-512.png",
 	"icons/apple-touch-icon.png",
 ];
@@ -64,7 +71,11 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
 
-	if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) {
+	const url = new URL(request.url);
+
+	// The server functions (reports, sign-in) are never kept: their answers
+	// are of the moment, and some carry a signed-in user's token.
+	if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
 		return;
 	}
 

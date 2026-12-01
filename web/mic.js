@@ -728,7 +728,7 @@ export function initMic({ shell, enqueue }) {
 					? "To record, press Disconnect, then Connect and choose the board again: " +
 					  "the browser has to be allowed to use its microphone service."
 					: "This board's firmware has no microphone stream. Install a build with the " +
-					  "microphone (Builds tab) to record.");
+					  "microphone (History tab) to record.");
 			}
 		},
 

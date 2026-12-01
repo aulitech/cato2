@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: MIT
+//
+// What MyCato's server functions (netlify/functions) share: replies, the
+// signed tokens that carry a signed-in user's GitHub login and verified
+// email addresses, and the GitHub and Claude APIs.
+//
+// Set in the site's environment (Netlify: Site configuration > Environment
+// variables); a function whose part is missing answers 503:
+//
+//   SESSION_SECRET              signs sign-in state and account tokens: 32+
+//                               random characters
+//   GITHUB_OAUTH_CLIENT_ID      a GitHub OAuth App, for Sign in with GitHub
+//   GITHUB_OAUTH_CLIENT_SECRET  (callback URL: <site>/api/auth-callback)
+//   GOOGLE_OAUTH_CLIENT_ID      a Google OAuth client (web application), for
+//   GOOGLE_OAUTH_CLIENT_SECRET  Sign in with Google (redirect URI:
+//                               <site>/api/auth-google-callback)
+//                               Either sign-in, or both, may be set up.
+//   GITHUB_REPORT_TOKEN         a token that may write issues and contents
+//                               to REPORT_REPO (fine-grained: Issues and
+//                               Contents, read and write)
+//   REPORT_REPO                 "owner/name" the reports go to
+//   ANTHROPIC_API_KEY           Claude, which helps write the report
+//   CLAUDE_MODEL                optional, default claude-opus-5-5
+
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+export const env = (name) => process.env[name] || "";
+
+export function json(body, status = 200, headers = {}) {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers },
+	});
+}
+
+export class HttpError extends Error {
+	constructor(status, message) {
+		super(message);
+		this.status = status;
+	}
+}
+
+/** Runs a handler, turning an HttpError (or anything else) into a JSON reply. */
+export function handle(fn) {
+	return async (req, context) => {
+		try {
+			return await fn(req, context);
+		} catch (err) {
+			if (err instanceof HttpError) {
+				return json({ error: err.message }, err.status);
+			}
+			console.error(err);
+			return json({ error: "Something went wrong on the server." }, 500);
+		}
+	};
+}
+
+export function need(...names) {
+	const missing = names.filter((name) => !env(name));
+
+	if (missing.length) {
+		throw new HttpError(503, `Reporting is not set up on this site (${missing.join(", ")} missing).`);
+	}
+}
+
+/** The request's JSON body, refused past maxBytes. */
+export async function readJson(req, maxBytes) {
+	if (req.method !== "POST") {
+		throw new HttpError(405, "POST only");
+	}
+	const text = await req.text();
+
+	if (text.length > maxBytes) {
+		throw new HttpError(413, "Too large");
+	}
+	try {
+		return JSON.parse(text);
+	} catch {
+		throw new HttpError(400, "Not JSON");
+	}
+}
+
+// --------------------------------------------------------------- tokens ---
+
+const b64url = (buffer) => Buffer.from(buffer).toString("base64url");
+
+function mac(text) {
+	return createHmac("sha256", env("SESSION_SECRET")).update(text).digest();
+}
+
+/** A token: the payload, readable by anyone, and a signature only this site can make. */
+export function sign(payload, ttlSeconds) {
+	const now = Math.floor(Date.now() / 1000);
+	const body = b64url(JSON.stringify({ ...payload, iat: now, exp: now + ttlSeconds }));
+
+	return `${body}.${b64url(mac(body))}`;
+}
+
+/** The payload of a token this site signed and that has not expired, or null. */
+export function verify(token) {
+	if (typeof token !== "string" || token.length > 8192 || !env("SESSION_SECRET")) {
+		return null;
+	}
+	const [body, signature, extra] = token.split(".");
+
+	if (!body || !signature || extra !== undefined) {
+		return null;
+	}
+	const expected = mac(body);
+	const given = Buffer.from(signature, "base64url");
+
+	if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+		return null;
+	}
+	try {
+		const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+
+		return payload.exp > Date.now() / 1000 ? payload : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The signed-in user a request's token names: { provider, login, name,
+ * emails }. login is the GitHub login, or "g-<id>" for a Google account.
+ */
+export function account(token) {
+	need("SESSION_SECRET");
+	const payload = verify(token);
+
+	if (!payload || payload.kind !== "account" || !/^[A-Za-z0-9-]{1,64}$/.test(payload.login || "")) {
+		throw new HttpError(401, "Sign in again (Settings › Account).");
+	}
+	return { provider: "github", ...payload };
+}
+
+export const ACCOUNT_TTL = 30 * 24 * 3600;
+
+/** The account token for a user just signed in: only verified addresses go in it. */
+export function accountToken({ provider, login, name, emails }) {
+	return sign({ kind: "account", provider, login, name: name || "", emails }, ACCOUNT_TTL);
+}
+
+/** Which sign-ins this site has set up. */
+export function providers() {
+	const secret = Boolean(env("SESSION_SECRET"));
+
+	return {
+		github: secret && Boolean(env("GITHUB_OAUTH_CLIENT_ID") && env("GITHUB_OAUTH_CLIENT_SECRET")),
+		google: secret && Boolean(env("GOOGLE_OAUTH_CLIENT_ID") && env("GOOGLE_OAUTH_CLIENT_SECRET")),
+	};
+}
+
+/**
+ * The page a sign-in window ends on: it hands the answer (an account token,
+ * or an error) to MyCato pages of this site only, and closes.
+ */
+export function signInPage(origin, message, ok) {
+	const script = `
+		const message = ${JSON.stringify(message).replace(/</g, "\\u003c")};
+		// Straight to the page that opened this window; and, for when the trip
+		// through the sign-in provider cut that link, to any MyCato page of this site.
+		if (window.opener) {
+			window.opener.postMessage(message, ${JSON.stringify(origin)});
+		}
+		if ("BroadcastChannel" in window) {
+			new BroadcastChannel("cato-account").postMessage(message);
+		}
+		setTimeout(() => window.close(), ${ok ? 300 : 4000});`;
+	const text = ok ? "Signed in. This window closes by itself." : `Not signed in: ${message.error}`;
+
+	// The AULI tile (web/icons) reads on the light page and on a dark tab bar.
+	return new Response(`<!doctype html><meta charset="utf-8"><title>MyCato sign-in</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<body style="font:15px system-ui,sans-serif;padding:24px"><img src="/icons/favicon.svg" alt="AULI" width="40" height="40" style="display:block;margin-bottom:16px">${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}
+<script>${script}</script>`, {
+		status: ok ? 200 : 400,
+		headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+			   "Content-Security-Policy": "default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'" },
+	});
+}
+
+export const nonce = () => randomBytes(12).toString("base64url");
+
+// --------------------------------------------------------------- GitHub ---
+
+export async function github(path, { method = "GET", body, token = env("GITHUB_REPORT_TOKEN") } = {}) {
+	const response = await fetch(`https://api.github.com/${path}`, {
+		method,
+		headers: {
+			Accept: "application/vnd.github+json",
+			Authorization: `Bearer ${token}`,
+			"X-GitHub-Api-Version": "2022-11-28",
+			"User-Agent": "MyCato-report",
+			...(body ? { "Content-Type": "application/json" } : {}),
+		},
+		body: body ? JSON.stringify(body) : undefined,
+	});
+	const text = await response.text();
+	let data = null;
+
+	try {
+		data = text ? JSON.parse(text) : null;
+	} catch {
+		data = text;
+	}
+	return { ok: response.ok, status: response.status, data };
+}
+
+// The branch of REPORT_REPO that holds reports' files.
+export const BRANCH = "reports";
+
+export function reportRepo() {
+	const repo = env("REPORT_REPO");
+
+	if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+		throw new HttpError(503, "Reporting is not set up on this site (REPORT_REPO).");
+	}
+	return repo;
+}
+
+// --------------------------------------------------------------- Claude ---
+
+export const claudeModel = () => env("CLAUDE_MODEL") || "claude-opus-5-5";
+
+/** One Messages API call; the parsed reply. */
+export async function claude(request) {
+	const response = await fetch("https://api.anthropic.com/v1/messages", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			"x-api-key": env("ANTHROPIC_API_KEY"),
+			"anthropic-version": "2023-06-01",
+		},
+		body: JSON.stringify({ model: claudeModel(), ...request }),
+	});
+	const data = await response.json().catch(() => null);
+
+	if (!response.ok) {
+		console.error("Claude", response.status, JSON.stringify(data));
+		throw new HttpError(502, response.status === 429 || response.status === 529
+			? "Claude is busy just now. Try again in a minute."
+			: "Claude could not be reached.");
+	}
+	return data;
+}
