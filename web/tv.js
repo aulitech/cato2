@@ -228,7 +228,8 @@ export function initTv({ shell, onTv }) {
 		} catch (err) {
 			if (err instanceof ShellError && /not found|unknown/i.test(err.message)) {
 				supported = false;
-				message("This board's firmware has no TV remote: upgrade it to use this tab.", true);
+				message("This board's firmware has no TV remote. Install a build with it (Builds tab) " +
+					"to use this tab.", true);
 			} else if (available) {
 				message(err.message, true);
 			}

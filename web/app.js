@@ -16,6 +16,7 @@ import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 import { AUDIO_SERVICE, initMic } from "./mic.js";
 import { initTv } from "./tv.js";
+import { initBuilds } from "./builds.js";
 import { ask } from "./dialog.js";
 
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
@@ -111,7 +112,13 @@ const state = {
 	seq: 0,
 	pending: null, // { seq, resolve, reject, timer }
 	firmware: null, // a file chosen under Advanced
-	latest: null, // the published build: { info, firmware }, see loadLatest()
+	// The build the Upgrade tab installs: { info, firmware, base, download,
+	// chosen }. The published one (loadLatest()) unless another was chosen on
+	// the Builds tab, which gives chosen: { label } (see chooseBuild()).
+	latest: null,
+	published: null, // the published build, to go back to
+	build: null, // { name, features } of the connected board's firmware, from "version"
+
 	latestFailed: false,
 	images: [], // what the board last reported
 	legacy: [], // the names of the legacy Catos this page knows are connected
@@ -161,6 +168,11 @@ function boardUpToDate() {
 	return Boolean(running?.hash && latest?.hash) && smp.toHex(running.hash) === smp.toHex(latest.hash);
 }
 
+/** How the build the Upgrade tab installs is called in what it says. */
+function buildCalled() {
+	return state.latest?.chosen ? `the chosen build (${state.latest.chosen.label})` : "the latest firmware";
+}
+
 /**
  * Why the published build cannot go to the board over Bluetooth now, or ""
  * when it can: a board with this firmware connected, its images read, and a
@@ -177,13 +189,14 @@ function bleUpgradeBlocker() {
 		return "Reading the board's firmware…";
 	}
 	if (boardIsAhead()) {
-		return "The board's firmware is newer than the published build.";
+		return `The board's flash layout is newer than ${buildCalled()}'s.`;
 	}
 	if (!fitsBoard(state.latest.firmware)) {
-		return "The published build changes the flash layout: it cannot go over Bluetooth.";
+		return `${buildCalled()} changes the flash layout: it cannot go over Bluetooth.`
+			.replace(/^t/, "T");
 	}
 	if (boardUpToDate()) {
-		return "The board has the latest firmware.";
+		return state.latest.chosen ? "The board already runs the chosen build." : "The board has the latest firmware.";
 	}
 	return "";
 }
@@ -192,13 +205,19 @@ async function readSlot() {
 	let slot = LEGACY_SLOT;
 
 	try {
-		const match = (await shell.run("version", { quiet: true }))
-			.map((line) => /^image slot at 0x([0-9a-f]+)$/i.exec(line))
-			.find(Boolean);
+		const lines = await shell.run("version", { quiet: true });
+		const match = lines.map((line) => /^image slot at 0x([0-9a-f]+)$/i.exec(line)).find(Boolean);
+		// Which catalog build: firmware from before the catalog says nothing,
+		// and was the standard build.
+		const build = lines.map((line) => /^build (\S+):(.*)$/.exec(line)).find(Boolean);
 
 		if (match) {
 			slot = parseInt(match[1], 16);
 		}
+		state.build = build
+			? { name: build[1], features: build[2].trim() === "none" ? [] : build[2].trim().split(/\s+/) }
+			: { name: "standard", features: ["mic", "tv"], assumed: true };
+		builds.setBoard(state.build, runningImage()?.version ?? null);
 	} catch (err) {
 		if (!(err instanceof ShellError)) {
 			// No answer: not known, and nothing is held back on a guess.
@@ -333,7 +352,25 @@ async function exclusive(task) {
 
 const files = initFiles({ shell, exclusive, pipeline });
 const mic = initMic({ shell, enqueue });
+// The firmware catalog is the repository's releases (.github/workflows/
+// firmware.yml), whose files the catalog workflow mirrors onto the "firmware"
+// branch: a release download cannot be read by a page on another site, the
+// branch can. There, firmware.json describes the newest stable standard
+// build, "the latest firmware"; the Builds tab (builds.js) offers the rest.
+const REPO = "aulitech/cato2";
+const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
+// Where firmware.json from before the catalog came from.
+const RELEASE_DIR = `https://github.com/${REPO}/releases/download/firmware-latest/`;
+
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
+const builds = initBuilds({
+	repo: REPO,
+	mirror: FIRMWARE_DIR,
+	loadFirmware: (name, bytes) => smp.loadFirmware(name, bytes),
+	chooseBuild,
+	installing: () => state.latest?.chosen?.key ?? null,
+	openUpgrade: () => document.getElementById("tab-firmware")?.click(),
+});
 
 function termNote(text) {
 	consoleWrite(`\r\n\x1b[2m-- ${text} --\x1b[0m\r\n`);
@@ -675,6 +712,8 @@ function onDisconnected() {
 	state.nusRx = null;
 	state.smpChar = null;
 	state.slot = null;
+	state.build = null;
+	builds.setBoard(null, null);
 	state.images = []; // the next board connected is read afresh
 	shell.reset();
 	if (state.pending) {
@@ -1048,6 +1087,9 @@ async function refreshSlots() {
 
 	state.images = images;
 	renderSlots(images);
+	if (state.build) {
+		builds.setBoard(state.build, runningImage()?.version ?? null);
+	}
 	showFirmwareStatus();
 	updateControls(); // Upgrade over Bluetooth waits on the board's images
 	return images;
@@ -1083,16 +1125,9 @@ async function chooseFile() {
 	}
 }
 
-// The Firmware workflow (.github/workflows/firmware.yml) publishes each build
-// of main twice: on the "firmware" branch, which this page can read from
-// another origin, and as a release, which gives a proper file download.
-// firmware.json describes the build.
-const REPO = "aulitech/cato2";
-const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
-const RELEASE_DIR = `https://github.com/${REPO}/releases/download/firmware-latest/`;
 
-async function fetchFirmwareFile(name) {
-	const response = await fetch(FIRMWARE_DIR + name, { cache: "no-cache" });
+async function fetchFirmwareFile(name, base = FIRMWARE_DIR) {
+	const response = await fetch(base + name, { cache: "no-cache" });
 
 	if (!response.ok) {
 		throw new Error(`Could not download ${name} (${response.status})`);
@@ -1112,11 +1147,43 @@ async function loadLatest() {
 
 		const bytes = new Uint8Array(await (await fetchFirmwareFile(info.dfu)).arrayBuffer());
 
-		state.latest = { info, firmware: await smp.loadFirmware(info.dfu, bytes) };
-		ui.usbDownload.href = RELEASE_DIR + info.usb;
+		state.published = {
+			info,
+			firmware: await smp.loadFirmware(info.dfu, bytes),
+			base: FIRMWARE_DIR,
+			// The release the catalog mirror took it from; before the catalog, the rolling one.
+			download: info.release && info.usbAsset
+				? `https://github.com/${REPO}/releases/download/${info.release}/${info.usbAsset}`
+				: RELEASE_DIR + info.usb,
+			chosen: null,
+		};
+		// A build chosen meanwhile stays chosen.
+		if (!state.latest?.chosen) {
+			setInstallBuild(state.published);
+		}
 	} catch {
 		state.latestFailed = true;
 	}
+	showFirmwareStatus();
+	updateControls();
+}
+
+function setInstallBuild(build) {
+	state.latest = build;
+	if (build) {
+		ui.usbDownload.href = build.download;
+	}
+}
+
+/**
+ * The Builds tab: install this build rather than the published one, or go
+ * back to that with null. Not while an upgrade runs.
+ */
+function chooseBuild(build) {
+	if (state.busy) {
+		throw new Error("An upgrade is under way: choose a build when it is done.");
+	}
+	setInstallBuild(build || state.published);
 	showFirmwareStatus();
 	updateControls();
 }
@@ -1138,7 +1205,7 @@ function showFirmwareStatus() {
 	if (state.usbMode && !state.busy && latest) {
 		text = `A board in USB mode is plugged in` +
 			(state.usbMode.drive ? ` (drive ${state.usbMode.drive})` : "") +
-			". Press Upgrade over USB to install the latest firmware on it" +
+			`. Press Upgrade over USB to install ${buildCalled()} on it` +
 			(state.usbMode.drive ? "." : `: the first time, choose its drive (${usb.DRIVE_NAMES}).`);
 		kind = "update";
 		badge = "Board in USB mode found";
@@ -1166,18 +1233,23 @@ function showFirmwareStatus() {
 	} else if (!running) {
 		text = "Connect to check the board's firmware.";
 	} else if (boardUpToDate()) {
-		text = "The board has the latest firmware.";
+		text = latest.chosen ? "The board runs the chosen build." : "The board has the latest firmware.";
 		kind = "ok";
-		badge = "Up to date";
+		badge = latest.chosen ? "Installed" : "Up to date";
 	} else if (boardIsAhead()) {
-		text = "This board's firmware is newer than the published build, which was made for " +
+		text = `This board's flash layout is newer than ${buildCalled()}'s, which was made for ` +
 			"an earlier flash layout and cannot be installed on it.";
 	} else if (!fitsBoard(latest.firmware)) {
-		text = "A newer firmware is available. It changes the board's flash layout, so this " +
+		text = (latest.chosen ? `${buildCalled()} is ready to install`.replace(/^t/, "T")
+			: "A newer firmware is available") + ". It changes the board's flash layout, so this " +
 			"once it has to be installed over USB: " + toUsb +
 			" Settings and paired devices are kept.";
 		kind = "update";
-		badge = "Update available";
+		badge = latest.chosen ? "Build chosen" : "Update available";
+	} else if (latest.chosen) {
+		text = `${buildCalled()} is ready to install.`.replace(/^t/, "T");
+		kind = "update";
+		badge = "Build chosen";
 	} else {
 		text = "A newer firmware is available.";
 		kind = "update";
@@ -1194,7 +1266,9 @@ function showFirmwareStatus() {
 			? ""
 			: `, built ${built.toLocaleDateString(undefined, { dateStyle: "medium" })}`;
 
-		ui.firmwareLatest.textContent = `Latest: version ${latest.info.version}${when}` +
+		ui.firmwareLatest.textContent = (latest.chosen
+			? `Chosen: ${latest.chosen.label}${when}`
+			: `Latest: version ${latest.info.version}${when}`) +
 			(running ? ` · On the board: version ${running.version}` : "");
 	}
 }
@@ -1526,9 +1600,10 @@ function showUsbResult(text, kind = "") {
 	ui.usbResult.className = `note ${kind}`;
 }
 
-async function downloadUsbFirmware() {
-	const name = state.latest.info.usb;
-	const bytes = new Uint8Array(await (await fetchFirmwareFile(name)).arrayBuffer());
+/** The USB file of a build (the one to install now, by default). */
+async function downloadUsbFirmware(build = state.latest) {
+	const name = build.info.usb;
+	const bytes = new Uint8Array(await (await fetchFirmwareFile(name, build.base)).arrayBuffer());
 
 	if (!usb.isUf2(bytes)) {
 		throw new Error(`${name} is not a firmware file`);
@@ -1708,14 +1783,16 @@ async function installFromDrive(drive) {
 		showUsbResult("Downloading the firmware…");
 	}
 
-	const bytes = guide.bytes || await downloadUsbFirmware();
+	// The build this install is of, from here to its end.
+	const build = guide.bytes && guide.build ? guide.build : state.latest;
+	const bytes = guide.bytes || await downloadUsbFirmware(build);
 
 	guideStep(0, "done");
 	guideStep(3, "doing");
 	showUsbResult("Installing. Leave the board plugged in.");
 	ui.upgradeProgress.hidden = false;
 	try {
-		const taken = await usb.installOnDrive(drive, state.latest.info.usb, bytes,
+		const taken = await usb.installOnDrive(drive, build.info.usb, bytes,
 			(fraction) => setProgress(fraction, `${Math.round(fraction * 100)} %`));
 
 		if (!taken) {
@@ -1743,7 +1820,7 @@ async function installFromDrive(drive) {
 				      "upgrade did not take. Press Upgrade over USB to try again.", "error");
 		} else {
 			guideStep(4, "done");
-			showUsbResult(`Firmware ${state.latest.info.version} is installed and the board ` +
+			showUsbResult(`Firmware ${build.info.version} is installed and the board ` +
 				      "has started it." + (legacy
 				? ` It is a new device now: it is called Cato_ and four characters, has default settings, and is paired with nothing. Remove ${legacy} in this computer's Bluetooth settings, then press Connect and pick the new name. The Firmware card then shows the version it runs.`
 				: ""), "ok");
@@ -1877,13 +1954,16 @@ const STARTED_CHECK_MS = 10000; // watching that the new firmware stays up
 const DOUBLE_TAP_LEGACY = "With the Cato plugged into this computer, double-tap its reset " +
 	"button (two quick presses)";
 
-// The legacy upgrade under way: which Cato, and the firmware already fetched.
-const guide = { active: false, name: null, bytes: null };
+// The legacy upgrade under way: which Cato, and the firmware already fetched,
+// of the build it was fetched for: another chosen on the Builds tab while the
+// user is busy with the board is not mixed with it.
+const guide = { active: false, name: null, bytes: null, build: null };
 
 function startGuide(name) {
 	guide.active = true;
 	guide.name = name;
 	guide.bytes = null;
+	guide.build = null;
 	ui.usbGuide.replaceChildren(...GUIDE_STEPS.map((text) => {
 		const item = document.createElement("li");
 
@@ -1904,6 +1984,7 @@ function endGuide(hide = false) {
 	guide.active = false;
 	guide.name = null;
 	guide.bytes = null;
+	guide.build = null;
 	if (hide) {
 		ui.usbGuide.hidden = true;
 	}
@@ -1984,7 +2065,8 @@ async function upgradeLegacy(choose = false) {
 		guideStep(0, "doing");
 		showUsbResult("Downloading the firmware…");
 		try {
-			guide.bytes = await downloadUsbFirmware();
+			guide.build = state.latest;
+			guide.bytes = await downloadUsbFirmware(guide.build);
 		} catch (err) {
 			guideStep(0, "failed");
 			showUsbResult(`Could not download the firmware (${err.message}). Nothing was ` +

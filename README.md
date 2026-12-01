@@ -25,6 +25,9 @@ it up, controls it and upgrades it (<https://auli-ng.netlify.app>, source in
   Mic tab records, plays, shows and saves as WAV files
 - **TV remote** – the board pairs with a TV as its Bluetooth keyboard and
   remote, and MyCato's TV tab presses any consumer control or key on it
+- **Builds** – the microphone and the TV remote are optional, and every
+  firmware version is published in a few builds; MyCato's Builds tab installs
+  any of them, from the catalog kept as GitHub releases
 
 The app blinks the RGB LED and adds shell commands to set the blink rate and
 pattern (`blink`), rename the board (`name`), manage paired devices (`bonds`),
@@ -83,6 +86,39 @@ Outputs:
 | --- | --- |
 | `build/usb-upgrade.uf2` | MCUboot + signed app, for the first flash over USB |
 | `build/cato.zip` | OTA update package |
+
+### Builds (variants)
+
+The core of the firmware – Bluetooth, pairing, the shell, HID (all of its
+reports), the IMU, files, upgrades and settings – is always built. The
+microphone stream and the TV remote are optional, Kconfig options in the
+`Kconfig` file at the top of the repository:
+
+| Option | Default | Part |
+| --- | --- | --- |
+| `CONFIG_APP_MIC` | y | microphone stream and `mic` (`src/mic.c`), with the audio drivers |
+| `CONFIG_APP_TV` | y | TV remote and `tv` (`src/tv.c`) |
+| `CONFIG_APP_BUILD_NAME` | `custom` | the build's name, which `version` reports |
+
+The builds published to the catalog are listed in `variants/variants.json`,
+each with a `variants/<id>.conf` of its options:
+
+| Build | Leaves out | Flash | RAM |
+| --- | --- | --- | --- |
+| `standard` | nothing | 371 kB | 131 kB |
+| `remote` | the microphone | 362 kB | 124 kB |
+| `core` | the microphone and the TV remote | 358 kB | 124 kB |
+
+To build one:
+
+```sh
+west build -p -b xiao_ble/nrf52840/sense --sysbuild -- -DEXTRA_CONF_FILE=$PWD/variants/remote.conf
+```
+
+A build of a part left out has no shell command for it, and MyCato's tab for
+it says so. Settings of a part are kept while a build without it runs, and
+apply again when a build with it is installed. To add a build, add its
+`.conf` and an entry in `variants.json`; the workflow builds every one listed.
 
 ## First flash (USB)
 
@@ -184,9 +220,13 @@ made with, and where in flash the firmware runs from, which tells the
 
 ```
 Cato_1A2B:~$ version
-firmware 0.5.0
+firmware 0.6.4
+build standard: mic tv
 image slot at 0x6000
 ```
+
+The `build` line names the [build](#builds-variants) and its optional parts
+(`none` for the core alone). Firmware from before the builds has no such line.
 
 `factory_reset confirm` erases everything the board has stored – name, blink,
 IMU and HID settings, the pairing switch and all paired devices – and restarts
@@ -687,7 +727,7 @@ the VS Code serial terminal or `screen`.
 ## Firmware upgrade
 
 MyCato's **Upgrade** tab says whether the board already has the most
-recent build of `main` (see [Published builds](#published-builds)) and
+recent build of `main` (see [Published builds](#published-builds-the-catalog)) and
 installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new board or one that does not accept the Bluetooth upgrade. A
 board with the [earlier flash layout](#boards-with-the-earlier-layout) is
@@ -840,24 +880,51 @@ erases that area once. The board starts with default settings and no paired
 devices, so remove ("forget") the old Cato on phones and computers and pair
 again.
 
-## Published builds
+## Published builds: the catalog
 
-Every push to `main` that changes the firmware is built by GitHub Actions
-(`.github/workflows/firmware.yml`) with the project's signing key and published
-as the [`firmware-latest`](https://github.com/aulitech/cato2/releases/tag/firmware-latest)
-release:
+The catalog of published firmware is the repository's
+[GitHub releases](https://github.com/aulitech/cato2/releases). GitHub
+Actions (`.github/workflows/firmware.yml`) builds every variant in
+`variants/variants.json` with the project's signing key:
 
-| File | Use |
+| Pushed to | Release | |
+| --- | --- | --- |
+| `main` | `firmware-v<version>` | one per firmware version: the catalog's stable builds |
+| `preview` | `firmware-preview` | a prerelease, replaced on every push |
+
+Each release carries, for each build, `<id>-cato.zip` (upgrade over
+Bluetooth) and `<id>-usb-upgrade.uf2` (USB), and `catalog.json`, which
+describes them: version, commit, build time, channel and, for each build, its
+name, description, optional parts and files. The same description is in the
+release notes, inside a `<!-- cato-catalog … -->` comment, where MyCato reads
+it through the GitHub API.
+
+A web page on another site may read the GitHub API, but not release
+downloads. So the catalog workflow (`.github/workflows/catalog.yml`, with
+`tools/catalog_mirror.py`) copies the releases' files onto the `firmware`
+branch, as its only commit:
+
+| Path | |
 | --- | --- |
-| `usb-upgrade.uf2` | First flash over USB |
-| `cato.zip` | Upgrade over Bluetooth |
-| `firmware.json` | Version, commit and build time |
+| `catalog/index.json` | the releases mirrored, with their descriptions |
+| `catalog/<tag>/<commit>/` | each one's files |
+| `firmware.json`, `cato.zip`, `usb-upgrade.uf2` | the newest stable `standard` build: "the latest firmware" of the Upgrade tab |
 
-The same files are the only commit on the `firmware` branch, which is where the
-web app reads them from. A board accepts the published upgrade only if its
-bootloader has the project's key, that is, if it was last flashed over USB with
-a published `usb-upgrade.uf2`. A board flashed from a local build without the
-key needs that USB flash once.
+It runs after every build and whenever a release is published, edited or
+deleted on GitHub: **the releases are what to change**. Delete a release to
+take it out of the catalog; edit its notes (outside the comment) at will. The
+branch keeps every prerelease and the eight newest stable releases; MyCato
+lists older ones with a link to download their USB file from GitHub.
+
+MyCato's **Builds** tab shows the catalog: every release, newest first
+(previews when asked for), and its builds, marking the one the board runs.
+Choosing one makes it what the **Upgrade** tab installs, over Bluetooth or
+USB, instead of the latest firmware, also an earlier version. MCUboot accepts
+any build signed with the project key; settings and paired devices are kept.
+
+A board accepts a published build only if its bootloader has the project's
+key, that is, if it was last flashed over USB with a published `.uf2`. A
+board flashed from a local build without the key needs that USB flash once.
 
 ## Branches and versions
 

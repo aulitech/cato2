@@ -23,6 +23,7 @@ const FILES = [
 	"menu.js",
 	"mic.js",
 	"tv.js",
+	"builds.js",
 	"model.js",
 	"cato.stl",
 	"orientation.js",

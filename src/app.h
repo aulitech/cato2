@@ -134,8 +134,13 @@ void link_init(void);
 /*
  * mic.c: switch the microphone and its power off for good, ahead of
  * power-off. It streams only while a connected device asks (see there).
+ * Nothing to do in a build without it.
  */
+#if defined(CONFIG_APP_MIC)
 void mic_off(void);
+#else
+static inline void mic_off(void) {}
+#endif
 
 /*
  * hid.c, for tv.c: turn the consumer and keyboard reports on for a peer (and
@@ -157,7 +162,11 @@ bool hid_parse_key(const char *text, uint8_t *modifiers, uint8_t *usage);
  * tv.c: whether pairing is open for a TV ("tv pair"): new devices may pair
  * even with pairing switched off, and the advertising says keyboard.
  */
+#if defined(CONFIG_APP_TV)
 bool tv_pairing_open(void);
+#else
+static inline bool tv_pairing_open(void) { return false; }
+#endif
 
 /* main.c: advertise again with what is to be advertised now. Any context. */
 void app_advertising_update(void);

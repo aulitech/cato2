@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+#
+# The firmware catalog is the repository's GitHub releases: each one made by
+# the firmware workflow describes its builds in its notes and carries their
+# files. Web pages on other sites cannot download release files, so this
+# workflow mirrors them onto the "firmware" branch (tools/catalog_mirror.py),
+# from where MyCato fetches them. It runs after every build, and whenever a
+# release is edited, published or deleted by hand: deleting a release takes
+# it out of the catalog, editing its notes changes what MyCato shows.
+
+name: Catalog
+
+on:
+  release:
+    types: [published, edited, deleted, unpublished, prereleased, released]
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          sparse-checkout: tools
+
+      - name: Mirror the releases onto the firmware branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 app/tools/catalog_mirror.py --repo "$REPO" --keep 8 --out site
+
+      - name: Publish the firmware branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: site
+        run: |
+          # One commit, replaced each time, so that nothing piles up.
+          git init -q -b firmware
+          git add .
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Firmware catalog: $(jq -r '[.[].tag] | join(", ")' catalog/index.json)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" firmware

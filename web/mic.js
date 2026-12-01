@@ -727,7 +727,8 @@ export function initMic({ shell, enqueue }) {
 				message(err.name === "SecurityError"
 					? "To record, press Disconnect, then Connect and choose the board again: " +
 					  "the browser has to be allowed to use its microphone service."
-					: "This board's firmware has no microphone stream: upgrade it to record.");
+					: "This board's firmware has no microphone stream. Install a build with the " +
+					  "microphone (Builds tab) to record.");
 			}
 		},
 

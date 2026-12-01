@@ -537,6 +537,15 @@ static int cmd_version(const struct shell *sh, size_t argc, char **argv)
 {
 	shell_print(sh, "firmware %s", APP_VERSION_STRING);
 	/*
+	 * Which catalog build this is, and its optional parts (Kconfig).
+	 * MyCato's Builds tab reads it. Firmware that does not print it is a
+	 * standard build from before the catalog.
+	 */
+	shell_print(sh, "build %s:%s%s%s", CONFIG_APP_BUILD_NAME,
+		    IS_ENABLED(CONFIG_APP_MIC) ? " mic" : "",
+		    IS_ENABLED(CONFIG_APP_TV) ? " tv" : "",
+		    IS_ENABLED(CONFIG_APP_MIC) || IS_ENABLED(CONFIG_APP_TV) ? "" : " none");
+	/*
 	 * Where in flash the image runs from. An image built for another flash
 	 * layout runs from somewhere else and cannot be installed over
 	 * Bluetooth: MyCato reads this to tell. Firmware that does not print it

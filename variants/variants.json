@@ -1,0 +1,20 @@
+[
+  {
+    "id": "standard",
+    "title": "Standard",
+    "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+    "features": ["mic", "tv"]
+  },
+  {
+    "id": "remote",
+    "title": "Remote",
+    "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+    "features": ["tv"]
+  },
+  {
+    "id": "core",
+    "title": "Core",
+    "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+    "features": []
+  }
+]

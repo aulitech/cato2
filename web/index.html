@@ -540,6 +540,17 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #mic-gain-value { min-width: 5.5em; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
 #mic-time { font-variant-numeric: tabular-nums; }
 
+/* Builds tab (builds.js): the catalog, a release to a group. */
+#builds-list { min-height: 1px; display: flex; flex-direction: column; gap: 14px; }
+.build-release { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.build-release:last-child { border-bottom: none; }
+.build-variant { display: flex; align-items: center; gap: 12px; padding: 6px 0 6px 12px; }
+.build-name { font-size: 13px; font-weight: 600; }
+.build-chip, .build-badge { display: inline-block; margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: 9px; font-size: 11px; font-weight: 400; color: var(--muted); }
+.build-badge { color: var(--warn); border-color: var(--warn); }
+.build-here { color: var(--ok); }
+#builds-chosen { padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; font-size: 13px; }
+
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
 #tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
 #tv-pad button { min-width: 56px; touch-action: none; }
@@ -1220,6 +1231,34 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					remote. With a keyboard paired, some TVs hide their on-screen keyboard.
 				</p>
 				<p id="tv-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="builds">
+			<div class="card-head">
+				<h2>Builds</h2>
+				<span id="builds-board" class="note"></span>
+			</div>
+			<div class="card-body">
+				<div class="row spread" data-read>
+					<label><input id="builds-preview" type="checkbox"> Show preview builds</label>
+					<button id="builds-refresh" class="small">Refresh</button>
+				</div>
+				<div id="builds-chosen" class="row spread" hidden>
+					<span id="builds-chosen-text" class="grow"></span>
+					<button id="builds-to-upgrade" class="primary">Install on the Upgrade tab</button>
+					<button id="builds-unchoose" class="small">Use the latest instead</button>
+				</div>
+				<div id="builds-list" data-read></div>
+				<p class="note">
+					Every firmware version is published in a few builds that leave out parts
+					some boards do without: Remote has no microphone, Core neither microphone nor
+					TV remote. Choose one here, then install it on the Upgrade tab, over
+					Bluetooth or USB, as you would the latest firmware. Settings and paired
+					devices are kept, also going back to an earlier version. Preview builds come
+					from work in progress.
+				</p>
+				<p id="builds-message" class="message"></p>
 			</div>
 		</section>
 
