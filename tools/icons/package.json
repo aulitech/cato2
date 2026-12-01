@@ -1,0 +1,14 @@
+{
+	"name": "cato2-icons",
+	"private": true,
+	"description": "Makes every logo and icon image from aulitech-logo.svg: npm install, then npm run make",
+	"type": "module",
+	"scripts": {
+		"make": "node make_icons.mjs"
+	},
+	"devDependencies": {
+		"@resvg/resvg-js": "2.6.2",
+		"sharp": "0.33.5",
+		"svgo": "3.3.2"
+	}
+}

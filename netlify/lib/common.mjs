@@ -170,12 +170,14 @@ export function signInPage(origin, message, ok) {
 		setTimeout(() => window.close(), ${ok ? 300 : 4000});`;
 	const text = ok ? "Signed in. This window closes by itself." : `Not signed in: ${message.error}`;
 
+	// The AULI tile (web/icons) reads on the light page and on a dark tab bar.
 	return new Response(`<!doctype html><meta charset="utf-8"><title>MyCato sign-in</title>
-<body style="font:15px system-ui,sans-serif;padding:24px">${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}
+<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<body style="font:15px system-ui,sans-serif;padding:24px"><img src="/icons/favicon.svg" alt="AULI" width="40" height="40" style="display:block;margin-bottom:16px">${text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}
 <script>${script}</script>`, {
 		status: ok ? 200 : 400,
 		headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
-			   "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'" },
+			   "Content-Security-Policy": "default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'" },
 	});
 }
 

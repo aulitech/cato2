@@ -1,3 +1,5 @@
+<img src="brand/aulitech-tile.svg" width="72" height="72" alt="AULI">
+
 # cato2
 
 Firmware for the Cato, a
@@ -960,6 +962,13 @@ own app, and Netlify gives `GITHUB_OAUTH_CLIENT_ID` and
 build is no good on the production site. One Google client serves both, with
 both redirect URIs.
 
+The sign-in pages show an app logo when one is uploaded: for the GitHub OAuth
+Apps, `brand/sign-in-logo-512.png` (the app's settings › Upload new logo);
+for Google, `brand/sign-in-logo-120.png`, which is the 120 by 120 pixels it
+asks for (Google Auth Platform › Branding › App logo). Google may then ask to
+verify the app's branding before it shows the logo. Both keep the mark inside
+the centre circle, so a round crop loses none of it.
+
 **Use a private repository for `REPORT_REPO`** (for example
 `aulitech/cato2-reports`): reports hold people's voices, email addresses,
 device names and Bluetooth addresses. With a public one, the tab warns that
@@ -1018,6 +1027,27 @@ any build signed with the project key; settings and paired devices are kept.
 A board accepts a published build only if its bootloader has the project's
 key, that is, if it was last flashed over USB with a published `.uf2`. A
 board flashed from a local build without the key needs that USB flash once.
+
+## Logo and icons
+
+Every logo and icon is made from one file, `tools/icons/aulitech-logo.svg`:
+the AULI mark exactly as the mc5 repository has it (`src/assets/logo.svg`),
+yellow `#fcdd6b`, set here on mc5's navy `#09141b`. To make them all again
+after it changes, run `npm install` and then `npm run make` in `tools/icons`.
+
+| File | Transparent | Used for |
+| --- | --- | --- |
+| `web/icons/favicon.svg` | corners | the browser tab, and the sign-in window's logo |
+| `web/favicon.ico` (16, 32, 48 px) | corners | the tab in browsers without SVG icons, and anything asking for `/favicon.ico` |
+| `web/icons/logo-on-light.svg`, `logo-on-dark.svg` | yes | the header and About, navy in the light theme and yellow in the dark |
+| `web/icons/icon-192.png`, `icon-512.png` | corners | the installed app (manifest) |
+| `web/icons/maskable-192.png`, `maskable-512.png` | no | the installed app on Android, which crops it to its own shape |
+| `web/icons/apple-touch-icon.png` (180 px) | no | the home screen on iPhone and iPad, which rounds the corners itself |
+| `brand/sign-in-logo-120.png`, `sign-in-logo-512.png` | no | uploads to Google and GitHub (see [Setting it up](#setting-it-up)) |
+| `brand/aulitech-logo*.svg`, `aulitech-logo*-1024.png` | yes | anywhere else: yellow for dark backgrounds, `-navy` for light ones |
+| `brand/aulitech-tile.*`, `aulitech-square.*` | corners, no | anywhere else that wants the mark on its own navy |
+
+`brand/` is not part of the site; `web/` is.
 
 ## Branches and versions
 

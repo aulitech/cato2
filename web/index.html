@@ -9,7 +9,8 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="vendor/xterm.css">
 <script>
@@ -43,6 +44,8 @@ try {
 	--error: #b91c1c;
 	--info: #1d4ed8;
 	--terminal: #0a0a0a;
+	/* The AULI mark: navy on light, its own yellow on dark (web/icons). */
+	--logo: url("icons/logo-on-light.svg");
 }
 
 /* Dark: when the system is, unless Settings says light; or when Settings says dark. */
@@ -60,6 +63,7 @@ try {
 		--warn: #f59e0b;
 		--error: #ef4444;
 		--info: #60a5fa;
+		--logo: url("icons/logo-on-dark.svg");
 	}
 }
 :root[data-theme="dark"] {
@@ -76,6 +80,7 @@ try {
 	--warn: #f59e0b;
 	--error: #ef4444;
 	--info: #60a5fa;
+	--logo: url("icons/logo-on-dark.svg");
 }
 :root[data-theme="light"] { color-scheme: light; }
 
@@ -104,7 +109,10 @@ header {
 	background: var(--panel);
 }
 
-h1 { margin: 0; font-size: 16px; font-weight: 600; }
+h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; }
+/* The mark is 1970.57 by 1903.4: a hair wider than tall. */
+.logo { flex: none; width: 23px; height: 22px; background: var(--logo) center / contain no-repeat; }
+.logo-large { width: 58px; height: 56px; }
 h2 { margin: 0; font-size: 13px; font-weight: 600; }
 
 #device-name { color: var(--muted); }
@@ -570,6 +578,11 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #help-preview-body { flex: 1; margin: 0; padding: 12px 20px; overflow: auto; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 #help-preview-body img { max-width: 100%; }
 .settings-section { margin: 6px 0 -4px; font-size: 13px; }
+/* The privacy policy, linked from the top row (Google's sign-in asks for it on the home page). */
+#privacy-link { margin-left: auto; font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+#privacy-link:hover, #privacy-link:focus-visible { color: var(--text); text-decoration: underline; }
+/* Where the top row has no room for it: About and Help link it too. */
+@media (max-width: 560px) { #privacy-link { display: none; } }
 #account-emails { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
 .account-buttons { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .account-buttons [hidden] { display: none; }
@@ -839,9 +852,10 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 <body class="no-board">
 
 <header>
-	<h1>MyCato</h1>
+	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
 	<span id="device-name"></span>
 	<span id="status" data-state="disconnected"></span>
+	<a id="privacy-link" href="privacy.html" target="_blank" rel="noopener">Privacy</a>
 	<button id="battery" hidden>
 		<span id="battery-body"><span id="battery-fill"></span></span>
 		<span id="battery-percent"></span>
@@ -1402,6 +1416,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 					<div id="help-shots" class="help-shots"></div>
 					<div id="help-emails" class="help-emails"></div>
 					<p id="help-where" class="note"></p>
+				<p class="note">What a report holds and who sees it: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
 				</div>
 
 				<div class="row">
@@ -1771,7 +1786,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 			<p><strong>Account</strong> signs you in with GitHub or Google, for reports. The app reads your name (or GitHub login) and verified email addresses, nothing else, and keeps the sign-in in this browser for 30 days. <strong>Sign out</strong> forgets it.</p>
 			<p><strong>Role</strong> chooses how much of the app shows. A role leaves tabs out, makes them read only, says which stay active with no board connected, and can leave out the console. With <strong>Developer mode</strong> on, the <strong>Roles</strong> tab adds, changes and deletes roles. Roles are kept in this browser and only shape the page: they do not lock the board.</p>
 		</div>
-		<p>More in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>.</p>
+		<p>More in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
 	</div>
 </dialog>
 
@@ -1790,11 +1805,12 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 <dialog id="page-about" class="page" aria-labelledby="about-title">
 	<div class="page-head"><h2 id="about-title">About MyCato</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
+		<span class="logo logo-large" role="img" aria-label="AULI"></span>
 		<p>MyCato sets up, controls and upgrades a Cato: a Seeed Studio XIAO nRF52840 Sense Plus running the Cato firmware. It talks to the board directly from this browser, over Bluetooth or USB.</p>
 		<dl id="about-facts"></dl>
 		<p>
 			<a href="https://github.com/aulitech/cato2" target="_blank" rel="noopener">Source code</a>,
-			under the MIT licence.
+			under the MIT licence. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a>.
 		</p>
 	</div>
 </dialog>
