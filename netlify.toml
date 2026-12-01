@@ -4,6 +4,17 @@
 [build]
   publish = "web"
 
+# Server functions for the Help tab's reports and Sign in with GitHub
+# (netlify/functions, set up in netlify/lib/common.mjs), at /api/<name>.
+[functions]
+  directory = "netlify/functions"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
+  force = true
+
 # The service worker and the page must always be revalidated, so a new deploy
 # is picked up on the next load.
 [[headers]]

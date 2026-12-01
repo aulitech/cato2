@@ -16,8 +16,48 @@ import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 import { AUDIO_SERVICE, initMic } from "./mic.js";
 import { initTv } from "./tv.js";
-import { initBuilds } from "./builds.js";
+import { initHistory } from "./history.js";
+import { initAccount } from "./account.js";
+import { initReport } from "./report.js";
 import { ask } from "./dialog.js";
+
+// The page's own errors and warnings, the last PAGE_LOG_MAX of them, for the
+// console log a report (Help tab) can include.
+const PAGE_LOG_MAX = 500;
+const pageLog = [];
+
+function keepPageLog(kind, parts) {
+	const text = parts.map((part) => {
+		if (part instanceof Error) {
+			return part.stack || part.message;
+		}
+		if (typeof part === "string") {
+			return part;
+		}
+		try {
+			return JSON.stringify(part);
+		} catch {
+			return String(part);
+		}
+	}).join(" ");
+
+	pageLog.push(`${new Date().toISOString()} ${kind}: ${text}`);
+	if (pageLog.length > PAGE_LOG_MAX) {
+		pageLog.shift();
+	}
+}
+
+for (const kind of ["error", "warn"]) {
+	const original = console[kind].bind(console);
+
+	console[kind] = (...parts) => {
+		keepPageLog(kind, parts);
+		original(...parts);
+	};
+}
+window.addEventListener("error", (event) =>
+	keepPageLog("uncaught", [`${event.message}${event.filename ? ` (${event.filename}:${event.lineno})` : ""}`]));
+window.addEventListener("unhandledrejection", (event) => keepPageLog("unhandled", [event.reason]));
 
 const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 const NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // browser -> board
@@ -114,7 +154,7 @@ const state = {
 	firmware: null, // a file chosen under Advanced
 	// The build the Upgrade tab installs: { info, firmware, base, download,
 	// chosen }. The published one (loadLatest()) unless another was chosen on
-	// the Builds tab, which gives chosen: { label } (see chooseBuild()).
+	// the History tab, which gives chosen: { label } (see chooseBuild()).
 	latest: null,
 	published: null, // the published build, to go back to
 	build: null, // { name, features } of the connected board's firmware, from "version"
@@ -217,7 +257,7 @@ async function readSlot() {
 		state.build = build
 			? { name: build[1], features: build[2].trim() === "none" ? [] : build[2].trim().split(/\s+/) }
 			: { name: "standard", features: ["mic", "tv"], assumed: true };
-		builds.setBoard(state.build, runningImage()?.version ?? null);
+		historyTab.setBoard(state.build, runningImage()?.version ?? null);
 	} catch (err) {
 		if (!(err instanceof ShellError)) {
 			// No answer: not known, and nothing is held back on a guess.
@@ -356,14 +396,197 @@ const mic = initMic({ shell, enqueue });
 // firmware.yml), whose files the catalog workflow mirrors onto the "firmware"
 // branch: a release download cannot be read by a page on another site, the
 // branch can. There, firmware.json describes the newest stable standard
-// build, "the latest firmware"; the Builds tab (builds.js) offers the rest.
+// build, "the latest firmware"; the History tab (history.js) offers the rest.
 const REPO = "aulitech/cato2";
 const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 // Where firmware.json from before the catalog came from.
 const RELEASE_DIR = `https://github.com/${REPO}/releases/download/firmware-latest/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
-const builds = initBuilds({
+// ------------------------------------------------------- Help: reports ---
+
+/** The board's console as the page shows it, the upgrade log and the page's own log. */
+function consoleText() {
+	const lines = [];
+	const buffer = term.buffer.active;
+
+	for (let i = 0; i < buffer.length; i++) {
+		lines.push(buffer.getLine(i)?.translateToString(true) ?? "");
+	}
+	while (lines.length && !lines.at(-1)) {
+		lines.pop();
+	}
+	const upgradeLog = [...ui.log.children].map((line) => line.textContent);
+
+	return [
+		`MyCato ${self.MYCATO_VERSION}, ${new Date().toISOString()}`,
+		"",
+		"== Board console ==",
+		...(lines.length ? lines : ["(empty)"]),
+		"",
+		"== Upgrade log ==",
+		...(upgradeLog.length ? upgradeLog : ["(empty)"]),
+		"",
+		"== Page errors and warnings ==",
+		...(pageLog.length ? pageLog : ["(none)"]),
+	].join("\n");
+}
+
+// Board commands whose answers describe its configuration.
+const DIAGNOSTIC_COMMANDS = ["version", "name", "bonds", "hid", "imu", "blink", "mic", "tv"];
+
+/** What MyCato, this browser and the connected board are and say, for a report. */
+async function gatherDiagnostics() {
+	const agent = navigator.userAgentData;
+	let high = {};
+
+	try {
+		high = agent ? await agent.getHighEntropyValues(["platformVersion", "architecture", "model", "fullVersionList"]) : {};
+	} catch {
+		// low-entropy values only
+	}
+	const brands = high.fullVersionList || agent?.brands || [];
+	const brand = brands.find((entry) => !/not.?a.?brand|chromium/i.test(entry.brand)) ||
+		brands.find((entry) => /chromium/i.test(entry.brand));
+	const browser = brand ? `${brand.brand} ${brand.version}` : navigator.userAgent;
+	const system = agent
+		? `${agent.platform}${high.platformVersion ? ` ${high.platformVersion}` : ""}${high.architecture ? ` (${high.architecture})` : ""}`
+		: navigator.platform;
+
+	// MyCato's own settings, but not the signed-in account's token.
+	const settings = {};
+
+	try {
+		for (let i = 0; i < localStorage.length; i++) {
+			const key = localStorage.key(i);
+
+			if (key.startsWith("cato-") && key !== "cato-account") {
+				const value = localStorage.getItem(key);
+
+				try {
+					settings[key] = JSON.parse(value);
+				} catch {
+					settings[key] = value;
+				}
+			}
+		}
+	} catch {
+		// storage closed to this page
+	}
+
+	let board = null;
+
+	if (state.nusRx) {
+		const running = runningImage();
+		const commands = {};
+
+		// Not while an upgrade has the link.
+		for (const command of state.busy ? [] : DIAGNOSTIC_COMMANDS) {
+			try {
+				commands[command] = await shell.run(command, { quiet: true, timeout: 3000 });
+			} catch (err) {
+				commands[command] = { error: err.message };
+			}
+		}
+		board = {
+			name: state.device?.name || null,
+			firmware: running?.version ?? null,
+			build: state.build,
+			imageSlot: state.slot !== null ? `0x${state.slot.toString(16)}` : null,
+			images: state.images.map((image) => ({
+				slot: image.slot,
+				version: image.version,
+				hash: image.hash ? smp.toHex(image.hash) : null,
+				active: Boolean(image.active),
+				confirmed: Boolean(image.confirmed),
+				pending: Boolean(image.pending),
+			})),
+			commands,
+		};
+	}
+
+	let bluetooth = null;
+
+	try {
+		bluetooth = BLUETOOTH ? await navigator.bluetooth.getAvailability() : false;
+	} catch {
+		// not known
+	}
+
+	const config = {
+		generated: new Date().toISOString(),
+		mycato: {
+			version: self.MYCATO_VERSION,
+			page: location.origin + location.pathname,
+			installed: matchMedia("(display-mode: standalone)").matches,
+			serviceWorker: Boolean(navigator.serviceWorker?.controller),
+			upgradeTarget: state.latest?.chosen?.label || (state.latest ? `latest ${state.latest.info.version}` : null),
+			busy: state.busy,
+		},
+		browser: {
+			name: browser,
+			system,
+			userAgent: navigator.userAgent,
+			brands,
+			model: high.model || null,
+			mobile: agent?.mobile ?? null,
+			languages: navigator.languages,
+			timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+			online: navigator.onLine,
+			cpus: navigator.hardwareConcurrency || null,
+			memoryGB: navigator.deviceMemory || null,
+			screen: { width: screen.width, height: screen.height, pixelRatio: devicePixelRatio, colorDepth: screen.colorDepth },
+			window: { width: innerWidth, height: innerHeight },
+			darkMode: matchMedia("(prefers-color-scheme: dark)").matches,
+			features: {
+				bluetooth: BLUETOOTH,
+				bluetoothAvailable: bluetooth,
+				serial: "serial" in navigator,
+				usbDrive: usb.DRIVE_SUPPORTED,
+				speechRecognition: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+				mediaRecorder: "MediaRecorder" in window,
+			},
+		},
+		settings,
+		board,
+	};
+	const setup = {
+		mycato: self.MYCATO_VERSION,
+		browser,
+		system,
+		board: board ? `${board.name || "Cato"}, connected` : "not connected",
+		firmware: board
+			? `${board.firmware ?? "unknown"}${state.build ? ` ${state.build.name}` +
+				(state.build.features.length ? ` (${state.build.features.join(", ")})` : "") : ""}`
+			: null,
+	};
+
+	return { config, setup, consoleText: consoleText() };
+}
+
+// Asked for on each review and send: the board is asked again only after a
+// while, and two asks at once share one answer.
+let diagnostics = null;
+
+function collectDiagnostics() {
+	if (!diagnostics || performance.now() - diagnostics.at > 15000) {
+		const entry = { at: performance.now(), promise: gatherDiagnostics() };
+
+		diagnostics = entry;
+		entry.promise.catch(() => {
+			if (diagnostics === entry) {
+				diagnostics = null;
+			}
+		});
+	}
+	return diagnostics.promise.then((facts) => ({ ...facts, consoleText: consoleText() }));
+}
+
+const account = initAccount();
+
+initReport({ account, collect: collectDiagnostics });
+
+const historyTab = initHistory({
 	repo: REPO,
 	mirror: FIRMWARE_DIR,
 	loadFirmware: (name, bytes) => smp.loadFirmware(name, bytes),
@@ -713,7 +936,8 @@ function onDisconnected() {
 	state.smpChar = null;
 	state.slot = null;
 	state.build = null;
-	builds.setBoard(null, null);
+	historyTab.setBoard(null, null);
+	diagnostics = null; // a report describes the board connected then
 	state.images = []; // the next board connected is read afresh
 	shell.reset();
 	if (state.pending) {
@@ -1088,7 +1312,7 @@ async function refreshSlots() {
 	state.images = images;
 	renderSlots(images);
 	if (state.build) {
-		builds.setBoard(state.build, runningImage()?.version ?? null);
+		historyTab.setBoard(state.build, runningImage()?.version ?? null);
 	}
 	showFirmwareStatus();
 	updateControls(); // Upgrade over Bluetooth waits on the board's images
@@ -1176,7 +1400,7 @@ function setInstallBuild(build) {
 }
 
 /**
- * The Builds tab: install this build rather than the published one, or go
+ * The History tab: install this build rather than the published one, or go
  * back to that with null. Not while an upgrade runs.
  */
 function chooseBuild(build) {
@@ -1955,7 +2179,7 @@ const DOUBLE_TAP_LEGACY = "With the Cato plugged into this computer, double-tap 
 	"button (two quick presses)";
 
 // The legacy upgrade under way: which Cato, and the firmware already fetched,
-// of the build it was fetched for: another chosen on the Builds tab while the
+// of the build it was fetched for: another chosen on the History tab while the
 // user is busy with the board is not mixed with it.
 const guide = { active: false, name: null, bytes: null, build: null };
 

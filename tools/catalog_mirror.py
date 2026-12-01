@@ -131,6 +131,8 @@ def main():
             "prerelease": release["prerelease"],
             "published": release.get("published_at"),
             "url": release["html_url"],
+            # The notes as written, for MyCato when the GitHub API is out of reach.
+            "notes": BLOCK.sub("", release.get("body") or "").strip(),
             "path": folder,
             "complete": complete,
             "catalog": catalog,

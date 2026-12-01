@@ -9,9 +9,10 @@
 #   preview  "firmware-preview", a prerelease replaced on every push.
 #
 # Each release has, per variant, <variant>-cato.zip (Bluetooth upgrade) and
-# <variant>-usb-upgrade.uf2 (USB), and catalog.json describing them. The same
-# description is in the release notes, inside an HTML comment, where MyCato's
-# Builds tab reads it through the GitHub API. The catalog workflow then
+# <variant>-usb-upgrade.uf2 (USB), and catalog.json describing them. The
+# release notes (tools/release_notes.py) have a summary, the builds, the
+# change history since the release before, and the same description inside
+# an HTML comment, where MyCato's History tab reads it through the GitHub API. The catalog workflow then
 # mirrors the releases' files onto the "firmware" branch, which, unlike
 # release downloads, a web page on another site may read.
 
@@ -41,9 +42,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # The whole history, for the change history in the release notes.
       - uses: actions/checkout@v4
         with:
           path: app
+          fetch-depth: 0
 
       - name: Restore the nRF Connect SDK
         id: sdk
@@ -126,22 +129,10 @@ jobs:
           TAG: ${{ steps.collect.outputs.tag }}
         working-directory: app
         run: |
-          {
-            if [ "$CHANNEL" = stable ]; then
-              echo "Firmware $VERSION, built from $GITHUB_SHA and signed with the project key."
-            else
-              echo "Preview firmware $VERSION, built from the preview branch at $GITHUB_SHA and signed"
-              echo "with the project key. Replaced on every push to preview."
-            fi
-            echo
-            jq -r '.variants[] | "- **\(.title)** (`\(.id)`): \(.description) `\(.dfu)` over Bluetooth, `\(.usb)` over USB."' ../out/catalog.json
-            echo
-            echo "Install from MyCato's Builds tab, or copy a .uf2 onto the board's bootloader drive."
-            echo
-            echo "<!-- cato-catalog"
-            cat ../out/catalog.json
-            echo "-->"
-          } > "$RUNNER_TEMP/notes.md"
+          # Summary, builds, change history and the catalog block (see there).
+          python3 tools/release_notes.py --repo "$GITHUB_REPOSITORY" \
+            --catalog ../out/catalog.json --tag "$TAG" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
 
           if [ "$CHANNEL" = preview ]; then
             gh release delete "$TAG" --yes --cleanup-tag || true

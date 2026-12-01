@@ -3,7 +3,7 @@
 Firmware for the Cato, a
 [Seeed Studio XIAO nRF52840 Sense Plus](https://wiki.seeedstudio.com/XIAO_BLE/),
 built on Zephyr and the nRF Connect SDK, and **MyCato**, the web app that sets
-it up, controls it and upgrades it (<https://auli-ng.netlify.app>, source in
+it up, controls it and upgrades it (<https://cng.auli.tech>, source in
 `web/`).
 
 - **Console** – the Zephyr shell and log output over the Nordic UART Service
@@ -12,7 +12,8 @@ it up, controls it and upgrades it (<https://auli-ng.netlify.app>, source in
   image and reverting it if it fails to start
 - **Pairing** – the Bluetooth console and OTA need an encrypted link; up to
   five paired devices are remembered and three can be connected at once
-- **HID** – the board is a Bluetooth mouse and keyboard, and streams its
+- **HID** – the board is a Bluetooth mouse, keyboard and media remote
+  (consumer control), reports which way up it is, and streams its
   accelerometer, gyroscope and fused orientation as HID sensor reports
 - **No debug probe needed** – MCUboot is chain-loaded by the board's stock
   Adafruit UF2 bootloader, so the first flash is drag-and-drop, or one button
@@ -26,15 +27,17 @@ it up, controls it and upgrades it (<https://auli-ng.netlify.app>, source in
 - **TV remote** – the board pairs with a TV as its Bluetooth keyboard and
   remote, and MyCato's TV tab presses any consumer control or key on it
 - **Builds** – the microphone and the TV remote are optional, and every
-  firmware version is published in a few builds; MyCato's Builds tab installs
+  firmware version is published in a few builds; MyCato's History tab installs
   any of them, from the catalog kept as GitHub releases
 
 The app blinks the RGB LED and adds shell commands to set the blink rate and
 pattern (`blink`), rename the board (`name`), manage paired devices (`bonds`),
-read and fully configure the on-board LSM6DS3TR-C IMU (`imu`), set the
-microphone's gain (`mic`), send mouse, keyboard and consumer control
-input and use the board as an air mouse (`hid`), work a paired TV (`tv`), sleep until reset
-or motion (`sleep`), restart (`reboot`), return to factory defaults
+read and fully configure the on-board LSM6DS3TR-C IMU (`imu`, and `accel`
+for one reading), read the battery (`battery`), list and manage files
+(`files`), set the microphone's gain (`mic`), send mouse, keyboard and
+consumer control input and use the board as an air mouse (`hid`), work a
+paired TV (`tv`), sleep until reset or motion (`sleep`), restart (`reboot`),
+show the firmware version and build (`version`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
 > **Verified on hardware** (XIAO nRF52840 Sense, UF2 bootloader 0.6.1): UF2 first
@@ -45,8 +48,13 @@ or motion (`sleep`), restart (`reboot`), return to factory defaults
 > bond kept) and a Bluetooth upgrade after it; and the files: the `files`
 > commands, transfers over Bluetooth in both directions from a test client,
 > the refusals (wrong name, wrong checksum, a file in use) and the clean-up
-> after a restart. MyCato's Files tab has sent its own packets to a real board
-> but has not been used against one from the browser. Not exercised: MCUboot's automatic revert of a
+> after a restart; the microphone stream (50 frames a second, none lost, at
+> MTU 498) and its gain; the `tv` commands and the pairing window's
+> advertising; and moving a board between the `standard` and `core` builds
+> with its settings kept. MyCato's Files tab has sent its own packets to a real board
+> but has not been used against one from the browser. Not exercised: pairing
+> with a real TV, the Help tab's reports against the real GitHub and Claude,
+> MCUboot's automatic revert of a
 > bad image, refusing a sixth or locked-out device, more than one device
 > connected at once, and any host other than macOS (no phone, Windows or
 > Linux). Also not yet tried on a real board: `factory_reset`, the erasing of a
@@ -123,7 +131,7 @@ apply again when a build with it is installed. To add a build, add its
 ## First flash (USB)
 
 1. Double-tap the reset button. The board mounts as a USB drive named
-   `XIAO-SENSE`.
+   `XIAO-SENSE` (`AULI-UPDAT` on a Cato).
 2. Copy `build/usb-upgrade.uf2` onto the drive.
 
 A board already running this firmware can skip the button: the `bootloader`
@@ -220,7 +228,7 @@ made with, and where in flash the firmware runs from, which tells the
 
 ```
 Cato_1A2B:~$ version
-firmware 0.6.4
+firmware 0.7.0
 build standard: mic tv
 image slot at 0x6000
 ```
@@ -228,9 +236,11 @@ image slot at 0x6000
 The `build` line names the [build](#builds-variants) and its optional parts
 (`none` for the core alone). Firmware from before the builds has no such line.
 
-`factory_reset confirm` erases everything the board has stored – name, blink,
-IMU and HID settings, the pairing switch and all paired devices – and restarts
-it with the defaults. The firmware itself is not touched. Phones and computers
+`factory_reset confirm` erases every setting the board has stored – name,
+blink, IMU, HID, microphone gain and TV settings, the pairing switch, all
+paired devices and their names – and restarts it with the defaults. The
+firmware itself is not touched, nor are the [files](#files) on the QSPI
+flash. Phones and computers
 that were paired still hold their half of the pairing and cannot reconnect
 until the board is removed ("forgotten") in their Bluetooth settings.
 
@@ -336,8 +346,8 @@ two more devices can still connect for the console and OTA.
 | 3 Accelerometer | HID Sensor *Accelerometer 3D*: X, Y, Z in thousandths of a g |
 | 4 Gyroscope | HID Sensor *Gyrometer 3D*: X, Y, Z in tenths of a degree per second |
 | 5 Orientation | HID Sensor *Device Orientation*: quaternion x, y, z, w, scaled by 10000 |
-| 7 Consumer control | one usage of the consumer page (`0x0C`), 1 to `0x3FF`, or 0 for none: volume, mute, play/pause, home, back, power and the rest. In the mouse and keyboard service |
 | 6 6D position | vendor-defined (usage page `0xFF00`), in the mouse and keyboard service: the 6D position (0 none, 1 +X up, 2 −X up, 3 +Y up, 4 −Y up, 5 +Z up, 6 −Z up), then the chip's position bits (`D6D_SRC`: ZH ZL YH YL XH XL). An input report sent when the position changes, to every host subscribed, whatever `hid enable` says; and a read-only feature report |
+| 7 Consumer control | one usage of the consumer page (`0x0C`), 1 to `0x3FF`, or 0 for none: volume, mute, play/pause, home, back, power and the rest. In the mouse and keyboard service |
 
 **The settings are kept for each paired device separately**: which reports it
 is sent, how often the sensor ones, and how the air mouse behaves for it. One
@@ -442,8 +452,9 @@ on which HID reports are enabled. The web app's **Orientation** panel uses it
 to draw the board turning in 3D.
 
 **Two HID services.** A HID over GATT report map is limited to 512 bytes, so
-the mouse, the keyboard and the 6D position are one HID service and the
-three sensors another (whose map has too little room left for the 6D report).
+the mouse, the keyboard, the 6D position and consumer control are one HID
+service and the three sensors another (whose map has too little room left
+for more).
 
 **Sensor reports.** Each starts with the standard sensor state and event
 bytes. Each sensor also has the HID Sensor property (feature) report that
@@ -649,16 +660,17 @@ python tools/console.py
 It connects to the first board it finds; pass a name
 (`python tools/console.py "My Board"`) to pick one.
 
-**MyCato, the web app** – a browser page with the console, a tab of controls
-for every command above (name, restart, factory reset, blink, IMU, paired
-devices, sleep, mouse and pointer, keyboard, bootloader), a live 3D view of
-the board's orientation, a battery gauge and firmware upgrade, all over one Bluetooth
+**MyCato, the web app** – a browser page with the console, tabs of controls
+for the commands above (name, restart, factory reset, blink, IMU, paired
+devices, sleep, mouse, keyboard and pointer, files, microphone, TV remote), a
+live 3D view of the board's orientation, a battery gauge, the firmware
+catalog and upgrades, and problem reports, all over one Bluetooth
 connection. The
 controls run the same shell commands you would type, visibly in the console.
 It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
 no Web Bluetooth.
 
-Open <https://auli-ng.netlify.app>, click **Connect** and pick the board.
+Open <https://cng.auli.tech>, click **Connect** and pick the board.
 
 If the connection drops for any reason but **Disconnect** (the board
 restarted, slept, went out of range), the app reconnects by itself as soon as
@@ -666,12 +678,14 @@ the board is back. After a reload it also reconnects to the board it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press **Connect**.
 
-The page is laid out as tabs, one for each part of the board (General, Blink,
-IMU, Connections, Sleep, HID, Pointer, Files, Upgrade). One shows
-at a time, and dragging a tab sideways changes the order. The tabs stay in
-one row, which scrolls sideways when the window is too narrow for them. With
-no board connected the tabs are dimmed and cannot be opened, but for those
-the role in use keeps active then: with "Full access" that is Roles only.
+The page is laid out as tabs (General, Blink, IMU, Connections, Sleep, HID,
+Pointer, Files, Mic, TV, History, Help, Upgrade, and Roles with Developer
+mode on). One shows at a time, and dragging a tab sideways changes the order.
+The tabs stay in one row, which scrolls sideways when the window is too
+narrow for them. With no board connected the tabs are dimmed and cannot be
+opened, but for those the role in use keeps active then: with "Full access"
+that is Roles, Mic (playing, saving and loading recordings), History and
+Help.
 Upgrade waits for **Connect**, unless it has its dot: a board in USB mode or a
 legacy Cato has been found, and the tab can be opened to upgrade it. If the
 dot goes while the tab is showing, it stays open until another is chosen. The Orientation
@@ -699,9 +713,11 @@ of the tabs, the tab showing and the place and size of the drawer are
 remembered in the browser.
 
 The menu at the right end of the top row opens **Settings** (light or dark
-appearance, console text size, resetting the arrangement, forgetting USB
-drives), **Help** and **About**, which shows the app's version, the board's
-firmware version and the latest published one.
+appearance, console text size, Developer mode, the role in use, resetting the
+arrangement, forgetting USB drives, and the **Account** signed in for
+reports), **Help** (how to use the app; reporting a problem is the Help
+*tab*) and **About**, which shows the app's version, the board's firmware
+version and the latest published one.
 
 To run it locally instead:
 
@@ -718,7 +734,10 @@ window and works offline. It bundles [xterm.js](https://xtermjs.org) (MIT) in
 `web/vendor`.
 
 The hosted copy is the Netlify project `auli-ng`, configured by
-`netlify.toml`. It redeploys automatically on every push to `main`.
+`netlify.toml`: <https://cng.auli.tech>, deployed on every push to `main`, and
+<https://preview.cng.auli.tech>, deployed on every push to `preview`. Its
+server functions (`netlify/functions`) serve the Help tab's reports and
+sign-in; see [Reporting a problem](#reporting-a-problem-help-tab).
 
 **USB** – open the board's CDC ACM serial port (`/dev/cu.usbmodem*` on macOS,
 `/dev/ttyACM*` on Linux, a COM port on Windows) in any serial terminal, such as
@@ -727,13 +746,13 @@ the VS Code serial terminal or `screen`.
 ## Firmware upgrade
 
 MyCato's **Upgrade** tab says whether the board already has the most
-recent build of `main` (see [Published builds](#published-builds-the-catalog)) and
-installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
+recent build of `main` (see [Published builds](#published-builds-the-catalog)), or
+the build chosen on the **History** tab, and installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new board or one that does not accept the Bluetooth upgrade. A
 board with the [earlier flash layout](#boards-with-the-earlier-layout) is
 offered the upgrade over USB only, which it needs once. **Upgrade over
 Bluetooth** shows only while a board with this firmware is connected, its
-images have been read, and the published build is for its flash layout and is
+images have been read, and the build to install is for its flash layout and is
 not what it already runs. **Upgrade over USB** shows only while a board is
 already in USB mode (double-tapped) and the page can see it: its drive,
 `XIAO-SENSE` or `AULI-UPDAT`, or its serial port. Otherwise the Upgrade tab
@@ -754,8 +773,8 @@ does not show the button. Nothing is installed without a press of the button.
 
 ### Upgrading over Bluetooth
 
-**Upgrade over Bluetooth** sends the published build to the connected board
-and resets it. MCUboot swaps the new image in on that reset. The firmware
+**Upgrade over Bluetooth** sends the build to install (the latest, or the one
+chosen on History) to the connected board and resets it. MCUboot swaps the new image in on that reset. The firmware
 confirms the image once Bluetooth is up; an image that never gets that far is
 reverted on the following reset.
 
@@ -801,8 +820,9 @@ computer using the board as a mouse does not block the upgrade.
 
 **Upgrade over USB** does the whole upgrade from the page: it restarts the
 board into the bootloader, where it is a drive named `XIAO-SENSE` (or
-`AULI-UPDAT` on some legacy Catos), downloads `usb-upgrade.uf2`, and writes it
-onto that drive. The board installs the file and restarts.
+`AULI-UPDAT` on a Cato), downloads the build's USB file (`usb-upgrade.uf2`, or
+`<build>-usb-upgrade.uf2` for one chosen on History), and writes it onto that
+drive. The board installs the file and restarts.
 
 The browser makes the user grant access to each thing once, so the first
 upgrade has two choices to make; later ones need none, or at most a
@@ -880,6 +900,71 @@ erases that area once. The board starts with default settings and no paired
 devices, so remove ("forget") the old Cato on phones and computers and pair
 again.
 
+## Reporting a problem (Help tab)
+
+MyCato's **Help** tab turns what a user says or types about a problem, an
+idea or a question into a GitHub issue:
+
+1. **Describe it.** Record (the computer's microphone; the browser's speech
+   recognition writes it down as they speak, in Chrome and Edge) and/or type.
+2. **Make it clear, with Claude.** Claude reads the description with a
+   summary of the setup, the end of the console log and any screenshots,
+   drafts a title, summary, steps, expected and actual, tidies the user's own
+   account, and asks up to three questions. The user answers, edits, and asks
+   again; fields they changed keep their words.
+3. **What to send**, each of which can be looked at first and left out:
+   the recording, `configuration.json` (MyCato's version and settings, the
+   browser and system, and the connected board: firmware, build, images and
+   the answers of `version`, `name`, `bonds`, `hid`, `imu`, `blink`, `mic`
+   and `tv`), `console.txt` (the board's console, the upgrade log and the
+   page's own errors), screenshots (taken through the browser's sharing
+   dialog, added from files, or pasted), and the user's verified email
+   addresses.
+4. **Send.** The files go to the `reports` branch of the reports repository,
+   in `reports/<login>/<report id>/`, and the issue links them: the draft, the
+   user's words, the transcript, a setup table and the attachments.
+
+Sending (and Claude) needs the user signed in, under **Settings › Account**,
+with GitHub or with Google. MyCato asks GitHub for the login and the verified
+email addresses (scope `user:email`), or Google for the name and the email
+address (`openid email profile`; the address only if Google has verified
+it), and nothing else, and keeps a token signed by the site for 30 days.
+That is what makes the addresses verified ones, and keeps the endpoints from
+being used anonymously. A report from a GitHub account mentions its login;
+one from a Google account gives the name.
+
+### Setting it up
+
+Claude and GitHub need keys that a web page cannot hold, so the work is done
+by Netlify Functions (`netlify/functions`, reached at `/api/*`), with these
+environment variables on the site (Netlify: Site configuration › Environment
+variables). Either sign-in, or both, may be set up; Settings offers those
+that are. The tab says what is missing; the rest of MyCato works without
+them.
+
+| Variable | |
+| --- | --- |
+| `SESSION_SECRET` | 32 or more random characters: signs sign-in state and account tokens |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Sign in with GitHub: a GitHub OAuth App (GitHub › Settings › Developer settings), callback URL `https://<site>/api/auth-callback` |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Sign in with Google: an OAuth client ID of type *Web application* (Google Cloud console › APIs & Services › Credentials, with the consent screen's scopes `openid`, `email`, `profile`), authorized redirect URI `https://<site>/api/auth-google-callback` |
+| `REPORT_REPO` | `owner/name` the reports go to |
+| `GITHUB_REPORT_TOKEN` | a fine-grained token for that repository with **Issues** and **Contents** read and write |
+| `ANTHROPIC_API_KEY` | Claude |
+| `CLAUDE_MODEL` | optional, `claude-opus-5-5` by default |
+
+MyCato is served at `cng.auli.tech` (from `main`) and `preview.cng.auli.tech`
+(from `preview`). A GitHub OAuth App takes one callback host, so each has its
+own app, and Netlify gives `GITHUB_OAUTH_CLIENT_ID` and
+`GITHUB_OAUTH_CLIENT_SECRET` a value per deploy context (Production, and the
+`preview` branch); `SESSION_SECRET` too, so that a token made by a preview
+build is no good on the production site. One Google client serves both, with
+both redirect URIs.
+
+**Use a private repository for `REPORT_REPO`** (for example
+`aulitech/cato2-reports`): reports hold people's voices, email addresses,
+device names and Bluetooth addresses. With a public one, the tab warns that
+anyone can read them and leaves the email addresses unticked.
+
 ## Published builds: the catalog
 
 The catalog of published firmware is the repository's
@@ -895,9 +980,17 @@ Actions (`.github/workflows/firmware.yml`) builds every variant in
 Each release carries, for each build, `<id>-cato.zip` (upgrade over
 Bluetooth) and `<id>-usb-upgrade.uf2` (USB), and `catalog.json`, which
 describes them: version, commit, build time, channel and, for each build, its
-name, description, optional parts and files. The same description is in the
-release notes, inside a `<!-- cato-catalog … -->` comment, where MyCato reads
-it through the GitHub API.
+name, description, optional parts and files.
+
+The release notes (`tools/release_notes.py`) give a **summary** – for a
+stable release the description of the pull request that brought it to
+`main`, for a preview the message of the commit it was built from – the
+builds, and the **change history**: the commits that changed the firmware
+since the release before it (the previous preview, or the latest stable
+release), each linked. The catalog description is in them too, inside a
+`<!-- cato-catalog … -->` comment, where MyCato reads it through the GitHub
+API. MyCato's History tab shows the notes in a panel under each release, and
+larger in a viewer.
 
 A web page on another site may read the GitHub API, but not release
 downloads. So the catalog workflow (`.github/workflows/catalog.yml`, with
@@ -916,7 +1009,7 @@ take it out of the catalog; edit its notes (outside the comment) at will. The
 branch keeps every prerelease and the eight newest stable releases; MyCato
 lists older ones with a link to download their USB file from GitHub.
 
-MyCato's **Builds** tab shows the catalog: every release, newest first
+MyCato's **History** tab shows the catalog: every release, newest first
 (previews when asked for), and its builds, marking the one the board runs.
 Choosing one makes it what the **Upgrade** tab installs, over Bluetooth or
 USB, instead of the latest firmware, also an earlier version. MCUboot accepts
@@ -929,15 +1022,17 @@ board flashed from a local build without the key needs that USB flash once.
 ## Branches and versions
 
 Work is committed to `preview`, the repository's default branch, and reaches
-`main` by pull request. Firmware is built and published, and the hosted
-MyCato deployed, from `main`.
+`main` by pull request. Firmware is built and published from both: from
+`main` as the catalog's stable releases, from `preview` as its preview
+release. MyCato is deployed from `main` to cng.auli.tech and from `preview`
+to preview.cng.auli.tech.
 
 The firmware and the web app have separate versions, and each changes only
 when its own files do:
 
 | | Version in | Changes with |
 | --- | --- | --- |
-| Firmware | `VERSION` | everything that goes into the build (`src`, `dts`, `sysbuild`, the configuration files) |
+| Firmware | `VERSION` | everything that goes into the build (`src`, `dts`, `sysbuild`, `Kconfig`, `variants`, the configuration files) |
 | MyCato | `web/version.js` | the files under `web/` |
 
 The patch number goes up with every commit to `preview` that changes that
@@ -1055,7 +1150,10 @@ checks that the board left USB mode to start the legacy firmware.
   off after setting up, or add a passkey or out-of-band step if the product
   can support one.
 - **USB console is open** – anyone with physical access gets the shell,
-  including `bonds`, `factory_reset` and `bootloader`.
+  including `bonds`, `tv pair`, `factory_reset` and `bootloader`.
+- **Reports** – the Help tab's reports carry voices, email addresses and
+  device details: send them to a private repository (see
+  [Setting it up](#setting-it-up)).
 
 ## License
 

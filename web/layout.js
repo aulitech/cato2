@@ -12,12 +12,24 @@ const MIN_SIZE = 160;
 
 const $ = (id) => document.getElementById(id);
 
+// Tabs that were renamed: a remembered order or tab follows the new name.
+const RENAMED = { builds: "history" };
+
 function load() {
+	let layout;
+
 	try {
-		return JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+		layout = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
 	} catch {
 		return {};
 	}
+	if (Array.isArray(layout.order)) {
+		layout.order = layout.order.map((name) => RENAMED[name] || name);
+	}
+	if (RENAMED[layout.tab]) {
+		layout.tab = RENAMED[layout.tab];
+	}
+	return layout;
 }
 
 function save(layout) {

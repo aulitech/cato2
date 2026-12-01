@@ -23,7 +23,10 @@ const FILES = [
 	"menu.js",
 	"mic.js",
 	"tv.js",
-	"builds.js",
+	"history.js",
+	"report.js",
+	"account.js",
+	"notes.js",
 	"model.js",
 	"cato.stl",
 	"orientation.js",
@@ -64,7 +67,11 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
 
-	if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) {
+	const url = new URL(request.url);
+
+	// The server functions (reports, sign-in) are never kept: their answers
+	// are of the moment, and some carry a signed-in user's token.
+	if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
 		return;
 	}
 

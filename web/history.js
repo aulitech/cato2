@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// The Builds tab: the firmware catalog, from which a build is chosen for the
+// The History tab: the firmware catalog, from which a build is chosen for the
 // Upgrade tab to install.
 //
 // The catalog is the repository's GitHub releases. The firmware workflow
@@ -19,9 +19,15 @@
 // The board tells which build it runs ("build <name>: <parts>" in "version",
 // firmware with the catalog on); firmware from before it was standard.
 
-const $ = (id) => document.getElementById(id);
+import { renderNotes } from "./notes.js";
 
-const PREVIEW_KEY = "cato-builds-preview";
+const $ = (id) => document.getElementById(id);
+// Arrows to the corners: show larger.
+const EXPAND_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" ' +
+	'stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>';
+
+const PREVIEW_KEY = "cato-history-preview";
+const OLD_PREVIEW_KEY = "cato-builds-preview"; // before the tab was renamed
 const BLOCK = /<!--\s*cato-catalog\s*([\s\S]*?)-->/;
 const FEATURES = { mic: "Microphone", tv: "TV remote" };
 
@@ -62,26 +68,32 @@ function catalogOf(body) {
  * @param openUpgrade   () => void: shows the Upgrade tab
  * @returns { setBoard(build, version) }
  */
-export function initBuilds({ repo, mirror, loadFirmware, chooseBuild, installing, openUpgrade }) {
+export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installing, openUpgrade }) {
 	const ui = {
-		board: $("builds-board"),
-		preview: $("builds-preview"),
-		refresh: $("builds-refresh"),
-		list: $("builds-list"),
-		chosen: $("builds-chosen"),
-		chosenText: $("builds-chosen-text"),
-		toUpgrade: $("builds-to-upgrade"),
-		unchoose: $("builds-unchoose"),
-		message: $("builds-message"),
+		board: $("history-board"),
+		preview: $("history-preview"),
+		refresh: $("history-refresh"),
+		list: $("history-list"),
+		chosen: $("history-chosen"),
+		chosenText: $("history-chosen-text"),
+		toUpgrade: $("history-to-upgrade"),
+		unchoose: $("history-unchoose"),
+		message: $("history-message"),
+		viewer: $("notes-viewer"),
+		viewerTitle: $("notes-viewer-title"),
+		viewerBody: $("notes-viewer-body"),
 	};
 
 	let releases = null; // [{ tag, name, prerelease, published, url, catalog, assets, mirrored }]
 	let board = null; // { build: { name, features, assumed }, version }
 	let loading = null;
+	// Releases shown open, by tag and commit; at first only the topmost one.
+	const opened = new Set();
+	let firstShown = false;
 	let choosing = 0; // counts choices, so that an overtaken download is dropped
 
 	try {
-		ui.preview.checked = localStorage.getItem(PREVIEW_KEY) === "1";
+		ui.preview.checked = (localStorage.getItem(PREVIEW_KEY) ?? localStorage.getItem(OLD_PREVIEW_KEY)) === "1";
 	} catch {
 		// not remembered
 	}
@@ -117,6 +129,7 @@ export function initBuilds({ repo, mirror, loadFirmware, chooseBuild, installing
 					prerelease: release.prerelease,
 					published: release.published_at,
 					url: release.html_url,
+					notes: release.body || "",
 					catalog,
 					assets: Object.fromEntries(release.assets.map((asset) =>
 						[asset.name, { size: asset.size, url: asset.browser_download_url }])),
@@ -149,7 +162,11 @@ export function initBuilds({ repo, mirror, loadFirmware, chooseBuild, installing
 					mirrored: entry.path,
 				}));
 			}
-			releases.sort((a, b) => String(b.published).localeCompare(String(a.published)));
+			// Newest build first: a preview rebuilt today goes above last week's release.
+			const time = (release) => String(release.catalog.built || release.published || "");
+
+			releases.sort((a, b) => time(b).localeCompare(time(a)) ||
+				String(b.published).localeCompare(String(a.published)));
 			message(releases.length ? "" : "No builds have been published yet.");
 		} catch (err) {
 			releases = releases || [];
@@ -194,23 +211,18 @@ export function initBuilds({ repo, mirror, loadFirmware, chooseBuild, installing
 			if (release.prerelease && !showPreview) {
 				continue;
 			}
-			const group = document.createElement("div");
-			const head = document.createElement("div");
+			const group = document.createElement("details");
+			const head = document.createElement("summary");
+			const key = `${release.tag}/${release.catalog.commit}`;
 			const title = document.createElement("strong");
 			const meta = document.createElement("span");
-			const link = document.createElement("a");
 
 			group.className = "build-release";
-			head.className = "row spread";
+			head.className = "row spread build-summary";
 			title.textContent = `${release.prerelease ? "Preview " : ""}${release.catalog.version}`;
 			meta.className = "note";
 			meta.textContent = [when(release.catalog.built || release.published),
 					    String(release.catalog.commit).slice(0, 7)].filter(Boolean).join(" · ");
-			link.href = release.url;
-			link.target = "_blank";
-			link.rel = "noopener";
-			link.textContent = "Release notes";
-			link.className = "note";
 			const left = document.createElement("div");
 
 			left.className = "row";
@@ -222,12 +234,33 @@ export function initBuilds({ repo, mirror, loadFirmware, chooseBuild, installing
 				badge.textContent = "Preview";
 				left.append(badge);
 			}
-			head.append(left, link);
-			group.append(head);
+			head.append(left);
+			group.append(head, notesPanel(release));
 
 			for (const variant of release.catalog.variants) {
 				group.append(variantRow(release, variant, chosen));
 			}
+			if (!firstShown) {
+				firstShown = true;
+				opened.add(key);
+			}
+			if (opened.has(key)) {
+				// Opened here, not by the user: no scrolling for it.
+				group.dataset.quiet = "1";
+				group.open = true;
+			}
+			group.addEventListener("toggle", () => {
+				if (group.dataset.quiet) {
+					delete group.dataset.quiet;
+					return;
+				}
+				if (group.open) {
+					opened.add(key);
+					group.scrollIntoView({ block: "start", behavior: "smooth" });
+				} else {
+					opened.delete(key);
+				}
+			});
 			ui.list.append(group);
 		}
 		if (releases && !ui.list.children.length) {
@@ -239,6 +272,41 @@ export function initBuilds({ repo, mirror, loadFirmware, chooseBuild, installing
 			ui.list.append(empty);
 		}
 		ui.chosen.hidden = !chosen;
+	}
+
+	/** The release's notes, in a panel of their own that scrolls, and larger in the viewer. */
+	function notesPanel(release) {
+		const panel = document.createElement("div");
+		const head = document.createElement("div");
+		const label = document.createElement("span");
+		const expand = document.createElement("button");
+		const body = document.createElement("div");
+		const title = `${release.prerelease ? "Preview " : ""}${release.catalog.version} release notes`;
+		// Made from escaped text, see notes.js.
+		const html = renderNotes(release.notes);
+
+		panel.className = "build-notes";
+		head.className = "row build-notes-head";
+		label.className = "grow";
+		label.textContent = "Release notes";
+		expand.type = "button";
+		expand.className = "icon";
+		expand.title = "Show larger";
+		expand.setAttribute("aria-label", `Show the ${title} larger`);
+		expand.innerHTML = EXPAND_ICON;
+		expand.addEventListener("click", () => {
+			ui.viewerTitle.textContent = title;
+			ui.viewerBody.innerHTML = html;
+			ui.viewerBody.scrollTop = 0;
+			ui.viewer.showModal();
+		});
+		head.append(label, expand);
+		body.className = "build-notes-body";
+		body.tabIndex = 0; // scrolls from the keyboard
+		body.setAttribute("aria-label", title);
+		body.innerHTML = html;
+		panel.append(head, body);
+		return panel;
 	}
 
 	function variantRow(release, variant, chosen) {

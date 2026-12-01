@@ -21,15 +21,28 @@ import { ask } from "./dialog.js";
 const STORE_KEY = "cato-roles";
 // With the built-in role these tabs are active without a board too: setting up
 // roles needs none, the Mic tab plays, saves and loads recordings without
-// one, and the Builds tab lists the catalog (a board in USB mode is upgraded
+// one, and the History tab lists the catalog (a board in USB mode is upgraded
 // without connecting). Upgrade is not: it waits for Connect.
-const FULL_OFFLINE = ["roles", "mic", "builds"];
+const FULL_OFFLINE = ["roles", "mic", "history", "help"];
 const FULL = "full"; // the built-in role's id
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
 const CONTROLS = "button, input, select, textarea";
 const NAME_MAX = 30;
 
 const $ = (id) => document.getElementById(id);
+
+// Tabs that were renamed: what roles kept for them under the old name holds.
+const RENAMED = { builds: "history" };
+
+function renamed(byTab) {
+	for (const [old, name] of Object.entries(RENAMED)) {
+		if (old in byTab && !(name in byTab)) {
+			byTab[name] = byTab[old];
+		}
+		delete byTab[old];
+	}
+	return byTab;
+}
 
 function load() {
 	let stored = {};
@@ -46,8 +59,8 @@ function load() {
 		.map((role) => ({
 			id: role.id,
 			name: role.name,
-			tabs: { ...role.tabs },
-			connectedOnly: role.connectedOnly && typeof role.connectedOnly === "object" ? { ...role.connectedOnly } : {},
+			tabs: renamed({ ...role.tabs }),
+			connectedOnly: renamed(role.connectedOnly && typeof role.connectedOnly === "object" ? { ...role.connectedOnly } : {}),
 			console: Boolean(role.console),
 		}));
 
