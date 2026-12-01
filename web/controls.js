@@ -247,7 +247,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 			$(`gyro-${axis}`).textContent = reading.gyro[i].toFixed(2);
 		});
 		$("imu-temp").textContent = reading.temp === null ? "–" : reading.temp.toFixed(1);
-		$("imu-face").textContent = reading.face ?? "–";
 	}
 
 	// Readings are live while the card is open: read again and again, kept out

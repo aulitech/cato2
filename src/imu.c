@@ -12,7 +12,8 @@
  * On top of whatever configuration is applied, the chip's 6D orientation
  * detection is kept on: it tells which of the six axis directions points up
  * (within 30 degrees), and raises INT1 when that changes. The position is
- * read then, and only then, and is what imu_6d_face() gives (see app.h).
+ * read then, and only then, is what imu_6d_face() gives (see app.h), and is
+ * passed on at once with hid_6d_changed().
  */
 
 #include <stdlib.h>
@@ -223,6 +224,7 @@ static K_WORK_DELAYABLE_DEFINE(d6d_work, d6d_read);
 
 static void d6d_read(struct k_work *work)
 {
+	bool changed = false;
 	uint8_t source;
 
 	k_mutex_lock(&d6d_lock, K_FOREVER);
@@ -230,9 +232,7 @@ static void d6d_read(struct k_work *work)
 		if (reg_read(REG_D6D_SRC, &source) == 0) {
 			uint8_t bits = source & D6D_SRC_POSITION;
 
-			if (atomic_set(&d6d_bits, bits) != bits) {
-				LOG_DBG("6D position 0x%02x", bits);
-			}
+			changed = atomic_set(&d6d_bits, bits) != bits;
 			(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_LEVEL_ACTIVE);
 		} else {
 			/* INT1 stays high until the read works: not on again yet. */
@@ -240,6 +240,11 @@ static void d6d_read(struct k_work *work)
 		}
 	}
 	k_mutex_unlock(&d6d_lock);
+
+	if (changed) {
+		LOG_DBG("6D position %s", imu_face_name(imu_6d_face()));
+		hid_6d_changed();
+	}
 }
 
 static void on_int1(const struct device *port, struct gpio_callback *callback, uint32_t pins)

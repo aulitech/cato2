@@ -78,6 +78,12 @@ enum imu_face {
 };
 
 int imu_6d_face(void);
+
+/*
+ * hid.c: the 6D position has changed: tell the hosts (HID input report 6) and
+ * the orientation service's subscribers (the web app) now. Any context.
+ */
+void hid_6d_changed(void);
 /* The chip's position bits as read (D6D_SRC: ZH ZL YH YL XH XL). */
 uint8_t imu_6d_bits(void);
 /* "+z up" and the like; "none" for IMU_FACE_UNKNOWN. */

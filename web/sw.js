@@ -17,6 +17,7 @@ const FILES = [
 	"console.html",
 	"controls.js",
 	"dialog.js",
+	"face.js",
 	"files.js",
 	"layout.js",
 	"menu.js",

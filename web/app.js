@@ -7,6 +7,7 @@ import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation, ORIENTATION_SERVICE, ORIENTATION_VALUE } from "./orientation.js";
 import { initBattery } from "./battery.js";
+import { initFace } from "./face.js";
 import { ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
@@ -288,6 +289,7 @@ const shell = new ShellRunner({
 });
 
 const battery = initBattery();
+const face = initFace();
 const orientation = initOrientation({
 	setForward: (axis) => controls.setForward(axis),
 });
@@ -396,16 +398,18 @@ async function openServices() {
 	await state.smpChar.startNotifications();
 
 	// Not in older firmware: the viewer then says so.
+	let orientationService = null;
 	let orientationValue = null;
 
 	try {
-		const service = await server.getPrimaryService(ORIENTATION_SERVICE);
-
-		orientationValue = await service.getCharacteristic(ORIENTATION_VALUE);
+		orientationService = await server.getPrimaryService(ORIENTATION_SERVICE);
+		orientationValue = await orientationService.getCharacteristic(ORIENTATION_VALUE);
 	} catch {
 		// no orientation stream
 	}
 	orientation.setSource(orientationValue, true);
+	// Not awaited: shown when the board answers, and whenever it changes.
+	face.setSource(orientationService);
 	// Not awaited: the gauge fills in when the board answers.
 	battery.setSource(server);
 
@@ -659,6 +663,7 @@ function onDisconnected() {
 
 	state.userDisconnect = false;
 	orientation.setSource(null);
+	face.setSource(null);
 	queueMicrotask(showFirmwareStatus);
 	state.nusRx = null;
 	state.smpChar = null;

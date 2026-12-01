@@ -1,17 +1,18 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Bluetooth HID (HID over GATT) with five input reports, in two HID services
- * because a service's report map is limited to 512 bytes: mouse and keyboard
- * in one, the three sensors in the other.
+ * Bluetooth HID (HID over GATT) with six reports, in two HID services because
+ * a service's report map is limited to 512 bytes: mouse, keyboard and the 6D
+ * position in one, the three sensors in the other.
  *
  *   1  mouse          5 buttons, relative X/Y (16 bit), wheel
  *   2  keyboard       modifiers and six keys, plus the LED output report
  *   3  accelerometer  HID Sensor "Accelerometer 3D", X/Y/Z in mg
  *   4  gyroscope      HID Sensor "Gyrometer 3D", X/Y/Z in 0.1 deg/s
  *   5  orientation    HID Sensor "Device Orientation", quaternion x/y/z/w
- *   6  6D position     feature report only (vendor-defined): which way up
- *                     the board is, from the IMU's 6D detection (imu.c)
+ *   6  6D position     vendor-defined: which way up the board is, from the
+ *                     IMU's 6D detection (imu.c). An input report sent the
+ *                     moment it changes, and a feature report to read it
  *
  * Every report is off until it is enabled with "hid enable"; the choice is
  * kept across resets. The mouse and keyboard reports are driven from the "hid"
@@ -23,8 +24,8 @@
  *
  * The orientation is also available outside HID, as a notification on a small
  * service of its own, which is what the web app's orientation viewer reads,
- * with the 6D position after it: browsers keep web pages away from HID over
- * GATT altogether.
+ * and so is the 6D position, notified when it changes: browsers keep web
+ * pages away from HID over GATT altogether.
  *
  * With "hid air on" the board is also an air mouse: turning it moves the
  * pointer. The gyroscope's turn rates are sent as mouse movement, 100 times a
@@ -74,7 +75,7 @@ enum {
 #define KEYBOARD_LED_LEN       1
 #define SENSOR3_REPORT_LEN     8 /* state, event, 3 x int16 */
 #define ORIENTATION_REPORT_LEN 10 /* state, event, 4 x int16 */
-#define D6D_FEATURE_LEN        2 /* enum imu_face, then the chip's position bits */
+#define D6D_REPORT_LEN         2 /* enum imu_face, then the chip's position bits */
 
 /*
  * Sensor property (feature) report: connection type, reporting state, power
@@ -253,6 +254,34 @@ static const uint8_t pointer_report_map[] = {
 	0x95, 0x06,             /*   Report Count (6) */
 	0x81, 0x00,             /*   Input (Data, Array) */
 	0xC0,                   /* End Collection */
+
+	/*
+	 * Which way up the board is: sent as an input report the moment it
+	 * changes, and readable as a feature report at any time. Its own
+	 * application collection, so that mouse, keyboard and sensor drivers,
+	 * which do not know it, leave it alone. In this service's map because
+	 * the sensor service's is near its 512 bytes.
+	 */
+	0x06, 0x00, 0xFF,       /* Usage Page (Vendor Defined 0xFF00) */
+	0x09, 0x01,             /* Usage (Cato orientation) */
+	0xA1, 0x01,             /* Collection (Application) */
+	0x85, REPORT_ID_6D,     /*   Report ID */
+	0x15, 0x00,             /*   Logical Minimum (0) */
+	0x75, 0x08,             /*   Report Size (8) */
+	0x95, 0x01,             /*   Report Count (1) */
+	0x09, 0x02,             /*   Usage (6D position: 0 none, 1 +X up, 2 -X up, ... 6 -Z up) */
+	0x25, 0x06,             /*   Logical Maximum (6) */
+	0x81, 0x02,             /*   Input (Data, Variable, Absolute) */
+	0x09, 0x03,             /*   Usage (6D position bits: ZH ZL YH YL XH XL) */
+	0x25, 0x3F,             /*   Logical Maximum (63) */
+	0x81, 0x02,             /*   Input (Data, Variable, Absolute) */
+	0x09, 0x02,             /*   Usage (6D position) */
+	0x25, 0x06,             /*   Logical Maximum (6) */
+	0xB1, 0x03,             /*   Feature (Constant, Variable, Absolute): read only */
+	0x09, 0x03,             /*   Usage (6D position bits) */
+	0x25, 0x3F,             /*   Logical Maximum (63) */
+	0xB1, 0x03,             /*   Feature (Constant, Variable, Absolute): read only */
+	0xC0,                   /* End Collection */
 };
 
 /* Report map of the sensor service. */
@@ -305,26 +334,6 @@ static const uint8_t sensor_report_map[] = {
 	0xC0,                   /*   End Collection */
 
 	0xC0,                   /* End Collection */
-
-	/*
-	 * Which way up the board is, as a feature report a host reads when it
-	 * wants to: its own application collection, so that sensor drivers,
-	 * which do not know it, leave it alone.
-	 */
-	0x06, 0x00, 0xFF,       /* Usage Page (Vendor Defined 0xFF00) */
-	0x09, 0x01,             /* Usage (Cato orientation) */
-	0xA1, 0x01,             /* Collection (Application) */
-	0x85, REPORT_ID_6D,     /*   Report ID */
-	0x09, 0x02,             /*   Usage (6D position: 0 none, 1 +X up, 2 -X up, ... 6 -Z up) */
-	0x15, 0x00,             /*   Logical Minimum (0) */
-	0x25, 0x06,             /*   Logical Maximum (6) */
-	0x75, 0x08,             /*   Report Size (8) */
-	0x95, 0x01,             /*   Report Count (1) */
-	0xB1, 0x03,             /*   Feature (Constant, Variable, Absolute): read only */
-	0x09, 0x03,             /*   Usage (6D position bits: ZH ZL YH YL XH XL) */
-	0x25, 0x3F,             /*   Logical Maximum (63) */
-	0xB1, 0x03,             /*   Feature (Constant, Variable, Absolute): read only */
-	0xC0,                   /* End Collection */
 };
 
 BUILD_ASSERT(sizeof(pointer_report_map) <= 512 && sizeof(sensor_report_map) <= 512,
@@ -333,9 +342,13 @@ BUILD_ASSERT(sizeof(pointer_report_map) <= 512 && sizeof(sensor_report_map) <= 5
 /* Bytes of the mouse report that are relative (movement and wheel). */
 static const uint8_t mouse_relative_mask[] = { 0x3E };
 
-BT_HIDS_DEF(pointer_hids, MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN, KEYBOARD_LED_LEN);
+BT_HIDS_DEF(pointer_hids, MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN, D6D_REPORT_LEN,
+	    KEYBOARD_LED_LEN, D6D_REPORT_LEN);
+
+/* The 6D input report's place among the mouse and keyboard service's input reports. */
+#define D6D_INPUT_INDEX 2
 BT_HIDS_DEF(sensor_hids, SENSOR3_REPORT_LEN, SENSOR3_REPORT_LEN, ORIENTATION_REPORT_LEN,
-	    SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN, D6D_FEATURE_LEN);
+	    SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN);
 
 /* Which service each input report belongs to, and its position there. */
 static const struct {
@@ -624,7 +637,7 @@ static void on_orientation_feature(struct bt_hids_rep *rep, struct bt_conn *conn
 /* The 6D position, read only: a write is ignored. */
 static void on_6d_feature(struct bt_hids_rep *rep, struct bt_conn *conn, bool write)
 {
-	if (write || rep->size < D6D_FEATURE_LEN) {
+	if (write || rep->size < D6D_REPORT_LEN) {
 		return;
 	}
 	rep->data[0] = (uint8_t)imu_6d_face();
@@ -653,12 +666,19 @@ int hid_init(void)
 	in[1].id = REPORT_ID_KEYBOARD;
 	in[1].size = KEYBOARD_REPORT_LEN;
 	in[1].handler_ext = on_subscription;
-	pointer.inp_rep_group_init.cnt = 2;
+	in[D6D_INPUT_INDEX].id = REPORT_ID_6D;
+	in[D6D_INPUT_INDEX].size = D6D_REPORT_LEN;
+	pointer.inp_rep_group_init.cnt = 3;
 
 	pointer.outp_rep_group_init.reports[0].id = REPORT_ID_KEYBOARD;
 	pointer.outp_rep_group_init.reports[0].size = KEYBOARD_LED_LEN;
 	pointer.outp_rep_group_init.reports[0].handler = on_keyboard_leds;
 	pointer.outp_rep_group_init.cnt = 1;
+
+	pointer.feat_rep_group_init.reports[0].id = REPORT_ID_6D;
+	pointer.feat_rep_group_init.reports[0].size = D6D_REPORT_LEN;
+	pointer.feat_rep_group_init.reports[0].handler = on_6d_feature;
+	pointer.feat_rep_group_init.cnt = 1;
 
 	err = peers_init();
 	if (err) {
@@ -692,10 +712,7 @@ int hid_init(void)
 	sensors.feat_rep_group_init.reports[0].handler = on_accel_feature;
 	sensors.feat_rep_group_init.reports[1].handler = on_gyro_feature;
 	sensors.feat_rep_group_init.reports[2].handler = on_orientation_feature;
-	sensors.feat_rep_group_init.reports[3].id = REPORT_ID_6D;
-	sensors.feat_rep_group_init.reports[3].size = D6D_FEATURE_LEN;
-	sensors.feat_rep_group_init.reports[3].handler = on_6d_feature;
-	sensors.feat_rep_group_init.cnt = 4;
+	sensors.feat_rep_group_init.cnt = 3;
 
 	return bt_hids_init(&sensor_hids, &sensors);
 }
@@ -858,15 +875,17 @@ static void send_sensor_reports(struct bt_conn *conn, const struct hid_profile *
 /*
  * The fused orientation for applications that are not HID hosts, such as the
  * web app's viewer: one characteristic that notifies the quaternion x, y, z,
- * w (board to room, each scaled by 10000, little endian), then the 6D
- * position (one byte, enum imu_face), 50 times a second while anybody is
- * subscribed. Like the rest, only on an encrypted link. Firmware before the
- * 6D byte sent the first 8 bytes only.
+ * w (board to room, each scaled by 10000, little endian) 50 times a second
+ * while anybody is subscribed. A second one holds the 6D position as in HID
+ * report 6 (enum imu_face, then the chip's bits): read it, and it notifies
+ * the moment the position changes. Like the rest, only on an encrypted link.
  */
 #define UUID_ORIENTATION_SERVICE BT_UUID_DECLARE_128( \
 	BT_UUID_128_ENCODE(0x7c3b0001, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
 #define UUID_ORIENTATION_VALUE BT_UUID_DECLARE_128( \
 	BT_UUID_128_ENCODE(0x7c3b0002, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
+#define UUID_ORIENTATION_6D BT_UUID_DECLARE_128( \
+	BT_UUID_128_ENCODE(0x7c3b0003, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
 
 #define ORIENTATION_STREAM_HZ 50
 
@@ -877,22 +896,80 @@ static void on_stream_subscription(const struct bt_gatt_attr *attr, uint16_t val
 	atomic_set(&stream_wanted, value == BT_GATT_CCC_NOTIFY);
 }
 
+static void d6d_value(uint8_t value[D6D_REPORT_LEN])
+{
+	value[0] = (uint8_t)imu_6d_face();
+	value[1] = imu_6d_bits();
+}
+
+static ssize_t read_6d(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
+		       uint16_t len, uint16_t offset)
+{
+	uint8_t value[D6D_REPORT_LEN];
+
+	d6d_value(value);
+	return bt_gatt_attr_read(conn, attr, buf, len, offset, value, sizeof(value));
+}
+
 BT_GATT_SERVICE_DEFINE(orientation_service,
 	BT_GATT_PRIMARY_SERVICE(UUID_ORIENTATION_SERVICE),
 	BT_GATT_CHARACTERISTIC(UUID_ORIENTATION_VALUE, BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_NONE,
 			       NULL, NULL, NULL),
 	BT_GATT_CCC(on_stream_subscription, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
+	BT_GATT_CHARACTERISTIC(UUID_ORIENTATION_6D, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+			       BT_GATT_PERM_READ_ENCRYPT, read_6d, NULL, NULL),
+	BT_GATT_CCC(NULL, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
 );
+
+/* The 6D characteristic's declaration, as bt_gatt_notify() takes it. */
+#define D6D_ATTR (&orientation_service.attrs[4])
+
+/*
+ * A change of the 6D position goes out from a work item: hid_6d_changed() may
+ * be called from anywhere, and sending may find no buffer free. Then it is
+ * tried again shortly, with the position as it is by then, so that a change
+ * is never lost. A host or page that had it already is sent it again, which
+ * does no harm.
+ */
+#define D6D_RETRY_MS 20
+
+static void d6d_send(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(d6d_send_work, d6d_send);
+
+static bool out_of_buffers(int err)
+{
+	return err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN;
+}
+
+static void d6d_send(struct k_work *work)
+{
+	uint8_t value[D6D_REPORT_LEN];
+	int gatt_err;
+	int hid_err;
+
+	d6d_value(value);
+	/* To every subscriber; nobody subscribed is not an error. */
+	gatt_err = bt_gatt_notify(NULL, D6D_ATTR, value, sizeof(value));
+	hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value, sizeof(value),
+				       NULL);
+	if (out_of_buffers(gatt_err) || out_of_buffers(hid_err)) {
+		k_work_reschedule(&d6d_send_work, K_MSEC(D6D_RETRY_MS));
+	}
+}
+
+void hid_6d_changed(void)
+{
+	k_work_reschedule(&d6d_send_work, K_NO_WAIT);
+}
 
 static void send_orientation_stream(void)
 {
 	const float quaternion[4] = { q.x, q.y, q.z, q.w };
-	uint8_t value[9];
+	uint8_t value[8];
 
 	for (int i = 0; i < 4; i++) {
 		sys_put_le16(to_int16(quaternion[i] * 10000.0f), &value[2 * i]);
 	}
-	value[8] = (uint8_t)imu_6d_face();
 	/* To every subscriber. Dropped if the link is busy: the next one follows. */
 	(void)bt_gatt_notify(NULL, &orientation_service.attrs[1], value, sizeof(value));
 }

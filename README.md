@@ -203,10 +203,14 @@ position then and only then, plus once a quarter second after start-up, since
 the chip interrupts only on a change. Between positions it keeps none
 (`6d    none`); it moves to a new one as soon as another axis points up. INT1
 is latched and taken as a level, and is handed back to the motion wake-up
-before the board sleeps. The position is in `imu read`, the HID feature
-report 6, and the orientation stream, and MyCato shows it as **Up** in the IMU
-tab and the Orientation panel. It needs the accelerometer running: with its
-rate set to 0 the position stays as it was.
+before the board sleeps. Nothing polls it: a change goes out at once, as HID
+input report 6 to the hosts and as a notification of the orientation
+service's 6D characteristic, which is how MyCato shows it as **Up** in the IMU
+tab and the Orientation panel the moment it changes. A notification that finds
+no free buffer is sent again 20 ms later, with the position as it is then, so
+a change is not lost. It can also be read at any time: HID feature report 6,
+the characteristic, or `imu read`. It needs the accelerometer running: with
+its rate set to 0 the position stays as it was.
 
 ```
 Cato_1A2B:~$ imu
@@ -287,7 +291,7 @@ two more devices can still connect for the console and OTA.
 | 3 Accelerometer | HID Sensor *Accelerometer 3D*: X, Y, Z in thousandths of a g |
 | 4 Gyroscope | HID Sensor *Gyrometer 3D*: X, Y, Z in tenths of a degree per second |
 | 5 Orientation | HID Sensor *Device Orientation*: quaternion x, y, z, w, scaled by 10000 |
-| 6 6D position | feature report only, vendor-defined (usage page `0xFF00`), read only: the 6D position (0 none, 1 +X up, 2 −X up, 3 +Y up, 4 −Y up, 5 +Z up, 6 −Z up), then the chip's position bits (`D6D_SRC`: ZH ZL YH YL XH XL) |
+| 6 6D position | vendor-defined (usage page `0xFF00`), in the mouse and keyboard service: the 6D position (0 none, 1 +X up, 2 −X up, 3 +Y up, 4 −Y up, 5 +Z up, 6 −Z up), then the chip's position bits (`D6D_SRC`: ZH ZL YH YL XH XL). An input report sent when the position changes, to every host subscribed, whatever `hid enable` says; and a read-only feature report |
 
 **The settings are kept for each paired device separately**: which reports it
 is sent, how often the sensor ones, and how the air mouse behaves for it. One
@@ -375,17 +379,19 @@ the pointer creeps. Buttons and the wheel still come from `hid mouse`.
 
 **Orientation stream.** The fused orientation is also notified outside HID,
 for applications that are not HID hosts: service
-`7c3b0001-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic `7c3b0002-…`, nine
-bytes: the quaternion x, y, z, w (board to room, Z up) as little-endian
-16-bit integers scaled by 10000, then the 6D position as in HID report 6, 50
-times a second while anything is subscribed. Firmware before 0.6.1 sends the
-first eight only. Browsers keep web pages away from HID over GATT, so this is
-how MyCato gets the 6D position too. It needs a paired link like everything else, and does not depend
+`7c3b0001-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic `7c3b0002-…`, eight
+bytes holding the quaternion x, y, z, w (board to room, Z up) as little-endian
+16-bit integers scaled by 10000, 50 times a second while anything is
+subscribed. Characteristic `7c3b0003-…` holds the 6D position, the two bytes
+of HID report 6: it can be read, and notifies the moment the position
+changes. Browsers keep web pages away from HID over GATT, so this is how
+MyCato gets it. It needs a paired link like everything else, and does not depend
 on which HID reports are enabled. The web app's **Orientation** panel uses it
 to draw the board turning in 3D.
 
 **Two HID services.** A HID over GATT report map is limited to 512 bytes, so
-the mouse and keyboard are one HID service and the three sensors another.
+the mouse, the keyboard and the 6D position are one HID service and the
+three sensors another (whose map has too little room left for the 6D report).
 
 **Sensor reports.** Each starts with the standard sensor state and event
 bytes. Each sensor also has the HID Sensor property (feature) report that

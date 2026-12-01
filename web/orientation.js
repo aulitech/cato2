@@ -33,23 +33,6 @@ export function decodeQuaternion(view) {
 	return norm > 0.5 ? q.map((value) => value / norm) : null;
 }
 
-/**
- * Which way up the board is, from the IMU's 6D detection: the byte after the
- * quaternion (firmware 0.6.1 on). 0 is between positions; null if the
- * firmware does not send it.
- */
-export const FACE_NAMES = ["Between", "+X up", "−X up", "+Y up", "−Y up", "+Z up", "−Z up"];
-
-export function decodeFace(view) {
-	if (view.byteLength < 9) {
-		return null;
-	}
-
-	const face = view.getUint8(8);
-
-	return face < FACE_NAMES.length ? face : 0;
-}
-
 /** Heading: the turn about the vertical, in radians. */
 export function yawOf([x, y, z, w]) {
 	return Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
@@ -158,7 +141,7 @@ const SCREEN_SPOTS = {
  *
  * @param setForward  (axis) => void, asks for the screen to be moved to the
  *                    side of the board that axis points out of
- * @returns { sample(q, face), setState({ live, supported, forward }), setNote(text) }
+ * @returns { sample(q), setState({ live, supported, forward }), setNote(text) }
  */
 function initOrientationView({ setForward }) {
 	const model = $("orientation-model");
@@ -277,14 +260,9 @@ function initOrientationView({ setForward }) {
 	showNote();
 
 	return {
-		/**
-		 * Call with each orientation the board sends: a quaternion x, y, z, w,
-		 * and the 6D position (decodeFace), null if the firmware has none.
-		 */
-		sample(q, face = null) {
+		/** Call with each orientation the board sends: a quaternion x, y, z, w. */
+		sample(q) {
 			const now = performance.now();
-
-			$("orientation-face").textContent = face === null ? "–" : FACE_NAMES[face];
 
 			latest = q;
 			count++;
@@ -310,7 +288,6 @@ function initOrientationView({ setForward }) {
 				count = 0;
 				countSince = performance.now();
 				$("orientation-rate").textContent = "";
-				$("orientation-face").textContent = "–";
 			}
 			live = Boolean(state.live);
 			supported = state.supported !== false;
@@ -383,7 +360,7 @@ export function initOrientation({ setForward }) {
 		const q = decodeQuaternion(event.target.value);
 
 		if (q && open) {
-			view.sample(q, decodeFace(event.target.value));
+			view.sample(q);
 		}
 	}
 
