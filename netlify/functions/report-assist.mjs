@@ -21,7 +21,7 @@ Cato is a small wearable Bluetooth device (a Seeed XIAO nRF52840 Sense board wit
 
 You are given the user's description: a transcript of what they said (speech recognition, so expect misheard words) and/or what they typed, their answers to earlier questions, the draft as they last edited it, a summary of their setup, the end of the console log, and possibly screenshots.
 
-Draft the report with the issue_draft tool:
+Always answer by calling the issue_draft tool, exactly once, and with nothing else. Draft the report with it:
 - Keep to what the user said and what the setup, log and screenshots show. Never invent steps, versions or symptoms. Where something is unknown, ask rather than guess.
 - Fix transcription mistakes when the meaning is clear (e.g. "my cattle" is "MyCato", "cater" is "Cato").
 - "description" is the user's own account, tidied: their words and voice, first person, without filler, nothing added.
@@ -49,6 +49,24 @@ const TOOL = {
 		required: ["kind", "title", "summary", "description", "steps", "expected", "actual", "areas", "questions", "ready"],
 	},
 };
+
+/** A draft Claude wrote out as JSON instead of calling the tool, or null. */
+function draftFromText(content) {
+	const written = (content || []).filter((block) => block.type === "text").map((block) => block.text).join("\n");
+	const start = written.indexOf("{");
+	const end = written.lastIndexOf("}");
+
+	if (start < 0 || end <= start) {
+		return null;
+	}
+	try {
+		const draft = JSON.parse(written.slice(start, end + 1));
+
+		return typeof draft.title === "string" && typeof draft.summary === "string" ? draft : null;
+	} catch {
+		return null;
+	}
+}
 
 const text = (value, max = MAX_TEXT) => (typeof value === "string" ? value.slice(0, max) : "");
 
@@ -83,7 +101,9 @@ export default handle(async (req) => {
 		max_tokens: 2000,
 		system: SYSTEM,
 		tools: [TOOL],
-		tool_choice: { type: "tool", name: TOOL.name },
+		// Claude Opus 5.5 takes no forced tool choice ("tool" or "any"): it is
+		// asked to use the tool, and a draft written out as JSON is taken too.
+		tool_choice: { type: "auto" },
 		messages: [{
 			role: "user",
 			content: [
@@ -94,7 +114,8 @@ export default handle(async (req) => {
 		// An opaque id, not the login: for Anthropic's abuse checks only.
 		metadata: { user_id: createHash("sha256").update(`mycato:${user.login}`).digest("hex").slice(0, 32) },
 	});
-	const draft = reply.content?.find((block) => block.type === "tool_use")?.input;
+	const draft = reply.content?.find((block) => block.type === "tool_use" && block.name === TOOL.name)?.input ||
+		draftFromText(reply.content);
 
 	if (!draft) {
 		throw new HttpError(502, "Claude did not return a draft. Try again.");
