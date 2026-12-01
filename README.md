@@ -695,8 +695,8 @@ Help.
 Upgrade waits for **Connect**, unless it has its dot: a board in USB mode or a
 legacy Cato has been found, and the tab can be opened to upgrade it. If the
 dot goes while the tab is showing, it stays open until another is chosen. The Orientation
-view is not a tab: **Orientation** in the top row, there while a board is
-connected, shows it in a translucent
+view is not a tab: the **Orientation** button in the top row (a cube), there
+while a board is connected, shows it in a translucent
 panel that floats over the page and stays on top of it. Drag the panel by its
 heading and size it by its corner; both are remembered. The board streams its
 orientation only while the panel is showing.
@@ -712,8 +712,8 @@ only: anyone can choose another role in Settings, a role with the console can
 type any command, and the board itself knows nothing of them.
 
 The console is a drawer: the buttons in its heading dock it left, at the
-bottom or right, open it in a window of its own, or hide it. **Console** at
-the top of the page brings it back, and the bar between drawer and tabs
+bottom or right, open it in a window of its own, or hide it. The **Console**
+button at the top of the page (a small screen with a prompt) brings it back, and the bar between drawer and tabs
 resizes it. In a narrow window the drawer is always at the bottom. The order
 of the tabs, the tab showing and the place and size of the drawer are
 remembered in the browser.
@@ -721,8 +721,10 @@ remembered in the browser.
 The menu at the right end of the top row opens **Settings** (light or dark
 appearance, console text size, Developer mode, the role in use, resetting the
 arrangement, forgetting USB drives, and the **Account** signed in for
-reports), the **User guide** and **About**, which shows the app's version,
-the board's firmware version and the latest published one.
+reports), the **User guide**, **About**, which shows the app's version,
+the board's firmware version and the latest published one, and **Privacy**,
+the privacy policy (`web/privacy.html`). That is a link in the page's own
+HTML, as Google's sign-in asks the home page to link its privacy policy.
 
 The **User guide** is `web/guide.md`: plain English, an overview and a section
 for each tab, for the people who use a Cato rather than for developers. The
@@ -958,9 +960,16 @@ Sending (and Claude) needs the user signed in, under **Settings › Account**,
 with GitHub or with Google. MyCato asks GitHub for the login and the verified
 email addresses (scope `user:email`), or Google for the name and the email
 address (`openid email profile`; the address only if Google has verified
-it), and nothing else, and keeps a token signed by the site for 30 days.
-That is what makes the addresses verified ones, and keeps the endpoints from
-being used anonymously. A report from a GitHub account mentions its login;
+it), and nothing else, and keeps a token signed by the site. That is what
+makes the addresses verified ones, and keeps the endpoints from being used
+anonymously. The sign-in lasts until the user signs out: each token is good
+for 30 days, and the page swaps one more than a day old for a new one
+(`/api/auth-refresh`) when it opens, when it comes back into view, every six
+hours, and before calling Claude or sending. The server renews a token of any
+age that it signed, carrying over the name and addresses as they were, so a
+changed address comes in only by signing in again. To sign everyone out,
+change `SESSION_SECRET`, or set `ACCOUNT_NOT_BEFORE` to a date: sign-ins
+from before it are no longer taken. A report from a GitHub account mentions its login;
 one from a Google account gives the name.
 
 ### Setting it up
@@ -983,6 +992,7 @@ them.
 | `GITHUB_ISSUES_TOKEN` | optional: a fine-grained token for `REPORT_REPO` with **Issues** read and write only, so a public code repository's token cannot touch its code |
 | `ANTHROPIC_API_KEY` | Claude |
 | `CLAUDE_MODEL` | optional, `claude-opus-5-5` by default |
+| `ACCOUNT_NOT_BEFORE` | optional, a date such as `2026-12-01T00:00:00Z`: sign-ins from before it are refused and not renewed, so those users sign in again |
 
 MyCato is served at `cng.auli.tech` (from `main`) and `preview.cng.auli.tech`
 (from `preview`). A GitHub OAuth App takes one callback host, so each has its

@@ -8,7 +8,11 @@
 // variables); a function whose part is missing answers 503:
 //
 //   SESSION_SECRET              signs sign-in state and account tokens: 32+
-//                               random characters
+//                               random characters. Changing it signs
+//                               everyone out.
+//   ACCOUNT_NOT_BEFORE          optional, a date (2026-12-01T00:00:00Z):
+//                               sign-ins made before it are no longer
+//                               renewed, and their users sign in again
 //   GITHUB_OAUTH_CLIENT_ID      a GitHub OAuth App, for Sign in with GitHub
 //   GITHUB_OAUTH_CLIENT_SECRET  (callback URL: <site>/api/auth-callback)
 //   GOOGLE_OAUTH_CLIENT_ID      a Google OAuth client (web application), for
@@ -108,8 +112,11 @@ export function sign(payload, ttlSeconds) {
 	return `${body}.${b64url(mac(body))}`;
 }
 
-/** The payload of a token this site signed and that has not expired, or null. */
-export function verify(token) {
+/**
+ * The payload of a token this site signed and that has not expired, or null.
+ * allowExpired takes an expired one too: for renewing a sign-in.
+ */
+export function verify(token, { allowExpired = false } = {}) {
 	if (typeof token !== "string" || token.length > 8192 || !env("SESSION_SECRET")) {
 		return null;
 	}
@@ -127,10 +134,21 @@ export function verify(token) {
 	try {
 		const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
 
-		return payload.exp > Date.now() / 1000 ? payload : null;
+		return allowExpired || payload.exp > Date.now() / 1000 ? payload : null;
 	} catch {
 		return null;
 	}
+}
+
+/** An account token's payload if it is one, and its sign-in is not from before ACCOUNT_NOT_BEFORE. */
+function accountPayload(payload) {
+	if (!payload || payload.kind !== "account" || !/^[A-Za-z0-9-]{1,64}$/.test(payload.login || "")) {
+		return null;
+	}
+	const notBefore = Date.parse(env("ACCOUNT_NOT_BEFORE")) / 1000;
+
+	// When the user signed in; a token from before that was recorded, when it was made.
+	return notBefore && (payload.auth ?? payload.iat) < notBefore ? null : payload;
 }
 
 /**
@@ -139,19 +157,37 @@ export function verify(token) {
  */
 export function account(token) {
 	need("SESSION_SECRET");
-	const payload = verify(token);
+	const payload = accountPayload(verify(token));
 
-	if (!payload || payload.kind !== "account" || !/^[A-Za-z0-9-]{1,64}$/.test(payload.login || "")) {
+	if (!payload) {
 		throw new HttpError(401, "Sign in again (Settings › Account).");
 	}
 	return { provider: "github", ...payload };
 }
 
+/**
+ * The sign-in a token holds, to renew: signed by this site, of any age, and
+ * not from before ACCOUNT_NOT_BEFORE; or null. A sign-in is kept until the
+ * user signs out, so an old token is as good as a new one here.
+ */
+export function renewable(token) {
+	need("SESSION_SECRET");
+	return accountPayload(verify(token, { allowExpired: true }));
+}
+
+/**
+ * How long one account token lasts. The page renews it while it is used
+ * (auth-refresh), so the sign-in itself lasts until the user signs out.
+ */
 export const ACCOUNT_TTL = 30 * 24 * 3600;
 
-/** The account token for a user just signed in: only verified addresses go in it. */
-export function accountToken({ provider, login, name, emails }) {
-	return sign({ kind: "account", provider, login, name: name || "", emails }, ACCOUNT_TTL);
+/**
+ * The account token for a user just signed in (auth: now), or renewed (auth:
+ * when they signed in): only verified addresses go in it.
+ */
+export function accountToken({ provider, login, name, emails, auth }) {
+	return sign({ kind: "account", provider, login, name: name || "", emails,
+		      auth: auth ?? Math.floor(Date.now() / 1000) }, ACCOUNT_TTL);
 }
 
 /** Which sign-ins this site has set up. */

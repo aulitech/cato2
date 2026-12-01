@@ -47,7 +47,7 @@ they see your IP address and the requests your browser makes, under their own pr
 receives your name (and, for GitHub, your username) and your email addresses that GitHub or Google has
 verified, and nothing else: not your password, your repositories, your contacts or your files. The access
 GitHub or Google grants is used once, to read those details, and then thrown away.</p>
-<p>Your name and verified addresses are kept in your browser, for 30 days, in a token our server has signed so
+<p>Your name and verified addresses are kept in your browser until you sign out, in a token our server has signed so
 that a report cannot claim addresses you do not have. Our server does not store them. <strong>Sign out</strong>
 under Settings › Account removes them.</p>
 
@@ -94,13 +94,14 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 <ul>
 	<li>Everything travels encrypted (HTTPS), and the Bluetooth link to your Cato is encrypted after pairing.</li>
 	<li>The keys that reach Claude and GitHub stay on our server: the web page never holds them.</li>
-	<li>Your sign-in is a token signed by our server, so it cannot be forged or altered, and it expires after 30 days.</li>
+	<li>Your sign-in is a token signed by our server, so it cannot be forged or altered. Each token is good for 30 days,
+		and MyCato swaps it for a new one while you use it, with the same name and addresses.</li>
 	<li>Email addresses and the files of reports are kept in a private repository that only the team can open.</li>
 </ul>
 
 <h2>How long it is kept</h2>
 <ul>
-	<li>Your sign-in: 30 days in your browser, or until you sign out.</li>
+	<li>Your sign-in: in your browser until you sign out. Our server keeps nothing of it.</li>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
 	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>

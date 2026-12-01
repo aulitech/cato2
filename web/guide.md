@@ -16,7 +16,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** **Connect** links MyCato to your Cato. **Console** shows or hides the Cato's command line. **Orientation** shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide** and **About**.
+- **The top row.** **Connect** links MyCato to your Cato. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
@@ -49,7 +49,7 @@ After you reload the page, press **Connect** again. Some browsers let MyCato fin
 
 **Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, it reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
 
-**Orientation.** Press **Orientation** in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
+**Orientation.** Press the **orientation** button (the cube) in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
 
 ## General tab
 
@@ -213,15 +213,16 @@ Roles are kept in this browser and only shape the page. They do not lock the Cat
 
 The console is the Cato's command line. Everything the tabs do shows here as a command, and you can type commands yourself: type `help` for the list.
 
-The buttons in the console's heading put it on the left, at the bottom or on the right, open it in a window of its own, or hide it. **Console** in the top row brings it back. Drag the bar between the console and the tabs to change its size.
+The buttons in the console's heading put it on the left, at the bottom or on the right, open it in a window of its own, or hide it. The **console** button in the top row (a small screen with a `>` in it) brings it back. Drag the bar between the console and the tabs to change its size.
 
 ## Settings and About
 
 The menu button at the end of the top row opens:
 
-- **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and remembers the sign-in for 30 days; **Sign out** forgets it).
+- **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
 - **User guide**: this guide.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
+- **Privacy**: what MyCato collects, where it goes and who can see it.
 
 ## Common questions
 

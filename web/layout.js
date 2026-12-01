@@ -336,7 +336,10 @@ export function initLayout({ term, sendInput }) {
 		drawer.style.setProperty("--console-side", `${layout.side || 480}px`);
 		drawer.style.setProperty("--console-bottom", `${layout.bottom || 300}px`);
 		toggle.setAttribute("aria-pressed", String(out || layout.open));
-		toggle.textContent = out ? "Console (in its window)" : "Console";
+		// An icon: what it does is in its label, shown on mouseover.
+		toggle.dataset.tip = out ? "The console is in its own window: bring it to the front"
+			: layout.open ? "Hide the console" : "Show the console";
+		toggle.setAttribute("aria-label", out ? "Console, in its own window" : "Console");
 		for (const button of drawer.querySelectorAll("[data-dock]")) {
 			button.setAttribute("aria-pressed", String(button.dataset.dock === layout.dock));
 		}

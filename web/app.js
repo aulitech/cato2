@@ -303,7 +303,7 @@ term.onData(sendInput);
 // Cards and the console drawer; told of all output for the popped-out console.
 const layout = initLayout({ term, sendInput });
 
-// Settings, Help and About, behind the menu in the top row.
+// Settings, the User guide, About and Privacy, behind the menu in the top row.
 initMenu({
 	term,
 	refit: () => fit.fit(),
