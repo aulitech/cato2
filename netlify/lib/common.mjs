@@ -15,11 +15,23 @@
 //   GOOGLE_OAUTH_CLIENT_SECRET  Sign in with Google (redirect URI:
 //                               <site>/api/auth-google-callback)
 //                               Either sign-in, or both, may be set up.
-//   GITHUB_REPORT_TOKEN         a token that may write issues and contents
-//                               to REPORT_REPO (fine-grained: Issues and
-//                               Contents, read and write)
-//   REPORT_REPO                 "owner/name" the reports go to
-//   ANTHROPIC_API_KEY           Claude, which helps write the report
+//   REPORT_REPO                 "owner/name" the reports' issues go to
+//   REPORT_FILES_REPO           "owner/name" their files go to (recordings,
+//                               logs, screenshots), on its "reports" branch;
+//                               REPORT_REPO if not set
+//   GITHUB_REPORT_TOKEN         a token that may write contents to
+//                               REPORT_FILES_REPO (fine-grained: Contents
+//                               read and write) and, with no
+//                               GITHUB_ISSUES_TOKEN, issues to REPORT_REPO
+//   GITHUB_ISSUES_TOKEN         a token that may write issues to REPORT_REPO
+//                               (fine-grained: Issues read and write, and
+//                               nothing else), so that a public code
+//                               repository's token cannot touch its code
+//
+//   A reporter's email addresses never go in the issue: they are kept in the
+//   report's folder of REPORT_FILES_REPO, and only if that repository is private.
+//
+//   ANTHROPIC_API_KEY          Claude, which helps write the report
 //   CLAUDE_MODEL                optional, default claude-opus-5-5
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -211,6 +223,7 @@ export async function github(path, { method = "GET", body, token = env("GITHUB_R
 // The branch of REPORT_REPO that holds reports' files.
 export const BRANCH = "reports";
 
+/** Where the reports' issues go. */
 export function reportRepo() {
 	const repo = env("REPORT_REPO");
 
@@ -218,6 +231,90 @@ export function reportRepo() {
 		throw new HttpError(503, "Reporting is not set up on this site (REPORT_REPO).");
 	}
 	return repo;
+}
+
+/** Where the reports' files go: REPORT_FILES_REPO, or the issues' repository. */
+export function filesRepo() {
+	const repo = env("REPORT_FILES_REPO");
+
+	if (!repo) {
+		return reportRepo();
+	}
+	if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+		throw new HttpError(503, "Reporting is not set up on this site (REPORT_FILES_REPO).");
+	}
+	return repo;
+}
+
+/** The token that makes issues: one for issues alone, or the one for everything. */
+export const issuesToken = () => env("GITHUB_ISSUES_TOKEN") || env("GITHUB_REPORT_TOKEN");
+
+/** Whether a repository is private; unknown (unreadable) counts as private. */
+export async function isPrivateRepo(repo, token) {
+	return (await github(`repos/${repo}`, { token })).data?.private !== false;
+}
+
+/** The folder of a report's files: reports/<login>/<report id>/. */
+export const reportFolder = (login, id) => `reports/${login.toLowerCase()}/${id}/`;
+
+/** The reports branch of repo, made (on its own, with no history) the first time. */
+export async function ensureBranch(repo) {
+	const found = await github(`repos/${repo}/git/ref/heads/${BRANCH}`);
+
+	if (found.ok) {
+		return;
+	}
+	const readme = { path: "README.md", mode: "100644", type: "blob",
+			 content: "# Reports\n\nFiles attached to reports sent from MyCato's Help tab: one folder per report.\n" };
+	let tree = await github(`repos/${repo}/git/trees`, { method: "POST", body: { tree: [readme] } });
+
+	// A repository just made has no commit at all, and GitHub builds no tree
+	// in one ("Git Repository is empty"): give it one first, on its default branch.
+	if (tree.status === 409) {
+		await github(`repos/${repo}/contents/README.md`, {
+			method: "PUT",
+			body: { message: "Reports from MyCato", content: Buffer.from(readme.content).toString("base64") },
+		});
+		tree = await github(`repos/${repo}/git/trees`, { method: "POST", body: { tree: [readme] } });
+	}
+	const commit = tree.ok && await github(`repos/${repo}/git/commits`, {
+		method: "POST", body: { message: "Reports from MyCato", tree: tree.data.sha, parents: [] },
+	});
+	const ref = commit?.ok && await github(`repos/${repo}/git/refs`, {
+		method: "POST", body: { ref: `refs/heads/${BRANCH}`, sha: commit.data.sha },
+	});
+
+	// Made meanwhile by another upload: as good.
+	if (!ref?.ok && !(ref?.status === 422)) {
+		throw new HttpError(502, "The reports could not be stored on GitHub.");
+	}
+}
+
+/**
+ * Stores one file (base64) on the reports branch of repo; true if it is there.
+ * Other reports may be stored at the same moment: GitHub then refuses one of
+ * the commits, which is simply made again.
+ */
+export async function putFile(repo, path, content, message) {
+	let stored;
+
+	for (let attempt = 0; attempt < 4; attempt++) {
+		stored = await github(`repos/${repo}/contents/${path}`, {
+			method: "PUT", body: { message, content, branch: BRANCH },
+		});
+		if (stored.ok || (stored.status !== 409 && stored.status !== 422)) {
+			break;
+		}
+		// Already there: an earlier try that went through, though its answer was lost.
+		if (stored.status === 422 && (await github(`repos/${repo}/contents/${path}?ref=${BRANCH}`)).ok) {
+			return true;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+	}
+	if (!stored.ok) {
+		console.error("store", path, stored.status, JSON.stringify(stored.data));
+	}
+	return stored.ok;
 }
 
 // --------------------------------------------------------------- Claude ---

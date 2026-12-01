@@ -547,13 +547,12 @@ export function initReport({ account, collect }) {
 			ui.emails.append(note);
 			return;
 		}
-		const open = config?.private === false;
 		const head = document.createElement("p");
 
 		head.className = "note";
 		head.textContent = `From ${user.provider === "google" ? user.name || "you" : user.login}. ` +
-			"Your email address, so that the team can write back" +
-			(open ? " (anyone can see it in a public repository):" : ":");
+			"Your email address, so that the team can write back. It is sent privately to the team, " +
+			"never shown in the public report:";
 		ui.emails.append(head);
 		for (const entry of user.emails) {
 			const label = document.createElement("label");
@@ -561,7 +560,7 @@ export function initReport({ account, collect }) {
 
 			box.type = "checkbox";
 			box.value = entry.email;
-			box.checked = entry.primary && !open;
+			box.checked = entry.primary;
 			label.append(box, ` ${entry.email}`);
 			ui.emails.append(label);
 		}
@@ -720,8 +719,16 @@ export function initReport({ account, collect }) {
 		ui.incShots.disabled = !shots.length;
 		ui.send.disabled = sending || Boolean(recording) || !drafted || !user || !config?.submit;
 		if (config?.submit) {
-			ui.where.textContent = `Reports go to ${config.repo} on GitHub` + (config.private === false
-				? ", which is public: anyone can read them. Leave out what you would rather not share."
+			const files = config.filesRepo && config.filesRepo !== config.repo ? `, and the files to ${config.filesRepo}` : "";
+			const issuePublic = config.private === false;
+			const filesPublic = config.filesPrivate === false;
+
+			ui.where.textContent = `Reports go to ${config.repo} on GitHub${files}` + (issuePublic && !filesPublic && files
+				? ". The report is public, so leave out of it what you would rather not share; " +
+				  "the files you include and your email address are kept for the team only."
+				: issuePublic || filesPublic
+				? ". They are public: anyone can read the report and open what you include with it, so " +
+				  "leave out what you would rather not share. Your email address is not kept."
 				: config.private ? ", which is private to the team." : ".");
 		} else {
 			ui.where.textContent = config === null

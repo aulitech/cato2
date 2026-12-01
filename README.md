@@ -949,8 +949,10 @@ them.
 | `SESSION_SECRET` | 32 or more random characters: signs sign-in state and account tokens |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Sign in with GitHub: a GitHub OAuth App (GitHub › Settings › Developer settings), callback URL `https://<site>/api/auth-callback` |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Sign in with Google: an OAuth client ID of type *Web application* (Google Cloud console › APIs & Services › Credentials, with the consent screen's scopes `openid`, `email`, `profile`), authorized redirect URI `https://<site>/api/auth-google-callback` |
-| `REPORT_REPO` | `owner/name` the reports go to |
-| `GITHUB_REPORT_TOKEN` | a fine-grained token for that repository with **Issues** and **Contents** read and write |
+| `REPORT_REPO` | `owner/name` the reports' issues go to |
+| `REPORT_FILES_REPO` | `owner/name` their files and the reporter's email address go to, on its `reports` branch (optional: `REPORT_REPO` if not set) |
+| `GITHUB_REPORT_TOKEN` | a fine-grained token for `REPORT_FILES_REPO` with **Contents** read and write (and **Issues**, if there is no `GITHUB_ISSUES_TOKEN`) |
+| `GITHUB_ISSUES_TOKEN` | optional: a fine-grained token for `REPORT_REPO` with **Issues** read and write only, so a public code repository's token cannot touch its code |
 | `ANTHROPIC_API_KEY` | Claude |
 | `CLAUDE_MODEL` | optional, `claude-opus-5-5` by default |
 
@@ -969,10 +971,13 @@ asks for (Google Auth Platform › Branding › App logo). Google may then ask t
 verify the app's branding before it shows the logo. Both keep the mark inside
 the centre circle, so a round crop loses none of it.
 
-**Use a private repository for `REPORT_REPO`** (for example
-`aulitech/cato2-reports`): reports hold people's voices, email addresses,
-device names and Bluetooth addresses. With a public one, the tab warns that
-anyone can read them and leaves the email addresses unticked.
+**Keep `REPORT_FILES_REPO` private** (the hosted MyCato uses the public
+`aulitech/cato2` for issues and the private `aulitech/cato2-reports` for
+files): recordings, configurations and screenshots hold people's voices,
+device names and Bluetooth addresses. The reporter's email address never goes
+in the issue; it is kept as `contact.json` in the report's folder there, and
+only if that repository is private. The tab tells people which parts are
+public.
 
 ## Published builds: the catalog
 
@@ -1181,9 +1186,9 @@ checks that the board left USB mode to start the legacy firmware.
   can support one.
 - **USB console is open** – anyone with physical access gets the shell,
   including `bonds`, `tv pair`, `factory_reset` and `bootloader`.
-- **Reports** – the Help tab's reports carry voices, email addresses and
-  device details: send them to a private repository (see
-  [Setting it up](#setting-it-up)).
+- **Reports** – the Help tab's issues may be public; their files and the
+  reporter's email address carry voices and device details: keep
+  `REPORT_FILES_REPO` private (see [Setting it up](#setting-it-up)).
 
 ## License
 

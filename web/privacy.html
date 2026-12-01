@@ -67,9 +67,15 @@ see everything before it is sent, and choose what goes with it.</p>
 		you chose to include: the recording, the configuration of the app and the board (which can name your
 		paired devices and their Bluetooth addresses), the console log, screenshots, and the email addresses you
 		ticked. Each can be viewed before sending, and left out.</li>
-	<li><strong>Where it goes.</strong> Reports are kept in a private GitHub repository that only the Auli.Tech team
-		can read, and are used only to answer you and to fix and improve MyCato and the Cato. GitHub hosts them
-		under its <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>.</li>
+	<li><strong>Where it goes.</strong> The report itself is <strong>public</strong>: it becomes an issue in the
+		<a href="https://github.com/aulitech/cato2/issues">aulitech/cato2</a> repository on GitHub, which anyone can
+		read, so leave out of it what you would rather not share. What you include with it (the recording, the
+		configuration, the console log, screenshots) is kept in a <strong>private</strong> repository that only the
+		Auli.Tech team can open; the public report links to those files, but the links work for the team alone.
+		Reports are used to answer you and to fix and improve MyCato and the Cato. GitHub hosts them under its
+		<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>.</li>
+	<li><strong>Your email address</strong>, if you tick it, never appears in the public report. It is kept with
+		the report's files in the private repository, where only the team can read it, to reply to you.</li>
 </ul>
 
 <h2>Data from your Google or GitHub account</h2>
@@ -78,7 +84,8 @@ through Google's <code>openid</code>, <code>email</code> and <code>profile</code
 receives your name, username and verified email addresses (<code>user:email</code>). These are used only to
 let you send reports, to put on a report the addresses you choose, and so that the team can reply to you. They
 are not used for advertising, not sold, and not shared with anyone outside Auli.Tech except as part of a report
-you send, in the private repository described above. MyCato never receives access to your Google Drive,
+you send: your name in the public report, and your email address kept privately for the team alone, as
+described above. MyCato never receives access to your Google Drive,
 Gmail, contacts, repositories or anything else in your accounts.</p>
 
 <h2>How it is protected</h2>
@@ -86,7 +93,7 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 	<li>Everything travels encrypted (HTTPS), and the Bluetooth link to your Cato is encrypted after pairing.</li>
 	<li>The keys that reach Claude and GitHub stay on our server: the web page never holds them.</li>
 	<li>Your sign-in is a token signed by our server, so it cannot be forged or altered, and it expires after 30 days.</li>
-	<li>Reports are stored in a private repository that only the Auli.Tech team can open.</li>
+	<li>Email addresses and the files of reports are kept in a private repository that only the team can open.</li>
 </ul>
 
 <h2>How long it is kept</h2>
