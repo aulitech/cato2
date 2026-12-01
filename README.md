@@ -55,9 +55,12 @@ show the firmware version and build (`version`), return to factory defaults
 > advertising; and moving a board between the `standard` and `core` builds
 > with its settings kept. MyCato's Files tab has sent its own packets to a real board
 > but has not been used against one from the browser. On the hosted MyCato,
-> signing in with GitHub and with Google and Claude's review of a report have
-> been used. Not exercised: pairing with a real TV, sending a Help tab report
-> to the real GitHub, MCUboot's automatic revert of a
+> signing in with GitHub and with Google, Claude's review of a report and
+> sending it (the issue in `aulitech/cato2` with no email address, its files
+> and `contact.json` in the private `aulitech/cato2-reports`) have been used.
+> Not exercised: pairing with a real TV, Claude's check against the user guide
+> and the issues, adding a report to an existing issue, MCUboot's automatic
+> revert of a
 > bad image, refusing a sixth or locked-out device, more than one device
 > connected at once, and any host other than macOS (no phone, Windows or
 > Linux). Also not yet tried on a real board: `factory_reset`, the erasing of a
