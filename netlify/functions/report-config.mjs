@@ -24,6 +24,7 @@ export default handle(async () => {
 		}
 		isPrivate = visibility.private;
 	}
+	// Whether Netlify's AI Gateway gives the functions an address of its own (see claude()).
 	return json({ signIn, signInWith, assist, submit, repo: submit ? repo : null, private: isPrivate,
-		      model: assist ? claudeModel() : null });
+		      model: assist ? claudeModel() : null, gateway: Boolean(env("ANTHROPIC_BASE_URL")) });
 });

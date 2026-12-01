@@ -224,9 +224,10 @@ export function reportRepo() {
 
 export const claudeModel = () => env("CLAUDE_MODEL") || "claude-opus-5-5";
 
-/** One Messages API call; the parsed reply. */
-export async function claude(request) {
-	const response = await fetch("https://api.anthropic.com/v1/messages", {
+const ANTHROPIC = "https://api.anthropic.com";
+
+async function messages(base, request) {
+	const response = await fetch(`${base.replace(/\/+$/, "")}/v1/messages`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -235,13 +236,31 @@ export async function claude(request) {
 		},
 		body: JSON.stringify({ model: claudeModel(), ...request }),
 	});
-	const data = await response.json().catch(() => null);
 
+	return { response, data: await response.json().catch(() => null) };
+}
+
+/**
+ * One Messages API call; the parsed reply. Straight to Anthropic, with the
+ * site's own key. Netlify's AI Gateway, where it is on, gives functions a key
+ * of its own and the address it works at (ANTHROPIC_BASE_URL): a key that
+ * Anthropic refuses is tried there, so that either key works.
+ */
+export async function claude(request) {
+	const gateway = env("ANTHROPIC_BASE_URL");
+	let { response, data } = await messages(ANTHROPIC, request);
+
+	if (response.status === 401 && gateway && gateway.replace(/\/+$/, "") !== ANTHROPIC) {
+		({ response, data } = await messages(gateway, request));
+	}
 	if (!response.ok) {
-		console.error("Claude", response.status, JSON.stringify(data));
+		// Anthropic's own reason (it never holds the key), in the log and the reply.
+		const reason = `${response.status} ${data?.error?.type || ""} ${data?.error?.message || ""}`.trim();
+
+		console.log(`Claude refused: ${reason}${gateway ? " (an AI Gateway address is set)" : ""}`);
 		throw new HttpError(502, response.status === 429 || response.status === 529
 			? "Claude is busy just now. Try again in a minute."
-			: "Claude could not be reached.");
+			: `Claude could not be reached (${reason.slice(0, 200)}).`);
 	}
 	return data;
 }
