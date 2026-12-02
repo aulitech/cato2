@@ -1,0 +1,209 @@
+# The Control channel: MyCato's own way to the Cato
+
+Design note, December 2026. The choices left open in the first draft are
+settled at the end ("Decided").
+
+## In short
+
+MyCato stops pairing with the Cato. Instead the Cato has a second Bluetooth
+identity, used only by MyCato, that no computer or phone ever pairs. The
+prototype (firmware 0.7.2, `web/bletest.html`) showed that this avoids the
+Windows problem: Chrome reached it every time, including after Windows paired
+the Cato afresh, which is the case that needs a Chrome restart today.
+
+Because that identity is never paired, Bluetooth does not encrypt it. The
+channel therefore does its own security. It sets up a key once, gated exactly
+as pairing is today. After that, every frame is encrypted and checked.
+
+Everything MyCato does goes over this one channel when the Cato isn't on USB:
+the console, upgrades, files, orientation, battery, which side is up, and the
+microphone. USB stays first. The HID control channel, the Windows workarounds
+and MyCato's pairing go.
+
+## What the prototype proved
+
+| | Result on Windows (Chrome 158) |
+|---|---|
+| First connection | 1.4 to 4.5 s |
+| Reconnecting | 1 to 1.4 s, 3 of 3 |
+| After Windows paired the Cato afresh | 3 of 3, then 1 of 1 more, no Chrome restart |
+| Echo speed, waiting for each reply | 7.6 to 14.1 kB/s both ways together |
+| Pairing prompts from Windows | none |
+
+One Windows behaviour to design for: after a page lets go of a connection,
+Windows keeps the link itself up for 3 to 7 seconds. A connection made in that
+window rides on the old link and drops with it. The answer is to retry a
+connection that drops at once, as the test page does.
+
+## The design
+
+### 1. The identity
+
+- **One-time setup:** the Cato makes a second identity once (`bt_id_create`) and keeps it with its Bluetooth settings. A factory reset makes a new one.
+- **Advertising:** the identity advertises in an advertising set of its own, with the Control service in its scan response. MyCato's chooser filters on that service, so it lists only these identities.
+- **Its name:** it advertises as the Cato's name followed by " CC", for example **Cato_F9A4 CC**. It follows the Cato's name when that changes, cut to fit the advertising packet.
+- **Its own connection:** there are five connections in all: four for computers, phones and TVs (one more than now), one kept for MyCato. The usual identity stops advertising once four devices are connected. One MyCato at a time; a second one is refused with a "busy" notice.
+- **Never paired:** pairing on it is refused (as the prototype already does), and its connections are never asked to encrypt.
+- **Power:** fast advertising for 30 s after start-up and after each disconnect, then slow (about 1 s). Connecting then takes up to a second longer. The prototype advertises fast all the time.
+
+### 2. Security
+
+Today, MyCato's access rests on Bluetooth pairing with no PIN ("Just Works"),
+allowed only while **Allow new devices to pair** is on, for at most five
+devices. The Control channel keeps exactly that level, and adds nothing weaker.
+
+**Setting up a key (once per browser, per Cato)**
+
+1. MyCato connects and sends `hello` with no key. The Cato answers that it doesn't know this browser.
+2. If **Allow new devices to pair** is on and there is room, the two exchange fresh elliptic-curve public keys (ECDH, P-256). If pairing is off, the Cato refuses with a notice that MyCato turns into "On a device already paired, open the Connections tab and tick Allow new devices to pair".
+3. Both work out the same 32-byte long-term key from the shared secret (HKDF-SHA-256). The Cato also gives the key a random 16-byte id, which it sends to MyCato.
+4. The Cato keeps up to 8 such keys, each with the browser's label (for example "MyCato on Windows, Chrome"), in its settings. These are separate from the five Bluetooth bonds. A phone that only runs MyCato no longer uses one of those.
+5. MyCato keeps the key in the browser (IndexedDB) as a key the page can use but can never read out (a non-extractable WebCrypto key), under the Cato's serial number.
+
+As with Just Works pairing, someone actively attacking at that exact moment
+could slip in between. So the user confirms the key by eye, without touching
+the Cato:
+
+6. Both sides turn the shared secret into the same short blink pattern, in the
+   notation the Blink tab uses: three colours from r g b y c m w, then a gap
+   (`-`), for example `bcy-`. The gap marks where the pattern starts as it
+   repeats. That gives 343 patterns, so an attacker in between would have
+   about a 1 in 343 chance of going unnoticed, at that one moment.
+7. The Cato blinks it, and MyCato shows the same pattern as coloured dots,
+   asking "Does the Cato blink this?" with **Yes, they match** and **No**.
+   The key is kept only after **Yes**; **No**, or no answer within a minute,
+   throws it away on both sides.
+
+**Each connection**
+
+1. MyCato sends the key's id and a fresh random number. The Cato answers with its own fresh random number.
+2. Both derive two session keys from the long-term key and both numbers (HKDF), one for each direction.
+3. From then on, every frame is encrypted and checked with AES-128-GCM, with a 16-byte tag. Its nonce is a counter that only ever goes up, kept on both sides and never sent. Bluetooth delivers frames in order, so both sides always know the next one.
+4. Any frame that fails its check, or comes out of order, ends the connection. That covers someone reading the traffic, changing it, replaying it, or taking over the connection, which on an unencrypted Bluetooth link is otherwise possible after a one-off password check.
+
+**Forgetting**
+
+- The Connections tab lists MyCato keys beside the paired devices, with **Remove**.
+- A factory reset clears them, and MyCato then sets up a new key.
+- **Disconnect** in MyCato keeps the key. MyCato's Settings gains **Forget this Cato**.
+
+**Crypto in the firmware:** ECDH P-256, SHA-256 and AES are already there (Bluetooth pairing uses them). AES-GCM and HKDF are added through PSA (`PSA_WANT_ALG_GCM`, `PSA_WANT_ALG_HKDF`, `PSA_WANT_ALG_HMAC`), a few kB. **In the browser:** WebCrypto has ECDH P-256, HKDF and AES-GCM built in. It has no AES-CCM, which is why GCM is used.
+
+### 3. The channel
+
+One characteristic in the Control service:
+- MyCato writes to it without waiting for a reply (write without response).
+- The Cato sends with notifications.
+
+Each frame fits in one Bluetooth packet: up to the link's ATT MTU minus 3 (244 bytes on a 247-byte MTU). It is laid out as:
+
+```
+0       channel; bit 7 set when the sender has more of the same message
+1...    payload, encrypted
+last 16 GCM tag
+```
+
+before the session starts, only `hello` and the key setup travel, unencrypted.
+
+| Channel | Carries | Direction |
+|---|---|---|
+| 1 shell | console text, a shell session of its own as the HID one is | both |
+| 2 SMP | MCUmgr packets in pieces: upgrades, files, image list | both |
+| 3 orientation | quaternion + 6D, while MyCato asks for it | Cato → MyCato |
+| 4 status | battery %, 6D position; when the session opens and on change | Cato → MyCato |
+| 5 audio | the mic's ADPCM frames, while MyCato asks for them | Cato → MyCato |
+| 0x7E notice | opened, busy, refused, pairing off, and so on | Cato → MyCato |
+| 0x7F control | orientation on/off, audio on/off, close | MyCato → Cato |
+
+It is the HID channel's protocol with the polling gone: the Cato sends when it
+has something. MCUmgr flow control is as it is over Bluetooth now. MyCato keeps
+at most "buffers minus one" requests in flight. The mic needs about 8 kB/s
+(16 kHz, 4:1 ADPCM). Notifications alone carry several times that, but it must
+be measured alongside orientation.
+
+### 4. MyCato
+
+- **The order of ways:** **USB**, then **Control**, then (only for firmware without the Control service) the old paired Bluetooth way. `linksChanged()` keeps choosing as now. HID goes from the list.
+- **Code:** a `ControlLink` in `links.js`, modelled on `HidControl`. The orientation, battery, 6D and mic tabs get small adapters, like the existing `OrientationSource`, so they don't need to change.
+- **Connect:** "USB cable" or "Bluetooth" stays. "Bluetooth" opens the chooser filtered on the Control service (plus the old filters during the migration). The first time with a Cato, the key setup runs. If pairing is off, MyCato says how to turn it on.
+- **Reconnecting:** by itself, through `getDevices()`, without asking. A connection that drops at once is tried again after a few seconds, for Windows' lingering link.
+
+## What gets removed
+
+### With the first Control release (nothing to migrate: none of it ever shipped to main)
+
+| Removed | Where |
+|---|---|
+| The HID control channel: `src/hid_control.c`, its shell, report 8, the attribute-count increase, the MCUmgr header path, `link_keep_awake()` | firmware |
+| The HID link, the one-time HID offer, waiting for HID, the HID branch after an upgrade, dropping Bluetooth when HID comes | `web/links.js`, `web/app.js` |
+| `web/hidtest.html` | web |
+| Windows workarounds: pair-here advice, forget + **Choose again**, **Restart Chrome**, the reconnect hint, **Through Windows** | `web/app.js`, guide, README |
+| The prototype: echo service, `web/bletest.html` (`src/control_test.c` becomes the real thing) | both |
+| MyCato's services on the usual identity: the console (`ble_shell.c`, Nordic UART Service), MCUmgr over Bluetooth (upgrades, files), orientation, audio and 6D. A Cato with Control firmware is reached only through Control, so these serve nothing MyCato needs. Other apps lose them: nRF Connect Device Manager and Bluetooth terminal apps no longer reach the Cato. | firmware |
+
+### Later, once boards have moved on
+
+When the oldest firmware MyCato still connects to has the Control service (a decision, see below):
+
+| Removed | Where |
+|---|---|
+| MyCato's paired Bluetooth way: `openServices()` and its console, upgrade, orientation, 6D, battery and mic hooks | `web/app.js` and the tabs |
+| "Say yes to pairing" and the pairing advice | guide |
+
+### What stays
+
+- **USB:** first whenever the Cato is plugged in. It is also how a Cato on old firmware gets onto new firmware without the paired way, and, with MCUmgr over Bluetooth gone from the usual identity, the way back for a Cato whose Control channel fails: its UF2 bootloader needs no working firmware.
+- **The usual identity:** the mouse, keyboard, battery level and device information for computers, phones and TVs, and its five bonds.
+- **MyCato's Web Bluetooth code:** its reconnecting and choosers, pointed at the Control identity.
+
+## The migration
+
+- **Firmware 0.7.0** (on main now) has no Control service. MyCato keeps the paired way for it, without the Windows workarounds. On Windows, if that way fails, MyCato suggests **Upgrade over USB**.
+- **Firmware with Control:** MyCato uses Control. The first time, it sets up a key, with pairing allowed; most Catos have it on, as MyCato's own pairing needed it.
+- **The usual identity:** a Cato upgraded over the paired way keeps that bond, which is harmless. The Connections tab can remove it.
+
+## Costs and risks
+
+| | |
+|---|---|
+| Flash | 399 KB of 463 KB used in the prototype. Removing the HID channel frees some; GCM and HKDF add a few kB. |
+| RAM | 152 KB of 256 KB with four connections (prototype). A fifth adds a few kB; removing the usual identity's console and MCUmgr services gives some back. To be measured. |
+| Power | One more advertising set; slow after 30 s, so small. To be measured. |
+| Platforms | Windows tested. To test: Mac, Android, ChromeOS. Linux needs Chrome's experimental Web Bluetooth flag, as today. |
+| One MyCato at a time | A second gets "busy". Same as the HID channel. |
+| Security | Stronger than today's no-PIN pairing at setup, through the blink check; and every frame is checked afterwards. |
+| Other apps | nRF Connect Device Manager and Bluetooth terminal apps no longer reach a Cato with Control firmware. USB remains for terminals. |
+| Mic over the channel | About 8 kB/s needed; to be measured with orientation running. |
+
+## Testing
+
+1. **Key setup:** works with pairing on; is refused with pairing off and when 8 keys are used. A key from another Cato is refused. The blink pattern matches on both sides; **No**, or a minute without an answer, keeps no key.
+2. **Tampering:** a page that alters one byte, replays a frame or skips a counter is disconnected. The Cato logs why.
+3. **Windows:** the bletest scenario (re-pairing the usual identity while MyCato is open), and reconnecting after sleep, restart and out of range.
+4. **Mac and Android:** the same.
+5. **Everything over the channel:** console, all tabs, an upgrade, a file upload and download, orientation, battery, 6D, a mic recording with no gaps.
+6. **USB first:** plugging in moves the console to USB; unplugging moves it back.
+7. **Old firmware (0.7.0):** still connects over the paired way, and can be upgraded.
+8. **Five connections:** four devices at once (three computers and a TV, say) with MyCato connected as well; a fifth device is not accepted.
+
+## Order of work
+
+1. **Firmware:** the identity ("CC"), five connections, advertising and session security, the shell and SMP channels, key setup with the blink check, key storage, `control keys` in the shell.
+2. **MyCato:** `ControlLink`, key storage and setup with the blink check, wired into `linksChanged()` in place of HID. Then remove HID, the Windows workarounds, and the usual identity's console and MCUmgr services (firmware and web).
+3. Orientation, status and audio over the channel, with adapters for the tabs.
+4. The Connections tab's MyCato keys, and **Forget this Cato** in Settings.
+5. Guide, README, tests on Windows, Mac and Android.
+6. Later: the "once boards have moved on" removals.
+
+Steps 1 to 3 are released together: once the usual identity's services go
+(step 2), orientation, 6D and the mic have no other way than Control, and the
+battery shows only through it.
+
+## Decided
+
+1. **Name:** "Cato_xxxx CC", the Cato's name followed by " CC".
+2. **Blink check at key setup:** yes, as a blink pattern in the Blink tab's notation (three colours, then a gap, for example `bcy-`), confirmed by eye in MyCato.
+3. **MyCato keys per Cato:** 8.
+4. **When the paired way goes from MyCato:** when the catalog's stable firmware has the Control channel.
+5. **The usual identity's console, MCUmgr, orientation, audio and 6D services:** dropped, in the first Control release.
+6. **Connections:** five: four devices and one Control.
