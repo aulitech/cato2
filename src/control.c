@@ -1010,6 +1010,13 @@ static const uint8_t service_uuid[] = { SERVICE_VAL };
 /* What the advertising is doing, for the "control" command (system work queue). */
 static const char *adv_state = "not started";
 static int adv_err;
+/*
+ * Advertising now. A connection object freed makes main.c ask for advertising
+ * again (control_advertise()), and stopping this set to change its rate frees
+ * the one it holds: so a set that is advertising is left alone, or the two
+ * would restart each other for ever.
+ */
+static atomic_t adv_running;
 
 /* Returns 0 once advertising, or with a connection to MyCato (nothing to advertise). */
 static int adv_restart(bool fast)
@@ -1046,6 +1053,7 @@ static int adv_restart(bool fast)
 	ad[1] = (struct bt_data)BT_DATA(len < strlen(name) ? BT_DATA_NAME_SHORTENED
 							    : BT_DATA_NAME_COMPLETE, name, len);
 
+	atomic_set(&adv_running, 0);
 	(void)bt_le_ext_adv_stop(adv);
 	err = bt_le_ext_adv_update_param(adv, &param);
 	if (!err) {
@@ -1065,6 +1073,7 @@ static int adv_restart(bool fast)
 		}
 		adv_state = "not advertising: trying again";
 	} else {
+		atomic_set(&adv_running, 1);
 		adv_state = fast ? "advertising, fast" : "advertising, slow";
 	}
 	adv_err = err;
@@ -1092,8 +1101,15 @@ static void adv_slow(struct k_work *work)
 	}
 }
 
+/*
+ * A connection object is free: advertise, if not doing so already (stopped by
+ * MyCato's connection, or refused for want of a free one).
+ */
 void control_advertise(void)
 {
+	if (atomic_get(&adv_running)) {
+		return;
+	}
 	k_work_cancel_delayable(&adv_slow_work);
 	k_work_reschedule(&adv_fast_work, K_NO_WAIT);
 }
@@ -1102,8 +1118,12 @@ void control_advertise(void)
 
 void control_connected(struct bt_conn *conn)
 {
-	k_spinlock_key_t key = k_spin_lock(&lock);
+	k_spinlock_key_t key;
 	uint16_t mtu = bt_gatt_get_mtu(conn);
+
+	/* A connectable set stops when anything connects to it. */
+	atomic_set(&adv_running, 0);
+	key = k_spin_lock(&lock);
 
 	if (cc.conn) {
 		k_spin_unlock(&lock, key);
