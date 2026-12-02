@@ -739,14 +739,13 @@ fails too in the same browser session, it says to restart Chrome and offers
 to copy `chrome://restart`. Reconnecting by itself, it adds a hint to press
 Disconnect and Connect after three failed tries.
 
-Pairing from MyCato avoids it altogether: the firmware asks for security on
-every connection, so Windows pairs the board when Chrome connects, once, for
-the console and HID alike, and Chrome's record of it is never out of date. So
-the first Connect on Windows (until a board has been connected from that
-browser) first says to pair the board in MyCato, not in Windows' settings,
-with a button that opens them (`ms-settings:bluetooth`, which Windows asks
-before opening) to remove a board Windows paired already. The recovery
-dialogs offer the same button.
+Firmware 0.7.3 on avoids it altogether with the Control channel
+(`src/control.c`, `docs/control-channel.md`): a second identity, "<name> CC",
+that nothing pairs, with its own key setup and encryption. MyCato tells it
+from the board's usual identity by its name, or, since Chrome may show a
+name it saw before (the prototype's "<name> Control"), by asking for its
+service. The recovery dialogs remain for firmware without it, and offer a
+button that opens Windows' Bluetooth settings (`ms-settings:bluetooth`).
 
 If the connection drops for any reason but **Disconnect** (the board
 restarted, slept, went out of range, was unplugged), the app reconnects by

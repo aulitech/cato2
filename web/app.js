@@ -1382,42 +1382,8 @@ const RECONNECT_HINT_AFTER = 3; // failed attempts, on Windows
 // Chrome is restarted. Asking Chrome to forget the device may clear it.
 const WINDOWS = /windows/i.test(navigator.userAgentData?.platform || navigator.userAgent);
 const STALE_KEY = "cato-windows-forgot"; // this browser session: forgetting was tried
-const PAIRED_HERE_KEY = "cato-windows-connected"; // a Cato has been connected from this browser
 // Windows' Bluetooth settings, opened from the page (Windows asks first).
 const BLUETOOTH_SETTINGS = { label: "Open Bluetooth settings", href: "ms-settings:bluetooth" };
-
-function connectedHere(value) {
-	try {
-		if (value) {
-			localStorage.setItem(PAIRED_HERE_KEY, "1");
-		}
-		return localStorage.getItem(PAIRED_HERE_KEY) === "1";
-	} catch {
-		return Boolean(value);
-	}
-}
-
-/**
- * Before the first connection from this browser on Windows: pair the Cato
- * here, not in Windows' settings. Connecting from MyCato makes Windows pair
- * it (the Cato asks for that on every connection), once, for MyCato and for
- * the mouse and keyboard alike, and Chrome's record of it is then never out
- * of date. Returns false if the user would rather not go on.
- */
-async function pairHereFirst() {
-	// Once a visit: Choose again, and Connect pressed again, go straight on.
-	if (!WINDOWS || connectedHere() || state.pairAdviceTaken) {
-		return true;
-	}
-	state.pairAdviceTaken = await ask("Pair the Cato here, in MyCato.\n\n" +
-		"On Windows, connect the Cato from MyCato rather than pairing it in Windows' Bluetooth settings. Windows " +
-		"then pairs it once, for MyCato and for the Cato as a mouse and keyboard, and Chrome can always reach it. " +
-		"If Windows asks whether to pair or add the device, say yes.\n\n" +
-		"If Windows has already paired this Cato, remove it there first: Open Bluetooth settings, find the Cato, " +
-		"and choose Remove device. Then come back here and press Continue.",
-	{ action: "Continue", link: BLUETOOTH_SETTINGS });
-	return state.pairAdviceTaken;
-}
 
 function staleTried(value) {
 	try {
@@ -1633,6 +1599,38 @@ async function connect() {
 	}
 }
 
+/**
+ * What a chosen device is: "control", a board's Control identity (by its
+ * name, or, since a browser may show an old name, by asking it for the
+ * Control service); "usual", a board without it; or an Error if it could not
+ * be reached to ask. The connection made to ask is left up for the way that
+ * follows.
+ */
+async function identityOf(device) {
+	if (links.isControlIdentity(device)) {
+		return "control";
+	}
+	let timer;
+	let server;
+
+	try {
+		server = await Promise.race([device.gatt.connect(), new Promise((resolve, reject) => {
+			timer = setTimeout(() => reject(Object.assign(new Error("The Cato did not answer in time."),
+				{ name: "TimeoutError" })), CONNECT_ATTEMPT_MS);
+		})]);
+	} catch (err) {
+		return err;
+	} finally {
+		clearTimeout(timer);
+	}
+	try {
+		await server.getPrimaryService(links.CC_SERVICE);
+		return "control";
+	} catch {
+		return "usual";
+	}
+}
+
 /** Connect, by Bluetooth: the user chooses the board in the browser's list. */
 async function connectBluetooth() {
 	const device = await navigator.bluetooth.requestDevice({
@@ -1642,9 +1640,20 @@ async function connectBluetooth() {
 			DEVICE_INFORMATION, "battery_service"],
 	});
 
+	setStatus("connecting", "Connecting…");
+	const identity = await identityOf(device);
+
+	if (identity instanceof Error) {
+		// Not reached at all: on Windows, most likely Chrome's stale record.
+		if (WINDOWS) {
+			useDevice(device);
+			await recoverOnWindows(device, identity);
+			return;
+		}
+		throw identity;
+	}
 	// A board's Control identity ("… CC"): MyCato's own way, no pairing.
-	if (links.isControlIdentity(device)) {
-		setStatus("connecting", "Connecting…");
+	if (identity === "control") {
 		state.autoLink = true;
 		try {
 			const link = await openControl(device);
@@ -1662,10 +1671,6 @@ async function connectBluetooth() {
 		return;
 	}
 	// The board's usual identity: firmware without the Control channel.
-	if (!await pairHereFirst()) {
-		return;
-	}
-
 	useDevice(device);
 	setStatus("connecting", "Connecting…");
 	state.legacyPicked = null;
@@ -1721,9 +1726,6 @@ async function connectBluetooth() {
 		return;
 	}
 	staleTried(false);
-	if (WINDOWS) {
-		connectedHere(true);
-	}
 	rememberDevice(device.id);
 	onConnected();
 }

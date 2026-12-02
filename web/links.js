@@ -507,16 +507,19 @@ const concat = (...parts) => {
 	return out;
 };
 
+// The name the identity advertises ends in " CC". A computer that saw it
+// before may still show the name the prototype gave it (" Control"): the
+// browser keeps a device's name by its address.
+const CC_NAME = /\s+(CC|Control)$/;
+
 /** The name of the board a Control identity belongs to. */
 export function boardNameOf(device) {
-	const name = device.name || "";
-
-	return name.endsWith(CC_SUFFIX) ? name.slice(0, -CC_SUFFIX.length) : name;
+	return (device.name || "").replace(CC_NAME, "");
 }
 
-/** Whether a chosen Bluetooth device is a board's Control identity. */
+/** Whether a chosen Bluetooth device's name says it is a board's Control identity. */
 export function isControlIdentity(device) {
-	return (device.name || "").endsWith(CC_SUFFIX);
+	return CC_NAME.test(device.name || "");
 }
 
 /**
@@ -592,7 +595,8 @@ export class ControlLink {
 			try {
 				return await this.connectOnce();
 			} catch (err) {
-				if (attempt >= 1 || this.closed || err instanceof Refused) {
+				// NotFoundError: no Control service, so not a Control identity.
+				if (attempt >= 1 || this.closed || err instanceof Refused || err.name === "NotFoundError") {
 					throw err;
 				}
 				this.device.gatt.disconnect();

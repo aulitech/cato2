@@ -89,7 +89,8 @@ LOG_MODULE_REGISTER(control, LOG_LEVEL_INF);
 #define CHECK_COLOURS  4
 
 #define ADV_FAST_MS   30000
-#define ADV_SLOW_INT  1600 /* 1 s, in 0.625 ms units */
+#define ADV_SLOW_INT  800 /* 0.5 s, in 0.625 ms units */
+#define ADV_RETRY_MS  1000
 
 enum channel {
 	CH_SHELL = 1,
@@ -1006,7 +1007,12 @@ bool control_owns(struct bt_conn *conn)
 static const uint8_t ad_flags[] = { BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR };
 static const uint8_t service_uuid[] = { SERVICE_VAL };
 
-static void adv_restart(bool fast)
+/* What the advertising is doing, for the "control" command (system work queue). */
+static const char *adv_state = "not started";
+static int adv_err;
+
+/* Returns 0 once advertising, or with a connection to MyCato (nothing to advertise). */
+static int adv_restart(bool fast)
 {
 	struct bt_le_adv_param param = BT_LE_ADV_PARAM_INIT(
 		BT_LE_ADV_OPT_CONN,
@@ -1025,8 +1031,12 @@ static void adv_restart(bool fast)
 	key = k_spin_lock(&lock);
 	busy = cc.conn != NULL;
 	k_spin_unlock(&lock, key);
-	if (!adv || busy) {
-		return;
+	if (!adv) {
+		return 0;
+	}
+	if (busy) {
+		adv_state = "stopped: MyCato connected";
+		return 0;
 	}
 	param.id = id;
 	snprintf(name, sizeof(name), "%s CC", bt_get_name());
@@ -1044,31 +1054,48 @@ static void adv_restart(bool fast)
 	if (!err) {
 		err = bt_le_ext_adv_start(adv, BT_LE_EXT_ADV_START_DEFAULT);
 	}
-	/* -ENOMEM: no connection free; tried again when one is (control_advertise()). */
-	if (err && err != -ENOMEM) {
-		LOG_WRN("Control advertising not started (err %d)", err);
+	if (err) {
+		/*
+		 * Tried again shortly, whatever it is: -ENOMEM (no connection
+		 * object free, as for a moment after stopping) included. Said
+		 * once for each new error.
+		 */
+		if (err != adv_err) {
+			LOG_WRN("Control advertising not started (err %d): trying again", err);
+		}
+		adv_state = "not advertising: trying again";
+	} else {
+		adv_state = fast ? "advertising, fast" : "advertising, slow";
 	}
+	adv_err = err;
+	return err;
 }
 
 static void adv_fast(struct k_work *work);
 static void adv_slow(struct k_work *work);
-static K_WORK_DEFINE(adv_fast_work, adv_fast);
+static K_WORK_DELAYABLE_DEFINE(adv_fast_work, adv_fast);
 static K_WORK_DELAYABLE_DEFINE(adv_slow_work, adv_slow);
 
 static void adv_fast(struct k_work *work)
 {
-	adv_restart(true);
+	if (adv_restart(true)) {
+		k_work_reschedule(&adv_fast_work, K_MSEC(ADV_RETRY_MS));
+		return;
+	}
 	k_work_reschedule(&adv_slow_work, K_MSEC(ADV_FAST_MS));
 }
 
 static void adv_slow(struct k_work *work)
 {
-	adv_restart(false);
+	if (adv_restart(false)) {
+		k_work_reschedule(&adv_slow_work, K_MSEC(ADV_RETRY_MS));
+	}
 }
 
 void control_advertise(void)
 {
-	k_work_submit(&adv_fast_work);
+	k_work_cancel_delayable(&adv_slow_work);
+	k_work_reschedule(&adv_fast_work, K_NO_WAIT);
 }
 
 /* ---------------------------------------------------------- connections --- */
@@ -1086,6 +1113,7 @@ void control_connected(struct bt_conn *conn)
 	}
 	cc.conn = bt_conn_ref(conn);
 	cc.state = ST_HELLO;
+	adv_state = "stopped: MyCato connected";
 	cc.payload_max = MIN(FRAME_MAX, MAX(mtu, 23) - 3) - 1 - TAG_LEN;
 	flush_locked();
 	k_spin_unlock(&lock, key);
@@ -1095,6 +1123,7 @@ void control_connected(struct bt_conn *conn)
 		k_sem_give(&tx_credits);
 	}
 	k_work_cancel_delayable(&adv_slow_work);
+	k_work_cancel_delayable(&adv_fast_work);
 	LOG_INF("MyCato connected to the Control identity");
 }
 
@@ -1201,6 +1230,10 @@ static int cmd_control(const struct shell *sh, size_t argc, char **argv)
 	state = cc.state;
 	k_spin_unlock(&lock, key);
 	shell_print(sh, "identity %s \"%s CC\"", addr, bt_get_name());
+	shell_print(sh, "%s", adv_state);
+	if (adv_err) {
+		shell_print(sh, "last advertising error %d", adv_err);
+	}
 	shell_print(sh, "MyCato %s", state == ST_OPEN ? "connected, session open"
 				     : state == ST_HELLO ? "connected, no session yet"
 				     : "not connected");
