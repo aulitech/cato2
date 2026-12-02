@@ -11,6 +11,7 @@
 #include <zephyr/bluetooth/uuid.h>
 
 struct bt_conn;
+struct bt_hids_rep;
 
 /* Nordic UART Service, used for the Bluetooth shell and advertised. */
 #define APP_UUID_NUS_SERVICE_VAL \
@@ -127,9 +128,26 @@ int files_write(const char *name, const void *data, size_t len);
 
 /*
  * link.c: keep the Bluetooth links from sleeping through connection events
- * while a firmware upgrade or a file transfer is under way.
+ * while a firmware upgrade or a file transfer is under way. link_keep_awake()
+ * does it from anywhere (the Bluetooth thread included) for LINK_AWAKE_MS,
+ * for the HID control channel's traffic.
  */
 void link_init(void);
+void link_keep_awake(void);
+
+/*
+ * hid_control.c: the shell and MCUmgr over the HID connection itself (see
+ * there), as feature report HID_CONTROL_FRAME_LEN bytes long. hid.c registers
+ * hid_control_feature() for it, says when a link goes, and feeds it the
+ * orientation while hid_control_orientation_wanted().
+ */
+#define HID_CONTROL_FRAME_LEN 128
+int hid_control_init(void);
+int hid_control_set_prompt(const char *prompt);
+void hid_control_feature(struct bt_hids_rep *rep, struct bt_conn *conn, bool write);
+void hid_control_disconnected(struct bt_conn *conn);
+bool hid_control_orientation_wanted(void);
+void hid_control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
 
 /*
  * mic.c: switch the microphone and its power off for good, ahead of

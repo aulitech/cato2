@@ -63,6 +63,7 @@ LOG_MODULE_REGISTER(hid, LOG_LEVEL_INF);
 #define REPORT_ID_ORIENTATION 5
 #define REPORT_ID_6D          6
 #define REPORT_ID_CONSUMER    7
+#define REPORT_ID_CONTROL     8 /* the HID control channel, hid_control.c */
 
 /* Order in which the input reports are registered with the service. */
 enum {
@@ -296,6 +297,23 @@ static const uint8_t pointer_report_map[] = {
 	0xC0,                   /* End Collection */
 
 	/*
+	 * The control channel (hid_control.c): one feature report, written to
+	 * send and read to receive, in a vendor collection of its own, which a
+	 * page reaches through the computer's own HID driver (WebHID).
+	 */
+	0x06, 0xCA, 0xFF,       /* Usage Page (Vendor Defined 0xFFCA) */
+	0x09, 0x01,             /* Usage (Cato control) */
+	0xA1, 0x01,             /* Collection (Application) */
+	0x85, REPORT_ID_CONTROL, /*  Report ID */
+	0x09, 0x02,             /*   Usage (frame) */
+	0x15, 0x00,             /*   Logical Minimum (0) */
+	0x26, 0xFF, 0x00,       /*   Logical Maximum (255) */
+	0x75, 0x08,             /*   Report Size (8) */
+	0x96, HID_CONTROL_FRAME_LEN, 0x00, /* Report Count */
+	0xB1, 0x02,             /*   Feature (Data, Variable, Absolute) */
+	0xC0,                   /* End Collection */
+
+	/*
 	 * Consumer control: any usage of the consumer page up to 0x3FF, which
 	 * holds every one a TV or computer acts on, as one 16-bit array entry:
 	 * the key held, or 0 when none is. One at a time, as remotes send them.
@@ -373,7 +391,7 @@ BUILD_ASSERT(sizeof(pointer_report_map) <= 512 && sizeof(sensor_report_map) <= 5
 static const uint8_t mouse_relative_mask[] = { 0x3E };
 
 BT_HIDS_DEF(pointer_hids, MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN, D6D_REPORT_LEN,
-	    CONSUMER_REPORT_LEN, KEYBOARD_LED_LEN, D6D_REPORT_LEN);
+	    CONSUMER_REPORT_LEN, KEYBOARD_LED_LEN, D6D_REPORT_LEN, HID_CONTROL_FRAME_LEN);
 
 /* The 6D and consumer input reports' places among the mouse and keyboard service's. */
 #define D6D_INPUT_INDEX      2
@@ -597,6 +615,7 @@ int hid_connected(struct bt_conn *conn)
 
 void hid_disconnected(struct bt_conn *conn)
 {
+	hid_control_disconnected(conn);
 	bt_hids_disconnected(&sensor_hids, conn);
 	if (bt_hids_disconnected(&pointer_hids, conn) == 0) {
 		atomic_dec(&host_count);
@@ -727,7 +746,10 @@ int hid_init(void)
 	pointer.feat_rep_group_init.reports[0].id = REPORT_ID_6D;
 	pointer.feat_rep_group_init.reports[0].size = D6D_REPORT_LEN;
 	pointer.feat_rep_group_init.reports[0].handler = on_6d_feature;
-	pointer.feat_rep_group_init.cnt = 1;
+	pointer.feat_rep_group_init.reports[1].id = REPORT_ID_CONTROL;
+	pointer.feat_rep_group_init.reports[1].size = HID_CONTROL_FRAME_LEN;
+	pointer.feat_rep_group_init.reports[1].handler = hid_control_feature;
+	pointer.feat_rep_group_init.cnt = 2;
 
 	err = peers_init();
 	if (err) {
@@ -1020,7 +1042,16 @@ static void send_orientation_stream(void)
 		sys_put_le16(to_int16(quaternion[i] * 10000.0f), &value[2 * i]);
 	}
 	/* To every subscriber. Dropped if the link is busy: the next one follows. */
-	(void)bt_gatt_notify(NULL, &orientation_service.attrs[1], value, sizeof(value));
+	if (atomic_get(&stream_wanted)) {
+		(void)bt_gatt_notify(NULL, &orientation_service.attrs[1], value, sizeof(value));
+	}
+	/* And to a page on the HID control channel, with the 6D position. */
+	if (hid_control_orientation_wanted()) {
+		uint8_t d6d[D6D_REPORT_LEN];
+
+		d6d_value(d6d);
+		hid_control_orientation(value, d6d);
+	}
 }
 
 /* What is kept for each connection while the sensors are running. */
@@ -1234,7 +1265,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 	while (1) {
 		float accel_g[3];
 		float gyro_dps[3];
-		bool wanted = atomic_get(&stream_wanted) != 0;
+		bool wanted = atomic_get(&stream_wanted) != 0 || hid_control_orientation_wanted();
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
 			bt_conn_foreach(BT_CONN_TYPE_LE, check_wanted, &wanted);
@@ -1274,7 +1305,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 			since_stream += ORIENTATION_STREAM_HZ;
 			if (since_stream >= SAMPLE_HZ) {
 				since_stream -= SAMPLE_HZ;
-				if (atomic_get(&stream_wanted)) {
+				if (atomic_get(&stream_wanted) || hid_control_orientation_wanted()) {
 					send_orientation_stream();
 				}
 			}

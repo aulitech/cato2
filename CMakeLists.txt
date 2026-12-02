@@ -20,6 +20,7 @@ target_sources(app PRIVATE
   src/crash.c
   src/files.c
   src/hid.c
+  src/hid_control.c
   src/imu.c
   src/link.c
   src/sleep.c
@@ -28,6 +29,11 @@ target_sources(app PRIVATE
 # Optional parts (Kconfig): left out of builds that do without them.
 target_sources_ifdef(CONFIG_APP_MIC app PRIVATE src/mic.c)
 target_sources_ifdef(CONFIG_APP_TV app PRIVATE src/tv.c)
+
+# The HID control channel (src/hid_control.c) is an MCUmgr transport of its
+# own, and uses the SDK's reassembly of packets that come in pieces, whose
+# header is the SDK's own.
+zephyr_include_directories(${ZEPHYR_BASE}/subsys/mgmt/mcumgr/transport/include)
 
 # MCUmgr's Bluetooth transport calls bt_gatt_notify_cb() through src/link.c,
 # which see.

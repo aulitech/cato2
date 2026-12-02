@@ -109,9 +109,8 @@ static void sleep_handler(struct k_work *work)
 	k_mutex_unlock(&lock);
 }
 
-static enum mgmt_cb_return on_command(uint32_t event, enum mgmt_cb_return prev_status,
-				      int32_t *rc, uint16_t *group, bool *abort_more,
-				      void *data, size_t data_size)
+/* Not from the Bluetooth thread: telling the radio waits for its answer. */
+static void wake(void)
 {
 	k_mutex_lock(&lock, K_FOREVER);
 	awake = true;
@@ -120,8 +119,32 @@ static enum mgmt_cb_return on_command(uint32_t event, enum mgmt_cb_return prev_s
 	bt_conn_foreach(BT_CONN_TYPE_LE, apply, NULL);
 	k_work_reschedule(&sleep_work, K_MSEC(LINK_AWAKE_MS));
 	k_mutex_unlock(&lock);
+}
 
+static enum mgmt_cb_return on_command(uint32_t event, enum mgmt_cb_return prev_status,
+				      int32_t *rc, uint16_t *group, bool *abort_more,
+				      void *data, size_t data_size)
+{
+	wake();
 	return MGMT_CB_OK;
+}
+
+static void wake_handler(struct k_work *work)
+{
+	wake();
+}
+
+static K_WORK_DEFINE(wake_work, wake_handler);
+
+void link_keep_awake(void)
+{
+	/* Once a second is enough: the links stay awake LINK_AWAKE_MS. */
+	static atomic_t last_s;
+	atomic_val_t now_s = (atomic_val_t)(k_uptime_get() / 1000);
+
+	if (atomic_set(&last_s, now_s) != now_s) {
+		k_work_submit(&wake_work);
+	}
 }
 
 static struct mgmt_callback command_callback = {

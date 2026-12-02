@@ -1,10 +1,12 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MIT
-     A test of reaching the Cato through the computer's own HID connection
-     (WebHID) instead of a Bluetooth connection of the browser's own: step 0
-     of the HID control channel. It uses what the firmware already has, the
-     vendor-defined collection (usage page 0xFF00, usage 1) with report 6, the
-     6D position: an input report when it changes and a feature report to read.
+     A test of the HID control channel (src/hid_control.c): the Cato reached
+     through the computer's own HID connection to it (WebHID) instead of a
+     Bluetooth connection of the browser's own. With firmware that has the
+     channel (vendor collection 0xFFCA, feature report 8) it opens a session,
+     runs a shell command, an MCUmgr echo, measures the speed and the
+     orientation frames, and picks the Cato up again after a reconnection.
+     With older firmware it reads the 6D position (report 6) only.
      Not part of the app: open it as /hidtest.html. -->
 <html lang="en">
 <head>
@@ -31,178 +33,368 @@ button { padding: 10px 16px; border: 1px solid var(--border); border-radius: 8px
          font: inherit; cursor: pointer; }
 button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-text); font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: default; }
-#up { font-size: 28px; font-weight: 700; margin: 4px 0; }
+input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+        color: var(--text); font: 14px ui-monospace, Menlo, Consolas, monospace; }
+#up { font-size: 24px; font-weight: 700; margin: 4px 0; }
 .box { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 #checks li { margin: 3px 0; }
 .ok { color: var(--ok); }
 .bad { color: var(--error); }
-#log { height: 220px; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
-       background: var(--panel); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+pre { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
+      font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; overflow: auto; }
+#console { height: 220px; }
+#log { height: 180px; }
 </style>
 </head>
 <body>
 <h1>Cato HID test</h1>
-<p>Checks whether MyCato can reach the Cato through the computer's own connection to it as a mouse (WebHID), without a Bluetooth connection of Chrome's own. The Cato's mouse and keyboard keep working throughout.</p>
+<p>Reaches the Cato through the computer's own connection to it as a mouse (WebHID), with no Bluetooth connection of Chrome's own. The Cato's mouse and keyboard keep working throughout.</p>
 
 <div class="box">
-	<p><strong>Before you start:</strong> the Cato is paired with this computer in its Bluetooth settings, and is on and connected (it moves the pointer if its mouse report is on). MyCato does not need to be open.</p>
+	<p><strong>Before you start:</strong> the Cato is paired with this computer in its Bluetooth settings, and is on and connected. MyCato does not need to be open; close it if it is connected over Bluetooth, to keep the test simple.</p>
 </div>
 
 <div class="row">
 	<button id="choose" class="primary" type="button">Choose the Cato</button>
-	<button id="read" type="button" disabled>Read the position</button>
+	<button id="run" type="button" disabled>Run the tests again</button>
 	<button id="copy" type="button">Copy results</button>
 </div>
 <p id="status" class="note">Not started.</p>
 
-<h2>Which side is up</h2>
-<p id="up">–</p>
-<p class="note">Turn the Cato onto another side: this should change, and a line should appear in the log, within a moment.</p>
-
 <h2>Checks</h2>
 <ul id="checks"></ul>
+
+<h2>Which side is up</h2>
+<p id="up">–</p>
+
+<h2>Console</h2>
+<pre id="console"></pre>
+<div class="row">
+	<input id="command" type="text" placeholder="A command, such as battery" aria-label="Command" disabled>
+	<button id="send" type="button" disabled>Send</button>
+</div>
 
 <h2>Log</h2>
 <pre id="log"></pre>
 
 <script type="module">
 const $ = (id) => document.getElementById(id);
-const FILTER = { usagePage: 0xFF00, usage: 0x01 }; // the Cato's vendor collection
-const REPORT_6D = 6;
-const SIDES = ["no side clearly up", "+X up", "−X up", "+Y up", "−Y up", "+Z up (lying flat, parts up)", "−Z up (face down)"];
+const CONTROL = { usagePage: 0xFFCA, usage: 0x01 }; // firmware with the channel
+const LEGACY = { usagePage: 0xFF00, usage: 0x01 };  // report 6 only
+const REPORT = 8;
+const FRAME = 128;
+const HEADER = 4;
+const PAYLOAD = FRAME - HEADER;
+const CH = { NONE: 0, SHELL: 1, SMP: 2, ORIENTATION: 3, NOTICE: 0x7E, CONTROL: 0x7F };
+const OP = { OPEN: 1, CLOSE: 2, ORIENTATION_ON: 3, ORIENTATION_OFF: 4 };
+const NOTICES = { 1: "opened", 2: "in use by another page or computer", 3: "closed", 4: "this link is too small for the channel" };
+const SIDES = ["no side clearly up", "+X up", "−X up", "+Y up", "−Y up", "+Z up", "−Z up"];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const started = new Date();
 
 const checks = {
 	webhid: ["Chrome has WebHID", null],
 	chosen: ["The Cato was found and chosen", null],
-	collection: ["Its vendor collection (report 6) is visible", null],
-	opened: ["It opened", null],
-	feature: ["The position could be read (feature report 6)", null],
-	input: ["A change arrived by itself (input report 6)", null],
+	channel: ["Its firmware has the control channel", null],
+	opened: ["The channel opened", null],
+	shell: ["The console answered (version)", null],
+	smp: ["An MCUmgr echo came back (the upgrade and file protocol)", null],
+	speed: ["Speed of the channel", null],
+	orientation: ["Orientation frames arrive", null],
 	reattach: ["It came back by itself after the Cato reconnected", null],
 };
-let device = null;
-const started = new Date();
 
 function check(key, ok, detail = "") {
 	checks[key][1] = ok;
 	checks[key][2] = detail;
-	render();
-}
-
-function render() {
-	$("checks").replaceChildren(...Object.values(checks).map(([label, ok, detail]) => {
+	$("checks").replaceChildren(...Object.values(checks).map(([label, done, text]) => {
 		const item = document.createElement("li");
 
-		item.className = ok === true ? "ok" : ok === false ? "bad" : "note";
-		item.textContent = `${ok === true ? "✓" : ok === false ? "✗" : "…"} ${label}${detail ? `: ${detail}` : ""}`;
+		item.className = done === true ? "ok" : done === false ? "bad" : "note";
+		item.textContent = `${done === true ? "✓" : done === false ? "✗" : "…"} ${label}${text ? `: ${text}` : ""}`;
 		return item;
 	}));
 }
+Object.keys(checks).forEach((key) => check(key, null));
 
 function log(text) {
-	const line = `${new Date().toLocaleTimeString()}  ${text}`;
-
-	$("log").textContent += `${line}\n`;
+	$("log").textContent += `${new Date().toLocaleTimeString()}  ${text}\n`;
 	$("log").scrollTop = $("log").scrollHeight;
 }
 
-const hex = (view) => [...new Uint8Array(view.buffer, view.byteOffset, view.byteLength)]
-	.map((b) => b.toString(16).padStart(2, "0")).join(" ");
+// ------------------------------------------------------------ channel ---
 
-/** The 6D position from report 6's bytes, which may or may not start with the report ID. */
-function sideOf(view, withId) {
-	const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
-	const at = withId && bytes[0] === REPORT_6D && bytes.length >= 3 ? 1 : 0;
-	const side = bytes[at];
+let device = null;
+let tag = 0;
+let pumping = false;
+let queue = [];            // frames to write, in order
+let shellText = "";
+let smpBuf = [];           // the response being put back together
+let smpWaiter = null;      // resolve(packet bytes) of the request under way
+let orientationFrames = 0;
+let lastSeq = null;
+let gaps = 0;
+let openedWaiter = null;
 
-	return side <= 6 ? side : null;
+function frame(channel, payload = []) {
+	const f = new Uint8Array(FRAME);
+
+	f[0] = channel;
+	f[1] = payload.length;
+	f[3] = tag;
+	f.set(payload, HEADER);
+	return f;
 }
 
-function showSide(side, how) {
-	if (side === null) {
+async function readFrame() {
+	const view = await device.receiveFeatureReport(REPORT);
+	let bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+
+	// Some systems give the report ID first.
+	if (bytes.length === FRAME + 1 && bytes[0] === REPORT) {
+		bytes = bytes.subarray(1);
+	}
+	return bytes;
+}
+
+/** One frame from the Cato; returns whether it has more waiting. */
+function take(f) {
+	const channel = f[0] & 0x7F;
+	const more = (f[0] & 0x80) !== 0;
+	const payload = f.subarray(HEADER, HEADER + f[1]);
+
+	if (channel === CH.NOTICE) {
+		const what = NOTICES[payload[0]] || `notice ${payload[0]}`;
+
+		log(`notice: ${what}`);
+		if (payload[0] === 1) {
+			lastSeq = null;
+			openedWaiter?.(true);
+		} else if (payload[0] === 2 && f[3] !== tag) {
+			$("status").textContent = "Another page has the Cato's channel now.";
+			pumping = false;
+		}
+		return more;
+	}
+	if (f[3] !== tag) {
+		return more;
+	}
+	if (lastSeq !== null && ((lastSeq + 1) & 0xFF) !== f[2]) {
+		gaps++;
+	}
+	lastSeq = f[2];
+	if (channel === CH.SHELL) {
+		const text = new TextDecoder().decode(payload);
+
+		shellText += text;
+		$("console").textContent += text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, "");
+		$("console").scrollTop = $("console").scrollHeight;
+	} else if (channel === CH.SMP) {
+		smpBuf.push(...payload);
+		if (smpBuf.length >= 8) {
+			const total = 8 + ((smpBuf[2] << 8) | smpBuf[3]);
+
+			if (smpBuf.length >= total) {
+				const packet = Uint8Array.from(smpBuf.slice(0, total));
+
+				smpBuf = smpBuf.slice(total);
+				smpWaiter?.(packet);
+			}
+		}
+	} else if (channel === CH.ORIENTATION && payload.length >= 10) {
+		orientationFrames++;
+		$("up").textContent = SIDES[payload[8]] ?? "–";
+	}
+	return more;
+}
+
+/** Writes what is queued, and reads while there is anything to read. */
+async function pump() {
+	if (pumping) {
 		return;
 	}
-	$("up").textContent = SIDES[side];
-	log(`${how}: ${SIDES[side]}`);
+	pumping = true;
+	while (pumping && device?.opened) {
+		try {
+			if (queue.length) {
+				await device.sendFeatureReport(REPORT, queue.shift());
+				continue;
+			}
+			const more = take(await readFrame());
+
+			if (!more && !queue.length) {
+				await sleep(40);
+			}
+		} catch (err) {
+			log(`channel: ${err.name}: ${err.message}`);
+			await sleep(500);
+		}
+	}
+	pumping = false;
 }
 
-function describe(found) {
-	const collections = found.collections.map((c) => {
-		const ids = (list) => list.map((r) => r.reportId).join(",") || "–";
+function send(channel, bytes) {
+	for (let at = 0; at < bytes.length || at === 0; at += PAYLOAD) {
+		queue.push(frame(channel, bytes.subarray(at, at + PAYLOAD)));
+		if (bytes.length === 0) {
+			break;
+		}
+	}
+}
 
-		return `page 0x${c.usagePage.toString(16)} usage 0x${c.usage.toString(16)} (in ${ids(c.inputReports)}, out ${ids(c.outputReports)}, feature ${ids(c.featureReports)})`;
+async function open() {
+	tag = 1 + Math.floor(Math.random() * 254);
+	shellText = "";
+	smpBuf = [];
+	const opened = new Promise((resolve) => {
+		openedWaiter = resolve;
+		setTimeout(() => resolve(false), 4000);
 	});
 
-	return `"${found.productName}" vendor 0x${found.vendorId.toString(16).padStart(4, "0")} product 0x${found.productId.toString(16).padStart(4, "0")}; ${collections.join("; ")}`;
+	queue = [frame(CH.CONTROL, [OP.OPEN])];
+	pump();
+	return opened;
 }
+
+function command(text) {
+	send(CH.SHELL, new TextEncoder().encode(`${text}\r`));
+}
+
+/** The shell's answer to a command: what came out until the prompt is back. */
+async function shellAnswer(text, ms = 3000) {
+	const from = shellText.length;
+
+	command(text);
+	const end = Date.now() + ms;
+
+	while (Date.now() < end) {
+		const out = shellText.slice(from);
+
+		if (/:~\$ $/.test(out.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""))) {
+			return out;
+		}
+		await sleep(50);
+	}
+	return shellText.slice(from);
+}
+
+let smpSeq = 0;
+
+/** MCUmgr's OS echo (group 0, command 0) of text: what came back, and how long it took. */
+async function echo(text) {
+	const body = new TextEncoder().encode(text);
+	const head = body.length < 24 ? [0x60 + body.length] : body.length < 256 ? [0x78, body.length] : [0x79, body.length >> 8, body.length & 0xFF];
+	const cbor = Uint8Array.from([0xA1, 0x61, 0x64, ...head, ...body]);
+	const packet = new Uint8Array(8 + cbor.length);
+
+	packet.set([2, 0, cbor.length >> 8, cbor.length & 0xFF, 0, 0, smpSeq++ & 0xFF, 0]);
+	packet.set(cbor, 8);
+	const t0 = performance.now();
+	const answer = await new Promise((resolve) => {
+		smpWaiter = resolve;
+		send(CH.SMP, packet);
+		setTimeout(() => resolve(null), 20000);
+	});
+
+	smpWaiter = null;
+	if (!answer) {
+		return null;
+	}
+	// The reply's text, after its "r" key.
+	const i = answer.findIndex((b, k) => k >= 8 && b === 0x61 && answer[k + 1] === 0x72);
+	const at = i + 2;
+	const h = answer[at];
+	const [len, start] = h < 0x78 ? [h - 0x60, at + 1] : h === 0x78 ? [answer[at + 1], at + 2] : [(answer[at + 1] << 8) | answer[at + 2], at + 3];
+
+	return { text: new TextDecoder().decode(answer.subarray(start, start + len)), ms: performance.now() - t0 };
+}
+
+async function runTests() {
+	$("run").disabled = true;
+	check("opened", null); check("shell", null); check("smp", null); check("speed", null); check("orientation", null);
+	if (!await open()) {
+		check("opened", false, "no answer from the Cato");
+		$("run").disabled = false;
+		return;
+	}
+	check("opened", true);
+	$("command").disabled = false;
+	$("send").disabled = false;
+	$("status").textContent = "Connected through the computer's HID connection.";
+
+	const version = await shellAnswer("version");
+	const line = version.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split(/\r?\n/).find((l) => l.startsWith("firmware"));
+
+	check("shell", Boolean(line), line || "no answer");
+
+	const hello = await echo("hello");
+
+	check("smp", hello?.text === "hello", hello ? `"${hello.text}" in ${Math.round(hello.ms)} ms` : "no answer");
+
+	if (hello?.text === "hello") {
+		const text = "x".repeat(1000);
+		let total = 0;
+		let good = 0;
+
+		for (let i = 0; i < 4; i++) {
+			const r = await echo(text);
+
+			if (r?.text === text) {
+				total += r.ms;
+				good++;
+			}
+		}
+		const kbps = good ? (good * 2000) / (total / 1000) / 1000 : 0;
+
+		check("speed", good === 4, good ? `${kbps.toFixed(1)} kB/s both ways together (1000 bytes there and back, ${Math.round(total / good)} ms each)` : "echoes failed");
+	}
+
+	orientationFrames = 0;
+	send(CH.CONTROL, Uint8Array.of(OP.ORIENTATION_ON));
+	await sleep(3000);
+	send(CH.CONTROL, Uint8Array.of(OP.ORIENTATION_OFF));
+	check("orientation", orientationFrames > 0, `${(orientationFrames / 3).toFixed(1)} a second`);
+	log(`sequence gaps so far: ${gaps}`);
+	$("run").disabled = false;
+}
+
+// -------------------------------------------------------------- start ---
+
+const isControl = (d) => d.collections.some((c) => c.usagePage === CONTROL.usagePage && c.usage === CONTROL.usage);
+const isCato = (d) => isControl(d) || d.collections.some((c) => c.usagePage === LEGACY.usagePage && c.usage === LEGACY.usage);
 
 async function use(found, how) {
 	device = found;
 	check("chosen", true, `${found.productName || "unnamed"} (${how})`);
-	log(`device: ${describe(found)}`);
-	const vendor = found.collections.find((c) => c.usagePage === FILTER.usagePage && c.usage === FILTER.usage);
-
-	check("collection", Boolean(vendor && vendor.featureReports.some((r) => r.reportId === REPORT_6D)),
-	      vendor ? "" : "not in what the computer shows");
-	try {
-		if (!found.opened) {
-			await found.open();
-		}
-		check("opened", true);
-	} catch (err) {
-		check("opened", false, err.message);
-		log(`open failed: ${err.name}: ${err.message}`);
+	log(`device: "${found.productName}" ${found.vendorId.toString(16)}:${found.productId.toString(16)}; ` +
+	    found.collections.map((c) => `page 0x${c.usagePage.toString(16)} usage 0x${c.usage.toString(16)}`).join("; "));
+	if (!found.opened) {
+		await found.open();
+	}
+	if (!isControl(found)) {
+		check("channel", false, "this firmware has no control channel yet: install the new one, then choose the Cato again");
 		return;
 	}
-	$("read").disabled = false;
-	$("status").textContent = `Connected to ${found.productName || "the Cato"} through the computer's HID connection.`;
-	await readSide();
-}
-
-async function readSide() {
-	if (!device?.opened) {
-		return;
-	}
-	try {
-		const view = await device.receiveFeatureReport(REPORT_6D);
-
-		log(`feature report 6: ${hex(view)}`);
-		check("feature", true, hex(view));
-		showSide(sideOf(view, true), "read");
-	} catch (err) {
-		check("feature", false, `${err.name}: ${err.message}`);
-		log(`feature report failed: ${err.name}: ${err.message}`);
-	}
+	check("channel", true);
+	await runTests();
 }
 
 if (!("hid" in navigator)) {
 	check("webhid", false, "use Chrome or Edge on a computer");
 	$("choose").disabled = true;
-	$("status").textContent = "This browser has no WebHID.";
 } else {
 	check("webhid", true, navigator.userAgentData?.platform || navigator.platform);
-
-	navigator.hid.addEventListener("inputreport", (event) => {
-		if (event.device !== device || event.reportId !== REPORT_6D) {
-			return;
-		}
-		check("input", true);
-		log(`input report 6: ${hex(event.data)}`);
-		showSide(sideOf(event.data, false), "changed");
-	});
 	navigator.hid.addEventListener("disconnect", (event) => {
 		if (event.device === device) {
-			log("the Cato's HID connection went (off, asleep, out of range, or restarted)");
-			$("status").textContent = "The Cato is not connected to this computer now. Turn it on, or bring it back: this page picks it up again by itself.";
-			$("read").disabled = true;
+			pumping = false;
+			log("the Cato's HID connection went");
+			$("status").textContent = "The Cato is not connected now: this page picks it up again by itself when it is back.";
 		}
 	});
 	navigator.hid.addEventListener("connect", async (event) => {
-		const back = event.device.collections.some((c) => c.usagePage === FILTER.usagePage && c.usage === FILTER.usage);
-
-		if (back) {
+		if (isCato(event.device)) {
 			log("the Cato's HID connection came back");
-			if (checks.chosen[1]) {
+			if (checks.opened[1]) {
 				check("reattach", true);
 			}
 			await use(event.device, "came back by itself");
@@ -210,22 +402,19 @@ if (!("hid" in navigator)) {
 	});
 	$("choose").addEventListener("click", async () => {
 		try {
-			const [found] = await navigator.hid.requestDevice({ filters: [FILTER] });
+			const [found] = await navigator.hid.requestDevice({ filters: [CONTROL, LEGACY] });
 
-			if (!found) {
-				check("chosen", false, "nothing chosen, or no Cato in the list");
-				log("no device chosen. If the list was empty, the computer does not show the Cato's vendor collection.");
-				return;
+			if (found) {
+				await use(found, "chosen");
+			} else {
+				log("nothing chosen");
 			}
-			await use(found, "chosen");
 		} catch (err) {
 			check("chosen", false, `${err.name}: ${err.message}`);
-			log(`choosing failed: ${err.name}: ${err.message}`);
 		}
 	});
-	// Allowed before: straight back to it.
 	navigator.hid.getDevices().then((known) => {
-		const found = known.find((d) => d.collections.some((c) => c.usagePage === FILTER.usagePage && c.usage === FILTER.usage));
+		const found = known.find(isControl) || known.find(isCato);
 
 		if (found) {
 			use(found, "allowed before");
@@ -233,14 +422,25 @@ if (!("hid" in navigator)) {
 	});
 }
 
-$("read").addEventListener("click", readSide);
+$("run").addEventListener("click", runTests);
+const sendCommand = () => {
+	if ($("command").value.trim()) {
+		command($("command").value.trim());
+		$("command").value = "";
+	}
+};
+$("send").addEventListener("click", sendCommand);
+$("command").addEventListener("keydown", (e) => e.key === "Enter" && sendCommand());
 $("copy").addEventListener("click", async () => {
 	const text = [
 		`Cato HID test, ${started.toISOString()}`,
 		`Browser: ${navigator.userAgent}`,
 		...Object.values(checks).map(([label, ok, detail]) => `${ok === true ? "yes" : ok === false ? "NO" : "not yet"}: ${label}${detail ? ` (${detail})` : ""}`),
+		`Sequence gaps: ${gaps}`,
 		"",
 		$("log").textContent,
+		"--- console ---",
+		$("console").textContent.slice(-3000),
 	].join("\n");
 
 	try {
@@ -250,7 +450,6 @@ $("copy").addEventListener("click", async () => {
 		$("status").textContent = "Copying was refused: select the log and copy it by hand.";
 	}
 });
-render();
 </script>
 </body>
 </html>

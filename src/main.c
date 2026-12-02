@@ -260,19 +260,24 @@ static void prompt_thread(void *p1, void *p2, void *p3)
 {
 	char prompt[CONFIG_BT_DEVICE_NAME_MAX + sizeof(":~$ ")];
 	bool ble_done = true;
+	bool hid_done = true;
 	bool usb_done = true;
 
 	while (1) {
 		/* Asked again while still trying: start over with the new name. */
-		if (k_sem_take(&prompt_stale, ble_done && usb_done ? K_FOREVER
+		if (k_sem_take(&prompt_stale, ble_done && hid_done && usb_done ? K_FOREVER
 								   : K_MSEC(PROMPT_RETRY_MS)) == 0) {
 			ble_done = false;
+			hid_done = false;
 			usb_done = !IS_ENABLED(CONFIG_SHELL_BACKEND_SERIAL);
 		}
 
 		snprintk(prompt, sizeof(prompt), "%s:~$ ", bt_get_name());
 		if (!ble_done) {
 			ble_done = ble_shell_set_prompt(prompt) == 0;
+		}
+		if (!hid_done) {
+			hid_done = hid_control_set_prompt(prompt) == 0;
 		}
 #if defined(CONFIG_SHELL_BACKEND_SERIAL)
 		if (!usb_done) {
@@ -693,6 +698,11 @@ int main(void)
 	if (err) {
 		LOG_ERR("Failed to start the Bluetooth shell (err %d)", err);
 		return 0;
+	}
+	/* The same shell over the HID connection (hid_control.c). */
+	err = hid_control_init();
+	if (err) {
+		LOG_ERR("Failed to start the HID control shell (err %d)", err);
 	}
 	update_prompt();
 

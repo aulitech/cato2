@@ -354,6 +354,7 @@ two more devices can still connect for the console and OTA.
 | 5 Orientation | HID Sensor *Device Orientation*: quaternion x, y, z, w, scaled by 10000 |
 | 6 6D position | vendor-defined (usage page `0xFF00`), in the mouse and keyboard service: the 6D position (0 none, 1 +X up, 2 −X up, 3 +Y up, 4 −Y up, 5 +Z up, 6 −Z up), then the chip's position bits (`D6D_SRC`: ZH ZL YH YL XH XL). An input report sent when the position changes, to every host subscribed, whatever `hid enable` says; and a read-only feature report |
 | 7 Consumer control | one usage of the consumer page (`0x0C`), 1 to `0x3FF`, or 0 for none: volume, mute, play/pause, home, back, power and the rest. In the mouse and keyboard service |
+| 8 Control | vendor-defined (usage page `0xFFCA`), in the mouse and keyboard service: a 128-byte feature report, written to send and read to receive, which carries the shell and MCUmgr over the HID connection itself (see below) |
 
 **The settings are kept for each paired device separately**: which reports it
 is sent, how often the sensor ones, and how the air mouse behaves for it. One
@@ -457,9 +458,30 @@ MyCato gets it. It needs a paired link like everything else, and does not depend
 on which HID reports are enabled. The web app's **Orientation** panel uses it
 to draw the board turning in 3D.
 
+**HID control channel.** The shell and MCUmgr (firmware upgrades, files)
+also run over the HID connection a computer already keeps to the board as its
+mouse and keyboard, for pages that reach the board through the computer's
+own HID driver (WebHID) instead of a Bluetooth connection of the browser's
+own. On Windows that is what works: Chrome cannot reach a board Windows
+paired in its own settings over Bluetooth until Chrome restarts, but always
+through its HID driver. It is report 8, in a vendor collection of its own,
+one 128-byte feature report: the host writes a frame to send one and reads
+one to receive, reading again at once while the board says it has more. A
+frame is a channel byte (1 shell, 2 MCUmgr packets in pieces, 3
+orientation, `0x7E` a notice, `0x7F` control; bit 7 set while more is
+waiting), the payload's length, a sequence number and a session tag, then up
+to 124 bytes. One page has the channel at a time, the last to open it; frames
+carry its tag, so a page taken over sees another's and stops. It is a shell
+session of its own beside the Bluetooth and USB ones, and needs a link that
+carries a whole frame in one read (ATT MTU 131 or more, as Windows and Mac
+links do); on a smaller one the board answers only that it is too small.
+Details are in `src/hid_control.c`, and `web/hidtest.html` tries it from a
+browser: it opens a session, runs `version`, an MCUmgr echo, measures the
+speed and the orientation frames.
+
 **Two HID services.** A HID over GATT report map is limited to 512 bytes, so
-the mouse, the keyboard, the 6D position and consumer control are one HID
-service and the three sensors another (whose map has too little room left
+the mouse, the keyboard, the 6D position, consumer control and the control
+channel are one HID service and the three sensors another (whose map has too little room left
 for more).
 
 **Sensor reports.** Each starts with the standard sensor state and event
