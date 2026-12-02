@@ -1,0 +1,256 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT
+     A test of reaching the Cato through the computer's own HID connection
+     (WebHID) instead of a Bluetooth connection of the browser's own: step 0
+     of the HID control channel. It uses what the firmware already has, the
+     vendor-defined collection (usage page 0xFF00, usage 1) with report 6, the
+     6D position: an input report when it changes and a feature report to read.
+     Not part of the app: open it as /hidtest.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cato HID test</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; --text: #171717; --muted: #5c5c5c; --bg: #ffffff; --panel: #f5f5f5; --border: #d4d4d4;
+        --accent: #15803d; --accent-text: #ffffff; --ok: #15803d; --error: #b91c1c; }
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) { --text: #f2f2f2; --muted: #a3a3a3; --bg: #0a0a0a; --panel: #171717; --border: #333333;
+		--accent: #22c55e; --accent-text: #052e16; --ok: #22c55e; --error: #f87171; }
+}
+body { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; background: var(--bg); color: var(--text);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 22px 0 6px; }
+p { margin: 6px 0; }
+.note { color: var(--muted); font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+button { padding: 10px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text);
+         font: inherit; cursor: pointer; }
+button.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-text); font-weight: 600; }
+button:disabled { opacity: 0.5; cursor: default; }
+#up { font-size: 28px; font-weight: 700; margin: 4px 0; }
+.box { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+#checks li { margin: 3px 0; }
+.ok { color: var(--ok); }
+.bad { color: var(--error); }
+#log { height: 220px; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+       background: var(--panel); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+</style>
+</head>
+<body>
+<h1>Cato HID test</h1>
+<p>Checks whether MyCato can reach the Cato through the computer's own connection to it as a mouse (WebHID), without a Bluetooth connection of Chrome's own. The Cato's mouse and keyboard keep working throughout.</p>
+
+<div class="box">
+	<p><strong>Before you start:</strong> the Cato is paired with this computer in its Bluetooth settings, and is on and connected (it moves the pointer if its mouse report is on). MyCato does not need to be open.</p>
+</div>
+
+<div class="row">
+	<button id="choose" class="primary" type="button">Choose the Cato</button>
+	<button id="read" type="button" disabled>Read the position</button>
+	<button id="copy" type="button">Copy results</button>
+</div>
+<p id="status" class="note">Not started.</p>
+
+<h2>Which side is up</h2>
+<p id="up">–</p>
+<p class="note">Turn the Cato onto another side: this should change, and a line should appear in the log, within a moment.</p>
+
+<h2>Checks</h2>
+<ul id="checks"></ul>
+
+<h2>Log</h2>
+<pre id="log"></pre>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const FILTER = { usagePage: 0xFF00, usage: 0x01 }; // the Cato's vendor collection
+const REPORT_6D = 6;
+const SIDES = ["no side clearly up", "+X up", "−X up", "+Y up", "−Y up", "+Z up (lying flat, parts up)", "−Z up (face down)"];
+
+const checks = {
+	webhid: ["Chrome has WebHID", null],
+	chosen: ["The Cato was found and chosen", null],
+	collection: ["Its vendor collection (report 6) is visible", null],
+	opened: ["It opened", null],
+	feature: ["The position could be read (feature report 6)", null],
+	input: ["A change arrived by itself (input report 6)", null],
+	reattach: ["It came back by itself after the Cato reconnected", null],
+};
+let device = null;
+const started = new Date();
+
+function check(key, ok, detail = "") {
+	checks[key][1] = ok;
+	checks[key][2] = detail;
+	render();
+}
+
+function render() {
+	$("checks").replaceChildren(...Object.values(checks).map(([label, ok, detail]) => {
+		const item = document.createElement("li");
+
+		item.className = ok === true ? "ok" : ok === false ? "bad" : "note";
+		item.textContent = `${ok === true ? "✓" : ok === false ? "✗" : "…"} ${label}${detail ? `: ${detail}` : ""}`;
+		return item;
+	}));
+}
+
+function log(text) {
+	const line = `${new Date().toLocaleTimeString()}  ${text}`;
+
+	$("log").textContent += `${line}\n`;
+	$("log").scrollTop = $("log").scrollHeight;
+}
+
+const hex = (view) => [...new Uint8Array(view.buffer, view.byteOffset, view.byteLength)]
+	.map((b) => b.toString(16).padStart(2, "0")).join(" ");
+
+/** The 6D position from report 6's bytes, which may or may not start with the report ID. */
+function sideOf(view, withId) {
+	const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+	const at = withId && bytes[0] === REPORT_6D && bytes.length >= 3 ? 1 : 0;
+	const side = bytes[at];
+
+	return side <= 6 ? side : null;
+}
+
+function showSide(side, how) {
+	if (side === null) {
+		return;
+	}
+	$("up").textContent = SIDES[side];
+	log(`${how}: ${SIDES[side]}`);
+}
+
+function describe(found) {
+	const collections = found.collections.map((c) => {
+		const ids = (list) => list.map((r) => r.reportId).join(",") || "–";
+
+		return `page 0x${c.usagePage.toString(16)} usage 0x${c.usage.toString(16)} (in ${ids(c.inputReports)}, out ${ids(c.outputReports)}, feature ${ids(c.featureReports)})`;
+	});
+
+	return `"${found.productName}" vendor 0x${found.vendorId.toString(16).padStart(4, "0")} product 0x${found.productId.toString(16).padStart(4, "0")}; ${collections.join("; ")}`;
+}
+
+async function use(found, how) {
+	device = found;
+	check("chosen", true, `${found.productName || "unnamed"} (${how})`);
+	log(`device: ${describe(found)}`);
+	const vendor = found.collections.find((c) => c.usagePage === FILTER.usagePage && c.usage === FILTER.usage);
+
+	check("collection", Boolean(vendor && vendor.featureReports.some((r) => r.reportId === REPORT_6D)),
+	      vendor ? "" : "not in what the computer shows");
+	try {
+		if (!found.opened) {
+			await found.open();
+		}
+		check("opened", true);
+	} catch (err) {
+		check("opened", false, err.message);
+		log(`open failed: ${err.name}: ${err.message}`);
+		return;
+	}
+	$("read").disabled = false;
+	$("status").textContent = `Connected to ${found.productName || "the Cato"} through the computer's HID connection.`;
+	await readSide();
+}
+
+async function readSide() {
+	if (!device?.opened) {
+		return;
+	}
+	try {
+		const view = await device.receiveFeatureReport(REPORT_6D);
+
+		log(`feature report 6: ${hex(view)}`);
+		check("feature", true, hex(view));
+		showSide(sideOf(view, true), "read");
+	} catch (err) {
+		check("feature", false, `${err.name}: ${err.message}`);
+		log(`feature report failed: ${err.name}: ${err.message}`);
+	}
+}
+
+if (!("hid" in navigator)) {
+	check("webhid", false, "use Chrome or Edge on a computer");
+	$("choose").disabled = true;
+	$("status").textContent = "This browser has no WebHID.";
+} else {
+	check("webhid", true, navigator.userAgentData?.platform || navigator.platform);
+
+	navigator.hid.addEventListener("inputreport", (event) => {
+		if (event.device !== device || event.reportId !== REPORT_6D) {
+			return;
+		}
+		check("input", true);
+		log(`input report 6: ${hex(event.data)}`);
+		showSide(sideOf(event.data, false), "changed");
+	});
+	navigator.hid.addEventListener("disconnect", (event) => {
+		if (event.device === device) {
+			log("the Cato's HID connection went (off, asleep, out of range, or restarted)");
+			$("status").textContent = "The Cato is not connected to this computer now. Turn it on, or bring it back: this page picks it up again by itself.";
+			$("read").disabled = true;
+		}
+	});
+	navigator.hid.addEventListener("connect", async (event) => {
+		const back = event.device.collections.some((c) => c.usagePage === FILTER.usagePage && c.usage === FILTER.usage);
+
+		if (back) {
+			log("the Cato's HID connection came back");
+			if (checks.chosen[1]) {
+				check("reattach", true);
+			}
+			await use(event.device, "came back by itself");
+		}
+	});
+	$("choose").addEventListener("click", async () => {
+		try {
+			const [found] = await navigator.hid.requestDevice({ filters: [FILTER] });
+
+			if (!found) {
+				check("chosen", false, "nothing chosen, or no Cato in the list");
+				log("no device chosen. If the list was empty, the computer does not show the Cato's vendor collection.");
+				return;
+			}
+			await use(found, "chosen");
+		} catch (err) {
+			check("chosen", false, `${err.name}: ${err.message}`);
+			log(`choosing failed: ${err.name}: ${err.message}`);
+		}
+	});
+	// Allowed before: straight back to it.
+	navigator.hid.getDevices().then((known) => {
+		const found = known.find((d) => d.collections.some((c) => c.usagePage === FILTER.usagePage && c.usage === FILTER.usage));
+
+		if (found) {
+			use(found, "allowed before");
+		}
+	});
+}
+
+$("read").addEventListener("click", readSide);
+$("copy").addEventListener("click", async () => {
+	const text = [
+		`Cato HID test, ${started.toISOString()}`,
+		`Browser: ${navigator.userAgent}`,
+		...Object.values(checks).map(([label, ok, detail]) => `${ok === true ? "yes" : ok === false ? "NO" : "not yet"}: ${label}${detail ? ` (${detail})` : ""}`),
+		"",
+		$("log").textContent,
+	].join("\n");
+
+	try {
+		await navigator.clipboard.writeText(text);
+		$("status").textContent = "Results copied: paste them back to Claude.";
+	} catch {
+		$("status").textContent = "Copying was refused: select the log and copy it by hand.";
+	}
+});
+render();
+</script>
+</body>
+</html>
