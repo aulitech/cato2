@@ -678,6 +678,17 @@ no Web Bluetooth.
 
 Open <https://cng.auli.tech>, click **Connect** and pick the board.
 
+**Connect** gives up after 20 seconds. On Windows, Chrome keeps its own
+record of a Bluetooth device for as long as it runs, and a board paired in
+Windows' Bluetooth settings after Chrome first saw it may not be reachable
+from Chrome until it restarts. So on Windows a Connect that fails or hangs,
+with the board just listed and so in range, makes MyCato ask Chrome to forget
+the board (`BluetoothDevice.forget()`) and offer **Choose again**; if that
+fails too in the same browser session, it says to restart Chrome and offers
+to copy `chrome://restart`. Reconnecting by itself, it adds a hint to press
+Disconnect and Connect after three failed tries. Pairing from MyCato first
+avoids it: the one bond serves the console and HID.
+
 If the connection drops for any reason but **Disconnect** (the board
 restarted, slept, went out of range), the app reconnects by itself as soon as
 the board is back. After a reload it also reconnects to the board it was last

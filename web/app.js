@@ -692,6 +692,104 @@ const DEVICE_KEY = "cato-device";
 const RECONNECT_EVERY_MS = 2000;
 const RECONNECT_FIRST_MS = 1000;
 const RECONNECT_ATTEMPT_MS = 15000;
+const CONNECT_ATTEMPT_MS = 20000; // Connect gives up after this
+const RECONNECT_HINT_AFTER = 3; // failed attempts, on Windows
+
+// Chrome on Windows keeps its own record of a Bluetooth device for as long as
+// it runs. If Windows pairs the Cato (in its Bluetooth settings) after Chrome
+// first saw it, that record goes stale: connecting hangs or fails until
+// Chrome is restarted. Asking Chrome to forget the device may clear it.
+const WINDOWS = /windows/i.test(navigator.userAgentData?.platform || navigator.userAgent);
+const STALE_KEY = "cato-windows-forgot"; // this browser session: forgetting was tried
+
+function staleTried(value) {
+	try {
+		if (value === undefined) {
+			return sessionStorage.getItem(STALE_KEY) === "1";
+		}
+		if (value) {
+			sessionStorage.setItem(STALE_KEY, "1");
+		} else {
+			sessionStorage.removeItem(STALE_KEY);
+		}
+	} catch {
+		// Private windows may refuse: then for this page only.
+		state.staleTried = value ?? state.staleTried;
+		return Boolean(state.staleTried);
+	}
+	return Boolean(value);
+}
+
+/** Connecting to the board, given up after a while: it can hang for good. */
+async function openServicesInTime(ms) {
+	let timer;
+
+	try {
+		await Promise.race([
+			openServices(),
+			new Promise((resolve, reject) => {
+				timer = setTimeout(() => reject(Object.assign(new Error("The Cato did not answer in time."),
+					{ name: "TimeoutError" })), ms);
+			}),
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * Connect failed on Windows with the Cato just listed, so in range: most
+ * likely Chrome's record of it went stale when Windows paired it. The first
+ * time, Chrome is asked to forget the Cato and the user to choose it again;
+ * after that, only restarting Chrome helps.
+ */
+async function recoverOnWindows(device, err) {
+	state.userDisconnect = true;
+	device.gatt.disconnect();
+	state.userDisconnect = false;
+	device.removeEventListener("gattserverdisconnected", onDisconnected);
+	if (state.device === device) {
+		state.device = null;
+	}
+	// A connection that got part of the way before the time ran out.
+	state.nusRx = null;
+	state.smpChar = null;
+	rememberDevice(null);
+	setStatus("disconnected", "Disconnected");
+	updateControls();
+	log(`Could not connect: ${err.message}`, "error");
+
+	if (!staleTried() && device.forget) {
+		staleTried(true);
+		try {
+			await device.forget();
+		} catch {
+			// Then choosing again will tell.
+		}
+		const again = await ask("MyCato could not reach the Cato. Choose it again?\n\n" +
+			"On Windows this happens when Windows paired the Cato while Chrome was open: Chrome keeps an old record " +
+			"of it. MyCato has asked Chrome to forget that record. Press Choose again and pick the Cato from the list.",
+		{ action: "Choose again" });
+
+		if (again) {
+			ui.connect.click();
+		}
+		return;
+	}
+	const copy = await ask("Restart Chrome to connect to the Cato.\n\n" +
+		"Chrome is still holding an old record of the Cato from before Windows paired it, and only a restart clears it. " +
+		"Close every Chrome window and open Chrome again, or paste chrome://restart into the address bar and press Enter. " +
+		"Then press Connect.\n\n" +
+		"If it still fails after the restart: make sure the Cato allows new devices to pair (Connections tab, from a " +
+		"device already paired), or remove the Cato in Windows' Bluetooth settings and connect again from MyCato.",
+	{ action: "Copy chrome://restart" });
+
+	if (copy) {
+		navigator.clipboard?.writeText("chrome://restart").then(
+			() => log("Copied chrome://restart: paste it into the address bar and press Enter."),
+			() => log("Type chrome://restart into the address bar and press Enter."));
+	}
+}
 
 function rememberDevice(id) {
 	try {
@@ -749,10 +847,19 @@ async function connect() {
 	state.legacyPicked = null;
 	state.legacyLink = false;
 	try {
-		await openServices();
+		await openServicesInTime(CONNECT_ATTEMPT_MS);
 	} catch (err) {
 		// Connected, but without this firmware's services.
 		if (err.name !== "NotFoundError" || !device.gatt.connected) {
+			if (WINDOWS && state.device === device) {
+				await recoverOnWindows(device, err);
+				return;
+			}
+			if (err.name === "TimeoutError") {
+				state.userDisconnect = true;
+				device.gatt.disconnect();
+				state.userDisconnect = false;
+			}
 			throw err;
 		}
 
@@ -789,6 +896,7 @@ async function connect() {
 		}
 		return;
 	}
+	staleTried(false);
 	rememberDevice(device.id);
 	onConnected();
 }
@@ -814,6 +922,7 @@ async function reconnect() {
 	// Not straight away: the browser is still taking the old connection down,
 	// and a connection asked for at that moment can hang for good.
 	await sleep(RECONNECT_FIRST_MS);
+	let failures = 0;
 
 	while (state.reconnect === attempt) {
 		let timer;
@@ -829,6 +938,11 @@ async function reconnect() {
 			]);
 		} catch (err) {
 			console.warn("Reconnecting:", err.message);
+			failures++;
+			// The board may simply be off or away; or Chrome's record of it stale.
+			if (WINDOWS && failures === RECONNECT_HINT_AFTER && state.reconnect === attempt) {
+				setStatus("connecting", "Reconnecting… If the Cato is on and nearby, press Disconnect, then Connect.");
+			}
 			// Not back yet, hung, or only half connected: start over shortly.
 			// Disconnecting also abandons a connection still being made.
 			if (state.reconnect === attempt) {
