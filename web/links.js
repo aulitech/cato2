@@ -461,3 +461,392 @@ export async function chooseHidControl() {
 	}
 	return new HidControl(device).open();
 }
+
+// ------------------------------------------------------- Control channel ---
+//
+// The board's Control identity (src/control.c, docs/control-channel.md): a
+// Bluetooth identity no device pairs, advertised as "<name> CC", so Chrome's
+// record of it never goes stale on Windows. Bluetooth does not encrypt it, so
+// the channel does: a key set up once per browser (ECDH P-256, confirmed by
+// the user comparing a blink pattern), and every frame of a session sealed
+// with AES-128-GCM, its nonce a counter each side keeps. Frame: the channel
+// byte, then the payload (sealed once the session is open, with its 16-byte
+// tag, the channel byte as associated data).
+
+export const CC_SERVICE = "7c3b0030-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
+const CC_FRAME = "7c3b0031-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
+const CC = { SHELL: 1, SMP: 2, NOTICE: 0x7e, CONTROL: 0x7f };
+const CC_OP = { NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3 };
+const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4 };
+const CC_VERSION = 1;
+const CC_TAG = 16;
+const CC_FRAME_DEFAULT = 244;
+const CC_SUFFIX = " CC";
+const CC_CONNECT_MS = 15000;
+const CC_ANSWER_MS = 8000;
+const CC_ENROL_MS = 20000; // the board works out its half of the key
+const CC_RETRY_MS = 4000; // Windows keeps an old link up for a few seconds
+const INFO_KEY = "cato cc key v1";
+const INFO_SESSION = "cato cc session v1";
+const TO_BOARD = [0x48, 0x32, 0x43, 0]; // "H2C"
+const TO_HOST = [0x43, 0x32, 0x48, 0]; // "C2H"
+const COLOURS = "bgry";
+
+/** Why the board would not go on: refused.reason is one of these. */
+export const CC_REFUSED = { 1: "pairing-off", 2: "full", 3: "bad", 4: "failed", 5: "link-small" };
+
+const subtle = () => crypto.subtle;
+const concat = (...parts) => {
+	const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+	let at = 0;
+
+	for (const part of parts) {
+		out.set(part, at);
+		at += part.length;
+	}
+	return out;
+};
+
+/** The name of the board a Control identity belongs to. */
+export function boardNameOf(device) {
+	const name = device.name || "";
+
+	return name.endsWith(CC_SUFFIX) ? name.slice(0, -CC_SUFFIX.length) : name;
+}
+
+/** Whether a chosen Bluetooth device is a board's Control identity. */
+export function isControlIdentity(device) {
+	return (device.name || "").endsWith(CC_SUFFIX);
+}
+
+/**
+ * The colours both sides work out from the key setup, as control.c does:
+ * four, each blue, green, red or yellow, two bits of the byte apiece, the
+ * first from the lowest.
+ */
+export function checkPattern(byte) {
+	return [0, 1, 2, 3].map((i) => COLOURS[(byte >> (2 * i)) & 3]).join("");
+}
+
+async function hkdf(salt, ikm, info, bytes) {
+	const base = ikm instanceof CryptoKey ? ikm
+		: await subtle().importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+
+	return new Uint8Array(await subtle().deriveBits(
+		{ name: "HKDF", hash: "SHA-256", salt, info: new TextEncoder().encode(info) }, base, bytes * 8));
+}
+
+function nonce(direction, counter) {
+	const iv = new Uint8Array(12);
+
+	iv.set(direction);
+	new DataView(iv.buffer).setBigUint64(4, BigInt(counter), true);
+	return iv;
+}
+
+export class Refused extends Error {
+	constructor(reason) {
+		super(`The Cato refused: ${reason}`);
+		this.name = "Refused";
+		this.reason = reason;
+	}
+}
+
+/**
+ * MyCato's channel to one board's Control identity. open() connects, and
+ * sets up a key first if this browser has none for it: keys is keystore.js,
+ * confirm(pattern) asks the user whether the board blinks that pattern
+ * (resolving true or false), label names this browser to the board. With
+ * enrol false (reconnecting by itself, not asked to by the user) no key is
+ * set up: open() rejects with Refused("unknown") instead.
+ */
+export class ControlLink {
+	constructor(device, { keys, confirm, label, enrol = true }) {
+		this.mayEnrol = enrol;
+		this.device = device;
+		this.name = boardNameOf(device);
+		this.keys = keys;
+		this.confirm = confirm;
+		this.label = label;
+		this.char = null;
+		this.closed = false;
+		this.state = "hello"; // then "open"
+		this.frameMax = CC_FRAME_DEFAULT;
+		this.rxChain = Promise.resolve();
+		this.txChain = Promise.resolve();
+		this.rxCounter = 0;
+		this.txCounter = 0;
+		this.rxKey = null;
+		this.txKey = null;
+		this.waiter = null; // resolve(notice payload) of the handshake step under way
+		this.onshell = null; // (Uint8Array) => void
+		this.onsmp = null; // (Uint8Array) => void, pieces of MCUmgr packets
+		this.onclose = null; // (reason) => void, when it goes by itself
+		this.orientation = null; // not over this channel yet
+		this.onGattGone = () => this.gone("gone");
+	}
+
+	/** Connects; again once if Windows drops it straight away. */
+	async connect() {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await this.connectOnce();
+			} catch (err) {
+				if (attempt >= 1 || this.closed || err instanceof Refused) {
+					throw err;
+				}
+				this.device.gatt.disconnect();
+				await sleep(CC_RETRY_MS);
+			}
+		}
+	}
+
+	async connectOnce() {
+		const within = (promise, what) => Promise.race([promise, sleep(CC_CONNECT_MS).then(() => {
+			throw new Error(`${what}: no answer in time`);
+		})]);
+		const server = await within(this.device.gatt.connect(), "Connecting");
+		const service = await within(server.getPrimaryService(CC_SERVICE), "Finding the Control service");
+
+		this.char = await service.getCharacteristic(CC_FRAME);
+		this.char.oncharacteristicvaluechanged = (event) => {
+			const value = event.target.value;
+			const frame = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
+
+			// In order: the counters depend on it.
+			this.rxChain = this.rxChain.then(() => this.receive(frame)).catch((err) => {
+				console.warn("Control channel:", err.message);
+				this.gone("gone");
+			});
+		};
+		await this.char.startNotifications();
+	}
+
+	/** Connects and opens a session, setting up a key first if need be. */
+	async open() {
+		await this.connect();
+		this.device.addEventListener("gattserverdisconnected", this.onGattGone);
+		try {
+			let record = await this.keys.get(this.device.id);
+			let answer = await this.hello(record?.keyId);
+
+			if (answer[0] === CC_NOTICE.UNKNOWN) {
+				if (record) {
+					// The board no longer has this browser's key (a factory reset).
+					await this.keys.remove(this.device.id);
+				}
+				if (!this.mayEnrol) {
+					throw new Refused("unknown");
+				}
+				if (!answer[1]) {
+					throw new Refused("pairing-off");
+				}
+				record = await this.enrol();
+				answer = await this.hello(record.keyId);
+			}
+			if (answer[0] === CC_NOTICE.REFUSED) {
+				throw new Refused(CC_REFUSED[answer[1]] || `reason ${answer[1]}`);
+			}
+			if (answer[0] !== CC_NOTICE.SESSION) {
+				throw new Error("The Cato answered something unexpected");
+			}
+			await this.session(record.ltk, answer);
+			this.openGate();
+			// The first sealed frame: tells the board the key is good (and keeps a new one).
+			await this.send(CC.CONTROL, Uint8Array.of(CC_OP.NOP));
+			return this;
+		} catch (err) {
+			await this.close(false);
+			throw err;
+		}
+	}
+
+	/** Writes a frame in the clear (before the session). */
+	writeClear(bytes) {
+		return this.char.writeValueWithoutResponse(bytes);
+	}
+
+	/** Waits for the next notice of the handshake. */
+	answer(ms = CC_ANSWER_MS) {
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.waiter = null;
+				reject(new Error("The Cato did not answer"));
+			}, ms);
+
+			this.waiter = (payload) => {
+				clearTimeout(timer);
+				this.waiter = null;
+				resolve(payload);
+			};
+		});
+	}
+
+	async hello(keyId) {
+		this.nonceHost = crypto.getRandomValues(new Uint8Array(16));
+		this.gate = new Promise((resolve) => {
+			this.openGate = resolve;
+		});
+		const answer = this.answer();
+
+		await this.writeClear(concat([CC.CONTROL, CC_OP.HELLO, CC_VERSION],
+			keyId ?? new Uint8Array(16), this.nonceHost));
+		return answer;
+	}
+
+	/** Sets up a key with the board; resolves with its stored record. */
+	async enrol() {
+		const pair = await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+		const mine = new Uint8Array(await subtle().exportKey("raw", pair.publicKey));
+		const label = new TextEncoder().encode(this.label).slice(0, 40);
+		const answering = this.answer(CC_ENROL_MS);
+
+		await this.writeClear(concat([CC.CONTROL, CC_OP.ENROL], mine, label));
+		const answer = await answering;
+
+		if (answer[0] === CC_NOTICE.REFUSED) {
+			throw new Refused(CC_REFUSED[answer[1]] || `reason ${answer[1]}`);
+		}
+		if (answer[0] !== CC_NOTICE.ENROLLED || answer.length < 1 + 65 + 16) {
+			throw new Error("The Cato's key setup answer was not understood");
+		}
+		const theirs = answer.slice(1, 66);
+		const keyId = answer.slice(66, 82);
+		const peer = await subtle().importKey("raw", theirs, { name: "ECDH", namedCurve: "P-256" }, false, []);
+		const secret = new Uint8Array(await subtle().deriveBits({ name: "ECDH", public: peer }, pair.privateKey, 256));
+		const derived = await hkdf(concat(mine, theirs), secret, INFO_KEY, 34);
+		const pattern = checkPattern(derived[32]);
+
+		secret.fill(0);
+		if (!await this.confirm(pattern)) {
+			derived.fill(0);
+			throw new Refused("not-confirmed");
+		}
+		const ltk = await subtle().importKey("raw", derived.subarray(0, 32), "HKDF", false, ["deriveBits"]);
+		const record = { deviceId: this.device.id, keyId, ltk, name: this.name, created: new Date().toISOString() };
+
+		derived.fill(0);
+		await this.keys.put(record);
+		return record;
+	}
+
+	async session(ltk, answer) {
+		const nonceBoard = answer.slice(2, 18);
+		const bytes = await hkdf(concat(this.nonceHost, nonceBoard), ltk, INFO_SESSION, 32);
+		const key = (raw) => subtle().importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+
+		[this.txKey, this.rxKey] = await Promise.all([key(bytes.slice(0, 16)), key(bytes.slice(16, 32))]);
+		bytes.fill(0);
+		if (answer.length >= 20) {
+			this.frameMax = Math.max(1 + CC_TAG + 1, answer[18] | (answer[19] << 8));
+		}
+		this.rxCounter = 0;
+		this.txCounter = 0;
+		this.state = "open";
+	}
+
+	async receive(frame) {
+		if (this.closed || frame.length < 1) {
+			return;
+		}
+		const channel = frame[0] & 0x7f;
+
+		if (this.state !== "open") {
+			// In the clear: the handshake's notices.
+			if (channel === CC.NOTICE) {
+				const payload = frame.slice(1);
+
+				this.waiter?.(payload);
+				if (payload[0] === CC_NOTICE.SESSION) {
+					// Sealed frames may follow at once: none is read before
+					// open() has the session's keys ready.
+					await this.gate;
+				}
+			}
+			return;
+		}
+		const plain = new Uint8Array(await subtle().decrypt({
+			name: "AES-GCM", iv: nonce(TO_HOST, this.rxCounter), additionalData: frame.subarray(0, 1), tagLength: 128,
+		}, this.rxKey, frame.subarray(1)));
+
+		this.rxCounter++;
+		if (channel === CC.SHELL) {
+			this.onshell?.(plain);
+		} else if (channel === CC.SMP) {
+			this.onsmp?.(plain);
+		}
+	}
+
+	/** Seals and sends bytes on a channel, in frames; resolves once all are written. */
+	send(channel, bytes) {
+		if (this.closed || this.state !== "open") {
+			return Promise.reject(new Error("Not connected"));
+		}
+		const room = this.frameMax - 1 - CC_TAG;
+		const pieces = [];
+
+		for (let at = 0; at < bytes.length || at === 0; at += room) {
+			pieces.push(bytes.subarray(at, Math.min(at + room, bytes.length)));
+			if (bytes.length === 0) {
+				break;
+			}
+		}
+		const result = this.txChain.then(async () => {
+			for (let i = 0; i < pieces.length; i++) {
+				if (this.closed) {
+					throw new Error("Not connected");
+				}
+				const head = Uint8Array.of(channel | (i < pieces.length - 1 ? 0x80 : 0));
+				const counter = this.txCounter++;
+				const sealed = new Uint8Array(await subtle().encrypt({
+					name: "AES-GCM", iv: nonce(TO_BOARD, counter), additionalData: head, tagLength: 128,
+				}, this.txKey, pieces[i]));
+
+				// A write that fails is never sealed again with the same counter:
+				// the session ends instead.
+				try {
+					await this.char.writeValueWithoutResponse(concat(head, sealed));
+				} catch (err) {
+					this.gone("gone");
+					throw err;
+				}
+			}
+		});
+
+		this.txChain = result.catch(() => {});
+		return result;
+	}
+
+	sendShell(bytes) {
+		return this.send(CC.SHELL, bytes);
+	}
+
+	sendSmp(packet) {
+		return this.send(CC.SMP, packet);
+	}
+
+	gone(reason) {
+		if (this.closed) {
+			return;
+		}
+		this.close(false).then(() => this.onclose?.(reason));
+	}
+
+	/** Ends the session and the connection; with tell, the board is told first. */
+	async close(tell = true) {
+		if (this.closed) {
+			return;
+		}
+		if (tell && this.state === "open") {
+			await this.send(CC.CONTROL, Uint8Array.of(CC_OP.CLOSE)).catch(() => {});
+		}
+		this.closed = true;
+		this.waiter = null;
+		this.openGate?.();
+		this.device.removeEventListener("gattserverdisconnected", this.onGattGone);
+		if (this.char) {
+			this.char.oncharacteristicvaluechanged = null;
+		}
+		this.device.gatt.disconnect();
+	}
+}

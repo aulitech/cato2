@@ -15,12 +15,17 @@ const $ = (id) => document.getElementById(id);
  * @param link    optional { label, href }: a link beside the buttons, for
  *                something to do first (such as ms-settings:bluetooth)
  * @param alternative  optional label of a second answer, beside the action
+ * @param nodes   optional elements shown after the details
+ * @param cancel  the label of the button that declines
  * @returns a promise of true if confirmed, "alternative" if the second
  *          answer was chosen, false if cancelled or dismissed
  */
-export function ask(message, { action = "OK", danger = false, link = null, alternative = null } = {}) {
+export function ask(message, { action = "OK", danger = false, link = null, alternative = null, nodes = [],
+	cancel = "Cancel" } = {}) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
+
+	$("ask-cancel").textContent = cancel;
 	const other = $("ask-alternative");
 	const extra = $("ask-link");
 
@@ -42,7 +47,7 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 
 		paragraph.textContent = text;
 		return paragraph;
-	}));
+	}), ...nodes);
 	confirm.textContent = action;
 	confirm.className = danger ? "danger" : "primary";
 

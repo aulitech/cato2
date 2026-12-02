@@ -96,7 +96,7 @@ static void count_host(struct bt_conn *conn, void *data)
 {
 	struct bt_conn_info info;
 
-	if (!control_test_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
+	if (!control_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
 	    info.state == BT_CONN_STATE_CONNECTED) {
 		(*(int *)data)++;
 	}
@@ -109,13 +109,11 @@ static void adv_work_handler(struct k_work *work)
 	int hosts = 0;
 	int err;
 
-	/* Three hosts at most: a fourth connection is the prototype's (control_test.c). */
-	if (IS_ENABLED(CONFIG_APP_CONTROL_TEST)) {
-		bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
-		if (hosts >= 3) {
-			(void)bt_le_adv_stop();
-			return;
-		}
+	/* Four devices at most: the fifth connection is MyCato's (control.c). */
+	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
+	if (hosts >= CONFIG_BT_MAX_CONN - 1) {
+		(void)bt_le_adv_stop();
+		return;
 	}
 
 	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, n, sd, ARRAY_SIZE(sd));
@@ -180,9 +178,9 @@ static void connected(struct bt_conn *conn, uint8_t err)
 
 	LOG_INF("Connected");
 
-	/* The prototype's identity: never encrypted, no HID (control_test.c). */
-	if (control_test_owns(conn)) {
-		LOG_INF("Connected to the control test identity");
+	/* MyCato's Control identity: never encrypted by Bluetooth, no HID (control.c). */
+	if (control_owns(conn)) {
+		control_connected(conn);
 		(void)bt_conn_le_phy_update(conn, BT_CONN_LE_PHY_PARAM_2M);
 		k_work_submit(&adv_work);
 		return;
@@ -238,7 +236,9 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	LOG_INF("Disconnected, reason 0x%02x %s", reason, bt_hci_err_to_str(reason));
 
 	unsecured_remove(conn);
-	if (!control_test_owns(conn)) {
+	if (control_owns(conn)) {
+		control_disconnected(conn);
+	} else {
 		hid_disconnected(conn);
 	}
 }
@@ -290,14 +290,16 @@ static void prompt_thread(void *p1, void *p2, void *p3)
 {
 	char prompt[CONFIG_BT_DEVICE_NAME_MAX + sizeof(":~$ ")];
 	bool ble_done = true;
+	bool cc_done = true;
 	bool hid_done = true;
 	bool usb_done = true;
 
 	while (1) {
 		/* Asked again while still trying: start over with the new name. */
-		if (k_sem_take(&prompt_stale, ble_done && hid_done && usb_done ? K_FOREVER
+		if (k_sem_take(&prompt_stale, ble_done && cc_done && hid_done && usb_done ? K_FOREVER
 								   : K_MSEC(PROMPT_RETRY_MS)) == 0) {
 			ble_done = false;
+			cc_done = false;
 			hid_done = false;
 			usb_done = !IS_ENABLED(CONFIG_SHELL_BACKEND_SERIAL);
 		}
@@ -305,6 +307,9 @@ static void prompt_thread(void *p1, void *p2, void *p3)
 		snprintk(prompt, sizeof(prompt), "%s:~$ ", bt_get_name());
 		if (!ble_done) {
 			ble_done = ble_shell_set_prompt(prompt) == 0;
+		}
+		if (!cc_done) {
+			cc_done = control_set_prompt(prompt) == 0;
 		}
 		if (!hid_done) {
 			hid_done = hid_control_set_prompt(prompt) == 0;
@@ -356,7 +361,7 @@ static void recycled(void)
 {
 	/* The connection object is free again: resume advertising. */
 	k_work_submit(&adv_work);
-	control_test_advertise();
+	control_advertise();
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
@@ -738,10 +743,10 @@ int main(void)
 	update_prompt();
 
 	k_work_submit(&adv_work);
-	/* PROTOTYPE: the second identity, after the first's settings are loaded. */
-	err = control_test_init();
+	/* MyCato's own identity, after the usual one's settings are loaded. */
+	err = control_init();
 	if (err) {
-		LOG_ERR("Control test not started (err %d)", err);
+		LOG_ERR("Control channel not started (err %d)", err);
 	}
 
 	/*

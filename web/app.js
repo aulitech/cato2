@@ -15,6 +15,7 @@ import { ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
 import * as links from "./links.js";
+import * as keystore from "./keystore.js";
 import { initLayout } from "./layout.js";
 import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
@@ -180,6 +181,7 @@ const state = {
 	slot: null, // where in flash the connected board's firmware runs from, once known
 	firmwareVersion: null, // [major, minor, patch] of the connected board's, from "version"
 	usb: null, // links.UsbConsole: the board's console on USB
+	cc: null, // links.ControlLink: the board's Control identity, MyCato's own way
 	hid: null, // links.HidControl: the board through the computer's connection to it
 	bleOrientation: null, // the orientation characteristic, over Bluetooth
 	boardName: null, // the connected board's, by whichever link
@@ -725,22 +727,26 @@ async function openServices() {
 
 /** The board can be talked to: its console has a way there. */
 function linked() {
-	return Boolean(state.usb || state.hid || state.nusRx);
+	return Boolean(state.usb || state.cc || state.hid || state.nusRx);
 }
 
 /** MCUmgr has a way to the board. */
 function smpLinked() {
-	return Boolean(state.hid || state.smpChar);
+	return Boolean(state.cc || state.hid || state.smpChar);
 }
 
 /** The links there are now, for the status and a report. */
 function linkKinds() {
-	return [state.usb && "USB", state.hid && "HID", state.nusRx && "Bluetooth"].filter(Boolean);
+	return [state.usb && "USB", state.cc && "Control", state.hid && "HID", state.nusRx && "Bluetooth"]
+		.filter(Boolean);
 }
 
 function sendConsole(bytes) {
 	if (state.usb) {
 		return state.usb.send(bytes);
+	}
+	if (state.cc) {
+		return state.cc.sendShell(bytes);
 	}
 	if (state.hid) {
 		return state.hid.sendShell(bytes);
@@ -752,6 +758,9 @@ function sendConsole(bytes) {
 }
 
 function sendSmp(packet) {
+	if (state.cc) {
+		return state.cc.sendSmp(packet);
+	}
 	if (state.hid) {
 		return state.hid.sendSmp(packet);
 	}
@@ -771,8 +780,8 @@ const carriers = { console: null, smp: null, orientation: undefined, linked: fal
  * comes or goes as a whole.
  */
 function linksChanged() {
-	const consoleCarrier = state.usb || state.hid || state.nusRx || null;
-	const smpCarrier = state.hid || state.smpChar || null;
+	const consoleCarrier = state.usb || state.cc || state.hid || state.nusRx || null;
+	const smpCarrier = state.cc || state.hid || state.smpChar || null;
 	const orientationSource = state.hid?.orientation || state.bleOrientation || null;
 	const isLinked = Boolean(consoleCarrier);
 	const was = { ...carriers };
@@ -808,7 +817,8 @@ function linksChanged() {
 		}
 		return;
 	}
-	state.boardName = state.usb?.name || state.hid?.name || state.device?.name || state.boardName;
+	state.boardName = state.usb?.name || state.cc?.name || state.hid?.name || state.device?.name ||
+		state.boardName;
 	if (!was.linked) {
 		boardCame();
 		return;
@@ -961,11 +971,140 @@ function adoptHid(link) {
 }
 
 /**
- * With HID there, the page's own Bluetooth connection is let go (see above),
- * unless an upgrade is using it.
+ * Takes up the board's Control identity, MyCato's own way to it: HID, and
+ * the paired Bluetooth connection, are let go.
+ */
+function adoptCc(link) {
+	if (state.cc || holding() || (linked() && state.boardName && link.name !== state.boardName)) {
+		link.close();
+		return false;
+	}
+	state.cc = link;
+	state.linkWait = false;
+	rememberControl(link.device.id);
+	link.onshell = (bytes) => {
+		if (state.cc === link && carriers.console === link) {
+			shell.feed(bytes);
+		}
+	};
+	link.onsmp = (bytes) => {
+		if (state.cc === link && carriers.smp === link) {
+			onSmpBytes(bytes);
+		}
+	};
+	link.onclose = (reason) => {
+		if (state.cc === link) {
+			state.cc = null;
+			linkLost(reason === "taken");
+		}
+	};
+	linksChanged();
+	dropHid();
+	dropBluetooth();
+	return true;
+}
+
+/** With the Control link there, HID is not needed. */
+function dropHid() {
+	const hid = state.hid;
+
+	if (!state.cc || !hid || holding()) {
+		return;
+	}
+	state.hid = null;
+	hid.close();
+	linksChanged();
+}
+
+// The browser's id for the board's Control identity, to find it again.
+const CONTROL_KEY = "cato-control";
+
+function rememberControl(id) {
+	try {
+		if (id) {
+			localStorage.setItem(CONTROL_KEY, id);
+		} else {
+			localStorage.removeItem(CONTROL_KEY);
+		}
+	} catch {
+		// Not remembered, then.
+	}
+}
+
+/** What this browser is called on the board's list of MyCato keys. */
+function controlLabel() {
+	const agent = navigator.userAgentData;
+	const system = agent?.platform || (/windows/i.test(navigator.userAgent) ? "Windows"
+		: /android/i.test(navigator.userAgent) ? "Android" : /mac/i.test(navigator.userAgent) ? "macOS" : "");
+	const brand = agent?.brands?.find((entry) => !/not.?a.?brand|chromium/i.test(entry.brand))?.brand || "Chrome";
+
+	return `MyCato on ${system || "a computer"}, ${brand}`.slice(0, 40);
+}
+
+const BLINK_COLOURS = {
+	r: ["red", "#e5484d"], g: ["green", "#30a46c"], b: ["blue", "#3e82f7"], y: ["yellow", "#f5d90a"],
+	c: ["cyan", "#22c3d6"], m: ["magenta", "#d24bd0"], w: ["white", "#ffffff"],
+};
+
+/** Asks the user whether the board blinks this pattern; resolves true if it does. */
+function confirmPattern(pattern) {
+	const colours = [...pattern];
+	const row = document.createElement("p");
+
+	row.className = "blink-check";
+	row.setAttribute("aria-hidden", "true");
+	for (const c of colours) {
+		const dot = document.createElement("span");
+
+		dot.style.background = BLINK_COLOURS[c][1];
+		row.append(dot);
+	}
+	row.append(Object.assign(document.createElement("span"), { className: "gap" }));
+	const names = colours.map((c) => BLINK_COLOURS[c][0]).join(", ");
+
+	return ask(`Does the Cato blink ${names}, then pause?\n\n` +
+		"Look at the Cato's light: it shows four colours, each for a second with a short gap between, then goes " +
+		"dark for two seconds and starts again. If it shows these four, in this order, press Yes, they match. " +
+		"If not, press No: someone nearby may be interfering, and MyCato keeps nothing.",
+	{ action: "Yes, they match", cancel: "No", nodes: [row] })
+		.then((answer) => answer === true);
+}
+
+/**
+ * Opens the Control link to a device; the user's key check and refusals are
+ * said in the log. Only when asked (enrol) does it set up a key: never when
+ * reconnecting by itself.
+ */
+async function openControl(device, enrol = true) {
+	const link = new links.ControlLink(device, {
+		keys: keystore, confirm: confirmPattern, label: controlLabel(), enrol,
+	});
+
+	try {
+		return await link.open();
+	} catch (err) {
+		if (err instanceof links.Refused && enrol) {
+			const why = {
+				"pairing-off": "The Cato is not accepting new devices. On a device already connected to it, open " +
+					"the Connections tab and tick Allow new devices to pair, then press Connect.",
+				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
+					"in the console), then press Connect.",
+				"not-confirmed": "Nothing was kept: the patterns did not match, or no answer came.",
+				"link-small": "This Bluetooth link is too small for the Control channel.",
+			}[err.reason] || err.message;
+
+			log(why, err.reason === "not-confirmed" ? "warn" : "error");
+		}
+		throw err;
+	}
+}
+
+/**
+ * With HID or the Control link there, the page's own paired Bluetooth
+ * connection is let go (see above), unless an upgrade is using it.
  */
 function dropBluetooth() {
-	if (!state.hid || holding()) {
+	if (!(state.hid || state.cc) || holding()) {
 		return;
 	}
 	state.reconnect = null;
@@ -1039,7 +1178,14 @@ async function findLinks(any) {
 			found.close();
 		}
 	}
-	if (!state.hid && state.autoLink) {
+	if (!state.cc && state.autoLink) {
+		const found = await findControl();
+
+		if (found && !(state.autoLink && wanted(found) && adoptCc(found))) {
+			found.close();
+		}
+	}
+	if (!state.cc && !state.hid && state.autoLink) {
 		const found = await links.findHidControl(state.boardName || prefer);
 
 		if (found && !(state.autoLink && wanted(found) && adoptHid(found))) {
@@ -1047,6 +1193,35 @@ async function findLinks(any) {
 		}
 	}
 	return linked();
+}
+
+/** The Control identity this browser connected to last, if the browser still lets the page use it. */
+async function findControl() {
+	let id = null;
+
+	try {
+		id = localStorage.getItem(CONTROL_KEY);
+	} catch {
+		// Nothing remembered.
+	}
+	if (!id || !BLUETOOTH || !navigator.bluetooth.getDevices) {
+		return null;
+	}
+	const device = (await navigator.bluetooth.getDevices().catch(() => [])).find((known) => known.id === id);
+
+	if (!device || !await keystore.get(device.id)) {
+		return null;
+	}
+	try {
+		return await openControl(device, false);
+	} catch (err) {
+		if (err instanceof links.Refused && err.reason === "unknown") {
+			// It no longer knows this browser (a factory reset): Connect sets up a key again.
+			rememberControl(null);
+			log("The Cato no longer knows this browser: press Connect to set it up again.", "warn");
+		}
+		return null; // off, away, or no longer knows this browser
+	}
 }
 
 /**
@@ -1070,7 +1245,7 @@ async function bluetoothBesides() {
 }
 
 async function bluetoothBesidesNow() {
-	if (!BLUETOOTH || !navigator.bluetooth.getDevices || state.hid || state.smpChar ||
+	if (!BLUETOOTH || !navigator.bluetooth.getDevices || state.cc || state.hid || state.smpChar ||
 	    state.reconnect || !state.boardName || !state.autoLink) {
 		return;
 	}
@@ -1460,13 +1635,36 @@ async function connect() {
 
 /** Connect, by Bluetooth: the user chooses the board in the browser's list. */
 async function connectBluetooth() {
+	const device = await navigator.bluetooth.requestDevice({
+		filters: [{ services: [links.CC_SERVICE] }, { services: [NUS_SERVICE] }, { namePrefix: "Cato" },
+			{ namePrefix: "XIAO" }],
+		optionalServices: [links.CC_SERVICE, NUS_SERVICE, SMP_SERVICE, ORIENTATION_SERVICE, AUDIO_SERVICE,
+			DEVICE_INFORMATION, "battery_service"],
+	});
+
+	// A board's Control identity ("… CC"): MyCato's own way, no pairing.
+	if (links.isControlIdentity(device)) {
+		setStatus("connecting", "Connecting…");
+		state.autoLink = true;
+		try {
+			const link = await openControl(device);
+
+			if (!adoptCc(link)) {
+				log(`That is another Cato than ${state.boardName}.`, "error");
+			}
+		} catch (err) {
+			setStatus("disconnected", "Disconnected");
+			if (!(err instanceof links.Refused)) {
+				log(`Could not connect: ${err.message}`, "error");
+			}
+		}
+		updateControls();
+		return;
+	}
+	// The board's usual identity: firmware without the Control channel.
 	if (!await pairHereFirst()) {
 		return;
 	}
-	const device = await navigator.bluetooth.requestDevice({
-		filters: [{ services: [NUS_SERVICE] }, { namePrefix: "Cato" }, { namePrefix: "XIAO" }],
-		optionalServices: [NUS_SERVICE, SMP_SERVICE, ORIENTATION_SERVICE, AUDIO_SERVICE, DEVICE_INFORMATION, "battery_service"],
-	});
 
 	useDevice(device);
 	setStatus("connecting", "Connecting…");
@@ -1745,15 +1943,17 @@ async function forgetDevice() {
  * The Bluetooth connection itself is the caller's to end, after this.
  */
 function unlink() {
-	const { usb: usbLink, hid } = state;
+	const { usb: usbLink, cc, hid } = state;
 
 	state.autoLink = false;
 	state.linkWait = false;
 	state.reconnect = null;
 	rememberBoard(null);
 	state.usb = null;
+	state.cc = null;
 	state.hid = null;
 	usbLink?.close();
+	cc?.close();
 	hid?.close();
 	if (state.nusRx) {
 		face.setSource(null);
@@ -2372,7 +2572,7 @@ async function waitForReboot(hid) {
 	if (hid) {
 		// The computer reconnects to the board by itself, and the page takes
 		// the HID link up again when it does (autoLink()).
-		while (state.hid === hid && Date.now() < deadline) {
+		while ((state.cc === hid || state.hid === hid) && Date.now() < deadline) {
 			await sleep(250);
 		}
 		while (!smpLinked() && Date.now() < deadline) {
@@ -2429,7 +2629,7 @@ async function upgrade(firmware) {
 			      { hash: uploaded.hash, confirm: false });
 		log("Image marked for a test boot. Resetting the board…");
 
-		const hid = state.hid; // the upgrade's way, or null for Bluetooth
+		const hid = state.cc || state.hid; // the upgrade's way, or null for paired Bluetooth
 
 		state.expectDisconnect = true;
 		await request(smp.OP_WRITE, smp.GROUP_OS, smp.OS_RESET).catch(() => {

@@ -20,6 +20,7 @@ target_sources(app PRIVATE
   src/crash.c
   src/files.c
   src/hid.c
+  src/control.c
   src/hid_control.c
   src/imu.c
   src/link.c
@@ -29,7 +30,7 @@ target_sources(app PRIVATE
 # Optional parts (Kconfig): left out of builds that do without them.
 target_sources_ifdef(CONFIG_APP_MIC app PRIVATE src/mic.c)
 target_sources_ifdef(CONFIG_APP_TV app PRIVATE src/tv.c)
-target_sources_ifdef(CONFIG_APP_CONTROL_TEST app PRIVATE src/control_test.c)
+
 
 # The HID control channel (src/hid_control.c) is an MCUmgr transport of its
 # own, and uses the SDK's reassembly of packets that come in pieces, whose

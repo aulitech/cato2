@@ -64,15 +64,26 @@ As with Just Works pairing, someone actively attacking at that exact moment
 could slip in between. So the user confirms the key by eye, without touching
 the Cato:
 
-6. Both sides turn the shared secret into the same short blink pattern, in the
-   notation the Blink tab uses: three colours from r g b y c m w, then a gap
-   (`-`), for example `bcy-`. The gap marks where the pattern starts as it
-   repeats. That gives 343 patterns, so an attacker in between would have
-   about a 1 in 343 chance of going unnoticed, at that one moment.
-7. The Cato blinks it, and MyCato shows the same pattern as coloured dots,
+6. Both sides turn the shared secret into the same four colours, each blue,
+   green, red or yellow (`b g r y`, in the Blink tab's notation), for
+   example `bgry` or `rrby`. That gives 256 patterns, so an attacker in
+   between would have about a 1 in 256 chance of going unnoticed, at that
+   one moment.
+7. The Cato blinks them, each colour 1 s on and 400 ms off, then 2 s dark
+   before starting again, over and over until the setup ends. The gaps keep
+   a colour that comes twice in a row apart. MyCato shows the same colours
+   as dots,
    asking "Does the Cato blink this?" with **Yes, they match** and **No**.
-   The key is kept only after **Yes**; **No**, or no answer within a minute,
-   throws it away on both sides.
+   MyCato keeps the key only after **Yes**. The Cato keeps it only once
+   MyCato has opened a session with it, which it does only after **Yes**;
+   after **No** MyCato disconnects, and the Cato throws it away too.
+
+What the check protects, and what it cannot: it stops MyCato from trusting
+something that only pretends to be the Cato, or that sits in between and
+could read the traffic. It cannot stop someone nearby from setting up a key
+of their own on the Cato, since the Cato has no way to ask the user anything.
+That stays gated by **Allow new devices to pair** and the key limit, exactly as
+pairing is today.
 
 **Each connection**
 
@@ -171,7 +182,7 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 | Power | One more advertising set; slow after 30 s, so small. To be measured. |
 | Platforms | Windows tested. To test: Mac, Android, ChromeOS. Linux needs Chrome's experimental Web Bluetooth flag, as today. |
 | One MyCato at a time | A second gets "busy". Same as the HID channel. |
-| Security | Stronger than today's no-PIN pairing at setup, through the blink check; and every frame is checked afterwards. |
+| Security | At setup, the blink check protects MyCato from a fake or in-between Cato; who may set up a key at all is gated by the pairing switch, as today. Every frame is checked afterwards. |
 | Other apps | nRF Connect Device Manager and Bluetooth terminal apps no longer reach a Cato with Control firmware. USB remains for terminals. |
 | Mic over the channel | About 8 kB/s needed; to be measured with orientation running. |
 
@@ -202,7 +213,7 @@ battery shows only through it.
 ## Decided
 
 1. **Name:** "Cato_xxxx CC", the Cato's name followed by " CC".
-2. **Blink check at key setup:** yes, as a blink pattern in the Blink tab's notation (three colours, then a gap, for example `bcy-`), confirmed by eye in MyCato.
+2. **Blink check at key setup:** yes: four colours from blue, green, red and yellow, each 1 s on and 400 ms off, a 2 s pause, repeating until the setup ends; confirmed by eye in MyCato.
 3. **MyCato keys per Cato:** 8.
 4. **When the paired way goes from MyCato:** when the catalog's stable firmware has the Control channel.
 5. **The usual identity's console, MCUmgr, orientation, audio and 6D services:** dropped, in the first Control release.

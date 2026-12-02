@@ -232,12 +232,17 @@ BT_CONN_CB_DEFINE(bond_conn_callbacks) = {
 	.security_changed = security_changed,
 };
 
+bool bonds_pairing_allowed(void)
+{
+	return pairing_enabled;
+}
+
 static enum bt_security_err pairing_accept(struct bt_conn *conn,
 					   const struct bt_conn_pairing_feat *const feat)
 {
-	/* The prototype's identity is never paired (control_test.c). */
-	if (control_test_owns(conn)) {
-		LOG_WRN("Pairing refused: control test identity");
+	/* The Control identity is never paired (control.c). */
+	if (control_owns(conn)) {
+		LOG_WRN("Pairing refused: Control identity");
 		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 	}
 	/* "tv pair" opens pairing for a while even when it is switched off. */

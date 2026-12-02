@@ -35,18 +35,20 @@ int hid_connected(struct bt_conn *conn);
 void hid_disconnected(struct bt_conn *conn);
 
 /*
- * control_test.c (PROTOTYPE, see there): a second, never-paired identity.
- * control_test_owns() says whether a connection is to it.
+ * control.c: MyCato's Control channel, on a second identity no device pairs
+ * (docs/control-channel.md). main.c hands it the connections to that
+ * identity, which control_owns() tells apart, and has it advertise again
+ * when a connection is free.
  */
-#if defined(CONFIG_APP_CONTROL_TEST)
-int control_test_init(void);
-void control_test_advertise(void);
-bool control_test_owns(struct bt_conn *conn);
-#else
-static inline int control_test_init(void) { return 0; }
-static inline void control_test_advertise(void) {}
-static inline bool control_test_owns(struct bt_conn *conn) { return false; }
-#endif
+int control_init(void);
+int control_set_prompt(const char *prompt);
+void control_advertise(void);
+bool control_owns(struct bt_conn *conn);
+void control_connected(struct bt_conn *conn);
+void control_disconnected(struct bt_conn *conn);
+
+/* bonds.c: whether new devices may pair now (the Connections tab's switch). */
+bool bonds_pairing_allowed(void);
 
 /*
  * battery.c: start measuring the battery, which the Battery Service then
@@ -65,6 +67,15 @@ void blink_stop(void);
  */
 void blink_transfer(uint32_t bytes);
 void blink_transfer_done(void);
+
+/*
+ * blink.c: show these colours (the "blink pattern" notation, no "-"), each
+ * on_ms lit then off_ms dark, with pause_ms dark after the last, over and
+ * over, instead of anything else, until blink_code_done(). For the Control
+ * channel's key check (control.c).
+ */
+void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms);
+void blink_code_done(void);
 
 /*
  * imu.c: reset the IMU and apply the saved (or default) configuration. Call
