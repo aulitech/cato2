@@ -14,12 +14,18 @@ const $ = (id) => document.getElementById(id);
  * @param danger  true if the action destroys something
  * @param link    optional { label, href }: a link beside the buttons, for
  *                something to do first (such as ms-settings:bluetooth)
- * @returns a promise of true if confirmed, false if cancelled or dismissed
+ * @param alternative  optional label of a second answer, beside the action
+ * @returns a promise of true if confirmed, "alternative" if the second
+ *          answer was chosen, false if cancelled or dismissed
  */
-export function ask(message, { action = "OK", danger = false, link = null } = {}) {
+export function ask(message, { action = "OK", danger = false, link = null, alternative = null } = {}) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
+	const other = $("ask-alternative");
 	const extra = $("ask-link");
+
+	other.hidden = !alternative;
+	other.textContent = alternative || "";
 
 	extra.hidden = !link;
 	extra.textContent = link?.label || "";
@@ -60,7 +66,8 @@ export function ask(message, { action = "OK", danger = false, link = null } = {}
 			if (dialog.open) {
 				dialog.close();
 			}
-			resolve(event.type === "click" && event.target === confirm);
+			resolve(event.type === "click" && event.target === confirm ? true
+				: event.type === "click" && event.target === other ? "alternative" : false);
 		};
 
 		dialog.addEventListener("click", answer);

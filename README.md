@@ -692,13 +692,42 @@ It connects to the first board it finds; pass a name
 for the commands above (name, restart, factory reset, blink, IMU, paired
 devices, sleep, mouse, keyboard and pointer, files, microphone, TV remote), a
 live 3D view of the board's orientation, a battery gauge, the firmware
-catalog and upgrades, and problem reports, all over one Bluetooth
-connection. The
+catalog and upgrades, and problem reports. The
 controls run the same shell commands you would type, visibly in the console.
 It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
 no Web Bluetooth.
 
 Open <https://cng.auli.tech>, click **Connect** and pick the board.
+
+It reaches the board three ways (`web/links.js`), and each thing goes the
+best way there is for it, moved by `linksChanged()` in `web/app.js` as links
+come and go:
+
+| | USB console (Web Serial) | HID control channel (WebHID) | Bluetooth (Web Bluetooth) |
+|---|---|---|---|
+| console, tabs' shell commands | first | second | third |
+| MCUmgr: upgrades, files, image list | – | first | second |
+| orientation stream | – | first | second |
+| battery, 6D position, microphone | – | – | only |
+
+With nothing it may use already there, **Connect** asks whether the board is
+on a USB cable (the port chooser, filtered to Zephyr's vendor ID) or on
+Bluetooth (the Bluetooth chooser). With a board on USB it was given before,
+it asks **Reconnect** that board or **Choose another**. A board reached over
+Bluetooth whose firmware has the HID control channel (0.7.1 on) is offered,
+once per browser, through the computer's own connection (the HID chooser,
+filtered to usage page `0xFFCA`). Once given, the browser lets the page use a
+port or HID device without asking, so the board's USB and HID links are taken
+up by themselves: after a reload, when it is plugged in (`serial` "connect")
+and when the computer reconnects to it (`hid` "connect"). With a HID link the
+page's own Bluetooth connection is let go: it takes one of the board's
+connections, and on Windows it is the one that fails. With only the USB
+console, Bluetooth is tried once, quietly, for the rest. Links are matched
+by the board's name (the shell prompt on USB, the product name over HID), so
+another board plugged in is never taken up in its place, and nothing is
+taken up or let go while an upgrade or file transfer runs, except the
+board's HID link coming back after an upgrade's reset. The Windows recovery
+dialogs below also offer **Through Windows**: the HID chooser.
 
 **Connect** gives up after 20 seconds. On Windows, Chrome keeps its own
 record of a Bluetooth device for as long as it runs, and a board paired in
@@ -720,8 +749,8 @@ before opening) to remove a board Windows paired already. The recovery
 dialogs offer the same button.
 
 If the connection drops for any reason but **Disconnect** (the board
-restarted, slept, went out of range), the app reconnects by itself as soon as
-the board is back. After a reload it also reconnects to the board it was last
+restarted, slept, went out of range, was unplugged), the app reconnects by
+itself as soon as the board is back, by whichever link comes first. After a reload it also reconnects to the board it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press **Connect**.
 

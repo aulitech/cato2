@@ -28,16 +28,23 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its reset button once.
 2. Press **Connect** at the top of the page.
-3. Pick the Cato from the browser's list. Its name starts with **Cato_** until you give it another one.
-4. The first time, your computer asks to pair with the Cato. Say yes.
+3. MyCato asks how the Cato is connected: press **USB cable** if it is plugged into this computer, or **Bluetooth** if it is not.
+4. Pick the Cato from the browser's list. Its name starts with **Cato_** until you give it another one.
+5. Over Bluetooth, the first time, your computer asks to pair with the Cato. Say yes.
 
-When it is connected, the Cato's name shows at the top, and **Connect** turns into **Disconnect**.
+When it is connected, the Cato's name shows at the top, with how it is connected beside it (**USB**, **HID** or **Bluetooth**), and **Connect** turns into **Disconnect**.
+
+**How MyCato reaches the Cato.** MyCato uses the best way there is, and switches by itself as the Cato is plugged in, unplugged, switched off or on:
+
+- **USB**: the Cato plugged into this computer. MyCato runs the console and every tab's settings over the cable. Once you have chosen the Cato by USB, pressing **Connect** with it plugged in asks **Reconnect** (that Cato) or **Choose another**.
+- **HID**: the connection this computer already has to the Cato as its mouse (firmware 0.7.1 or later). Upgrades, files and the 3D orientation go this way, and MyCato needs none of the Cato's Bluetooth connections of its own, so it works when they are all in use, and on Windows without restarting Chrome. After you first connect over Bluetooth, MyCato offers this once: press **Choose the Cato** and pick it from the list.
+- **Bluetooth**: MyCato's own connection, for whatever the others cannot carry. It is the only way that brings the battery gauge, the 6D position and the microphone, and the only way on Android.
 
 **On Windows, pair the Cato from MyCato**, not in Windows' Bluetooth settings. Connecting from MyCato makes Windows pair the Cato once, for MyCato and for the Cato as a mouse and keyboard, and Chrome can then always reach it. The first time you press **Connect** on Windows, MyCato reminds you of this. If Windows has already paired the Cato, press **Open Bluetooth settings** in that reminder, find the Cato, choose **Remove device**, then come back and press **Continue**.
 
 If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, an amber dot shows beside the Cato's name. Press **Disconnect** to stop it trying.
 
-After you reload the page, press **Connect** again. Some browsers let MyCato find the Cato it used last, and it then connects by itself.
+After you reload the page, MyCato connects to the Cato it used last by itself, if it is plugged in or reachable through this computer; otherwise press **Connect** again. Some browsers also let MyCato find it over Bluetooth by itself.
 
 **If the Cato is not in the list, or will not pair:**
 
@@ -194,9 +201,9 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose on the History tab. Settings and paired devices are kept.
 
-**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes under a minute, and the Cato restarts by itself. If the new firmware does not start properly, the Cato goes back to the old one.
+**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way, over MyCato's own Bluetooth connection or the computer's (HID). Press it and wait: over MyCato's own connection it takes under a minute, through the computer's a few minutes, and the Cato restarts by itself. If the new firmware does not start properly, the Cato goes back to the old one.
 
-**Upgrade over USB** is for a new Cato, or one that cannot take the Bluetooth upgrade. It shows when a Cato in USB mode is plugged into this computer. To put a Cato in USB mode, double-tap its reset button (or use **Restart into USB bootloader** on the General tab). It then shows as a drive named **XIAO-SENSE** or **AULI-UPDAT**. The first time, the browser asks you to choose the Cato and its drive, and to allow MyCato to use them.
+**Upgrade over USB** is for a new Cato, or one that cannot take the Bluetooth upgrade. It shows when a Cato connected by USB, or in USB mode, is plugged into this computer; a Cato connected by USB is put in USB mode by itself. To put a Cato in USB mode, double-tap its reset button (or use **Restart into USB bootloader** on the General tab). It then shows as a drive named **XIAO-SENSE** or **AULI-UPDAT**. The first time, the browser asks you to choose the Cato and its drive, and to allow MyCato to use them.
 
 **An older Cato** (a "legacy Cato", with the first Cato firmware) can only be upgraded over USB. The tab shows three steps: do them in that order. First double-click the Cato's reset button, then plug it in with a USB cable that carries data, then press **Find the Cato's drive**, choose **AULI-UPDAT** and allow access. If no drive appears, or the browser will not allow it, your computer may block USB drives: ask your IT department. After this upgrade the Cato starts afresh: forget it in your computer's Bluetooth settings and pair again.
 

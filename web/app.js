@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 //
-// BLE console (Nordic UART Service) and OTA upgrade (MCUmgr SMP) over one
-// Web Bluetooth connection.
+// The Cato's console (the shell) and MCUmgr (upgrades, files), over the best
+// way there is to reach it: its USB console (the shell only), then the HID
+// control channel through the computer's own connection to it, then a Web
+// Bluetooth connection of the page's own (console: Nordic UART Service;
+// MCUmgr: SMP). See links.js and linksChanged().
 
 import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
@@ -11,6 +14,7 @@ import { initFace } from "./face.js";
 import { ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
+import * as links from "./links.js";
 import { initLayout } from "./layout.js";
 import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
@@ -83,9 +87,10 @@ const $ = (id) => document.getElementById(id);
 
 // Web Bluetooth is missing in Safari, Firefox and every browser on iOS.
 const BLUETOOTH = Boolean(navigator.bluetooth);
-// Upgrade over USB is offered only for a board already in USB mode: its
-// drive (usb.DRIVE_NAMES) in the file system, or its port, seen by checkUsbMode().
-const usbOffered = () => Boolean(state.usbMode);
+// Upgrade over USB is offered for a board already in USB mode (its drive,
+// usb.DRIVE_NAMES, in the file system, or its port, seen by checkUsbMode()),
+// and for one connected by its USB console, which is told to get there.
+const usbOffered = () => Boolean(state.usbMode) || Boolean(state.usb);
 
 const ui = {
 	unsupported: $("unsupported"),
@@ -173,6 +178,13 @@ const state = {
 	reconnect: null, // the token of the reconnection under way
 	consoleLocked: false, // typing in the console is off (IMU card live)
 	slot: null, // where in flash the connected board's firmware runs from, once known
+	firmwareVersion: null, // [major, minor, patch] of the connected board's, from "version"
+	usb: null, // links.UsbConsole: the board's console on USB
+	hid: null, // links.HidControl: the board through the computer's connection to it
+	bleOrientation: null, // the orientation characteristic, over Bluetooth
+	boardName: null, // the connected board's, by whichever link
+	autoLink: false, // take up the board's USB and HID links by themselves (Connect pressed, not Disconnect)
+	linkWait: false, // the board's USB or HID link went by itself, and it is waited for
 };
 
 // A build made for one flash layout cannot be installed over Bluetooth on a
@@ -197,7 +209,7 @@ function boardIsAhead() {
 
 /** The image the connected board runs, once its image list has been read. */
 function runningImage() {
-	return state.smpChar ? state.images.find((image) => image.slot === 0) ?? null : null;
+	return smpLinked() ? state.images.find((image) => image.slot === 0) ?? null : null;
 }
 
 /** The connected board already runs the published build. */
@@ -219,8 +231,10 @@ function buildCalled() {
  * build for its flash layout that it does not already run.
  */
 function bleUpgradeBlocker() {
-	if (!state.smpChar) {
-		return "Connect to a board with this firmware first.";
+	if (!smpLinked()) {
+		return linked()
+			? "Over USB the console is all there is: upgrade over USB, or connect by Bluetooth."
+			: "Connect to a board with this firmware first.";
 	}
 	if (!state.latest) {
 		return state.latestFailed ? "The latest firmware could not be downloaded." : "Checking for the latest firmware…";
@@ -250,6 +264,9 @@ async function readSlot() {
 		// Which catalog build: firmware from before the catalog says nothing,
 		// and was the standard build.
 		const build = lines.map((line) => /^build (\S+):(.*)$/.exec(line)).find(Boolean);
+		const version = lines.map((line) => /^firmware (\d+)\.(\d+)\.(\d+)/.exec(line)).find(Boolean);
+
+		state.firmwareVersion = version ? version.slice(1, 4).map(Number) : null;
 
 		if (match) {
 			slot = parseInt(match[1], 16);
@@ -268,6 +285,7 @@ async function readSlot() {
 	state.slot = slot;
 	showFirmwareStatus();
 	updateControls();
+	offerHid();
 }
 
 const assembler = new smp.PacketAssembler();
@@ -293,8 +311,8 @@ new ResizeObserver(() => fit.fit()).observe(ui.terminal);
 
 // Typed in the console, here or in its popped-out window.
 function sendInput(data) {
-	if (state.nusRx && !state.consoleLocked) {
-		write(state.nusRx, encoder.encode(data)).catch(() => {});
+	if (linked() && !state.consoleLocked) {
+		sendConsole(encoder.encode(data)).catch(() => {});
 	}
 }
 
@@ -315,9 +333,11 @@ initMenu({
 
 		return [
 			["MyCato", `version ${self.MYCATO_VERSION}`],
-			["Board", state.smpChar
-				? `${state.device.name || "Unnamed"}, firmware ${running ? running.version : "unknown"}`
+			["Board", linked()
+				? `${state.boardName || "Unnamed"}, firmware ${running ? running.version
+					: state.firmwareVersion ? state.firmwareVersion.join(".") : "unknown"}`
 				: "Not connected"],
+			["Connected by", linked() ? linkKinds().join(", ") : "–"],
 			["Latest firmware", info
 				? `${info.version} (${String(info.commit).slice(0, 7)})` +
 				  (built && !Number.isNaN(built.getTime())
@@ -340,12 +360,7 @@ function consoleWrite(data) {
 
 // The control cards run shell commands over the same stream as the console.
 const shell = new ShellRunner({
-	send: (text) => {
-		if (!state.nusRx) {
-			return Promise.reject(new Error("Not connected"));
-		}
-		return write(state.nusRx, encoder.encode(text));
-	},
+	send: (text) => sendConsole(encoder.encode(text)),
 	display: consoleWrite,
 });
 
@@ -387,6 +402,7 @@ async function exclusive(task) {
 	} finally {
 		state.busy = false;
 		updateControls();
+		busyEnded();
 	}
 }
 
@@ -476,7 +492,7 @@ async function gatherDiagnostics() {
 
 	let board = null;
 
-	if (state.nusRx) {
+	if (linked()) {
 		const running = runningImage();
 		const commands = {};
 
@@ -489,8 +505,9 @@ async function gatherDiagnostics() {
 			}
 		}
 		board = {
-			name: state.device?.name || null,
-			firmware: running?.version ?? null,
+			name: state.boardName || null,
+			links: linkKinds(),
+			firmware: running?.version ?? (state.firmwareVersion ? state.firmwareVersion.join(".") : null),
 			build: state.build,
 			imageSlot: state.slot !== null ? `0x${state.slot.toString(16)}` : null,
 			images: state.images.map((image) => ({
@@ -542,6 +559,7 @@ async function gatherDiagnostics() {
 				bluetooth: BLUETOOTH,
 				bluetoothAvailable: bluetooth,
 				serial: "serial" in navigator,
+				hid: links.HID_SUPPORTED,
 				usbDrive: usb.DRIVE_SUPPORTED,
 				speechRecognition: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
 				mediaRecorder: "MediaRecorder" in window,
@@ -646,20 +664,26 @@ async function openServices() {
 	const smpService = await server.getPrimaryService(SMP_SERVICE);
 	const nus = await server.getPrimaryService(NUS_SERVICE);
 	const nusTx = await nus.getCharacteristic(NUS_TX);
+	const nusRx = await nus.getCharacteristic(NUS_RX);
 
-	state.nusRx = await nus.getCharacteristic(NUS_RX);
 	nusTx.addEventListener("characteristicvaluechanged", (event) => {
 		const value = event.target.value;
 
+		// Only while Bluetooth is the console's way (see linksChanged()).
 		// slice(): the runner may keep the bytes past this event.
-		shell.feed(new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice());
+		if (state.nusRx === nusRx && carriers.console === nusRx) {
+			shell.feed(new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice());
+		}
 	});
 	await nusTx.startNotifications();
 
-	state.images = []; // read below: none from a board connected before
-	state.smpChar = await smpService.getCharacteristic(SMP_CHAR);
-	state.smpChar.addEventListener("characteristicvaluechanged", onSmpNotification);
-	await state.smpChar.startNotifications();
+	const smpChar = await smpService.getCharacteristic(SMP_CHAR);
+
+	smpChar.addEventListener("characteristicvaluechanged", onSmpNotification);
+	await smpChar.startNotifications();
+	// Taken up only now that both answer: see linksChanged().
+	state.nusRx = nusRx;
+	state.smpChar = smpChar;
 
 	// Not in older firmware: the viewer then says so.
 	let orientationService = null;
@@ -671,7 +695,7 @@ async function openServices() {
 	} catch {
 		// no orientation stream
 	}
-	orientation.setSource(orientationValue, true);
+	state.bleOrientation = orientationValue;
 	// Not awaited: shown when the board answers, and whenever it changes.
 	face.setSource(orientationService);
 	// Not awaited: the gauge fills in when the board answers.
@@ -679,11 +703,493 @@ async function openServices() {
 	// Not awaited: the Mic tab can record once it has found the stream.
 	mic.setSource(server);
 
-	assembler.reset();
 	state.writeSize = LARGE_WRITE;
-	state.packetSize = LARGE_WRITE;
-	state.depth = 1;
-	state.tuning = null;
+}
+
+// ----------------------------------------------------------------- links ---
+//
+// The board may be reached three ways at once, and each thing goes the best
+// way there is for it:
+//
+//   the console, and the tabs' shell commands:  USB, then HID, then Bluetooth
+//   MCUmgr (upgrades, files, the image list):   HID, then Bluetooth
+//   the orientation stream:                     HID, then Bluetooth
+//   battery, 6D position, microphone:           Bluetooth only
+//
+// USB is the board's console on its USB port (links.UsbConsole); HID the
+// control channel through the computer's own connection to the board
+// (links.HidControl). With HID there, the page's own Bluetooth connection is
+// let go: it takes one of the board's few connections, and on Windows it is
+// the one that fails. linksChanged() moves each thing to its way whenever a
+// link comes or goes.
+
+/** The board can be talked to: its console has a way there. */
+function linked() {
+	return Boolean(state.usb || state.hid || state.nusRx);
+}
+
+/** MCUmgr has a way to the board. */
+function smpLinked() {
+	return Boolean(state.hid || state.smpChar);
+}
+
+/** The links there are now, for the status and a report. */
+function linkKinds() {
+	return [state.usb && "USB", state.hid && "HID", state.nusRx && "Bluetooth"].filter(Boolean);
+}
+
+function sendConsole(bytes) {
+	if (state.usb) {
+		return state.usb.send(bytes);
+	}
+	if (state.hid) {
+		return state.hid.sendShell(bytes);
+	}
+	if (state.nusRx) {
+		return write(state.nusRx, bytes);
+	}
+	return Promise.reject(new Error("Not connected"));
+}
+
+function sendSmp(packet) {
+	if (state.hid) {
+		return state.hid.sendSmp(packet);
+	}
+	if (state.smpChar) {
+		return write(state.smpChar, packet);
+	}
+	return Promise.reject(new Error("Not connected"));
+}
+
+// What the console, MCUmgr and the orientation stream go over, as
+// linksChanged() last set them, and whether the board was there.
+const carriers = { console: null, smp: null, orientation: undefined, linked: false };
+
+/**
+ * Call whenever a link comes or goes. Moves the console, MCUmgr and the
+ * orientation stream to the best link there is, and says when the board
+ * comes or goes as a whole.
+ */
+function linksChanged() {
+	const consoleCarrier = state.usb || state.hid || state.nusRx || null;
+	const smpCarrier = state.hid || state.smpChar || null;
+	const orientationSource = state.hid?.orientation || state.bleOrientation || null;
+	const isLinked = Boolean(consoleCarrier);
+	const was = { ...carriers };
+
+	Object.assign(carriers, { console: consoleCarrier, smp: smpCarrier, linked: isLinked });
+
+	if (smpCarrier !== was.smp) {
+		// What was asked over the old way is not answered over the new.
+		const err = new Error(smpCarrier ? "The connection changed" : "Disconnected");
+
+		if (state.pending) {
+			clearTimeout(state.pending.timer);
+			state.pending.reject(err);
+			state.pending = null;
+		}
+		dropFlight(err);
+		assembler.reset();
+		state.tuning = null;
+		state.depth = 1;
+		state.packetSize = LARGE_WRITE;
+	}
+	if (consoleCarrier !== was.console) {
+		shell.reset();
+	}
+	if (orientationSource !== was.orientation || isLinked !== was.linked) {
+		carriers.orientation = orientationSource;
+		orientation.setSource(orientationSource, isLinked);
+	}
+
+	if (!isLinked) {
+		if (was.linked) {
+			boardGone();
+		}
+		return;
+	}
+	state.boardName = state.usb?.name || state.hid?.name || state.device?.name || state.boardName;
+	if (!was.linked) {
+		boardCame();
+		return;
+	}
+	showLinked();
+	if (consoleCarrier !== was.console) {
+		// Whatever the tabs were asking went with the old way.
+		controls.refresh();
+	}
+	if (smpCarrier && smpCarrier !== was.smp && !state.busy) {
+		refreshSlots().catch((err) => log(`Could not read image list: ${err.message}`));
+	}
+	updateControls();
+}
+
+function showLinked() {
+	setStatus("connected", `Connected (${linkKinds().join(", ")})`);
+	ui.deviceName.textContent = state.boardName || "Unnamed device";
+}
+
+/** The board is there, by one link or more, where it was not. */
+function boardCame() {
+	endLegacyGuide(); // a board with this firmware: no legacy Cato to see to
+	state.linkWait = false;
+	showLinked();
+	rememberBoard(state.boardName);
+	termNote(`connected to ${state.boardName || "device"} (${linkKinds().join(", ")})`);
+	updateControls();
+	// The first command also draws the shell prompt.
+	controls.refresh();
+	readSlot();
+	if (!state.busy && smpLinked()) {
+		refreshSlots().catch((err) => log(`Could not read image list: ${err.message}`));
+	}
+	if (!smpLinked() && !state.busy) {
+		// By USB alone: Bluetooth for the rest, if it can be had.
+		bluetoothBesides();
+	}
+}
+
+/** The board is no longer there by any link. */
+function boardGone() {
+	queueMicrotask(showFirmwareStatus);
+	state.slot = null;
+	state.build = null;
+	state.firmwareVersion = null;
+	historyTab.setBoard(null, null);
+	diagnostics = null; // a report describes the board connected then
+	state.images = []; // the next board connected is read afresh
+	if (!state.reconnect && !state.linkWait) {
+		setStatus("disconnected", state.expectDisconnect ? "Rebooting…" : "Disconnected");
+	}
+	termNote("disconnected");
+	updateControls();
+}
+
+// The board last connected, by name, so that a reload, or the board coming
+// back, finds the same one among several.
+const BOARD_KEY = "cato-board";
+
+function rememberBoard(name) {
+	try {
+		if (name) {
+			localStorage.setItem(BOARD_KEY, name);
+		} else {
+			localStorage.removeItem(BOARD_KEY);
+		}
+	} catch {
+		// Not remembered, then.
+	}
+}
+
+function rememberedBoard() {
+	try {
+		return localStorage.getItem(BOARD_KEY);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * While an upgrade or a file transfer has the link, no link is taken up or
+ * let go (except to find the board again after an upgrade's reset): that
+ * happens when it ends.
+ */
+function holding() {
+	return state.busy && !state.expectDisconnect;
+}
+
+function busyEnded() {
+	if (state.autoLink) {
+		autoLink();
+	}
+	dropBluetooth();
+}
+
+/** Takes up the board's USB console. */
+function adoptUsb(link) {
+	// Another board's, while this one is connected another way.
+	if (state.usb || holding() || (linked() && state.boardName && link.name !== state.boardName)) {
+		link.close();
+		return false;
+	}
+	state.usb = link;
+	link.ondata = (bytes) => {
+		if (state.usb === link && carriers.console === link) {
+			shell.feed(bytes.slice());
+		}
+	};
+	link.onclose = () => {
+		if (state.usb === link) {
+			state.usb = null;
+			linkLost();
+		}
+	};
+	linksChanged();
+	return true;
+}
+
+/** Takes up the HID control channel to the board, and lets Bluetooth go. */
+function adoptHid(link) {
+	if (state.hid || holding() || (linked() && state.boardName && link.name !== state.boardName)) {
+		link.close();
+		return false;
+	}
+	state.hid = link;
+	state.linkWait = false;
+	link.onshell = (bytes) => {
+		if (state.hid === link && carriers.console === link) {
+			shell.feed(bytes);
+		}
+	};
+	link.onsmp = (bytes) => {
+		if (state.hid === link && carriers.smp === link) {
+			onSmpBytes(bytes);
+		}
+	};
+	link.onclose = (reason) => {
+		if (state.hid === link) {
+			state.hid = null;
+			if (reason === "taken") {
+				log("Another page, or another computer, is using the Cato's HID control channel now.", "warn");
+			}
+			linkLost(reason === "taken");
+		}
+	};
+	linksChanged();
+	dropBluetooth();
+	return true;
+}
+
+/**
+ * With HID there, the page's own Bluetooth connection is let go (see above),
+ * unless an upgrade is using it.
+ */
+function dropBluetooth() {
+	if (!state.hid || holding()) {
+		return;
+	}
+	state.reconnect = null;
+	if (state.device?.gatt.connected) {
+		state.userDisconnect = true;
+		state.device.gatt.disconnect();
+	}
+}
+
+const LINK_WAIT_EVERY_MS = 3000;
+
+/**
+ * The USB or HID link went by itself (unplugged, switched off, restarted).
+ * If that was the last, the board is waited for: it comes back by itself
+ * (plugged in again; the computer reconnects to it), unless another page
+ * took it over.
+ */
+function linkLost(taken = false) {
+	if (!taken && state.autoLink && !linked() && !state.reconnect) {
+		state.linkWait = true;
+		setStatus("connecting", "Reconnecting…");
+		waitForLinks();
+	}
+	linksChanged();
+	updateControls();
+}
+
+/** Looks for the board's links every few seconds, while waiting for it. */
+async function waitForLinks() {
+	while (state.linkWait && !linked()) {
+		await sleep(LINK_WAIT_EVERY_MS);
+		if (state.linkWait && !linked()) {
+			await autoLink();
+		}
+	}
+	if (!linked() && !state.linkWait) {
+		updateControls();
+	}
+}
+
+let linking = null; // autoLink() under way
+
+/**
+ * Takes up the board's USB and HID links, where the page has been allowed
+ * them before and they are there. One look at a time; resolves with whether
+ * the board is connected.
+ */
+function autoLink(any = false) {
+	linking ??= findLinks(any).finally(() => {
+		linking = null;
+	});
+	return linking;
+}
+
+/**
+ * With any (Connect pressed), whichever board is there, the one connected
+ * last first. Otherwise (a reload, the board coming back) that board only:
+ * never another that happens to be plugged in.
+ */
+async function findLinks(any) {
+	if (!state.autoLink || holding()) {
+		return linked();
+	}
+	const prefer = state.boardName || rememberedBoard();
+	const wanted = (link) => any || !prefer || link.name === prefer;
+
+	if (!state.usb) {
+		const found = await links.findUsbConsole(prefer);
+
+		if (found && !(state.autoLink && wanted(found) && adoptUsb(found))) {
+			found.close();
+		}
+	}
+	if (!state.hid && state.autoLink) {
+		const found = await links.findHidControl(state.boardName || prefer);
+
+		if (found && !(state.autoLink && wanted(found) && adoptHid(found))) {
+			found.close();
+		}
+	}
+	return linked();
+}
+
+/**
+ * Bluetooth for what USB cannot carry, when the board has no HID link: once,
+ * quietly, to a board this browser has been allowed before.
+ */
+let besides = false; // bluetoothBesides() under way
+
+async function bluetoothBesides() {
+	if (besides) {
+		return;
+	}
+	besides = true;
+	try {
+		// After the look for the HID link, which would make it needless.
+		await linking;
+		await bluetoothBesidesNow();
+	} finally {
+		besides = false;
+	}
+}
+
+async function bluetoothBesidesNow() {
+	if (!BLUETOOTH || !navigator.bluetooth.getDevices || state.hid || state.smpChar ||
+	    state.reconnect || !state.boardName || !state.autoLink) {
+		return;
+	}
+	const device = (await navigator.bluetooth.getDevices().catch(() => []))
+		.find((known) => known.name === state.boardName);
+
+	if (!device || state.hid || state.smpChar || !linked()) {
+		return;
+	}
+	useDevice(device);
+	try {
+		await openServicesInTime(CONNECT_ATTEMPT_MS);
+	} catch {
+		state.userDisconnect = true;
+		device.gatt.disconnect();
+		state.userDisconnect = false;
+		state.nusRx = null;
+		state.smpChar = null;
+		state.bleOrientation = null;
+		return;
+	}
+	rememberDevice(device.id);
+	linksChanged();
+	dropBluetooth(); // HID came meanwhile
+}
+
+const HID_OFFERED_KEY = "cato-hid-offered";
+
+/**
+ * Over Bluetooth, to a board whose firmware has the HID control channel
+ * (0.7.1 on): once, the user is offered the computer's own connection to the
+ * board instead, which the browser lets the page use only once chosen.
+ */
+async function offerHid() {
+	const version = state.firmwareVersion;
+
+	if (!links.HID_SUPPORTED || state.hid || !state.nusRx || state.busy || !version ||
+	    version[0] * 10000 + version[1] * 100 + version[2] < 701) {
+		return;
+	}
+	try {
+		if (localStorage.getItem(HID_OFFERED_KEY)) {
+			return;
+		}
+		localStorage.setItem(HID_OFFERED_KEY, "1");
+	} catch {
+		return; // not asked on every visit, then
+	}
+	const yes = await ask("Let MyCato reach the Cato through this computer?\n\n" +
+		"This computer already has a connection to the Cato, as its mouse. Through it, MyCato " +
+		"keeps working when the Cato's Bluetooth connections are all in use, and on Windows " +
+		"without restarting Chrome. In the list that opens, choose the Cato.",
+	{ action: "Choose the Cato" });
+
+	if (yes) {
+		await useHidChosen();
+	}
+}
+
+/** Has the user choose the board among those the computer is connected to. */
+async function useHidChosen() {
+	if (holding()) {
+		log("Wait for the upgrade or file transfer to finish, then try again.", "warn");
+		return;
+	}
+	try {
+		const link = await links.chooseHidControl();
+
+		if (link) {
+			state.autoLink = true;
+			if (!adoptHid(link)) {
+				log(`That is another Cato than ${state.boardName}.`, "error");
+			}
+		}
+	} catch (err) {
+		if (err.name !== "NotFoundError") {
+			log(`Could not use the computer's connection to the Cato: ${err.message}`, "error");
+		}
+	}
+}
+
+/** Connect, by USB: the user chooses the board's port. */
+async function connectUsb() {
+	const port = await navigator.serial.requestPort({ filters: links.CONSOLE_FILTERS });
+	let link;
+
+	setStatus("connecting", "Connecting…");
+	try {
+		link = await new links.UsbConsole(port).open();
+	} catch (err) {
+		setStatus("disconnected", "Disconnected");
+		log(`Could not open the Cato's USB console (${err.message}). If another program has ` +
+		    "it open (a terminal, another MyCato window), close that, then press Connect.", "error");
+		return;
+	}
+	state.autoLink = true;
+	adoptUsb(link);
+	await autoLink(); // and its HID link, if allowed before
+}
+
+if (links.SERIAL_SUPPORTED) {
+	// A port allowed before, plugged in.
+	navigator.serial.addEventListener("connect", (event) => {
+		if (state.autoLink && !state.usb && links.isConsolePort(event.target)) {
+			autoLink();
+		}
+	});
+}
+if (links.HID_SUPPORTED) {
+	navigator.hid.addEventListener("connect", (event) => {
+		if (state.autoLink && !state.hid && links.isControlDevice(event.device)) {
+			autoLink();
+		}
+	});
+	navigator.hid.addEventListener("disconnect", (event) => {
+		if (state.hid?.device === event.device) {
+			state.hid.gone("gone");
+		}
+	});
 }
 
 // The board the user last connected to is remembered by the id the browser
@@ -805,25 +1311,46 @@ async function recoverOnWindows(device, err) {
 		const again = await ask("MyCato could not reach the Cato. Choose it again?\n\n" +
 			"On Windows this happens when Windows paired the Cato while Chrome was open: Chrome keeps an old record " +
 			"of it. MyCato has asked Chrome to forget that record. Press Choose again and pick the Cato from the list.\n\n" +
+			(links.HID_SUPPORTED
+				? "Or press Through Windows: MyCato then reaches the Cato through Windows' own connection to it " +
+				  "(firmware 0.7.1 or later), and Chrome's record does not matter.\n\n"
+				: "") +
 			"If that does not work either: Open Bluetooth settings, remove the Cato there, and connect it from MyCato " +
 			"instead, which pairs it for both.",
-		{ action: "Choose again", link: BLUETOOTH_SETTINGS });
+		{ action: "Choose again", link: BLUETOOTH_SETTINGS, alternative: links.HID_SUPPORTED ? "Through Windows" : null });
 
-		if (again) {
-			ui.connect.click();
+		if (again === "alternative") {
+			await useHidChosen();
+		} else if (again) {
+			// Straight to the list: how the Cato is connected is known.
+			state.autoLink = true;
+			connectBluetooth().catch((err) => {
+				if (err.name !== "NotFoundError") {
+					setStatus("disconnected", "Disconnected");
+					log(`Could not connect: ${err.message}`, "error");
+				}
+				updateControls();
+			});
 		}
 		return;
 	}
 	const copy = await ask("Restart Chrome to connect to the Cato.\n\n" +
+		(links.HID_SUPPORTED
+			? "Or press Through Windows, to reach the Cato through Windows' own connection to it (firmware " +
+			  "0.7.1 or later), with no restart.\n\n"
+			: "") +
 		"Chrome is still holding an old record of the Cato from before Windows paired it, and only a restart clears it. " +
 		"Close every Chrome window and open Chrome again, or paste chrome://restart into the address bar and press Enter. " +
 		"Then press Connect.\n\n" +
 		"To keep it from happening again: Open Bluetooth settings, remove the Cato there, restart Chrome, and " +
 		"connect the Cato from MyCato, which pairs it for both MyCato and Windows. If it still fails, make sure " +
 		"the Cato allows new devices to pair (Connections tab, from a device already paired).",
-	{ action: "Copy chrome://restart", link: BLUETOOTH_SETTINGS });
+	{ action: "Copy chrome://restart", link: BLUETOOTH_SETTINGS,
+	  alternative: links.HID_SUPPORTED ? "Through Windows" : null });
 
-	if (copy) {
+	if (copy === "alternative") {
+		await useHidChosen();
+	} else if (copy) {
 		navigator.clipboard?.writeText("chrome://restart").then(
 			() => log("Copied chrome://restart: paste it into the address bar and press Enter."),
 			() => log("Type chrome://restart into the address bar and press Enter."));
@@ -875,7 +1402,64 @@ async function isLegacyCato(server) {
 	}
 }
 
+/**
+ * Connect: the board's links allowed before, if they are there; otherwise
+ * the user says how the board is connected, and chooses it.
+ */
 async function connect() {
+	state.autoLink = true;
+	setStatus("connecting", "Connecting…");
+	await linking; // a look for the board under way, for that board only
+
+	// A Cato on USB, allowed before: that one, or another?
+	const plugged = state.usb ? null : await links.findUsbConsole(state.boardName || rememberedBoard());
+
+	if (plugged) {
+		setStatus("disconnected", "Disconnected");
+		const answer = await ask(`Reconnect ${plugged.name}?\n\n` +
+			`${plugged.name} is plugged into this computer by USB. To connect another Cato, choose another.`,
+		{ action: `Reconnect ${plugged.name}`, alternative: "Choose another" });
+
+		if (answer === true && state.autoLink && !linked()) {
+			setStatus("connecting", "Connecting…");
+			if (adoptUsb(plugged)) {
+				await autoLink(true); // and its HID link, if allowed before
+				return;
+			}
+		}
+		await plugged.close();
+		if (answer !== "alternative") {
+			state.autoLink = linked();
+			updateControls();
+			return;
+		}
+	} else if (await autoLink(true)) {
+		return;
+	}
+	setStatus("disconnected", "Disconnected");
+
+	let how = "alternative"; // Bluetooth
+
+	if (links.SERIAL_SUPPORTED) {
+		how = BLUETOOTH
+			? await ask("How is the Cato connected?\n\n" +
+				"USB cable: it is plugged into this computer. Bluetooth: it is not.\n\n" +
+				"The first time, the browser asks you to choose the Cato from a list. After that, " +
+				"MyCato finds it by itself, by USB when it is plugged in.",
+			{ action: "USB cable", alternative: "Bluetooth" })
+			: true;
+	}
+	if (how === true) {
+		await connectUsb();
+	} else if (how === "alternative") {
+		await connectBluetooth();
+	} else {
+		state.autoLink = false;
+	}
+}
+
+/** Connect, by Bluetooth: the user chooses the board in the browser's list. */
+async function connectBluetooth() {
 	if (!await pairHereFirst()) {
 		return;
 	}
@@ -961,7 +1545,9 @@ async function reconnect() {
 	const attempt = {};
 
 	state.reconnect = attempt;
-	setStatus("connecting", "Reconnecting…");
+	if (!linked()) {
+		setStatus("connecting", "Reconnecting…");
+	}
 	updateControls();
 
 	// Not straight away: the browser is still taking the old connection down,
@@ -985,7 +1571,7 @@ async function reconnect() {
 			console.warn("Reconnecting:", err.message);
 			failures++;
 			// The board may simply be off or away; or Chrome's record of it stale.
-			if (WINDOWS && failures === RECONNECT_HINT_AFTER && state.reconnect === attempt) {
+			if (WINDOWS && failures === RECONNECT_HINT_AFTER && state.reconnect === attempt && !linked()) {
 				setStatus("connecting", "Reconnecting… If the Cato is on and nearby, press Disconnect, then Connect.");
 			}
 			// Not back yet, hung, or only half connected: start over shortly.
@@ -1011,6 +1597,9 @@ async function reconnect() {
 
 function stopReconnecting() {
 	state.reconnect = null;
+	state.linkWait = false;
+	state.autoLink = false;
+	rememberBoard(null);
 	rememberDevice(null);
 	state.device?.gatt.disconnect();
 	setStatus("disconnected", "Disconnected");
@@ -1035,6 +1624,15 @@ async function restoreConnection() {
 	} catch {
 		// Nothing remembered.
 	}
+	if (!id && !rememberedBoard()) {
+		return;
+	}
+	// The board's USB and HID links first; and from now on whenever they
+	// come, which they do by themselves when it is plugged in or switched on.
+	state.autoLink = true;
+	if (await autoLink()) {
+		return;
+	}
 	if (!id || !BLUETOOTH || !navigator.bluetooth.getDevices) {
 		return;
 	}
@@ -1042,24 +1640,17 @@ async function restoreConnection() {
 	const device = (await navigator.bluetooth.getDevices().catch(() => []))
 		.find((known) => known.id === id);
 
-	if (device && !state.device) {
+	if (device && !state.device && !linked()) {
 		useDevice(device);
 		reconnect();
 	}
 }
 
+/** The Bluetooth link is up. */
 function onConnected() {
-	endLegacyGuide(); // a board with this firmware: no legacy Cato to see to
-	setStatus("connected", "Connected");
-	ui.deviceName.textContent = state.device.name || "Unnamed device";
-	termNote(`connected to ${state.device.name || "device"}`);
-	updateControls();
-	// The first command also draws the shell prompt.
-	controls.refresh();
-	readSlot();
-	if (!state.busy) {
-		refreshSlots().catch((err) => log(`Could not read image list: ${err.message}`));
-	}
+	state.autoLink = true;
+	linksChanged();
+	dropBluetooth(); // HID came while it was being made
 }
 
 function onDisconnected() {
@@ -1087,36 +1678,21 @@ function onDisconnected() {
 	}
 
 	state.userDisconnect = false;
-	orientation.setSource(null);
 	face.setSource(null);
 	mic.setSource(null);
-	queueMicrotask(showFirmwareStatus);
 	state.nusRx = null;
 	state.smpChar = null;
-	state.slot = null;
-	state.build = null;
-	historyTab.setBoard(null, null);
-	diagnostics = null; // a report describes the board connected then
-	state.images = []; // the next board connected is read afresh
-	shell.reset();
-	if (state.pending) {
-		clearTimeout(state.pending.timer);
-		state.pending.reject(new Error("Disconnected"));
-		state.pending = null;
-	}
-	dropFlight(new Error("Disconnected"));
+	state.bleOrientation = null;
+	// What went over Bluetooth moves to another link, or the board is gone.
+	linksChanged();
 	if (state.reconnect) {
 		// A failed attempt at reconnecting: the loop carries on.
 		return;
 	}
-	setStatus("disconnected", state.expectDisconnect ? "Rebooting…" : "Disconnected");
-	if (wasConnected) {
-		termNote("disconnected");
-	}
 	updateControls();
-	// Not asked for, and not the reset of a Bluetooth upgrade, which waits for
-	// the board itself: get the connection back.
-	if (wasConnected && !byUser && !state.expectDisconnect) {
+	// Not asked for, not the reset of a Bluetooth upgrade, which waits for the
+	// board itself, and with no other link to the board: get it back.
+	if (wasConnected && !byUser && !state.expectDisconnect && !linked() && !state.linkWait) {
 		reconnect();
 	}
 }
@@ -1132,7 +1708,9 @@ async function forgetDevice() {
 	state.userDisconnect = true;
 	state.reconnect = null;
 	rememberDevice(null);
+	unlink();
 	if (!device) {
+		state.userDisconnect = false;
 		return;
 	}
 	// The board restarts half a second after the command; let it go first.
@@ -1162,20 +1740,60 @@ async function forgetDevice() {
 	updateControls();
 }
 
+/**
+ * Lets go of every link at once, and takes up none by itself until Connect.
+ * The Bluetooth connection itself is the caller's to end, after this.
+ */
+function unlink() {
+	const { usb: usbLink, hid } = state;
+
+	state.autoLink = false;
+	state.linkWait = false;
+	state.reconnect = null;
+	rememberBoard(null);
+	state.usb = null;
+	state.hid = null;
+	usbLink?.close();
+	hid?.close();
+	if (state.nusRx) {
+		face.setSource(null);
+		mic.setSource(null);
+		battery.setSource(null);
+		state.nusRx = null;
+		state.smpChar = null;
+		state.bleOrientation = null;
+	}
+	linksChanged();
+}
+
 function disconnect() {
-	state.userDisconnect = true;
+	state.userDisconnect = Boolean(state.device?.gatt.connected);
 	rememberDevice(null);
-	state.device?.gatt.disconnect();
+	unlink();
+	if (state.userDisconnect) {
+		state.device.gatt.disconnect();
+	}
+	setStatus("disconnected", "Disconnected");
+	updateControls();
 }
 
 // ------------------------------------------------------------------- SMP ---
 
 function onSmpNotification(event) {
 	const value = event.target.value;
+
+	// Only while Bluetooth is MCUmgr's way (see linksChanged()).
+	if (event.target === state.smpChar && carriers.smp === state.smpChar) {
+		onSmpBytes(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+	}
+}
+
+/** Part of an MCUmgr response, or several, from whichever link carries them. */
+function onSmpBytes(bytes) {
 	let packet;
 
 	try {
-		packet = assembler.push(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+		packet = assembler.push(bytes);
 	} catch (err) {
 		assembler.reset();
 		if (state.pending) {
@@ -1239,7 +1857,7 @@ function flyAny(seq, packet) {
 
 	// Awaited by the caller in its turn, which may be after it has failed.
 	response.catch(() => {});
-	write(state.smpChar, packet).catch((err) => {
+	sendSmp(packet).catch((err) => {
 		const flown = state.flight.get(seq);
 
 		if (flown) {
@@ -1281,7 +1899,7 @@ async function pipeline(task) {
 	const depth = state.depth;
 
 	const run = async () => {
-		if (!state.smpChar) {
+		if (!smpLinked()) {
 			throw new Error("Not connected");
 		}
 		assembler.reset();
@@ -1310,7 +1928,7 @@ let smpQueue = Promise.resolve();
 
 function sendPacket(seq, packet, timeout = SMP_TIMEOUT_MS) {
 	const run = async () => {
-		if (!state.smpChar) {
+		if (!smpLinked()) {
 			throw new Error("Not connected");
 		}
 
@@ -1329,7 +1947,7 @@ function sendPacket(seq, packet, timeout = SMP_TIMEOUT_MS) {
 
 		assembler.reset();
 		try {
-			await write(state.smpChar, packet);
+			await sendSmp(packet);
 		} catch (err) {
 			if (state.pending) {
 				clearTimeout(state.pending.timer);
@@ -1379,7 +1997,8 @@ function request(op, group, id, payload, timeout) {
  * A board that will not say (other firmware) is sent packets as before.
  */
 function tuneLink() {
-	const link = state.smpChar;
+	const link = carriers.smp;
+	const current = () => carriers.smp === link;
 
 	if (state.tuning?.link === link) {
 		return state.tuning.done;
@@ -1395,7 +2014,7 @@ function tuneLink() {
 				// Short of the buffer, as the board's own tools leave it.
 				packet = params.buf_size - 16;
 			}
-			if (Number.isInteger(params.buf_count) && state.smpChar === link) {
+			if (Number.isInteger(params.buf_count) && current()) {
 				// One buffer is kept back for the board's answers.
 				state.depth = Math.max(1, Math.min(MAX_DEPTH, params.buf_count - 1));
 			}
@@ -1403,7 +2022,9 @@ function tuneLink() {
 			// Not a board that says: as before.
 		}
 
-		if (state.smpChar === link && packet >= WRITE_SIZES[0] && state.writeSize === LARGE_WRITE) {
+		// Over HID the channel cuts packets up itself: nothing to find out.
+		if (current() && link === state.smpChar && packet >= WRITE_SIZES[0] &&
+		    state.writeSize === LARGE_WRITE) {
 			// A request of exactly one full-size write: the header, a map of
 			// one text string under "d", and the string.
 			const text = "x".repeat(WRITE_SIZES[0] - smp.HEADER_SIZE - 6);
@@ -1419,16 +2040,16 @@ function tuneLink() {
 			} catch {
 				// Unless the link was found too small while trying (or was
 				// lost, or is another by now), back to the size known to work.
-				if (state.smpChar === link && state.writeSize === WRITE_SIZES[0]) {
+				if (current() && state.writeSize === WRITE_SIZES[0]) {
 					state.writeSize = LARGE_WRITE;
 				}
 			}
 		}
 		// Only for the connection it was measured on.
-		if (state.smpChar === link) {
+		if (current()) {
 			state.packetSize = packet;
 		}
-		return state.smpChar === link ? packet : LARGE_WRITE;
+		return current() ? packet : LARGE_WRITE;
 	};
 
 	state.tuning = { link, done: tune() };
@@ -1687,7 +2308,7 @@ async function uploadImage(image) {
 		let done = 0; // how far the board has said it has got
 		let stalled = 0;
 
-		if (!state.smpChar) {
+		if (!smpLinked()) {
 			throw new Error("Not connected");
 		}
 		assembler.reset();
@@ -1745,8 +2366,24 @@ async function uploadImage(image) {
 	return result;
 }
 
-async function waitForReboot() {
+async function waitForReboot(hid) {
 	const deadline = Date.now() + REBOOT_TIMEOUT_MS;
+
+	if (hid) {
+		// The computer reconnects to the board by itself, and the page takes
+		// the HID link up again when it does (autoLink()).
+		while (state.hid === hid && Date.now() < deadline) {
+			await sleep(250);
+		}
+		while (!smpLinked() && Date.now() < deadline) {
+			await sleep(1000);
+			await autoLink();
+		}
+		if (!smpLinked()) {
+			throw new Error("The board did not come back after the reset. Reconnect to check its state.");
+		}
+		return;
+	}
 
 	// Wait for the link to drop, then for the board to come back.
 	while (state.device.gatt.connected && Date.now() < deadline) {
@@ -1792,15 +2429,19 @@ async function upgrade(firmware) {
 			      { hash: uploaded.hash, confirm: false });
 		log("Image marked for a test boot. Resetting the board…");
 
+		const hid = state.hid; // the upgrade's way, or null for Bluetooth
+
 		state.expectDisconnect = true;
 		await request(smp.OP_WRITE, smp.GROUP_OS, smp.OS_RESET).catch(() => {
 			// The board may reset before its reply gets through.
 		});
 
 		setProgress(1, "Swapping images…");
-		await waitForReboot();
+		await waitForReboot(hid);
 		state.expectDisconnect = false;
-		onConnected();
+		if (!hid) {
+			onConnected();
+		}
 
 		const running = (await refreshSlots()).find((image) => image.slot === 0);
 		const sameImage = running?.hash && smp.toHex(running.hash) === smp.toHex(uploaded.hash);
@@ -1823,6 +2464,7 @@ async function upgrade(firmware) {
 		state.expectDisconnect = false;
 		state.busy = false;
 		updateControls();
+		busyEnded();
 	}
 }
 
@@ -1861,19 +2503,21 @@ function setStatus(kind, text) {
 }
 
 function updateControls() {
-	const connected = Boolean(state.smpChar);
+	const connected = linked();
+	const smpConnected = smpLinked();
 
 	// One button, two states: Connect, and Disconnect for as long as there is
 	// a connection or one is being won back.
-	const on = connected || state.legacyLink || Boolean(state.reconnect);
+	const on = connected || state.legacyLink || Boolean(state.reconnect) || state.linkWait;
 
 	ui.connect.textContent = on ? "Disconnect" : "Connect";
 	ui.connect.classList.toggle("primary", !on);
 	ui.connect.classList.toggle("disconnect", on);
 	ui.connect.setAttribute("aria-pressed", String(on));
-	ui.connect.title = state.reconnect && !connected && !state.legacyLink ? "Stop trying to reconnect" : "";
+	ui.connect.title = (state.reconnect || state.linkWait) && !connected && !state.legacyLink
+		? "Stop trying to reconnect" : "";
 	ui.connect.disabled = state.busy;
-	ui.refresh.disabled = !connected || state.busy;
+	ui.refresh.disabled = !smpConnected || state.busy;
 	ui.file.disabled = state.busy;
 	// A legacy Cato takes this firmware over USB and no other way.
 	const usbOnly = legacyFound() && !connected;
@@ -1890,14 +2534,15 @@ function updateControls() {
 	// Beside it, with Developer mode on (index.html): the way back.
 	ui.revertUsb.hidden = ui.upgradeUsb.hidden;
 	ui.revertUsb.disabled = state.busy;
-	ui.upgradeUsb.classList.toggle("primary", usbOnly || !BLUETOOTH || Boolean(state.usbMode));
+	ui.upgradeUsb.classList.toggle("primary", usbOnly || !BLUETOOTH || Boolean(state.usbMode) ||
+		(connected && !smpConnected));
 
-	ui.upload.disabled = !connected || state.busy || !state.firmware;
+	ui.upload.disabled = !smpConnected || state.busy || !state.firmware;
 	ui.upgradeBle.disabled = state.busy || Boolean(bleBlocker);
 	// Writing a build for the earlier layout over a board that has moved on
 	// leaves it unable to start, until a current build is written by USB.
 	ui.upgradeUsb.disabled = state.busy || !state.latest || boardIsAhead();
-	if (!BLUETOOTH) {
+	if (!BLUETOOTH && !links.SERIAL_SUPPORTED && !links.HID_SUPPORTED) {
 		ui.connect.disabled = true;
 	}
 	ui.usbFindLegacy.disabled = state.busy;
@@ -1913,18 +2558,18 @@ function updateControls() {
 	layout.setConnected(connected || state.legacyLink || state.busy || Boolean(state.legacyPicked));
 	// No shell commands while an upgrade has the link busy.
 	controls.setConnected(connected && !state.busy);
-	files.setConnected(connected);
+	files.setConnected(smpConnected);
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
 	renderLegacyGuide();
 }
 
 ui.connect.addEventListener("click", async () => {
-	if (state.smpChar || state.legacyLink) {
+	if (linked() || state.legacyLink) {
 		disconnect();
 		return;
 	}
-	if (state.reconnect) {
+	if (state.reconnect || state.linkWait) {
 		stopReconnecting();
 		return;
 	}
@@ -2002,6 +2647,9 @@ function usbBusy(busy) {
 	}
 	state.busy = busy;
 	updateControls();
+	if (!busy) {
+		busyEnded();
+	}
 }
 
 // An upgrade waits, not busy, while the user double-taps the board or picks
@@ -2028,7 +2676,7 @@ async function upgradeOverUsb() {
 	}
 	// A board already in USB mode is installed on straight away, below,
 	// whatever else is about.
-	if (!state.smpChar && legacyFound() && !state.usbMode) {
+	if (!linked() && legacyFound() && !state.usbMode) {
 		await upgradeLegacy();
 		return;
 	}
@@ -2053,7 +2701,7 @@ async function upgradeOverUsb() {
 
 		let kind = null;
 
-		if (state.smpChar) {
+		if (linked()) {
 			showUsbResult("Restarting the board into USB mode…");
 			await shell.fire("bootloader");
 			kind = usb.KIND_CURRENT;
@@ -2670,12 +3318,12 @@ function endLegacyGuide() {
 }
 
 function renderLegacyGuide() {
-	if (!legacyGuide.name && !state.smpChar && legacyFound()) {
+	if (!legacyGuide.name && !linked() && legacyFound()) {
 		legacyGuide.name = legacyNames()[0];
 	}
 
 	// While an upgrade over USB runs, its own steps show instead.
-	const show = Boolean(legacyGuide.name) && !state.smpChar && Boolean(state.latest) &&
+	const show = Boolean(legacyGuide.name) && !linked() && Boolean(state.latest) &&
 		usb.DRIVE_SUPPORTED && !(state.busy && !ui.usbPanel.hidden);
 
 	ui.legacyGuide.hidden = !show;
