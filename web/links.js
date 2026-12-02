@@ -606,13 +606,14 @@ export class ControlLink {
 	}
 
 	async connectOnce() {
+		// Every step: Windows may never answer one, just after the board restarts.
 		const within = (promise, what) => Promise.race([promise, sleep(CC_CONNECT_MS).then(() => {
 			throw new Error(`${what}: no answer in time`);
 		})]);
 		const server = await within(this.device.gatt.connect(), "Connecting");
 		const service = await within(server.getPrimaryService(CC_SERVICE), "Finding the Control service");
 
-		this.char = await service.getCharacteristic(CC_FRAME);
+		this.char = await within(service.getCharacteristic(CC_FRAME), "Finding the Control channel");
 		this.char.oncharacteristicvaluechanged = (event) => {
 			const value = event.target.value;
 			const frame = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
@@ -623,7 +624,7 @@ export class ControlLink {
 				this.gone("gone");
 			});
 		};
-		await this.char.startNotifications();
+		await within(this.char.startNotifications(), "Starting notifications");
 	}
 
 	/** Connects and opens a session, setting up a key first if need be. */

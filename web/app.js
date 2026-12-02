@@ -2579,7 +2579,8 @@ async function waitForReboot(hid) {
 		}
 		while (!smpLinked() && Date.now() < deadline) {
 			await sleep(1000);
-			await autoLink();
+			// Not waiting on a look that never ends: the deadline still counts.
+			await Promise.race([autoLink(), sleep(Math.max(0, deadline - Date.now()))]);
 		}
 		if (!smpLinked()) {
 			throw new Error("The board did not come back after the reset. Reconnect to check its state.");
