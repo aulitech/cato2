@@ -27,6 +27,7 @@ const EXPAND_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" 
 	'stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9"/></svg>';
 
 const PREVIEW_KEY = "cato-history-preview";
+const PREVIEW_TAG = "firmware-preview"; // the preview release, replaced on every push to preview
 const OLD_PREVIEW_KEY = "cato-builds-preview"; // before the tab was renamed
 const BLOCK = /<!--\s*cato-catalog\s*([\s\S]*?)-->/;
 const FEATURES = { mic: "Microphone", tv: "TV remote" };
@@ -115,8 +116,22 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 			throw new Error(`GitHub answered ${response.status}`);
 		}
 		const index = await fromMirror().catch(() => []);
+		const list = await response.json();
 
-		return (await response.json())
+		// GitHub's list has been seen to leave out the preview release for a
+		// while after it is made again, when it can still be had by its tag.
+		if (!list.some((release) => release.tag_name === PREVIEW_TAG)) {
+			const preview = await fetch(`https://api.github.com/repos/${repo}/releases/tags/${PREVIEW_TAG}`, {
+				headers: { Accept: "application/vnd.github+json" },
+				cache: "no-cache",
+			}).then((answer) => (answer.ok ? answer.json() : null), () => null);
+
+			if (preview) {
+				list.push(preview);
+			}
+		}
+
+		return list
 			.filter((release) => !release.draft)
 			.map((release) => {
 				const catalog = catalogOf(release.body);
