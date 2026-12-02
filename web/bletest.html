@@ -160,27 +160,47 @@ async function echo(bytes) {
 	return false;
 }
 
+// Windows keeps the link itself up for about 3 s after the page lets go of
+// it: a connection made meanwhile rides on the old link and drops with it.
+const LET_GO_MS = 5000;
+
+async function connectAndEcho() {
+	const { ms } = await connect();
+
+	if (!await echo(new TextEncoder().encode("again"))) {
+		throw new Error("no echo after connecting again");
+	}
+	return ms;
+}
+
 async function rounds(key, count) {
 	const times = [];
+	let retries = 0;
 
 	for (let i = 0; i < count; i++) {
 		try {
 			device.gatt.disconnect();
-			await sleep(1500);
-			const { ms } = await connect();
+			await sleep(LET_GO_MS);
+			let ms;
 
+			try {
+				ms = await connectAndEcho();
+			} catch (err) {
+				// Once more, in case the old link had not gone yet after all.
+				log(`dropped (${err.message}); trying once more`);
+				retries++;
+				await sleep(LET_GO_MS);
+				ms = await connectAndEcho();
+			}
 			times.push(Math.round(ms));
 			log(`connected again in ${Math.round(ms)} ms`);
-			if (!await echo(new TextEncoder().encode("again"))) {
-				throw new Error("no echo after connecting again");
-			}
 		} catch (err) {
 			log(`connecting again failed: ${err.message}`);
 			check(key, false, `${times.length} of ${count} worked; then ${err.message}`);
 			return;
 		}
 	}
-	check(key, true, `${times.join(", ")} ms`);
+	check(key, true, `${times.join(", ")} ms` + (retries ? `, ${retries} needed a second try` : ""));
 }
 
 async function run() {
