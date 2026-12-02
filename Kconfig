@@ -24,6 +24,14 @@ config APP_MIC
 	  The PDM microphone, streamed over Bluetooth to MyCato's Mic tab,
 	  and the "mic" shell command.
 
+config APP_CONTROL_TEST
+	bool "PROTOTYPE: an unpaired control identity (src/control_test.c)"
+	select BT_EXT_ADV
+	help
+	  For one test on Windows (web/bletest.html): a second Bluetooth
+	  identity, never paired, with an echo service, to find out whether it
+	  avoids Chrome's stale record of a Cato Windows paired. Not for main.
+
 config APP_TV
 	bool "TV remote (src/tv.c)"
 	default y

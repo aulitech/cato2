@@ -235,6 +235,11 @@ BT_CONN_CB_DEFINE(bond_conn_callbacks) = {
 static enum bt_security_err pairing_accept(struct bt_conn *conn,
 					   const struct bt_conn_pairing_feat *const feat)
 {
+	/* The prototype's identity is never paired (control_test.c). */
+	if (control_test_owns(conn)) {
+		LOG_WRN("Pairing refused: control test identity");
+		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
+	}
 	/* "tv pair" opens pairing for a while even when it is switched off. */
 	if (!pairing_enabled && !tv_pairing_open()) {
 		LOG_WRN("Pairing refused: switched off");

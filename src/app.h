@@ -35,6 +35,20 @@ int hid_connected(struct bt_conn *conn);
 void hid_disconnected(struct bt_conn *conn);
 
 /*
+ * control_test.c (PROTOTYPE, see there): a second, never-paired identity.
+ * control_test_owns() says whether a connection is to it.
+ */
+#if defined(CONFIG_APP_CONTROL_TEST)
+int control_test_init(void);
+void control_test_advertise(void);
+bool control_test_owns(struct bt_conn *conn);
+#else
+static inline int control_test_init(void) { return 0; }
+static inline void control_test_advertise(void) {}
+static inline bool control_test_owns(struct bt_conn *conn) { return false; }
+#endif
+
+/*
  * battery.c: start measuring the battery, which the Battery Service then
  * reports. Call before Bluetooth is enabled.
  */

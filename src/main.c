@@ -92,11 +92,31 @@ static size_t build_ad(struct bt_data ad[AD_MAX])
  * of the moment: already advertising, only the data changes. On the system
  * work queue, so one change at a time.
  */
+static void count_host(struct bt_conn *conn, void *data)
+{
+	struct bt_conn_info info;
+
+	if (!control_test_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
+	    info.state == BT_CONN_STATE_CONNECTED) {
+		(*(int *)data)++;
+	}
+}
+
 static void adv_work_handler(struct k_work *work)
 {
 	struct bt_data ad[AD_MAX];
 	size_t n = build_ad(ad);
+	int hosts = 0;
 	int err;
+
+	/* Three hosts at most: a fourth connection is the prototype's (control_test.c). */
+	if (IS_ENABLED(CONFIG_APP_CONTROL_TEST)) {
+		bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
+		if (hosts >= 3) {
+			(void)bt_le_adv_stop();
+			return;
+		}
+	}
 
 	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, n, sd, ARRAY_SIZE(sd));
 	if (err == -EALREADY) {
@@ -160,6 +180,14 @@ static void connected(struct bt_conn *conn, uint8_t err)
 
 	LOG_INF("Connected");
 
+	/* The prototype's identity: never encrypted, no HID (control_test.c). */
+	if (control_test_owns(conn)) {
+		LOG_INF("Connected to the control test identity");
+		(void)bt_conn_le_phy_update(conn, BT_CONN_LE_PHY_PARAM_2M);
+		k_work_submit(&adv_work);
+		return;
+	}
+
 	err = hid_connected(conn);
 	if (err) {
 		LOG_WRN("HID service could not take the connection (err %d)", err);
@@ -210,7 +238,9 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	LOG_INF("Disconnected, reason 0x%02x %s", reason, bt_hci_err_to_str(reason));
 
 	unsecured_remove(conn);
-	hid_disconnected(conn);
+	if (!control_test_owns(conn)) {
+		hid_disconnected(conn);
+	}
 }
 
 /* The chip's unique ID in hex, once set_serial_number() has read it. */
@@ -326,6 +356,7 @@ static void recycled(void)
 {
 	/* The connection object is free again: resume advertising. */
 	k_work_submit(&adv_work);
+	control_test_advertise();
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
@@ -707,6 +738,11 @@ int main(void)
 	update_prompt();
 
 	k_work_submit(&adv_work);
+	/* PROTOTYPE: the second identity, after the first's settings are loaded. */
+	err = control_test_init();
+	if (err) {
+		LOG_ERR("Control test not started (err %d)", err);
+	}
 
 	/*
 	 * Bluetooth is up, so this image can receive another OTA update: mark
