@@ -830,6 +830,8 @@ dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 dialog.ask .row { justify-content: flex-end; margin-top: 14px; }
+.ask-link { margin-right: auto; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
+.ask-link:hover, .ask-link:focus-visible { background: var(--inset); }
 dialog.ask button.danger { border-color: var(--error); background: var(--error); color: #ffffff; font-weight: 600; }
 .page-head {
 	position: sticky;
@@ -1667,6 +1669,7 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 	<h2 id="ask-question"></h2>
 	<div id="ask-details"></div>
 	<div class="row">
+		<a id="ask-link" class="ask-link" hidden></a>
 		<button id="ask-cancel">Cancel</button>
 		<button id="ask-confirm" class="primary">OK</button>
 	</div>

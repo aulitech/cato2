@@ -12,11 +12,22 @@ const $ = (id) => document.getElementById(id);
  *
  * @param action  the label of the confirming button
  * @param danger  true if the action destroys something
+ * @param link    optional { label, href }: a link beside the buttons, for
+ *                something to do first (such as ms-settings:bluetooth)
  * @returns a promise of true if confirmed, false if cancelled or dismissed
  */
-export function ask(message, { action = "OK", danger = false } = {}) {
+export function ask(message, { action = "OK", danger = false, link = null } = {}) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
+	const extra = $("ask-link");
+
+	extra.hidden = !link;
+	extra.textContent = link?.label || "";
+	if (link) {
+		extra.href = link.href;
+	} else {
+		extra.removeAttribute("href");
+	}
 	const [question, ...details] = message.split("\n\n");
 
 	$("ask-question").textContent = question;
@@ -31,6 +42,10 @@ export function ask(message, { action = "OK", danger = false } = {}) {
 
 	return new Promise((resolve) => {
 		const answer = (event) => {
+			// The link does its own thing, and the question stays open.
+			if (event.type === "click" && event.target.closest("#ask-link")) {
+				return;
+			}
 			if (event.type === "click" && !event.target.closest("button")) {
 				const box = dialog.getBoundingClientRect();
 
@@ -41,7 +56,7 @@ export function ask(message, { action = "OK", danger = false } = {}) {
 				}
 			}
 			dialog.removeEventListener("click", answer);
-			dialog.removeEventListener("close", answer);
+			dialog.removeEventListener("cancel", answer);
 			if (dialog.open) {
 				dialog.close();
 			}
@@ -49,7 +64,9 @@ export function ask(message, { action = "OK", danger = false } = {}) {
 		};
 
 		dialog.addEventListener("click", answer);
-		dialog.addEventListener("close", answer); // Escape
+		// Escape. Not "close": that comes a moment after the dialog closes, and
+		// would also close a question asked straight after this one.
+		dialog.addEventListener("cancel", answer);
 		dialog.showModal();
 		// Enter must not confirm something destructive by accident.
 		(danger ? $("ask-cancel") : confirm).focus();

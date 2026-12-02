@@ -701,6 +701,42 @@ const RECONNECT_HINT_AFTER = 3; // failed attempts, on Windows
 // Chrome is restarted. Asking Chrome to forget the device may clear it.
 const WINDOWS = /windows/i.test(navigator.userAgentData?.platform || navigator.userAgent);
 const STALE_KEY = "cato-windows-forgot"; // this browser session: forgetting was tried
+const PAIRED_HERE_KEY = "cato-windows-connected"; // a Cato has been connected from this browser
+// Windows' Bluetooth settings, opened from the page (Windows asks first).
+const BLUETOOTH_SETTINGS = { label: "Open Bluetooth settings", href: "ms-settings:bluetooth" };
+
+function connectedHere(value) {
+	try {
+		if (value) {
+			localStorage.setItem(PAIRED_HERE_KEY, "1");
+		}
+		return localStorage.getItem(PAIRED_HERE_KEY) === "1";
+	} catch {
+		return Boolean(value);
+	}
+}
+
+/**
+ * Before the first connection from this browser on Windows: pair the Cato
+ * here, not in Windows' settings. Connecting from MyCato makes Windows pair
+ * it (the Cato asks for that on every connection), once, for MyCato and for
+ * the mouse and keyboard alike, and Chrome's record of it is then never out
+ * of date. Returns false if the user would rather not go on.
+ */
+async function pairHereFirst() {
+	// Once a visit: Choose again, and Connect pressed again, go straight on.
+	if (!WINDOWS || connectedHere() || state.pairAdviceTaken) {
+		return true;
+	}
+	state.pairAdviceTaken = await ask("Pair the Cato here, in MyCato.\n\n" +
+		"On Windows, connect the Cato from MyCato rather than pairing it in Windows' Bluetooth settings. Windows " +
+		"then pairs it once, for MyCato and for the Cato as a mouse and keyboard, and Chrome can always reach it. " +
+		"If Windows asks whether to pair or add the device, say yes.\n\n" +
+		"If Windows has already paired this Cato, remove it there first: Open Bluetooth settings, find the Cato, " +
+		"and choose Remove device. Then come back here and press Continue.",
+	{ action: "Continue", link: BLUETOOTH_SETTINGS });
+	return state.pairAdviceTaken;
+}
 
 function staleTried(value) {
 	try {
@@ -768,8 +804,10 @@ async function recoverOnWindows(device, err) {
 		}
 		const again = await ask("MyCato could not reach the Cato. Choose it again?\n\n" +
 			"On Windows this happens when Windows paired the Cato while Chrome was open: Chrome keeps an old record " +
-			"of it. MyCato has asked Chrome to forget that record. Press Choose again and pick the Cato from the list.",
-		{ action: "Choose again" });
+			"of it. MyCato has asked Chrome to forget that record. Press Choose again and pick the Cato from the list.\n\n" +
+			"If that does not work either: Open Bluetooth settings, remove the Cato there, and connect it from MyCato " +
+			"instead, which pairs it for both.",
+		{ action: "Choose again", link: BLUETOOTH_SETTINGS });
 
 		if (again) {
 			ui.connect.click();
@@ -780,9 +818,10 @@ async function recoverOnWindows(device, err) {
 		"Chrome is still holding an old record of the Cato from before Windows paired it, and only a restart clears it. " +
 		"Close every Chrome window and open Chrome again, or paste chrome://restart into the address bar and press Enter. " +
 		"Then press Connect.\n\n" +
-		"If it still fails after the restart: make sure the Cato allows new devices to pair (Connections tab, from a " +
-		"device already paired), or remove the Cato in Windows' Bluetooth settings and connect again from MyCato.",
-	{ action: "Copy chrome://restart" });
+		"To keep it from happening again: Open Bluetooth settings, remove the Cato there, restart Chrome, and " +
+		"connect the Cato from MyCato, which pairs it for both MyCato and Windows. If it still fails, make sure " +
+		"the Cato allows new devices to pair (Connections tab, from a device already paired).",
+	{ action: "Copy chrome://restart", link: BLUETOOTH_SETTINGS });
 
 	if (copy) {
 		navigator.clipboard?.writeText("chrome://restart").then(
@@ -837,6 +876,9 @@ async function isLegacyCato(server) {
 }
 
 async function connect() {
+	if (!await pairHereFirst()) {
+		return;
+	}
 	const device = await navigator.bluetooth.requestDevice({
 		filters: [{ services: [NUS_SERVICE] }, { namePrefix: "Cato" }, { namePrefix: "XIAO" }],
 		optionalServices: [NUS_SERVICE, SMP_SERVICE, ORIENTATION_SERVICE, AUDIO_SERVICE, DEVICE_INFORMATION, "battery_service"],
@@ -897,6 +939,9 @@ async function connect() {
 		return;
 	}
 	staleTried(false);
+	if (WINDOWS) {
+		connectedHere(true);
+	}
 	rememberDevice(device.id);
 	onConnected();
 }

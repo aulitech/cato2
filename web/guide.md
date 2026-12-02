@@ -33,6 +33,8 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 When it is connected, the Cato's name shows at the top, and **Connect** turns into **Disconnect**.
 
+**On Windows, pair the Cato from MyCato**, not in Windows' Bluetooth settings. Connecting from MyCato makes Windows pair the Cato once, for MyCato and for the Cato as a mouse and keyboard, and Chrome can then always reach it. The first time you press **Connect** on Windows, MyCato reminds you of this. If Windows has already paired the Cato, press **Open Bluetooth settings** in that reminder, find the Cato, choose **Remove device**, then come back and press **Continue**.
+
 If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, an amber dot shows beside the Cato's name. Press **Disconnect** to stop it trying.
 
 After you reload the page, press **Connect** again. Some browsers let MyCato find the Cato it used last, and it then connects by itself.
@@ -43,7 +45,7 @@ After you reload the page, press **Connect** again. Some browsers let MyCato fin
 - The Cato accepts new computers and phones only while pairing is allowed. On a device already paired with it, open the **Connections** tab and tick **Allow new devices to pair**.
 - The Cato remembers up to five devices. If all five places are used, remove one on the Connections tab first.
 - If pairing keeps failing, remove ("forget") the Cato in your computer's Bluetooth settings, then press **Connect** and pair again.
-- **On Windows**, if you paired the Cato in Windows' Bluetooth settings while Chrome was open, Chrome may not be able to reach it until it is restarted: Chrome keeps an old record of the Cato from before it was paired. MyCato notices this. It first asks Chrome to forget that record and offers **Choose again**; if that does not help, it says to restart Chrome and offers to copy `chrome://restart` for the address bar. To avoid it altogether, connect from MyCato first: one pairing then serves both MyCato and the Cato as a mouse and keyboard.
+- **On Windows**, if the Cato was paired in Windows' Bluetooth settings while Chrome was open, Chrome may not be able to reach it until it is restarted: Chrome keeps an old record of the Cato from before it was paired. MyCato notices this. It first asks Chrome to forget that record and offers **Choose again**; if that does not help, it says to restart Chrome and offers to copy `chrome://restart` for the address bar. Both offer **Open Bluetooth settings**, to remove the Cato there and pair it from MyCato instead, which keeps it from happening again.
 - After **Reset to factory defaults**, the Cato has forgotten every device. Forget the Cato in your computer's Bluetooth settings too, then connect and pair again.
 
 ## Battery and orientation

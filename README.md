@@ -686,8 +686,16 @@ with the board just listed and so in range, makes MyCato ask Chrome to forget
 the board (`BluetoothDevice.forget()`) and offer **Choose again**; if that
 fails too in the same browser session, it says to restart Chrome and offers
 to copy `chrome://restart`. Reconnecting by itself, it adds a hint to press
-Disconnect and Connect after three failed tries. Pairing from MyCato first
-avoids it: the one bond serves the console and HID.
+Disconnect and Connect after three failed tries.
+
+Pairing from MyCato avoids it altogether: the firmware asks for security on
+every connection, so Windows pairs the board when Chrome connects, once, for
+the console and HID alike, and Chrome's record of it is never out of date. So
+the first Connect on Windows (until a board has been connected from that
+browser) first says to pair the board in MyCato, not in Windows' settings,
+with a button that opens them (`ms-settings:bluetooth`, which Windows asks
+before opening) to remove a board Windows paired already. The recovery
+dialogs offer the same button.
 
 If the connection drops for any reason but **Disconnect** (the board
 restarted, slept, went out of range), the app reconnects by itself as soon as
