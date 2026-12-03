@@ -583,11 +583,6 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #help-preview-body { flex: 1; margin: 0; padding: 12px 20px; overflow: auto; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
 #help-preview-body img { max-width: 100%; }
 .settings-section { margin: 6px 0 -4px; font-size: 13px; }
-/* The privacy policy, linked from the top row (Google's sign-in asks for it on the home page). */
-#privacy-link { margin-left: auto; font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; }
-#privacy-link:hover, #privacy-link:focus-visible { color: var(--text); text-decoration: underline; }
-/* Where the top row has no room for it: About and Help link it too. */
-@media (max-width: 560px) { #privacy-link { display: none; } }
 #account-emails { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
 .account-buttons { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .account-buttons [hidden] { display: none; }
@@ -779,8 +774,29 @@ progress { width: 100%; height: 8px; }
 
 /* The menu and the pages it opens */
 header { position: relative; }
-#menu-button { display: inline-flex; padding: 6px; }
-#menu-button svg { width: 18px; height: 18px; }
+/* The top row's icon buttons (Orientation, Console, the menu), each named by
+   a label that shows at once on mouseover or keyboard focus. */
+.icon-button { position: relative; display: inline-flex; padding: 6px; }
+.icon-button svg { width: 18px; height: 18px; }
+.icon-button[data-tip]:hover::after, .icon-button[data-tip]:focus-visible::after {
+	content: attr(data-tip);
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	z-index: 30;
+	padding: 4px 8px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--panel);
+	box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+	color: var(--text);
+	font-size: 12px;
+	font-weight: normal;
+	white-space: nowrap;
+	pointer-events: none;
+}
+/* No label over the open menu. */
+#menu-button[aria-expanded="true"]::after { display: none; }
 #menu {
 	position: absolute;
 	top: calc(100% - 4px);
@@ -797,7 +813,8 @@ header { position: relative; }
 }
 #menu[hidden] { display: none; }
 #menu button { border: none; background: none; text-align: left; }
-#menu button:hover, #menu button:focus-visible { background: var(--inset); outline: none; }
+#menu a { padding: 6px 12px; border: 1px solid transparent; border-radius: 6px; color: inherit; font: inherit; text-decoration: none; }
+#menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: var(--inset); outline: none; }
 
 dialog.page, dialog.ask {
 	width: min(560px, calc(100vw - 32px));
@@ -812,7 +829,13 @@ dialog.page::backdrop, dialog.ask::backdrop { background: rgb(0 0 0 / 0.45); }
 dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
+dialog.ask p.blink-check { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+dialog.ask p.blink-check span { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); }
+dialog.ask p.blink-check span.gap { width: 28px; background: transparent; border-style: dashed; }
 dialog.ask .row { justify-content: flex-end; margin-top: 14px; }
+.ask-link { margin-right: auto; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
+.ask-link:hover, .ask-link:focus-visible { background: var(--inset); }
 dialog.ask button.danger { border-color: var(--error); background: var(--error); color: #ffffff; font-weight: 600; }
 .page-head {
 	position: sticky;
@@ -867,21 +890,22 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
 	<span id="device-name"></span>
 	<span id="status" data-state="disconnected"></span>
-	<a id="privacy-link" href="privacy.html" target="_blank" rel="noopener">Privacy</a>
 	<button id="battery" hidden>
 		<span id="battery-body"><span id="battery-fill"></span></span>
 		<span id="battery-percent"></span>
 	</button>
-	<button id="orientation-toggle" hidden aria-pressed="false" title="Show the board's orientation in a panel over the page">Orientation</button>
-	<button id="console-toggle" aria-pressed="true">Console</button>
+	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the board's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
+	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>
 	<button id="connect" class="primary">Connect</button>
-	<button id="menu-button" title="Menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
+	<button id="menu-button" class="icon-button" aria-label="Menu" data-tip="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
 		<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h12M3 9h12M3 13h12"/></svg>
 	</button>
 	<div id="menu" role="menu" hidden>
 		<button role="menuitem" data-page="settings">Settings</button>
 		<button role="menuitem" data-page="guide">User guide</button>
 		<button role="menuitem" data-page="about">About</button>
+		<!-- A real link, in the page itself: Google's sign-in asks the home page to link the privacy policy. -->
+		<a role="menuitem" href="privacy.html" target="_blank" rel="noopener">Privacy</a>
 	</div>
 </header>
 
@@ -1043,6 +1067,13 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 					<label><input id="bonds-pairing" type="checkbox" disabled>
 						Allow new devices to pair</label>
 					<button id="bonds-remove-all" class="small danger" disabled>Remove all</button>
+				</div>
+				<div id="cc-keys" hidden>
+					<h3 class="card-subhead">MyCato <span id="cc-keys-summary" class="note"></span></h3>
+					<p class="note">Browsers that reach the Cato through its Control identity, each with a key of its own. New ones are let in only while new devices may pair.</p>
+					<table>
+						<tbody id="cc-keys-list"></tbody>
+					</table>
 				</div>
 				<p class="message"></p>
 			</div>
@@ -1649,7 +1680,9 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 	<h2 id="ask-question"></h2>
 	<div id="ask-details"></div>
 	<div class="row">
+		<a id="ask-link" class="ask-link" hidden></a>
 		<button id="ask-cancel">Cancel</button>
+		<button id="ask-alternative" hidden></button>
 		<button id="ask-confirm" class="primary">OK</button>
 	</div>
 </dialog>
@@ -1703,11 +1736,18 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 			</div>
 			<button id="setting-forget-drives">Forget</button>
 		</div>
+		<div class="setting">
+			<div>
+				This browser's key for the Cato
+				<p class="note">Throws away the key this browser uses to reach the Cato, and, if it is connected, the Cato's half of it too. Connecting again sets up a new key, with the blink check.</p>
+			</div>
+			<button id="setting-forget-cato">Forget this Cato</button>
+		</div>
 		<h3 class="settings-section">Account</h3>
 		<div class="setting">
 			<div>
 				<span id="account-status">Not signed in</span>
-				<p class="note">For sending reports from the Help tab. Sign in with GitHub or Google, and MyCato reads your name (or GitHub login) and your verified email addresses, nothing else. Kept in this browser for 30 days.</p>
+				<p class="note">For sending reports from the Help tab. Sign in with GitHub or Google, and MyCato reads your name (or GitHub login) and your verified email addresses, nothing else. You stay signed in on this browser until you sign out. To bring in a changed name or email address, sign out and in again.</p>
 				<ul id="account-emails" hidden></ul>
 				<p id="account-note" class="note"></p>
 			</div>

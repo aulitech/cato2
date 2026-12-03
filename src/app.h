@@ -11,19 +11,7 @@
 #include <zephyr/bluetooth/uuid.h>
 
 struct bt_conn;
-
-/* Nordic UART Service, used for the Bluetooth shell and advertised. */
-#define APP_UUID_NUS_SERVICE_VAL \
-	BT_UUID_128_ENCODE(0x6e400001, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e)
-
-/*
- * ble_shell.c: start the Bluetooth shell (once, after Bluetooth is enabled).
- * Every connected device that subscribes shares the one shell.
- */
-int ble_shell_init(void);
-
-/* ble_shell.c: change the Bluetooth shell's prompt. */
-int ble_shell_set_prompt(const char *prompt);
+struct bt_hids_rep;
 
 /*
  * hid.c: register the HID service (before Bluetooth is enabled) and tell it
@@ -32,6 +20,44 @@ int ble_shell_set_prompt(const char *prompt);
 int hid_init(void);
 int hid_connected(struct bt_conn *conn);
 void hid_disconnected(struct bt_conn *conn);
+
+/*
+ * control.c: MyCato's Control channel, on a second identity no device pairs
+ * (docs/control-channel.md). main.c hands it the connections to that
+ * identity, which control_owns() tells apart, and has it advertise again
+ * when a connection is free.
+ */
+int control_init(void);
+int control_set_prompt(const char *prompt);
+void control_advertise(void);
+bool control_owns(struct bt_conn *conn);
+void control_connected(struct bt_conn *conn);
+void control_disconnected(struct bt_conn *conn);
+
+/*
+ * control.c: what goes to MyCato besides the shell and MCUmgr. The orientation
+ * stream (hid.c) while control_orientation_wanted(); the status (the battery
+ * level and the 6D position), sent whenever battery.c or hid.c says either
+ * changed; and the microphone's frames (mic.c), which control_audio() takes
+ * without waiting, saying whether there was room.
+ */
+bool control_orientation_wanted(void);
+void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
+void control_status_changed(void);
+bool control_audio(const uint8_t *frame, size_t len);
+
+/* mic.c: MyCato wants the microphone's audio, or no longer does. */
+#if defined(CONFIG_APP_MIC)
+void mic_set_wanted(bool on);
+#else
+static inline void mic_set_wanted(bool on) {}
+#endif
+
+/* battery.c: the level published, in percent. */
+uint8_t battery_level(void);
+
+/* bonds.c: whether new devices may pair now (the Connections tab's switch). */
+bool bonds_pairing_allowed(void);
 
 /*
  * battery.c: start measuring the battery, which the Battery Service then
@@ -50,6 +76,15 @@ void blink_stop(void);
  */
 void blink_transfer(uint32_t bytes);
 void blink_transfer_done(void);
+
+/*
+ * blink.c: show these colours (the "blink pattern" notation, no "-"), each
+ * on_ms lit then off_ms dark, with pause_ms dark after the last, over and
+ * over, instead of anything else, until blink_code_done(). For the Control
+ * channel's key check (control.c).
+ */
+void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms);
+void blink_code_done(void);
 
 /*
  * imu.c: reset the IMU and apply the saved (or default) configuration. Call
@@ -127,9 +162,12 @@ int files_write(const char *name, const void *data, size_t len);
 
 /*
  * link.c: keep the Bluetooth links from sleeping through connection events
- * while a firmware upgrade or a file transfer is under way.
+ * while a firmware upgrade or a file transfer is under way. link_keep_awake()
+ * does it from anywhere (the Bluetooth thread included) for LINK_AWAKE_MS,
+ * for the HID control channel's traffic.
  */
 void link_init(void);
+void link_keep_awake(void);
 
 /*
  * mic.c: switch the microphone and its power off for good, ahead of

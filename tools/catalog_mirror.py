@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 
 BLOCK = re.compile(r"<!--\s*cato-catalog\s*(.*?)-->", re.S)
@@ -43,14 +44,27 @@ def api(path, token):
         return json.load(response)
 
 
+# The preview release, replaced on every push to preview. GitHub's list of
+# releases has been seen to leave out a release just made for a while (it
+# could be fetched by its tag all the same), so it is asked for by name too.
+PREVIEW_TAG = "firmware-preview"
+
+
 def releases(repo, token):
     found, page = [], 1
     while True:
         batch = api(f"repos/{repo}/releases?per_page=100&page={page}", token)
         found += batch
         if len(batch) < 100:
-            return found
+            break
         page += 1
+    if not any(release.get("tag_name") == PREVIEW_TAG for release in found):
+        try:
+            found.append(api(f"repos/{repo}/releases/tags/{PREVIEW_TAG}", token))
+        except urllib.error.HTTPError as err:
+            if err.code != 404:  # 404: there is no preview release
+                raise
+    return found
 
 
 def catalog_of(release):

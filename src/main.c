@@ -46,7 +46,6 @@ static const uint8_t ad_flags[] = { BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR };
 
 /* Scan response: the services hosts look for, and what kind of device this is. */
 static const struct bt_data sd[] = {
-	BT_DATA_BYTES(BT_DATA_UUID128_ALL, APP_UUID_NUS_SERVICE_VAL),
 	BT_DATA_BYTES(BT_DATA_UUID16_ALL, BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL)),
 	BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE,
 		      BT_BYTES_LIST_LE16(CONFIG_BT_DEVICE_APPEARANCE)),
@@ -92,11 +91,33 @@ static size_t build_ad(struct bt_data ad[AD_MAX])
  * of the moment: already advertising, only the data changes. On the system
  * work queue, so one change at a time.
  */
+/* Devices at once on the usual identity; the rest of CONFIG_BT_MAX_CONN is MyCato's. */
+#define HOSTS_MAX 4
+BUILD_ASSERT(CONFIG_BT_MAX_CONN >= HOSTS_MAX + 2);
+
+static void count_host(struct bt_conn *conn, void *data)
+{
+	struct bt_conn_info info;
+
+	if (!control_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
+	    info.state == BT_CONN_STATE_CONNECTED) {
+		(*(int *)data)++;
+	}
+}
+
 static void adv_work_handler(struct k_work *work)
 {
 	struct bt_data ad[AD_MAX];
 	size_t n = build_ad(ad);
+	int hosts = 0;
 	int err;
+
+	/* Four devices at most: the other connections are MyCato's (control.c). */
+	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
+	if (hosts >= HOSTS_MAX) {
+		(void)bt_le_adv_stop();
+		return;
+	}
 
 	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, n, sd, ARRAY_SIZE(sd));
 	if (err == -EALREADY) {
@@ -160,6 +181,14 @@ static void connected(struct bt_conn *conn, uint8_t err)
 
 	LOG_INF("Connected");
 
+	/* MyCato's Control identity: never encrypted by Bluetooth, no HID (control.c). */
+	if (control_owns(conn)) {
+		control_connected(conn);
+		(void)bt_conn_le_phy_update(conn, BT_CONN_LE_PHY_PARAM_2M);
+		k_work_submit(&adv_work);
+		return;
+	}
+
 	err = hid_connected(conn);
 	if (err) {
 		LOG_WRN("HID service could not take the connection (err %d)", err);
@@ -195,6 +224,14 @@ static void connected(struct bt_conn *conn, uint8_t err)
 static void security_changed(struct bt_conn *conn, bt_security_t level,
 			     enum bt_security_err err)
 {
+	/*
+	 * The Control identity is never paired, nor needs to be (control.c): a
+	 * computer that tries anyway (Windows does) is refused (bonds.c), and
+	 * its connection, which needs no encryption, goes on.
+	 */
+	if (control_owns(conn)) {
+		return;
+	}
 	if (err || level < BT_SECURITY_L2) {
 		LOG_WRN("Link not secured (%s), disconnecting", bt_security_err_to_str(err));
 		bt_conn_disconnect(conn, BT_HCI_ERR_AUTH_FAIL);
@@ -210,7 +247,11 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	LOG_INF("Disconnected, reason 0x%02x %s", reason, bt_hci_err_to_str(reason));
 
 	unsecured_remove(conn);
-	hid_disconnected(conn);
+	if (control_owns(conn)) {
+		control_disconnected(conn);
+	} else {
+		hid_disconnected(conn);
+	}
 }
 
 /* The chip's unique ID in hex, once set_serial_number() has read it. */
@@ -259,20 +300,20 @@ static void update_prompt(void)
 static void prompt_thread(void *p1, void *p2, void *p3)
 {
 	char prompt[CONFIG_BT_DEVICE_NAME_MAX + sizeof(":~$ ")];
-	bool ble_done = true;
+	bool cc_done = true;
 	bool usb_done = true;
 
 	while (1) {
 		/* Asked again while still trying: start over with the new name. */
-		if (k_sem_take(&prompt_stale, ble_done && usb_done ? K_FOREVER
+		if (k_sem_take(&prompt_stale, cc_done && usb_done ? K_FOREVER
 								   : K_MSEC(PROMPT_RETRY_MS)) == 0) {
-			ble_done = false;
+			cc_done = false;
 			usb_done = !IS_ENABLED(CONFIG_SHELL_BACKEND_SERIAL);
 		}
 
 		snprintk(prompt, sizeof(prompt), "%s:~$ ", bt_get_name());
-		if (!ble_done) {
-			ble_done = ble_shell_set_prompt(prompt) == 0;
+		if (!cc_done) {
+			cc_done = control_set_prompt(prompt) == 0;
 		}
 #if defined(CONFIG_SHELL_BACKEND_SERIAL)
 		if (!usb_done) {
@@ -321,6 +362,7 @@ static void recycled(void)
 {
 	/* The connection object is free again: resume advertising. */
 	k_work_submit(&adv_work);
+	control_advertise();
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
@@ -689,14 +731,16 @@ int main(void)
 	set_serial_number();
 	set_default_name();
 
-	err = ble_shell_init();
+	k_work_submit(&adv_work);
+	/*
+	 * MyCato's own identity, after the usual one's settings are loaded: its
+	 * shell, MCUmgr, orientation, status and audio all go over it.
+	 */
+	err = control_init();
 	if (err) {
-		LOG_ERR("Failed to start the Bluetooth shell (err %d)", err);
-		return 0;
+		LOG_ERR("Control channel not started (err %d)", err);
 	}
 	update_prompt();
-
-	k_work_submit(&adv_work);
 
 	/*
 	 * Bluetooth is up, so this image can receive another OTA update: mark

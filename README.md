@@ -8,12 +8,16 @@ built on Zephyr and the nRF Connect SDK, and **MyCato**, the web app that sets
 it up, controls it and upgrades it (<https://cng.auli.tech>, source in
 `web/`).
 
-- **Console** – the Zephyr shell and log output over the Nordic UART Service
-  (NUS) and over USB serial
-- **OTA upgrade** – MCUmgr/SMP over Bluetooth, with MCUboot swapping in the new
-  image and reverting it if it fails to start
-- **Pairing** – the Bluetooth console and OTA need an encrypted link; up to
-  five paired devices are remembered and three can be connected at once
+- **Console** – the Zephyr shell and log output over USB serial, and over
+  MyCato's Control channel
+- **OTA upgrade** – MCUmgr/SMP over MyCato's Control channel, with MCUboot
+  swapping in the new image and reverting it if it fails to start
+- **Control channel** – MyCato's own way to the board: a second Bluetooth
+  identity that nothing pairs, with a key set up once per browser and every
+  frame encrypted (`src/control.c`, `docs/control-channel.md`)
+- **Pairing** – for computers, phones and TVs using the board as a mouse,
+  keyboard or remote: up to five paired devices are remembered and four can
+  be connected at once, beside MyCato
 - **HID** – the board is a Bluetooth mouse, keyboard and media remote
   (consumer control), reports which way up it is, and streams its
   accelerometer, gyroscope and fused orientation as HID sensor reports
@@ -331,8 +335,8 @@ The board has no display or buttons, so pairing only encrypts the link: it
 cannot check who is pairing. Any device in range can pair while pairing is on
 and a slot is free, so switch it off (`bonds pairing off`) once your own
 devices are bonded. With all five slots in use, remove a bond before pairing
-another device. Up to three devices can be connected at the same time; they
-share the one Bluetooth shell.
+another device. Up to four devices can be connected at the same time, and
+MyCato beside them on the Control identity, which needs no bond.
 
 If a bond is removed on one side only, the other side's connection attempts
 fail: remove ("forget") the board on the phone or computer too, then pair
@@ -445,21 +449,35 @@ The settings are kept across resets. The zero offset is measured when the
 board has been still for a second, so let it rest briefly after power-up if
 the pointer creeps. Buttons and the wheel still come from `hid mouse`.
 
-**Orientation stream.** The fused orientation is also notified outside HID,
-for applications that are not HID hosts: service
-`7c3b0001-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic `7c3b0002-…`, eight
-bytes holding the quaternion x, y, z, w (board to room, Z up) as little-endian
-16-bit integers scaled by 10000, 50 times a second while anything is
-subscribed. Characteristic `7c3b0003-…` holds the 6D position, the two bytes
-of HID report 6: it can be read, and notifies the moment the position
-changes. Browsers keep web pages away from HID over GATT, so this is how
-MyCato gets it. It needs a paired link like everything else, and does not depend
-on which HID reports are enabled. The web app's **Orientation** panel uses it
-to draw the board turning in 3D.
+**Orientation stream.** The fused orientation also goes to MyCato over its
+Control channel, while MyCato asks for it: the quaternion x, y, z, w (board to
+room, Z up) as little-endian 16-bit integers scaled by 10000, then the two
+bytes of HID report 6 (the 6D position), 50 times a second. The battery level
+and the 6D position also go to MyCato whenever either changes. Browsers keep
+web pages away from HID over GATT, so this is how MyCato gets them; it does
+not depend on which HID reports are enabled. The web app's **Orientation**
+panel uses it to draw the board turning in 3D.
+
+**Control channel.** MyCato reaches the board through a second Bluetooth
+identity of the board's own, advertised as its name followed by " CC", that
+nothing ever pairs (Windows can then never leave Chrome with a stale record of
+it). Two of the six connections are kept for it: the MyCato connected, and a
+second taking over from it. Bluetooth does not encrypt an unpaired link, so
+the channel does: a key set up once per browser (ECDH P-256), allowed only
+while new devices may pair and confirmed by comparing four colours the LED
+blinks with the same four in MyCato; then every frame of each session
+encrypted and checked (AES-128-GCM). It carries the shell, MCUmgr (upgrades,
+files), the orientation stream, the battery level and 6D position, and the
+microphone. `control` shows the identity and what it is doing; `control keys`
+lists the MyCato keys and `control keys remove <n|all>` forgets them. The
+design, and why, is in `docs/control-channel.md`; the firmware in
+`src/control.c`. Computers and phones try to pair with the identity anyway
+(it shows the mouse service too, the GATT database being one for both
+identities): they are refused, and the connection goes on.
 
 **Two HID services.** A HID over GATT report map is limited to 512 bytes, so
-the mouse, the keyboard, the 6D position and consumer control are one HID
-service and the three sensors another (whose map has too little room left
+the mouse, the keyboard, the 6D position, consumer control and the control
+channel are one HID service and the three sensors another (whose map has too little room left
 for more).
 
 **Sensor reports.** Each starts with the standard sensor state and event
@@ -511,8 +529,8 @@ Cato_1A2B:~$ files rm recording.bin
 A file's name is 1 to 40 letters, digits, `.`, `_` and `-`, starting with a
 letter or digit. There are no directories.
 
-Several things can be at the files at once: two shell sessions, up to three
-Bluetooth connections, and the firmware. They are kept apart like this:
+Several things can be at the files at once: two shell sessions (USB and
+MyCato's), MCUmgr, and the firmware. They are kept apart like this:
 
 - **One lock** in the firmware is held through every operation of more than
   one step: listing, checksumming, storing, removing, and the firmware's own
@@ -654,33 +672,64 @@ After a motion wake-up the log shows `Woken from sleep by motion`.
 
 ### Connecting
 
-**BLE** – connect to the board (**Cato_xxxx** until renamed) with any Nordic UART Service terminal,
-e.g. the UART feature in nRF Toolbox or the Bluefruit Connect app. From a
-computer, use the included terminal (Ctrl-] quits):
+**USB** – the console is the board's USB serial port: any serial terminal
+(115200 baud; the rate does not matter over USB).
 
-```sh
-pip install bleak
-python tools/console.py
-```
-
-It connects to the first board it finds; pass a name
-(`python tools/console.py "My Board"`) to pick one.
+**Bluetooth** – from firmware 0.7.7 the console is reached over Bluetooth only
+through MyCato's Control channel; there is no Nordic UART Service any more.
+`tools/console.py` (a NUS terminal) still works with earlier firmware.
 
 **MyCato, the web app** – a browser page with the console, tabs of controls
 for the commands above (name, restart, factory reset, blink, IMU, paired
 devices, sleep, mouse, keyboard and pointer, files, microphone, TV remote), a
 live 3D view of the board's orientation, a battery gauge, the firmware
-catalog and upgrades, and problem reports, all over one Bluetooth
-connection. The
+catalog and upgrades, and problem reports. The
 controls run the same shell commands you would type, visibly in the console.
 It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
 no Web Bluetooth.
 
 Open <https://cng.auli.tech>, click **Connect** and pick the board.
 
+It reaches the board these ways (`web/links.js`), and each thing goes the
+best way there is for it, moved by `linksChanged()` in `web/app.js` as links
+come and go:
+
+| | USB console (Web Serial) | Control channel (Web Bluetooth) | paired Bluetooth (firmware before 0.7.3) |
+|---|---|---|---|
+| console, tabs' shell commands | first | second | third |
+| MCUmgr: upgrades, files, image list | – | first | second |
+| orientation, battery, 6D position, microphone | – | first | second |
+
+With nothing it may use already there, **Connect** asks whether the board is
+on a USB cable (the port chooser, filtered to Zephyr's vendor ID) or on
+Bluetooth (the Bluetooth chooser). With a board on USB it was given before,
+it asks **Reconnect** that board or **Choose another**. A board's Control
+identity is told from its usual one by its name ("… CC"), or, since a
+browser may show a name it saw before, by asking for its service; the first
+time, the key is set up with the blink check, and kept in IndexedDB as a key
+the page can use but not read (`web/keystore.js`). After that the board's USB
+and Control links are taken up by themselves: after a reload, when it is
+plugged in (`serial` "connect"), and while it is waited for after it goes.
+A key is only ever set up when the user pressed Connect. With the Control
+link there, a paired Bluetooth connection is let go. Links are matched by the
+board's name, so another board is never taken up in its place, and nothing
+is taken up or let go while an upgrade or file transfer runs, except the
+Control link coming back after an upgrade's reset.
+
+One MyCato at a time has the Control identity. Another that connects is told
+it is busy, with the first one's name, and, if its user agrees (only when
+Connect was pressed), takes over: the first is told who took over and does
+not take the board back by itself. The Connections tab lists the board's
+MyCato keys, this browser's marked, with **Remove**; Settings has **Forget
+this Cato**, which throws away both halves of this browser's key.
+
+Firmware without the Control channel (0.7.2 and earlier) is reached the
+paired way, as before; on Windows that may need a Chrome restart after
+Windows pairs the board, and **Upgrade over USB** is the way past it.
+
 If the connection drops for any reason but **Disconnect** (the board
-restarted, slept, went out of range), the app reconnects by itself as soon as
-the board is back. After a reload it also reconnects to the board it was last
+restarted, slept, went out of range, was unplugged), the app reconnects by
+itself as soon as the board is back, by whichever link comes first. After a reload it also reconnects to the board it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press **Connect**.
 
@@ -695,8 +744,8 @@ Help.
 Upgrade waits for **Connect**, unless it has its dot: a board in USB mode or a
 legacy Cato has been found, and the tab can be opened to upgrade it. If the
 dot goes while the tab is showing, it stays open until another is chosen. The Orientation
-view is not a tab: **Orientation** in the top row, there while a board is
-connected, shows it in a translucent
+view is not a tab: the **Orientation** button in the top row (a cube), there
+while a board is connected, shows it in a translucent
 panel that floats over the page and stays on top of it. Drag the panel by its
 heading and size it by its corner; both are remembered. The board streams its
 orientation only while the panel is showing.
@@ -712,8 +761,8 @@ only: anyone can choose another role in Settings, a role with the console can
 type any command, and the board itself knows nothing of them.
 
 The console is a drawer: the buttons in its heading dock it left, at the
-bottom or right, open it in a window of its own, or hide it. **Console** at
-the top of the page brings it back, and the bar between drawer and tabs
+bottom or right, open it in a window of its own, or hide it. The **Console**
+button at the top of the page (a small screen with a prompt) brings it back, and the bar between drawer and tabs
 resizes it. In a narrow window the drawer is always at the bottom. The order
 of the tabs, the tab showing and the place and size of the drawer are
 remembered in the browser.
@@ -721,8 +770,10 @@ remembered in the browser.
 The menu at the right end of the top row opens **Settings** (light or dark
 appearance, console text size, Developer mode, the role in use, resetting the
 arrangement, forgetting USB drives, and the **Account** signed in for
-reports), the **User guide** and **About**, which shows the app's version,
-the board's firmware version and the latest published one.
+reports), the **User guide**, **About**, which shows the app's version,
+the board's firmware version and the latest published one, and **Privacy**,
+the privacy policy (`web/privacy.html`). That is a link in the page's own
+HTML, as Google's sign-in asks the home page to link its privacy policy.
 
 The **User guide** is `web/guide.md`: plain English, an overview and a section
 for each tab, for the people who use a Cato rather than for developers. The
@@ -821,12 +872,13 @@ between radio events, took 35 seconds.
 
 For your own build, upload `build/cato.zip` under **Advanced** (shown with
 Developer mode on, under Settings) in the same
-card, or with **nRF Connect Device Manager** (iOS/Android). The board accepts
-it only if it is signed with the key its bootloader has (see
+card. (From firmware 0.7.7, MCUmgr runs only over the Control channel and USB,
+so nRF Connect Device Manager can no longer reach the board over Bluetooth.)
+The board accepts it only if it is signed with the key its bootloader has (see
 [Signing key](#signing-key)).
 
-Up to three devices can be connected at once, so a console session or a
-computer using the board as a mouse does not block the upgrade.
+MyCato's Control connection is one of its own, so a computer using the board
+as a mouse does not block the upgrade.
 
 ### Upgrading over USB
 
@@ -958,9 +1010,16 @@ Sending (and Claude) needs the user signed in, under **Settings › Account**,
 with GitHub or with Google. MyCato asks GitHub for the login and the verified
 email addresses (scope `user:email`), or Google for the name and the email
 address (`openid email profile`; the address only if Google has verified
-it), and nothing else, and keeps a token signed by the site for 30 days.
-That is what makes the addresses verified ones, and keeps the endpoints from
-being used anonymously. A report from a GitHub account mentions its login;
+it), and nothing else, and keeps a token signed by the site. That is what
+makes the addresses verified ones, and keeps the endpoints from being used
+anonymously. The sign-in lasts until the user signs out: each token is good
+for 30 days, and the page swaps one more than a day old for a new one
+(`/api/auth-refresh`) when it opens, when it comes back into view, every six
+hours, and before calling Claude or sending. The server renews a token of any
+age that it signed, carrying over the name and addresses as they were, so a
+changed address comes in only by signing in again. To sign everyone out,
+change `SESSION_SECRET`, or set `ACCOUNT_NOT_BEFORE` to a date: sign-ins
+from before it are no longer taken. A report from a GitHub account mentions its login;
 one from a Google account gives the name.
 
 ### Setting it up
@@ -983,6 +1042,7 @@ them.
 | `GITHUB_ISSUES_TOKEN` | optional: a fine-grained token for `REPORT_REPO` with **Issues** read and write only, so a public code repository's token cannot touch its code |
 | `ANTHROPIC_API_KEY` | Claude |
 | `CLAUDE_MODEL` | optional, `claude-opus-5-5` by default |
+| `ACCOUNT_NOT_BEFORE` | optional, a date such as `2026-12-01T00:00:00Z`: sign-ins from before it are refused and not renewed, so those users sign in again |
 
 MyCato is served at `cng.auli.tech` (from `main`) and `preview.cng.auli.tech`
 (from `preview`). A GitHub OAuth App takes one callback host, so each has its

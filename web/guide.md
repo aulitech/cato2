@@ -16,7 +16,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** **Connect** links MyCato to your Cato. **Console** shows or hides the Cato's command line. **Orientation** shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide** and **About**.
+- **The top row.** **Connect** links MyCato to your Cato. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
@@ -28,28 +28,36 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its reset button once.
 2. Press **Connect** at the top of the page.
-3. Pick the Cato from the browser's list. Its name starts with **Cato_** until you give it another one.
-4. The first time, your computer asks to pair with the Cato. Say yes.
+3. MyCato asks how the Cato is connected: press **USB cable** if it is plugged into this computer, or **Bluetooth** if it is not.
+4. Pick the Cato from the browser's list. Over Bluetooth, pick the one ending in **CC** (for example **Cato_F9A4 CC**). A Mac may show the Cato's name twice without the **CC**; pick either, and MyCato works out which is which.
+5. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**. For this, new devices must be allowed to pair (Connections tab).
 
-When it is connected, the Cato's name shows at the top, and **Connect** turns into **Disconnect**.
+When it is connected, the Cato's name shows at the top, with how it is connected beside it (**USB**, **Control**, or **Bluetooth** for older firmware), and **Connect** turns into **Disconnect**.
+
+**How MyCato reaches the Cato.** MyCato uses the best way there is, and switches by itself as the Cato is plugged in, unplugged, switched off or on:
+
+- **USB**: the Cato plugged into this computer. MyCato runs the console and every tab's settings over the cable. Once you have chosen the Cato by USB, pressing **Connect** with it plugged in asks **Reconnect** (that Cato) or **Choose another**.
+- **Control** (firmware 0.7.3 or later): MyCato's own Bluetooth connection, to the Cato's second identity, the one ending in **CC**. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the 3D orientation, the battery gauge, which side is up, and the microphone.
+- **Bluetooth**: for a Cato with older firmware, MyCato pairs with it as before. Upgrade it, and it gets the Control channel.
+
+**One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
 If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, an amber dot shows beside the Cato's name. Press **Disconnect** to stop it trying.
 
-After you reload the page, press **Connect** again. Some browsers let MyCato find the Cato it used last, and it then connects by itself.
+After you reload the page, MyCato connects to the Cato it used last by itself, if it is plugged in or nearby; otherwise press **Connect** again.
 
-**If the Cato is not in the list, or will not pair:**
+**If the Cato is not in the list, or the key cannot be set up:**
 
 - Press the Cato's reset button once, to wake it.
-- The Cato accepts new computers and phones only while pairing is allowed. On a device already paired with it, open the **Connections** tab and tick **Allow new devices to pair**.
-- The Cato remembers up to five devices. If all five places are used, remove one on the Connections tab first.
-- If pairing keeps failing, remove ("forget") the Cato in your computer's Bluetooth settings, then press **Connect** and pair again.
-- After **Reset to factory defaults**, the Cato has forgotten every device. Forget the Cato in your computer's Bluetooth settings too, then connect and pair again.
+- The Cato accepts a new browser, like a new computer or phone, only while pairing is allowed. On a device already connected to it, open the **Connections** tab and tick **Allow new devices to pair**.
+- The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
+- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press **Connect** to set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery and orientation
 
 **Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, it reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
 
-**Orientation.** Press **Orientation** in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
+**Orientation.** Press the **orientation** button (the cube) in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
 
 ## General tab
 
@@ -88,7 +96,9 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 - **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again.
 - **Allow new devices to pair**: while this is ticked, any device nearby can pair with the Cato, as long as a place is free. Untick it once your own devices are paired, so nobody else can.
 
-Up to three devices can be connected at the same time.
+Up to four devices can be connected at the same time, and MyCato beside them.
+
+**MyCato**, underneath, lists the browsers that reach the Cato through its Control identity, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. New browsers are let in only while **Allow new devices to pair** is ticked, and the Cato keeps up to eight.
 
 ## Sleep tab
 
@@ -191,9 +201,9 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose on the History tab. Settings and paired devices are kept.
 
-**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes under a minute, and the Cato restarts by itself. If the new firmware does not start properly, the Cato goes back to the old one.
+**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes about a minute, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one.
 
-**Upgrade over USB** is for a new Cato, or one that cannot take the Bluetooth upgrade. It shows when a Cato in USB mode is plugged into this computer. To put a Cato in USB mode, double-tap its reset button (or use **Restart into USB bootloader** on the General tab). It then shows as a drive named **XIAO-SENSE** or **AULI-UPDAT**. The first time, the browser asks you to choose the Cato and its drive, and to allow MyCato to use them.
+**Upgrade over USB** is for a new Cato, or one that cannot take the Bluetooth upgrade. It shows when a Cato connected by USB, or in USB mode, is plugged into this computer; a Cato connected by USB is put in USB mode by itself. To put a Cato in USB mode, double-tap its reset button (or use **Restart into USB bootloader** on the General tab). It then shows as a drive named **XIAO-SENSE** or **AULI-UPDAT**. The first time, the browser asks you to choose the Cato and its drive, and to allow MyCato to use them.
 
 **An older Cato** (a "legacy Cato", with the first Cato firmware) can only be upgraded over USB. The tab shows three steps: do them in that order. First double-click the Cato's reset button, then plug it in with a USB cable that carries data, then press **Find the Cato's drive**, choose **AULI-UPDAT** and allow access. If no drive appears, or the browser will not allow it, your computer may block USB drives: ask your IT department. After this upgrade the Cato starts afresh: forget it in your computer's Bluetooth settings and pair again.
 
@@ -213,15 +223,16 @@ Roles are kept in this browser and only shape the page. They do not lock the Cat
 
 The console is the Cato's command line. Everything the tabs do shows here as a command, and you can type commands yourself: type `help` for the list.
 
-The buttons in the console's heading put it on the left, at the bottom or on the right, open it in a window of its own, or hide it. **Console** in the top row brings it back. Drag the bar between the console and the tabs to change its size.
+The buttons in the console's heading put it on the left, at the bottom or on the right, open it in a window of its own, or hide it. The **console** button in the top row (a small screen with a `>` in it) brings it back. Drag the bar between the console and the tabs to change its size.
 
 ## Settings and About
 
 The menu button at the end of the top row opens:
 
-- **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and remembers the sign-in for 30 days; **Sign out** forgets it).
+- **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one), and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
 - **User guide**: this guide.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
+- **Privacy**: what MyCato collects, where it goes and who can see it.
 
 ## Common questions
 

@@ -129,7 +129,7 @@ export function initReport({ account, collect }) {
 	}
 
 	async function api(name, body) {
-		const user = account.get();
+		const user = await account.fresh();
 
 		if (!user) {
 			throw new Error("Sign in first (Settings › Account).");

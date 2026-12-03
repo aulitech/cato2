@@ -451,6 +451,7 @@ export function initOrientation({ setForward }) {
 		open = value;
 		panel.classList.toggle("open", open);
 		toggle.setAttribute("aria-pressed", String(open));
+		toggle.dataset.tip = open ? "Hide the orientation panel" : "Show the board's orientation in 3D";
 		if (open) {
 			raise();
 			position();

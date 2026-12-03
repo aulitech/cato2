@@ -21,10 +21,18 @@ name: Firmware
 on:
   push:
     branches: [main, preview]
+    # Nothing here goes into the firmware: a push that changes only these
+    # (the web app, its server functions, tools, brand files, documents)
+    # builds and publishes nothing. One that also changes anything else does.
     paths-ignore:
       - "web/**"
+      - "netlify/**"
+      - "netlify.toml"
       - "tools/**"
+      - "brand/**"
       - "**.md"
+      - "LICENSE"
+      - ".gitignore"
   workflow_dispatch:
 
 concurrency:

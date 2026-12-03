@@ -56,6 +56,10 @@ static uint32_t rate_ms = RATE_DEFAULT_MS;
 static char pattern[PATTERN_MAX_LEN + 1] = PATTERN_DEFAULT;
 
 /* Guarded by the lock, like the two above. */
+static char code[PATTERN_MAX_LEN + 1]; /* blink_code(): shown instead, while set */
+static uint32_t code_on_ms;
+static uint32_t code_off_ms;
+static uint32_t code_pause_ms;
 static bool transfer_on;
 static uint32_t transfer_step;
 static int64_t transfer_seen_ms;
@@ -177,7 +181,20 @@ static void blink_thread(void *p1, void *p2, void *p3)
 			transfer_on = false;
 			step = 0;
 		}
-		if (transfer_on) {
+		if (code[0]) {
+			/*
+			 * Colours to compare with MyCato's (control.c), before all
+			 * else: even steps lit, odd steps dark, the last dark step
+			 * the pause.
+			 */
+			size_t n = strlen(code);
+
+			if (step >= 2 * n) {
+				step = 0;
+			}
+			lit = step % 2 ? 0 : step_leds(code[step / 2]);
+			ms = step % 2 == 0 ? code_on_ms : step == 2 * n - 1 ? code_pause_ms : code_off_ms;
+		} else if (transfer_on) {
 			/* Until the transfer moves on, ends or goes quiet. */
 			lit = step_leds(TRANSFER_PATTERN[transfer_step %
 							 (sizeof(TRANSFER_PATTERN) - 1)]);
@@ -208,6 +225,34 @@ static void blink_thread(void *p1, void *p2, void *p3)
 
 K_THREAD_DEFINE(blink_tid, 2048, blink_thread, NULL, NULL, NULL,
 		K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
+
+void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms)
+{
+	if (!pattern_valid(colours) || strchr(colours, '-') || !rate_valid(on_ms) ||
+	    !rate_valid(off_ms) || !rate_valid(pause_ms)) {
+		return;
+	}
+	k_mutex_lock(&lock, K_FOREVER);
+	strcpy(code, colours);
+	code_on_ms = on_ms;
+	code_off_ms = off_ms;
+	code_pause_ms = pause_ms;
+	k_mutex_unlock(&lock);
+	k_sem_give(&changed);
+}
+
+void blink_code_done(void)
+{
+	bool was;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	was = code[0] != '\0';
+	code[0] = '\0';
+	k_mutex_unlock(&lock);
+	if (was) {
+		k_sem_give(&changed);
+	}
+}
 
 void blink_transfer(uint32_t bytes)
 {

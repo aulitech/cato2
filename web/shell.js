@@ -213,6 +213,25 @@ export function parseBonds(lines) {
 	};
 }
 
+/**
+ * The reply to "control keys": the MyCato keys the board keeps, numbered as
+ * listed, each with the first four bytes of its id (hex) and its label.
+ */
+export function parseControlKeys(lines) {
+	const summary = /^(\d+) of (\d+) keys used/.exec(lines.at(-1) || "");
+
+	if (!summary) {
+		throw new Error("Unexpected reply to control keys");
+	}
+	return {
+		keys: lines.slice(0, -1).map((line) => /^(\d+)\s+([0-9a-f]{8})\s+"(.*)"$/.exec(line))
+			.filter(Boolean)
+			.map((match) => ({ index: Number(match[1]), id: match[2], label: match[3] })),
+		used: Number(summary[1]),
+		max: Number(summary[2]),
+	};
+}
+
 export function parseHid(lines) {
 	const find = (pattern) => lines.map((line) => pattern.exec(line)).find(Boolean);
 	const list = (text) => (text.trim() === "none" ? [] : text.trim().split(" "));

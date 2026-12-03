@@ -20,6 +20,8 @@ const FILES = [
 	"face.js",
 	"files.js",
 	"layout.js",
+	"keystore.js",
+	"links.js",
 	"menu.js",
 	"mic.js",
 	"tv.js",

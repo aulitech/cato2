@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
 // The menu at the end of the top row, and the pages it opens: Settings, the
-// User guide (guide.js) and About. Settings are the app's own (how it looks, what it remembers);
+// User guide (guide.js) and About; and the privacy policy, a link to its own page. Settings are the app's own (how it looks, what it remembers);
 // the board's settings are on the cards.
 
 import { showGuide } from "./guide.js";
@@ -50,7 +50,7 @@ export function initMenu({ term, refit, about }) {
 	button.addEventListener("click", () => {
 		setOpen(menu.hidden);
 		if (!menu.hidden) {
-			menu.querySelector("button").focus();
+			menu.querySelector("button, a").focus();
 		}
 	});
 	document.addEventListener("click", (event) => {
@@ -59,7 +59,7 @@ export function initMenu({ term, refit, about }) {
 		}
 	});
 	menu.addEventListener("keydown", (event) => {
-		const items = [...menu.querySelectorAll("button")];
+		const items = [...menu.querySelectorAll("button, a")];
 		const at = items.indexOf(document.activeElement);
 
 		if (event.key === "Escape") {
@@ -70,6 +70,11 @@ export function initMenu({ term, refit, about }) {
 			items[(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
 		}
 	});
+
+	// The privacy policy opens in a tab of its own; the menu closes behind it.
+	for (const link of menu.querySelectorAll("a")) {
+		link.addEventListener("click", () => setOpen(false));
+	}
 
 	for (const item of menu.querySelectorAll("[data-page]")) {
 		item.addEventListener("click", () => {
