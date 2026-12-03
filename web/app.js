@@ -1833,6 +1833,23 @@ async function restoreConnection() {
 	if (await autoLink()) {
 		return;
 	}
+	// A board with a Control identity this browser has a key for: waited
+	// for, by that identity, not by the paired way (which on Windows is the
+	// one that hangs).
+	let control = null;
+
+	try {
+		control = localStorage.getItem(CONTROL_KEY);
+	} catch {
+		// Nothing remembered.
+	}
+	if (control && state.autoLink && !linked()) {
+		state.linkWait = true;
+		setStatus("connecting", "Reconnecting…");
+		updateControls();
+		waitForLinks();
+		return;
+	}
 	if (!id || !BLUETOOTH || !navigator.bluetooth.getDevices) {
 		return;
 	}

@@ -242,7 +242,7 @@ static enum bt_security_err pairing_accept(struct bt_conn *conn,
 {
 	/* The Control identity is never paired (control.c). */
 	if (control_owns(conn)) {
-		LOG_WRN("Pairing refused: Control identity");
+		LOG_INF("Pairing refused: the Control identity is never paired");
 		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 	}
 	/* "tv pair" opens pairing for a while even when it is switched off. */

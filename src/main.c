@@ -221,6 +221,14 @@ static void connected(struct bt_conn *conn, uint8_t err)
 static void security_changed(struct bt_conn *conn, bt_security_t level,
 			     enum bt_security_err err)
 {
+	/*
+	 * The Control identity is never paired, nor needs to be (control.c): a
+	 * computer that tries anyway (Windows does) is refused (bonds.c), and
+	 * its connection, which needs no encryption, goes on.
+	 */
+	if (control_owns(conn)) {
+		return;
+	}
 	if (err || level < BT_SECURITY_L2) {
 		LOG_WRN("Link not secured (%s), disconnecting", bt_security_err_to_str(err));
 		bt_conn_disconnect(conn, BT_HCI_ERR_AUTH_FAIL);
