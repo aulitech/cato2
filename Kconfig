@@ -15,6 +15,16 @@ config APP_BUILD_NAME
 	  "core"). The "version" shell command reports it, and MyCato uses it
 	  to tell which catalog build a board runs.
 
+config APP_CONTROL_CHANNEL
+	bool
+	default y
+	select MCUMGR_TRANSPORT_REASSEMBLY
+	select BT_EXT_ADV
+	help
+	  MyCato's Control channel (src/control.c), always built: its own
+	  MCUmgr transport, which puts packets together from pieces, and its
+	  own identity's advertising set.
+
 config APP_MIC
 	bool "Microphone stream (src/mic.c)"
 	default y

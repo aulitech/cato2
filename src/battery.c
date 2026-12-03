@@ -92,6 +92,11 @@ BT_GATT_SERVICE_DEFINE(battery_service,
 	BT_GATT_CCC(NULL, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
 );
 
+uint8_t battery_level(void)
+{
+	return (uint8_t)atomic_get(&level);
+}
+
 static uint8_t percent_of(int32_t mv)
 {
 	return (uint8_t)(CLAMP(mv - EMPTY_MV, 0, FULL_MV - EMPTY_MV) * 100 /
@@ -137,6 +142,8 @@ static int measure(int32_t *now_mv, uint8_t *percent)
 	if (atomic_set(&level, value) != value) {
 		/* Fails when nothing is connected, or before Bluetooth is up. */
 		(void)bt_gatt_notify(NULL, &battery_service.attrs[1], &value, sizeof(value));
+		/* And MyCato, in the Control channel's status. */
+		control_status_changed();
 	}
 
 	k_mutex_unlock(&lock);

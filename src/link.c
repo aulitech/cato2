@@ -1,10 +1,9 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Two things that keep a firmware upgrade or a file transfer (MCUmgr) from
- * going slower than the Bluetooth link carries it: the links are kept awake
- * while one is under way, and responses are sent without a wait after every
- * notification (further down).
+ * What keeps a firmware upgrade or a file transfer (MCUmgr, over MyCato's
+ * Control channel) from going slower than the Bluetooth link carries it: the
+ * links are kept awake while one is under way.
  *
  * A host may give a link "peripheral latency": leave to skip that many
  * connection events when the board has nothing to send, which is what lets a
@@ -28,7 +27,6 @@
 #include <zephyr/mgmt/mcumgr/mgmt/mgmt.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/mgmt/mcumgr/mgmt/callbacks.h>
-#include <zephyr/mgmt/mcumgr/transport/smp_bt.h>
 
 #include <zephyr/sys/byteorder.h>
 
@@ -163,74 +161,6 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 BT_CONN_CB_DEFINE(link_callbacks) = {
 	.disconnected = on_disconnected,
 };
-
-/* ------------------------------------------------- responses without waits --- */
-
-/*
- * MCUmgr's Bluetooth transport sends a response as notifications of up to the
- * link's MTU, and after each one waits until the radio reports it delivered
- * before it hands over the next. That is one notification every three or four
- * connection events, however many the host would take: a fetched file crawls,
- * and every answer to an upload request holds up the request behind it.
- *
- * The transport is the SDK's, so the wait is undone from outside: its calls
- * to bt_gatt_notify_cb() come here (the linker's --wrap, see CMakeLists.txt),
- * and its "delivered" callback is called as soon as the notification is
- * queued. What is still in the queue is bounded here instead, at
- * NOTIFY_WINDOW, which leaves transmit buffers over for the mouse and the
- * console. Every other notification passes straight through.
- */
-
-#define NOTIFY_WINDOW 5
-/* Deliveries are reported within a connection event or two; long after that, they were lost. */
-#define NOTIFY_WAIT K_MSEC(1000)
-
-BUILD_ASSERT(NOTIFY_WINDOW < CONFIG_BT_ATT_TX_COUNT && NOTIFY_WINDOW < CONFIG_BT_CONN_TX_MAX);
-
-int __real_bt_gatt_notify_cb(struct bt_conn *conn, struct bt_gatt_notify_params *params);
-
-static K_SEM_DEFINE(notify_window, NOTIFY_WINDOW, NOTIFY_WINDOW);
-
-static void notify_delivered(struct bt_conn *conn, void *user_data)
-{
-	k_sem_give(&notify_window);
-}
-
-int __wrap_bt_gatt_notify_cb(struct bt_conn *conn, struct bt_gatt_notify_params *params)
-{
-	struct bt_gatt_notify_params queued;
-	int err;
-
-	if (params->attr == NULL || params->func == NULL ||
-	    bt_uuid_cmp(params->attr->uuid, SMP_BT_CHR_UUID) != 0) {
-		return __real_bt_gatt_notify_cb(conn, params);
-	}
-
-	if (k_sem_take(&notify_window, NOTIFY_WAIT) != 0) {
-		/*
-		 * Nothing reported delivered for a long time: the reports were
-		 * lost with a link that went away. Start again with the window
-		 * open; this one takes its place in it.
-		 */
-		for (int i = 1; i < NOTIFY_WINDOW; i++) {
-			k_sem_give(&notify_window);
-		}
-	}
-
-	queued = *params;
-	queued.func = notify_delivered;
-	queued.user_data = NULL;
-	err = __real_bt_gatt_notify_cb(conn, &queued);
-	if (err) {
-		/* Not queued, so it will not be reported delivered either. */
-		k_sem_give(&notify_window);
-		return err;
-	}
-
-	/* What the transport waits for. */
-	params->func(conn, params->user_data);
-	return 0;
-}
 
 void link_init(void)
 {

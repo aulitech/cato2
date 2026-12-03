@@ -46,7 +46,6 @@ static const uint8_t ad_flags[] = { BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR };
 
 /* Scan response: the services hosts look for, and what kind of device this is. */
 static const struct bt_data sd[] = {
-	BT_DATA_BYTES(BT_DATA_UUID128_ALL, APP_UUID_NUS_SERVICE_VAL),
 	BT_DATA_BYTES(BT_DATA_UUID16_ALL, BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL)),
 	BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE,
 		      BT_BYTES_LIST_LE16(CONFIG_BT_DEVICE_APPEARANCE)),
@@ -92,6 +91,10 @@ static size_t build_ad(struct bt_data ad[AD_MAX])
  * of the moment: already advertising, only the data changes. On the system
  * work queue, so one change at a time.
  */
+/* Devices at once on the usual identity; the rest of CONFIG_BT_MAX_CONN is MyCato's. */
+#define HOSTS_MAX 4
+BUILD_ASSERT(CONFIG_BT_MAX_CONN >= HOSTS_MAX + 2);
+
 static void count_host(struct bt_conn *conn, void *data)
 {
 	struct bt_conn_info info;
@@ -109,9 +112,9 @@ static void adv_work_handler(struct k_work *work)
 	int hosts = 0;
 	int err;
 
-	/* Four devices at most: the fifth connection is MyCato's (control.c). */
+	/* Four devices at most: the other connections are MyCato's (control.c). */
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
-	if (hosts >= CONFIG_BT_MAX_CONN - 1) {
+	if (hosts >= HOSTS_MAX) {
 		(void)bt_le_adv_stop();
 		return;
 	}
@@ -297,30 +300,20 @@ static void update_prompt(void)
 static void prompt_thread(void *p1, void *p2, void *p3)
 {
 	char prompt[CONFIG_BT_DEVICE_NAME_MAX + sizeof(":~$ ")];
-	bool ble_done = true;
 	bool cc_done = true;
-	bool hid_done = true;
 	bool usb_done = true;
 
 	while (1) {
 		/* Asked again while still trying: start over with the new name. */
-		if (k_sem_take(&prompt_stale, ble_done && cc_done && hid_done && usb_done ? K_FOREVER
+		if (k_sem_take(&prompt_stale, cc_done && usb_done ? K_FOREVER
 								   : K_MSEC(PROMPT_RETRY_MS)) == 0) {
-			ble_done = false;
 			cc_done = false;
-			hid_done = false;
 			usb_done = !IS_ENABLED(CONFIG_SHELL_BACKEND_SERIAL);
 		}
 
 		snprintk(prompt, sizeof(prompt), "%s:~$ ", bt_get_name());
-		if (!ble_done) {
-			ble_done = ble_shell_set_prompt(prompt) == 0;
-		}
 		if (!cc_done) {
 			cc_done = control_set_prompt(prompt) == 0;
-		}
-		if (!hid_done) {
-			hid_done = hid_control_set_prompt(prompt) == 0;
 		}
 #if defined(CONFIG_SHELL_BACKEND_SERIAL)
 		if (!usb_done) {
@@ -738,24 +731,16 @@ int main(void)
 	set_serial_number();
 	set_default_name();
 
-	err = ble_shell_init();
-	if (err) {
-		LOG_ERR("Failed to start the Bluetooth shell (err %d)", err);
-		return 0;
-	}
-	/* The same shell over the HID connection (hid_control.c). */
-	err = hid_control_init();
-	if (err) {
-		LOG_ERR("Failed to start the HID control shell (err %d)", err);
-	}
-	update_prompt();
-
 	k_work_submit(&adv_work);
-	/* MyCato's own identity, after the usual one's settings are loaded. */
+	/*
+	 * MyCato's own identity, after the usual one's settings are loaded: its
+	 * shell, MCUmgr, orientation, status and audio all go over it.
+	 */
 	err = control_init();
 	if (err) {
 		LOG_ERR("Control channel not started (err %d)", err);
 	}
+	update_prompt();
 
 	/*
 	 * Bluetooth is up, so this image can receive another OTA update: mark

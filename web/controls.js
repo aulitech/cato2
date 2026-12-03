@@ -5,7 +5,7 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
+import { parseBlink, parseBonds, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -37,10 +37,12 @@ const LIVE_INTERVAL_MS = 400;
 /**
  * @param shell   ShellRunner
  * @param onName  (string) => void, called when the board's name is known
+ * @param controlKeyId  () => the first four bytes (hex) of this browser's
+ *                Control key for the board connected, or null
  */
 const BOND_NAME_MAX = 14; // as on the board
 
-export function initControls({ shell, onName, onForward, onFactoryReset, onLive }) {
+export function initControls({ shell, onName, onForward, onFactoryReset, onLive, controlKeyId = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='history'], [data-card='help'])");
 	let connected = false;
 	let liveTimer = null;
@@ -425,6 +427,60 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 		$("bonds-pairing").checked = state.pairing;
 	}
 
+	// ------------------------------------------------------- MyCato keys ---
+
+	async function removeKey(key) {
+		const mine = key.id === controlKeyId();
+		const warning = mine
+			? "\n\nThat is this browser's key. MyCato stays connected for now; the next time it " +
+			  "connects, it sets up a new key, with the blink check, which needs new devices allowed to pair."
+			: "\n\nThat browser sets up a new key the next time it connects, with the blink check.";
+
+		if (!(await ask(`Remove the key of ${key.label || "a MyCato"}?${warning}`,
+				{ action: "Remove", danger: true }))) {
+			return;
+		}
+		act("bonds", async () => {
+			await shell.run(`control keys remove ${key.index}`);
+			await loadKeys();
+		});
+	}
+
+	async function loadKeys() {
+		let state;
+
+		try {
+			state = parseControlKeys(await shell.run("control keys", { quiet: true }));
+		} catch (err) {
+			if (err instanceof ShellError) {
+				// Firmware without the Control channel.
+				$("cc-keys").hidden = true;
+				return;
+			}
+			throw err;
+		}
+		const list = $("cc-keys-list");
+
+		$("cc-keys").hidden = false;
+		list.replaceChildren();
+		for (const key of state.keys) {
+			const row = list.insertRow();
+			const remove = document.createElement("button");
+
+			row.insertCell().textContent = key.index;
+			row.insertCell().textContent = key.label || "MyCato";
+			row.insertCell().textContent = key.id === controlKeyId() ? "this browser" : "";
+			remove.textContent = "Remove";
+			remove.className = "small";
+			remove.addEventListener("click", () => removeKey(key));
+			row.insertCell().append(remove);
+		}
+		if (!state.keys.length) {
+			list.insertRow().insertCell().textContent = "No MyCato keys.";
+		}
+		$("cc-keys-summary").textContent = `${state.used} of ${state.max} used`;
+	}
+
 	$("bonds-pairing").addEventListener("change", () => act("bonds", async () => {
 		try {
 			await shell.run(`bonds pairing ${$("bonds-pairing").checked ? "on" : "off"}`);
@@ -667,6 +723,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive 
 		await act("blink", loadBlink);
 		await act("imu", loadImu);
 		await act("bonds", loadBonds);
+		await act("bonds", loadKeys);
 		await act("hid", loadHid);
 	}
 

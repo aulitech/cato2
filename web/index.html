@@ -829,6 +829,7 @@ dialog.page::backdrop, dialog.ask::backdrop { background: rgb(0 0 0 / 0.45); }
 dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
 dialog.ask p.blink-check { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
 dialog.ask p.blink-check span { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); }
 dialog.ask p.blink-check span.gap { width: 28px; background: transparent; border-style: dashed; }
@@ -1066,6 +1067,13 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 					<label><input id="bonds-pairing" type="checkbox" disabled>
 						Allow new devices to pair</label>
 					<button id="bonds-remove-all" class="small danger" disabled>Remove all</button>
+				</div>
+				<div id="cc-keys" hidden>
+					<h3 class="card-subhead">MyCato <span id="cc-keys-summary" class="note"></span></h3>
+					<p class="note">Browsers that reach the Cato through its Control identity, each with a key of its own. New ones are let in only while new devices may pair.</p>
+					<table>
+						<tbody id="cc-keys-list"></tbody>
+					</table>
 				</div>
 				<p class="message"></p>
 			</div>
@@ -1727,6 +1735,13 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 				<p class="note">The board drives chosen for upgrades over USB.</p>
 			</div>
 			<button id="setting-forget-drives">Forget</button>
+		</div>
+		<div class="setting">
+			<div>
+				This browser's key for the Cato
+				<p class="note">Throws away the key this browser uses to reach the Cato, and, if it is connected, the Cato's half of it too. Connecting again sets up a new key, with the blink check.</p>
+			</div>
+			<button id="setting-forget-cato">Forget this Cato</button>
 		</div>
 		<h3 class="settings-section">Account</h3>
 		<div class="setting">

@@ -95,14 +95,23 @@ LOG_MODULE_REGISTER(control, LOG_LEVEL_INF);
 enum channel {
 	CH_SHELL = 1,
 	CH_SMP = 2,
+	CH_ORIENTATION = 3, /* the quaternion (8 bytes, as hid.c has it), then the 6D position (2) */
+	CH_STATUS = 4,      /* the battery level in percent, then the 6D position (2) */
+	CH_AUDIO = 5,       /* the microphone's frames (mic.c), in pieces while bit 7 is set */
 	CH_NOTICE = 0x7E,
 	CH_CONTROL = 0x7F,
 };
 
 enum op {
+	OP_NOP = 0,
 	OP_HELLO = 1, /* [1] version, [2..17] key id (zeros: none), [18..33] MyCato's random */
 	OP_ENROL = 2, /* [1..65] MyCato's public key, [66...] its label */
 	OP_CLOSE = 3,
+	OP_ORIENTATION_ON = 4,
+	OP_ORIENTATION_OFF = 5,
+	OP_AUDIO_ON = 6,
+	OP_AUDIO_OFF = 7,
+	OP_TAKEOVER = 8, /* from a second MyCato: [1..16] its key's id */
 };
 
 enum notice {
@@ -111,6 +120,9 @@ enum notice {
 	NOTICE_UNKNOWN = 2,  /* [1] pairing allowed, [2] keys used, [3] keys kept at most */
 	NOTICE_ENROLLED = 3, /* [1..65] the board's public key, [66..81] the key's id */
 	NOTICE_REFUSED = 4,  /* [1] why: REFUSED_* */
+	NOTICE_BUSY = 5,     /* to a second MyCato: [1...] the label of the one connected */
+	NOTICE_TAKEN = 6,    /* sealed, to the one connected: [1...] the label of the one taking over */
+	NOTICE_READY = 7,    /* to the second MyCato, once the first has gone: say hello */
 };
 
 enum refused {
@@ -185,15 +197,18 @@ static int keys_count(void)
 	return n;
 }
 
-/* The long-term key with this id, into ltk. */
-static bool key_find(const uint8_t id[KEY_ID_LEN], uint8_t ltk[LTK_LEN])
+/* The long-term key with this id, into ltk (if not NULL), and its label. */
+static bool key_find(const uint8_t id[KEY_ID_LEN], uint8_t ltk[LTK_LEN], char label[LABEL_MAX + 1])
 {
 	bool found = false;
 
 	k_mutex_lock(&keys_lock, K_FOREVER);
 	for (int i = 0; i < KEYS_MAX && !found; i++) {
 		if (key_used[i] && memcmp(keys[i].id, id, KEY_ID_LEN) == 0) {
-			memcpy(ltk, keys[i].ltk, LTK_LEN);
+			if (ltk) {
+				memcpy(ltk, keys[i].ltk, LTK_LEN);
+			}
+			strcpy(label, keys[i].label);
 			found = true;
 		}
 	}
@@ -302,7 +317,35 @@ static struct {
 	uint8_t notice[1 + PUB_LEN + KEY_ID_LEN];
 	uint8_t notice_len;
 	bool notice_clear;
+
+	/* What the open session's MyCato has asked for (lock). */
+	bool orientation;
+	bool audio;
+	bool status;              /* the status is to be sent */
+	uint8_t orient[10];       /* the latest orientation, and whether it is new */
+	bool orient_fresh;
+	char label[LABEL_MAX + 1]; /* the connected MyCato's, from its key */
+
+	/*
+	 * A second MyCato, connected while the first is (lock): told it is busy,
+	 * and, if it asks, given the Control identity when the first has gone.
+	 */
+	struct bt_conn *next;
+	uint8_t next_notice[1 + LABEL_MAX];
+	uint8_t next_notice_len;
+	struct bt_conn *evicting; /* the first, being told, then disconnected */
 } cc;
+
+/* The microphone's frames waiting to go, and the one going (control thread, lock). */
+#define AUDIO_MAX 200
+struct audio_frame {
+	uint16_t len;
+	uint8_t data[AUDIO_MAX];
+};
+K_MSGQ_DEFINE(audio_q, sizeof(struct audio_frame), 6, 4);
+static struct audio_frame audio_cur;
+static uint16_t audio_sent;
+static bool audio_have;
 
 /* The key setup asked for, for the control thread (lock). */
 static struct {
@@ -374,6 +417,9 @@ static void flush_locked(void)
 	}
 	smp_sent = 0;
 	cc.notice_len = 0;
+	k_msgq_purge(&audio_q);
+	audio_have = false;
+	cc.orient_fresh = false;
 }
 
 /* With rx_lock held. */
@@ -537,6 +583,7 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		uint8_t salt[2 * NONCE_LEN];
 		uint8_t keys2[32];
 		uint8_t msg[2 + NONCE_LEN + 2];
+		char label[LABEL_MAX + 1] = "";
 		bool pending_match;
 		int err;
 		k_spinlock_key_t key;
@@ -547,7 +594,8 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 
 		if (pending_match) {
 			memcpy(ltk, cc.pending_key.ltk, LTK_LEN);
-		} else if (memcmp(&p[2], none, KEY_ID_LEN) == 0 || !key_find(&p[2], ltk)) {
+			strcpy(label, cc.pending_key.label);
+		} else if (memcmp(&p[2], none, KEY_ID_LEN) == 0 || !key_find(&p[2], ltk, label)) {
 			const uint8_t unknown[] = { NOTICE_UNKNOWN, bonds_pairing_allowed(),
 						    (uint8_t)keys_count(), KEYS_MAX };
 
@@ -590,6 +638,10 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		/* The notice goes in the clear; everything after it is encrypted. */
 		notice_locked(msg, sizeof(msg), true);
 		cc.state = ST_OPEN;
+		cc.orientation = false;
+		cc.audio = false;
+		cc.status = true; /* the battery and 6D position, first thing */
+		strcpy(cc.label, label);
 		k_spin_unlock(&lock, key);
 		smp_reassembly_drop(&transport);
 		wake_tx();
@@ -689,25 +741,143 @@ static void on_sealed(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 	case CH_SMP:
 		on_smp_piece(plain, plain_len);
 		break;
-	case CH_CONTROL:
-		if (plain_len >= 1 && plain[0] == OP_CLOSE) {
+	case CH_CONTROL: {
+		uint8_t op = plain_len >= 1 ? plain[0] : OP_NOP;
+		k_spinlock_key_t key;
+
+		if (op == OP_CLOSE) {
 			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		} else if (op == OP_ORIENTATION_ON || op == OP_ORIENTATION_OFF) {
+			key = k_spin_lock(&lock);
+			cc.orientation = op == OP_ORIENTATION_ON;
+			cc.orient_fresh = false;
+			k_spin_unlock(&lock, key);
+		} else if (op == OP_AUDIO_ON || op == OP_AUDIO_OFF) {
+			key = k_spin_lock(&lock);
+			cc.audio = op == OP_AUDIO_ON;
+			k_spin_unlock(&lock, key);
+			mic_set_wanted(op == OP_AUDIO_ON);
 		}
 		break;
+	}
 	default:
 		break;
 	}
+}
+
+/* ------------------------------------------------- a second MyCato --- */
+
+/*
+ * A second MyCato may connect while one is connected. Its hello is answered
+ * "busy", with the first one's name; if it then asks to take over (its user
+ * said so), with a key the board knows, the first is told who took it and
+ * disconnected, and the second gets the Control identity: "ready".
+ */
+static void evict(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(evict_work, evict);
+
+#define EVICT_MS 300 /* for the first to receive "taken" before it goes */
+#define NEXT_MS  60000 /* a second connection that does not take over by then is let go */
+
+static void next_expired(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(next_work, next_expired);
+
+static void next_expired(struct k_work *work)
+{
+	struct bt_conn *conn;
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	conn = cc.next && !cc.evicting ? bt_conn_ref(cc.next) : NULL;
+	k_spin_unlock(&lock, key);
+	if (conn) {
+		bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		bt_conn_unref(conn);
+	}
+}
+
+static void evict(struct k_work *work)
+{
+	struct bt_conn *conn;
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	conn = cc.evicting ? bt_conn_ref(cc.evicting) : NULL;
+	k_spin_unlock(&lock, key);
+	if (conn) {
+		bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		bt_conn_unref(conn);
+	}
+}
+
+/* With the lock held: a notice for the second MyCato, in the clear. */
+static void next_notice_locked(const uint8_t *data, size_t len)
+{
+	cc.next_notice_len = MIN(len, sizeof(cc.next_notice));
+	memcpy(cc.next_notice, data, cc.next_notice_len);
+}
+
+/* With rx_lock held: a frame from the second MyCato. */
+static void on_next(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
+{
+	const uint8_t *p = &frame[1];
+	uint16_t plen = len - 1;
+	uint8_t busy[1 + LABEL_MAX];
+	size_t busy_len;
+	char label[LABEL_MAX + 1];
+	k_spinlock_key_t key;
+
+	if ((frame[0] & ~MORE) != CH_CONTROL || plen < 1) {
+		return;
+	}
+	key = k_spin_lock(&lock);
+	busy[0] = NOTICE_BUSY;
+	busy_len = 1 + strlen(cc.label);
+	memcpy(&busy[1], cc.label, busy_len - 1);
+	k_spin_unlock(&lock, key);
+
+	if (p[0] == OP_TAKEOVER && plen >= 1 + KEY_ID_LEN && key_find(&p[1], NULL, label)) {
+		uint8_t taken[1 + LABEL_MAX];
+
+		taken[0] = NOTICE_TAKEN;
+		memcpy(&taken[1], label, strlen(label));
+		key = k_spin_lock(&lock);
+		if (cc.conn && !cc.evicting) {
+			cc.evicting = bt_conn_ref(cc.conn);
+			/* Sealed, if the first has a session: it then knows not to come back. */
+			notice_locked(taken, 1 + strlen(label), cc.state != ST_OPEN);
+		}
+		k_spin_unlock(&lock, key);
+		wake_tx();
+		k_work_reschedule(&evict_work, K_MSEC(EVICT_MS));
+		LOG_INF("\"%s\" is taking over the Control identity", label);
+		return;
+	}
+	/* A hello, or a takeover with a key the board does not know: busy. */
+	key = k_spin_lock(&lock);
+	next_notice_locked(busy, busy_len);
+	k_spin_unlock(&lock, key);
+	wake_tx();
 }
 
 static ssize_t write_frame(struct bt_conn *conn, const struct bt_gatt_attr *attr,
 			   const void *buf, uint16_t len, uint16_t offset, uint8_t flags)
 {
 	enum state state;
+	bool next;
 	k_spinlock_key_t key;
 
 	key = k_spin_lock(&lock);
 	state = cc.conn == conn ? cc.state : ST_NONE;
+	next = cc.next == conn;
 	k_spin_unlock(&lock, key);
+	if (next) {
+		if (offset != 0 || len < 1 || len > FRAME_MAX) {
+			return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+		}
+		k_mutex_lock(&rx_lock, K_FOREVER);
+		on_next(conn, buf, len);
+		k_mutex_unlock(&rx_lock);
+		return len;
+	}
 	if (state == ST_NONE) {
 		return BT_GATT_ERR(BT_ATT_ERR_WRITE_NOT_PERMITTED);
 	}
@@ -743,11 +913,17 @@ static void sent(struct bt_conn *conn, void *user_data)
 	k_sem_give(&tx_credits);
 }
 
+#define STATUS_LEN 3
+
 /*
  * With the lock held: the next frame's plaintext, into out. Returns its
  * length (0: nothing to send), its channel, and whether it goes in the clear.
+ * status is the status as it was just before the lock was taken. First the
+ * notices, then the status, the audio (which must keep pace), MCUmgr, the
+ * shell, and the orientation, the newest only.
  */
-static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear)
+static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear,
+			  const uint8_t status[STATUS_LEN])
 {
 	size_t max = cc.payload_max;
 	size_t len = 0;
@@ -763,6 +939,29 @@ static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear)
 	}
 	if (cc.state != ST_OPEN) {
 		return 0;
+	}
+	if (cc.status) {
+		/* A change after this was read sets it again, and goes next. */
+		cc.status = false;
+		*channel = CH_STATUS;
+		memcpy(out, status, STATUS_LEN);
+		return STATUS_LEN;
+	}
+	if (audio_have || k_msgq_get(&audio_q, &audio_cur, K_NO_WAIT) == 0) {
+		if (!audio_have) {
+			audio_have = true;
+			audio_sent = 0;
+		}
+		len = MIN(max, audio_cur.len - audio_sent);
+		memcpy(out, audio_cur.data + audio_sent, len);
+		audio_sent += len;
+		*channel = CH_AUDIO;
+		if (audio_sent >= audio_cur.len) {
+			audio_have = false;
+		} else {
+			*channel |= MORE;
+		}
+		return len;
 	}
 	if (smp_current || !k_fifo_is_empty(&smp_out)) {
 		if (!smp_current) {
@@ -786,6 +985,12 @@ static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear)
 		*channel = CH_SHELL;
 		return ring_buf_get(&cc_shell_out, out, max);
 	}
+	if (cc.orientation && cc.orient_fresh) {
+		cc.orient_fresh = false;
+		*channel = CH_ORIENTATION;
+		memcpy(out, cc.orient, sizeof(cc.orient));
+		return sizeof(cc.orient);
+	}
 	return 0;
 }
 
@@ -803,6 +1008,9 @@ static void control_thread(void *p1, void *p2, void *p3)
 		bool do_setup = false;
 		uint8_t peer_pub[PUB_LEN];
 		char label[LABEL_MAX + 1];
+		const uint8_t status[STATUS_LEN] = {
+			battery_level(), (uint8_t)imu_6d_face(), imu_6d_bits(),
+		};
 		k_spinlock_key_t key;
 
 		key = k_spin_lock(&lock);
@@ -812,9 +1020,19 @@ static void control_thread(void *p1, void *p2, void *p3)
 			memcpy(peer_pub, enrol.peer_pub, PUB_LEN);
 			memcpy(label, enrol.label, sizeof(label));
 		}
-		len = cc.conn ? next_locked(&channel, plain, &clear) : 0;
-		if (len) {
-			conn = bt_conn_ref(cc.conn);
+		if (cc.next && cc.next_notice_len) {
+			/* To the second MyCato, in the clear. */
+			channel = CH_NOTICE;
+			clear = true;
+			len = cc.next_notice_len;
+			memcpy(plain, cc.next_notice, len);
+			cc.next_notice_len = 0;
+			conn = bt_conn_ref(cc.next);
+		} else {
+			len = cc.conn ? next_locked(&channel, plain, &clear, status) : 0;
+			if (len) {
+				conn = bt_conn_ref(cc.conn);
+			}
 		}
 		k_spin_unlock(&lock, key);
 
@@ -1035,14 +1253,18 @@ static int adv_restart(bool fast)
 	int err;
 	k_spinlock_key_t key;
 
+	/*
+	 * Still advertising with a MyCato connected, so that a second can
+	 * connect to take over; not with a second connected as well.
+	 */
 	key = k_spin_lock(&lock);
-	busy = cc.conn != NULL;
+	busy = cc.next != NULL;
 	k_spin_unlock(&lock, key);
 	if (!adv) {
 		return 0;
 	}
 	if (busy) {
-		adv_state = "stopped: MyCato connected";
+		adv_state = "stopped: two MyCatos connected";
 		return 0;
 	}
 	param.id = id;
@@ -1126,14 +1348,23 @@ void control_connected(struct bt_conn *conn)
 	key = k_spin_lock(&lock);
 
 	if (cc.conn) {
+		if (cc.next) {
+			k_spin_unlock(&lock, key);
+			/* Two MyCatos connected already. */
+			bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+			return;
+		}
+		/* A second MyCato: told it is busy if it says hello (on_next()). */
+		cc.next = bt_conn_ref(conn);
+		cc.next_notice_len = 0;
+		adv_state = "stopped: two MyCatos connected";
 		k_spin_unlock(&lock, key);
-		/* MyCato is connected already: one at a time. */
-		bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		k_work_reschedule(&next_work, K_MSEC(NEXT_MS));
+		LOG_INF("A second MyCato connected to the Control identity");
 		return;
 	}
 	cc.conn = bt_conn_ref(conn);
 	cc.state = ST_HELLO;
-	adv_state = "stopped: MyCato connected";
 	cc.payload_max = MIN(FRAME_MAX, MAX(mtu, 23) - 3) - 1 - TAG_LEN;
 	flush_locked();
 	k_spin_unlock(&lock, key);
@@ -1142,9 +1373,9 @@ void control_connected(struct bt_conn *conn)
 	for (int i = 0; i < 4; i++) {
 		k_sem_give(&tx_credits);
 	}
-	k_work_cancel_delayable(&adv_slow_work);
-	k_work_cancel_delayable(&adv_fast_work);
 	LOG_INF("MyCato connected to the Control identity");
+	/* On advertising, for a second MyCato to take over. */
+	control_advertise();
 }
 
 /* The ATT MTU is settled after the connection: frames are sized from it. */
@@ -1167,24 +1398,129 @@ void control_disconnected(struct bt_conn *conn)
 	k_spinlock_key_t key;
 	bool ours;
 
+	bool promoted = false;
+	struct bt_conn *evicted = NULL;
+
 	k_mutex_lock(&rx_lock, K_FOREVER);
 	key = k_spin_lock(&lock);
+	if (cc.next == conn) {
+		/* The second MyCato went before the first did. */
+		bt_conn_unref(cc.next);
+		cc.next = NULL;
+		cc.next_notice_len = 0;
+		k_spin_unlock(&lock, key);
+		k_mutex_unlock(&rx_lock);
+		LOG_INF("The second MyCato disconnected");
+		return;
+	}
 	ours = cc.conn == conn;
 	if (ours) {
 		bt_conn_unref(cc.conn);
 		cc.conn = NULL;
 		cc.state = ST_NONE;
+		cc.orientation = false;
+		cc.audio = false;
+		cc.status = false;
+		cc.label[0] = '\0';
 		enrol.asked = false;
+		evicted = cc.evicting;
+		cc.evicting = NULL;
 		flush_locked();
+		if (cc.next) {
+			/* The second MyCato takes the Control identity. */
+			const uint8_t ready[] = { NOTICE_READY };
+			uint16_t mtu = bt_gatt_get_mtu(cc.next);
+
+			cc.conn = cc.next;
+			cc.next = NULL;
+			cc.state = ST_HELLO;
+			cc.payload_max = MIN(FRAME_MAX, MAX(mtu, 23) - 3) - 1 - TAG_LEN;
+			notice_locked(ready, sizeof(ready), true);
+			promoted = true;
+		}
 	}
 	k_spin_unlock(&lock, key);
+	if (evicted) {
+		bt_conn_unref(evicted);
+	}
 	if (ours) {
+		k_work_cancel_delayable(&evict_work);
 		smp_reassembly_drop(&transport);
 		session_keys_destroy();
 		pending_drop();
-		LOG_INF("MyCato disconnected from the Control identity");
+		mic_set_wanted(false);
+		LOG_INF("MyCato disconnected from the Control identity%s",
+			promoted ? ": the second takes over" : "");
+		if (promoted) {
+			wake_tx();
+		}
 	}
 	k_mutex_unlock(&rx_lock);
+}
+
+/* ------------------------------------------- orientation, status, audio --- */
+
+bool control_orientation_wanted(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+	bool wanted = cc.state == ST_OPEN && cc.orientation;
+
+	k_spin_unlock(&lock, key);
+	return wanted;
+}
+
+void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2])
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+	bool wanted = cc.state == ST_OPEN && cc.orientation;
+
+	if (wanted) {
+		memcpy(cc.orient, quaternion, 8);
+		memcpy(&cc.orient[8], d6d, 2);
+		cc.orient_fresh = true;
+	}
+	k_spin_unlock(&lock, key);
+	if (wanted) {
+		wake_tx();
+	}
+}
+
+void control_status_changed(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+	bool open = cc.state == ST_OPEN;
+
+	if (open) {
+		cc.status = true;
+	}
+	k_spin_unlock(&lock, key);
+	if (open) {
+		wake_tx();
+	}
+}
+
+bool control_audio(const uint8_t *frame, size_t len)
+{
+	struct audio_frame f;
+	bool wanted;
+	k_spinlock_key_t key;
+
+	if (len > AUDIO_MAX) {
+		return false;
+	}
+	key = k_spin_lock(&lock);
+	wanted = cc.state == ST_OPEN && cc.audio;
+	k_spin_unlock(&lock, key);
+	if (!wanted) {
+		return false;
+	}
+	f.len = len;
+	memcpy(f.data, frame, len);
+	if (k_msgq_put(&audio_q, &f, K_NO_WAIT) != 0) {
+		return false;
+	}
+	wake_tx();
+	return true;
 }
 
 int control_init(void)
@@ -1239,6 +1575,8 @@ static int cmd_control(const struct shell *sh, size_t argc, char **argv)
 	bt_addr_le_t addrs[CONFIG_BT_ID_MAX];
 	size_t count = ARRAY_SIZE(addrs);
 	char addr[BT_ADDR_LE_STR_LEN] = "none";
+	char label[LABEL_MAX + 1];
+	bool next;
 	enum state state;
 	k_spinlock_key_t key;
 
@@ -1248,9 +1586,14 @@ static int cmd_control(const struct shell *sh, size_t argc, char **argv)
 	}
 	key = k_spin_lock(&lock);
 	state = cc.state;
+	strcpy(label, cc.label);
+	next = cc.next != NULL;
 	k_spin_unlock(&lock, key);
 	shell_print(sh, "identity %s \"%s CC\"", addr, bt_get_name());
 	shell_print(sh, "%s", adv_state);
+	if (label[0]) {
+		shell_print(sh, "connected: \"%s\"%s", label, next ? ", and a second MyCato" : "");
+	}
 	if (adv_err) {
 		shell_print(sh, "last advertising error %d", adv_err);
 	}

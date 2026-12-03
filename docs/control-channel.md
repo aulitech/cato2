@@ -210,11 +210,45 @@ Steps 1 to 3 are released together: once the usual identity's services go
 (step 2), orientation, 6D and the mic have no other way than Control, and the
 battery shows only through it.
 
+## Built (firmware 0.7.3 to 0.7.7, web app 0.10.10 to 0.10.14)
+
+What the first releases settled, beyond the design above:
+
+- **Six connections, not five.** Four devices, the MyCato connected, and a
+  second MyCato taking over from it. The Control identity keeps advertising
+  while one MyCato is connected, so that another can reach it. A second
+  connection is told "busy", with the first one's name (from its key's
+  label); only if its user agrees does it send "take over" with a key the
+  board knows. The first is then sent a sealed "taken", with the second's
+  name, and disconnected; the second is told "ready" and opens its session.
+  A MyCato taken over does not reconnect by itself; one reconnecting by itself
+  never takes over, and after "busy" leaves the board alone for a minute. A
+  second connection that does not take over within a minute is let go.
+- **The removals of "Later, once boards have moved on" that concern the
+  board were done at once** (0.7.7): its console (Nordic UART Service), MCUmgr
+  over Bluetooth, and the orientation, 6D and audio services are gone from the
+  usual identity, as is the HID control channel. MyCato keeps its paired way
+  for firmware before 0.7.3 only.
+- **Operating systems try to pair with the Control identity.** Windows and
+  macOS ask to pair a few seconds after connecting, most likely because they
+  see the mouse service there: the GATT database is one for both identities,
+  and Zephyr checks an attribute's encryption before anything a program could
+  use to hide it per connection. The pairing is refused, and since 0.7.6 the
+  connection is kept, so it does no harm.
+- **The name.** Chrome on a Mac shows a device by the name it reads from the
+  device after connecting, which is the same for both identities: so the
+  Control identity may be listed as plain "Cato_F9A4". MyCato asks a chosen
+  device for the Control service rather than going by its name.
+- **The USB console's stalls** were the advertising restart loop of 0.7.3 and
+  0.7.4 starving the system work queue, from which the USB console also sends;
+  fixed in 0.7.5.
+
 ## Decided
 
 1. **Name:** "Cato_xxxx CC", the Cato's name followed by " CC".
 2. **Blink check at key setup:** yes: four colours from blue, green, red and yellow, each 1 s on and 400 ms off, a 2 s pause, repeating until the setup ends; confirmed by eye in MyCato.
 3. **MyCato keys per Cato:** 8.
 4. **When the paired way goes from MyCato:** when the catalog's stable firmware has the Control channel.
-5. **The usual identity's console, MCUmgr, orientation, audio and 6D services:** dropped, in the first Control release.
-6. **Connections:** five: four devices and one Control.
+5. **The usual identity's console, MCUmgr, orientation, audio and 6D services:** dropped (firmware 0.7.7).
+6. **Connections:** six: four devices, one MyCato, and a second taking over.
+7. **A second MyCato:** takes over, by its user's say-so.

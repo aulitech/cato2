@@ -14,14 +14,12 @@ project(xiao_nrf52840_sense_plus)
 target_sources(app PRIVATE
   src/main.c
   src/battery.c
-  src/ble_shell.c
   src/blink.c
   src/bonds.c
   src/crash.c
   src/files.c
   src/hid.c
   src/control.c
-  src/hid_control.c
   src/imu.c
   src/link.c
   src/sleep.c
@@ -32,11 +30,7 @@ target_sources_ifdef(CONFIG_APP_MIC app PRIVATE src/mic.c)
 target_sources_ifdef(CONFIG_APP_TV app PRIVATE src/tv.c)
 
 
-# The HID control channel (src/hid_control.c) is an MCUmgr transport of its
-# own, and uses the SDK's reassembly of packets that come in pieces, whose
-# header is the SDK's own.
+# The Control channel (src/control.c) is an MCUmgr transport of its own, and
+# uses the SDK's reassembly of packets that come in pieces, whose header is the
+# SDK's own.
 zephyr_include_directories(${ZEPHYR_BASE}/subsys/mgmt/mcumgr/transport/include)
-
-# MCUmgr's Bluetooth transport calls bt_gatt_notify_cb() through src/link.c,
-# which see.
-zephyr_ld_options(-Wl,--wrap=bt_gatt_notify_cb)

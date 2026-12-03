@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: MIT
 //
-// The ways other than MyCato's own Bluetooth connection to reach a Cato, best
-// first:
+// The ways MyCato reaches a Cato, best first:
 //
 // - UsbConsole: the Cato's console on its USB port (Web Serial). The shell
 //   only: every command the tabs run, and the console itself.
-// - HidControl: the HID control channel (firmware 0.7.1 and later, see
-//   src/hid_control.c) over the connection the computer already keeps to
-//   the Cato as its mouse (WebHID). The shell, MCUmgr (upgrades, files) and
-//   the orientation stream, with no Bluetooth connection of the browser's
-//   own: so it works when the Cato's connections are all in use, and on
-//   Windows, where Chrome's own connection to a Cato Windows paired fails.
+// - ControlLink: the Cato's Control identity over Bluetooth (firmware 0.7.3
+//   and later, src/control.c): the shell, MCUmgr (upgrades, files), the
+//   orientation stream, the battery, the 6D position and the microphone,
+//   with a key of its own and every frame sealed. Nothing pairs with it.
 //
-// app.js uses each for what it carries and Bluetooth for the rest.
+// For firmware without the Control identity, app.js keeps its paired
+// Bluetooth way. app.js uses each for what it carries.
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 
 export const SERIAL_SUPPORTED = "serial" in navigator;
-export const HID_SUPPORTED = "hid" in navigator;
 
 // ------------------------------------------------------------ USB console ---
 
@@ -171,297 +168,6 @@ export async function findUsbConsole(prefer, skip = []) {
 	return first ?? null;
 }
 
-// ---------------------------------------------------------- HID control ---
-
-export const CONTROL_FILTER = { usagePage: 0xffca, usage: 0x01 };
-const REPORT = 8;
-const FRAME = 128;
-const HEADER = 4;
-const PAYLOAD = FRAME - HEADER;
-const MORE = 0x80;
-const CH = { SHELL: 1, SMP: 2, ORIENTATION: 3, NOTICE: 0x7e, CONTROL: 0x7f };
-const OP = { OPEN: 1, CLOSE: 2, ORIENTATION_ON: 3, ORIENTATION_OFF: 4 };
-const NOTICE = { OPENED: 1, IN_USE: 2, CLOSED: 3, LINK_SMALL: 4 };
-const OPEN_WAIT_MS = 4000;
-const IDLE_MS = 40; // between reads while the Cato has nothing to send
-const IDLE_HIDDEN_MS = 250; // the same, while the page is not in view
-const FAILURES_GONE = 5; // reads or writes failing in a row: the channel is gone
-
-/** Whether a HID device is a Cato's control channel. */
-export function isControlDevice(device) {
-	return device.collections.some((collection) =>
-		collection.usagePage === CONTROL_FILTER.usagePage && collection.usage === CONTROL_FILTER.usage);
-}
-
-/**
- * Orientation frames, looking to orientation.js like the orientation
- * characteristic does: "characteristicvaluechanged" with the quaternion as
- * target.value, and notifications started and stopped.
- */
-class OrientationSource extends EventTarget {
-	constructor(link) {
-		super();
-		this.link = link;
-		this.value = null;
-	}
-
-	async startNotifications() {
-		this.link.control(OP.ORIENTATION_ON);
-	}
-
-	async stopNotifications() {
-		this.link.control(OP.ORIENTATION_OFF);
-	}
-
-	push(payload) {
-		// The quaternion as the characteristic has it; the 6D position after.
-		this.value = new DataView(payload.slice(0, 8).buffer);
-		this.dispatchEvent(new Event("characteristicvaluechanged"));
-	}
-}
-
-/**
- * The HID control channel to one Cato. The page writes a frame to send and
- * reads one to receive, so it reads all the time: at once while the Cato
- * says it has more, a few times a second otherwise.
- */
-export class HidControl {
-	constructor(device) {
-		this.device = device;
-		this.name = device.productName || "Cato";
-		this.tag = 0;
-		this.queue = []; // { frame, done(err) }, in order
-		this.pumping = false;
-		this.closed = false;
-		this.opened = null; // resolve(true) when the Cato says the session is open
-		this.onshell = null; // (Uint8Array) => void
-		this.onsmp = null; // (Uint8Array) => void, pieces of MCUmgr packets
-		this.onclose = null; // (reason) => void, when it goes by itself: "taken" or "gone"
-		this.orientation = new OrientationSource(this);
-	}
-
-	frame(channel, payload = new Uint8Array(0), more = false) {
-		const frame = new Uint8Array(FRAME);
-
-		frame[0] = channel | (more ? MORE : 0);
-		frame[1] = payload.length;
-		frame[3] = this.tag;
-		frame.set(payload, HEADER);
-		return frame;
-	}
-
-	/** Opens a session; rejects if the Cato does not answer. */
-	async open() {
-		if (!this.device.opened) {
-			await this.device.open();
-		}
-		// Any but 0, and not the tag of a session this page had before.
-		const before = this.tag;
-
-		do {
-			this.tag = 1 + Math.floor(Math.random() * 255);
-		} while (this.tag === before);
-		const opened = new Promise((resolve) => {
-			this.opened = resolve;
-			setTimeout(() => resolve(false), OPEN_WAIT_MS);
-		});
-
-		this.queue.unshift({ frame: this.frame(CH.CONTROL, Uint8Array.of(OP.OPEN)), done: () => {} });
-		this.pump();
-		if (!await opened) {
-			await this.close(false);
-			throw new Error("The Cato did not open its control channel");
-		}
-		this.opened = null;
-		return this;
-	}
-
-	/** Queues bytes on a channel, in frames; resolves once all are written. */
-	send(channel, bytes) {
-		if (this.closed) {
-			return Promise.reject(new Error("Not connected"));
-		}
-		const writes = [];
-
-		for (let at = 0; at < bytes.length; at += PAYLOAD) {
-			const end = Math.min(at + PAYLOAD, bytes.length);
-
-			writes.push(new Promise((resolve, reject) => {
-				this.queue.push({
-					frame: this.frame(channel, bytes.subarray(at, end), end < bytes.length),
-					done: (err) => (err ? reject(err) : resolve()),
-				});
-			}));
-		}
-		this.pump();
-		return Promise.all(writes).then(() => {});
-	}
-
-	sendShell(bytes) {
-		return this.send(CH.SHELL, bytes);
-	}
-
-	sendSmp(packet) {
-		return this.send(CH.SMP, packet);
-	}
-
-	control(op) {
-		return this.send(CH.CONTROL, Uint8Array.of(op)).catch(() => {});
-	}
-
-	async readFrame() {
-		const view = await this.device.receiveFeatureReport(REPORT);
-		let bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
-
-		// Some systems give the report ID first.
-		if (bytes.length === FRAME + 1 && bytes[0] === REPORT) {
-			bytes = bytes.subarray(1);
-		}
-		return bytes;
-	}
-
-	/** One frame from the Cato. Returns whether it has more waiting. */
-	take(frame) {
-		const channel = frame[0] & ~MORE;
-		const more = (frame[0] & MORE) !== 0;
-		const payload = frame.slice(HEADER, HEADER + Math.min(frame[1], PAYLOAD));
-
-		if (channel === CH.NOTICE) {
-			const notice = payload[0];
-
-			if (notice === NOTICE.OPENED && frame[3] === this.tag) {
-				this.opened?.(true);
-			} else if (!this.opened && (notice === NOTICE.IN_USE || notice === NOTICE.CLOSED)) {
-				// Another page (or computer) opened it since, or the Cato
-				// ended the session: either way this one is over.
-				this.gone(notice === NOTICE.IN_USE ? "taken" : "gone");
-			} else if (notice === NOTICE.LINK_SMALL) {
-				this.gone("gone");
-			}
-			return more;
-		}
-		if (frame[3] !== this.tag || this.opened) {
-			return more;
-		}
-		if (channel === CH.SHELL) {
-			this.onshell?.(payload);
-		} else if (channel === CH.SMP) {
-			this.onsmp?.(payload);
-		} else if (channel === CH.ORIENTATION && payload.length >= 8) {
-			this.orientation.push(payload);
-		}
-		return more;
-	}
-
-	async pump() {
-		if (this.pumping) {
-			return;
-		}
-		this.pumping = true;
-
-		let failures = 0;
-
-		while (!this.closed) {
-			try {
-				if (this.queue.length) {
-					const { frame, done } = this.queue[0];
-
-					try {
-						await this.device.sendFeatureReport(REPORT, frame);
-					} catch (err) {
-						// Tried again below, unless it keeps failing.
-						if (failures + 1 >= FAILURES_GONE) {
-							this.queue.shift();
-							done(err);
-						}
-						throw err;
-					}
-					this.queue.shift();
-					done(null);
-					failures = 0;
-					continue;
-				}
-				const more = this.take(await this.readFrame());
-
-				failures = 0;
-				if (!more && !this.queue.length) {
-					await sleep(document.hidden ? IDLE_HIDDEN_MS : IDLE_MS);
-				}
-			} catch (err) {
-				if (this.closed) {
-					break;
-				}
-				if (++failures >= FAILURES_GONE || !this.device.opened) {
-					console.warn("HID control channel:", err.message);
-					this.gone("gone");
-					break;
-				}
-				await sleep(200);
-			}
-		}
-		this.pumping = false;
-	}
-
-	/** It went by itself. */
-	gone(reason) {
-		if (this.closed) {
-			return;
-		}
-		this.close(false).then(() => this.onclose?.(reason));
-	}
-
-	/**
-	 * Ends the session: with tell, the Cato is told, so that it frees the
-	 * channel at once rather than when it has heard nothing for a while.
-	 */
-	async close(tell = true) {
-		if (this.closed) {
-			return;
-		}
-		if (tell && this.device.opened) {
-			await this.device.sendFeatureReport(REPORT, this.frame(CH.CONTROL, Uint8Array.of(OP.CLOSE)))
-				.catch(() => {});
-		}
-		this.closed = true;
-		this.opened?.(false);
-		for (const { done } of this.queue.splice(0)) {
-			done(new Error("Not connected"));
-		}
-	}
-}
-
-/**
- * Opens the control channel of a Cato the page has been allowed to use
- * through the computer's connection to it: the one named `prefer` if it is
- * there, else the first. Resolves with null if there is none.
- */
-export async function findHidControl(prefer) {
-	if (!HID_SUPPORTED) {
-		return null;
-	}
-	const devices = (await navigator.hid.getDevices().catch(() => [])).filter(isControlDevice);
-
-	devices.sort((a, b) => Number(b.productName === prefer) - Number(a.productName === prefer));
-	for (const device of devices) {
-		try {
-			return await new HidControl(device).open();
-		} catch {
-			// Not answering: off, or out of range while the computer still lists it.
-		}
-	}
-	return null;
-}
-
-/** Asks the user to choose the Cato among those the computer is connected to. */
-export async function chooseHidControl() {
-	const [device] = await navigator.hid.requestDevice({ filters: [CONTROL_FILTER] });
-
-	if (!device) {
-		return null;
-	}
-	return new HidControl(device).open();
-}
-
 // ------------------------------------------------------- Control channel ---
 //
 // The board's Control identity (src/control.c, docs/control-channel.md): a
@@ -475,9 +181,21 @@ export async function chooseHidControl() {
 
 export const CC_SERVICE = "7c3b0030-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
 const CC_FRAME = "7c3b0031-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
-const CC = { SHELL: 1, SMP: 2, NOTICE: 0x7e, CONTROL: 0x7f };
-const CC_OP = { NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3 };
-const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4 };
+const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, NOTICE: 0x7e, CONTROL: 0x7f };
+const CC_OP = {
+	NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3, ORIENTATION_ON: 4, ORIENTATION_OFF: 5, AUDIO_ON: 6, AUDIO_OFF: 7,
+	TAKEOVER: 8,
+};
+const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4, BUSY: 5, TAKEN: 6, READY: 7 };
+// The services the tabs know from a Bluetooth connection, and what of them
+// the Control channel stands in for (ControlLink.server).
+const BATTERY_SERVICE = "battery_service";
+const BATTERY_LEVEL = "battery_level";
+const ORIENTATION_SERVICE = "7c3b0001-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
+const ORIENTATION_6D = "7c3b0003-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
+const AUDIO_SERVICE = "7c3b0010-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
+const AUDIO_STREAM = "7c3b0011-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
+const STATUS_WAIT_MS = 3000;
 const CC_VERSION = 1;
 const CC_TAG = 16;
 const CC_FRAME_DEFAULT = 244;
@@ -548,12 +266,49 @@ function nonce(direction, counter) {
 }
 
 export class Refused extends Error {
-	constructor(reason) {
+	constructor(reason, detail = "") {
 		super(`The Cato refused: ${reason}`);
 		this.name = "Refused";
 		this.reason = reason;
+		this.detail = detail; // for "busy": the name of the MyCato connected
 	}
 }
+
+/**
+ * Something the Control channel carries, looking to the tabs like the
+ * Bluetooth characteristic they used to read: notifications started and
+ * stopped, "characteristicvaluechanged" with target.value, readValue().
+ */
+class StandIn extends EventTarget {
+	constructor({ start = null, stop = null, read = null } = {}) {
+		super();
+		this.value = null;
+		this.onStart = start;
+		this.onStop = stop;
+		this.read = read;
+	}
+
+	async startNotifications() {
+		await this.onStart?.();
+		return this;
+	}
+
+	async stopNotifications() {
+		await this.onStop?.();
+		return this;
+	}
+
+	async readValue() {
+		return this.read ? this.read() : this.value;
+	}
+
+	push(view) {
+		this.value = view;
+		this.dispatchEvent(new Event("characteristicvaluechanged"));
+	}
+}
+
+const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
 
 /**
  * MyCato's channel to one board's Control identity. open() connects, and
@@ -564,8 +319,10 @@ export class Refused extends Error {
  * set up: open() rejects with Refused("unknown") instead.
  */
 export class ControlLink {
-	constructor(device, { keys, confirm, label, enrol = true }) {
+	constructor(device, { keys, confirm, label, enrol = true, takeover = null }) {
 		this.mayEnrol = enrol;
+		this.takeover = takeover; // (name) => Promise<boolean>: may this take over from that MyCato?
+		this.takenBy = null; // who took the Control identity from this page
 		this.device = device;
 		this.name = boardNameOf(device);
 		this.keys = keys;
@@ -584,9 +341,43 @@ export class ControlLink {
 		this.waiter = null; // resolve(notice payload) of the handshake step under way
 		this.onshell = null; // (Uint8Array) => void
 		this.onsmp = null; // (Uint8Array) => void, pieces of MCUmgr packets
-		this.onclose = null; // (reason) => void, when it goes by itself
-		this.orientation = null; // not over this channel yet
+		this.onclose = null; // (reason) => void, when it goes by itself: "gone" or "taken"
 		this.onGattGone = () => this.gone("gone");
+		this.status = null; // [battery %, 6D face, 6D bits], once the board has said
+		this.statusWaiters = [];
+		this.audioPieces = [];
+		const op = (code) => () => this.send(CC.CONTROL, Uint8Array.of(code)).catch(() => {});
+
+		this.orientation = new StandIn({ start: op(CC_OP.ORIENTATION_ON), stop: op(CC_OP.ORIENTATION_OFF) });
+		this.battery = new StandIn({ read: async () => view([(await this.statusNow())[0]]) });
+		this.face = new StandIn({ read: async () => view((await this.statusNow()).slice(1, 3)) });
+		this.audio = new StandIn({ start: op(CC_OP.AUDIO_ON), stop: op(CC_OP.AUDIO_OFF) });
+		const service = (uuid, characteristic) => ({
+			uuid,
+			getCharacteristic: async (wanted) => {
+				if (wanted !== characteristic.uuid) {
+					throw new DOMException("No such characteristic", "NotFoundError");
+				}
+				return characteristic.standIn;
+			},
+		});
+		const services = {
+			[BATTERY_SERVICE]: service(BATTERY_SERVICE, { uuid: BATTERY_LEVEL, standIn: this.battery }),
+			[ORIENTATION_SERVICE]: service(ORIENTATION_SERVICE, { uuid: ORIENTATION_6D, standIn: this.face }),
+			[AUDIO_SERVICE]: service(AUDIO_SERVICE, { uuid: AUDIO_STREAM, standIn: this.audio }),
+		};
+
+		// What battery.js, face.js and mic.js take for a Bluetooth GATT server.
+		this.server = {
+			device: { id: device.id, name: this.name },
+			getPrimaryService: async (uuid) => {
+				if (!services[uuid]) {
+					throw new DOMException("No such service", "NotFoundError");
+				}
+				return services[uuid];
+			},
+		};
+		this.orientationService = services[ORIENTATION_SERVICE];
 	}
 
 	/** Connects; again once if Windows drops it straight away. */
@@ -635,6 +426,23 @@ export class ControlLink {
 			let record = await this.keys.get(this.device.id);
 			let answer = await this.hello(record?.keyId);
 
+			if (answer[0] === CC_NOTICE.BUSY) {
+				// Another MyCato is connected: taken over from it only if the
+				// user says so (never when reconnecting by itself), and only
+				// with a key the board knows.
+				const other = new TextDecoder().decode(answer.slice(1)) || "another MyCato";
+
+				if (!record || !this.mayEnrol || !this.takeover || !await this.takeover(other)) {
+					throw new Refused(record ? "busy" : "busy-new", other);
+				}
+				const ready = this.answer(CC_ANSWER_MS);
+
+				await this.writeClear(concat([CC.CONTROL, CC_OP.TAKEOVER], record.keyId));
+				if ((await ready)[0] !== CC_NOTICE.READY) {
+					throw new Refused("busy", other);
+				}
+				answer = await this.hello(record.keyId);
+			}
 			if (answer[0] === CC_NOTICE.UNKNOWN) {
 				if (record) {
 					// The board no longer has this browser's key (a factory reset).
@@ -656,6 +464,7 @@ export class ControlLink {
 				throw new Error("The Cato answered something unexpected");
 			}
 			await this.session(record.ltk, answer);
+			this.keyId = record.keyId;
 			this.openGate();
 			// The first sealed frame: tells the board the key is good (and keeps a new one).
 			await this.send(CC.CONTROL, Uint8Array.of(CC_OP.NOP));
@@ -779,7 +588,49 @@ export class ControlLink {
 			this.onshell?.(plain);
 		} else if (channel === CC.SMP) {
 			this.onsmp?.(plain);
+		} else if (channel === CC.ORIENTATION && plain.length >= 8) {
+			// The quaternion as the characteristic had it; the 6D position after.
+			this.orientation.push(view(plain.subarray(0, 8)));
+		} else if (channel === CC.STATUS && plain.length >= 3) {
+			this.onStatus(plain);
+		} else if (channel === CC.AUDIO) {
+			// A frame, in pieces while bit 7 is set.
+			this.audioPieces.push(plain);
+			if (!(frame[0] & 0x80)) {
+				this.audio.push(view(concat(...this.audioPieces)));
+				this.audioPieces = [];
+			}
+		} else if (channel === CC.NOTICE && plain[0] === CC_NOTICE.TAKEN) {
+			// Another MyCato took over, by its user's say-so: this one does not come back.
+			this.takenBy = new TextDecoder().decode(plain.slice(1)) || "another MyCato";
+			this.gone("taken");
 		}
+	}
+
+	onStatus(status) {
+		const before = this.status;
+
+		this.status = [...status.slice(0, 3)];
+		for (const resolve of this.statusWaiters.splice(0)) {
+			resolve(this.status);
+		}
+		if (!before || before[0] !== this.status[0]) {
+			this.battery.push(view([this.status[0]]));
+		}
+		if (!before || before[1] !== this.status[1] || before[2] !== this.status[2]) {
+			this.face.push(view(this.status.slice(1, 3)));
+		}
+	}
+
+	/** The status, waiting a little for the board's first. */
+	statusNow() {
+		if (this.status) {
+			return Promise.resolve(this.status);
+		}
+		return new Promise((resolve, reject) => {
+			this.statusWaiters.push(resolve);
+			setTimeout(() => reject(new Error("No status from the Cato")), STATUS_WAIT_MS);
+		});
 	}
 
 	/** Seals and sends bytes on a channel, in frames; resolves once all are written. */

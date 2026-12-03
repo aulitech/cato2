@@ -1,12 +1,12 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * The board's PDM microphone, streamed over Bluetooth: the web app's Mic tab
- * records it.
+ * The board's PDM microphone, streamed to MyCato over its Control channel
+ * (control.c): the Mic tab records it.
  *
  * The audio is 16 kHz mono, in 20 ms frames, compressed 4:1 with IMA ADPCM
  * to 8 kB/s, so that it leaves the link room for the mouse and the console.
- * Each frame is one notification on the audio service's one characteristic:
+ * Each frame is one audio message on the Control channel:
  *
  *   0  sequence number, uint16 LE, one more for every frame recorded (so a
  *      frame that could not be sent shows as a gap of FRAME_MS)
@@ -17,13 +17,9 @@
  *
  * Every frame carries the decoder's state, so each decodes on its own.
  *
- * The microphone is on only while a connected device has asked for it, by
- * subscribing to the characteristic on this connection. A subscription a
- * bonded device left behind is restored when it reconnects, as Bluetooth has
- * it, but does not turn the microphone on: only a subscription written on
- * the connection does (on_subscribe()). Unsubscribing or disconnecting ends
- * it for that device, and with no device left the microphone and its power
- * are switched off.
+ * The microphone is on only while MyCato has asked for it on the Control
+ * channel (mic_set_wanted()); when it stops asking, or goes, the microphone
+ * and its power are switched off.
  *
  * "mic" shows the state; "mic gain <dB>" sets the microphone's gain, -20 to
  * +20 dB in 0.5 dB steps, which is kept across restarts.
@@ -33,8 +29,6 @@
 #include <stdlib.h>
 
 #include <zephyr/audio/dmic.h>
-#include <zephyr/bluetooth/conn.h>
-#include <zephyr/bluetooth/gatt.h>
 #include <zephyr/drivers/regulator.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -65,12 +59,6 @@ LOG_MODULE_REGISTER(mic, LOG_LEVEL_INF);
  * thread then starts it again (see mic_thread()).
  */
 #define BLOCK_COUNT 6
-/* Frames waiting to be sent: 160 ms. A frame with no room is dropped. */
-#define QUEUE_FRAMES 8
-/* Frames sent and not yet reported gone, all links together. */
-#define SEND_WINDOW  3
-#define SEND_WAIT_MS 1000
-#define RETRY_MS     5
 /* Frames thrown away after the microphone starts, while it settles. */
 #define SETTLE_FRAMES 5
 /* A read that waits longer than this means the driver has stopped. */
@@ -83,17 +71,14 @@ LOG_MODULE_REGISTER(mic, LOG_LEVEL_INF);
 BUILD_ASSERT(FRAME_SAMPLES % 2 == 0);
 BUILD_ASSERT(NRF_PDM_GAIN_DEFAULT + GAIN_MIN_HALF_DB == NRF_PDM_GAIN_MINIMUM &&
 	     NRF_PDM_GAIN_DEFAULT + GAIN_MAX_HALF_DB == NRF_PDM_GAIN_MAXIMUM);
-BUILD_ASSERT(SEND_WINDOW < CONFIG_BT_ATT_TX_COUNT);
-BUILD_ASSERT(CONFIG_BT_MAX_CONN <= 32);
 
 static const struct device *const dmic = DEVICE_DT_GET(DT_NODELABEL(pdm0));
 static const struct device *const mic_power = DEVICE_DT_GET(DT_PATH(msm261d3526hicpm_c_en));
 
 K_MEM_SLAB_DEFINE_STATIC(blocks, BLOCK_BYTES, BLOCK_COUNT, 4);
-K_MSGQ_DEFINE(frames, FRAME_LEN, QUEUE_FRAMES, 1);
 
-/* Connections, by bt_conn_index(), that asked for the audio on this link. */
-static atomic_t listeners;
+/* MyCato wants the audio. */
+static atomic_t wanted;
 /* Gain wanted, in half dB. Set by the shell, applied by the thread. */
 static atomic_t gain_half_db;
 /* Set once, ahead of power-off: the thread stops for good. */
@@ -158,151 +143,14 @@ static uint8_t adpcm_encode(struct adpcm *s, int32_t sample)
 	return code;
 }
 
-/* -------------------------------------------------------------- sending --- */
+/* -------------------------------------------------------------- wanted --- */
 
-/*
- * Frames are sent from the system work queue, where a notification that finds
- * no buffer free fails at once instead of waiting: the microphone's thread
- * must never wait on the link. Then the frame is tried again shortly. A
- * frame goes to every listener, and only once to each.
- */
-static K_SEM_DEFINE(window, SEND_WINDOW, SEND_WINDOW);
-static int64_t window_used_ms; /* when the window last had room; system work queue only */
-
-static void send_frames(struct k_work *work);
-static K_WORK_DELAYABLE_DEFINE(send_work, send_frames);
-
-/* The frame being sent, and to whom it has gone. System work queue only. */
-static uint8_t head[FRAME_LEN];
-static bool have_head;
-static uint32_t head_done;
-static bool head_blocked;
-
-static void frame_gone(struct bt_conn *conn, void *user_data)
+/* MyCato asks for the audio over the Control channel (control.c), and stops. */
+void mic_set_wanted(bool on)
 {
-	k_sem_give(&window);
-}
-
-static const struct bt_gatt_attr *audio_attr(void);
-
-static void send_head_to(struct bt_conn *conn, void *data)
-{
-	uint32_t bit = BIT(bt_conn_index(conn));
-	struct bt_gatt_notify_params params = {
-		.attr = audio_attr(),
-		.data = head,
-		.len = FRAME_LEN,
-		.func = frame_gone,
-	};
-	int err;
-
-	if (head_blocked || !(atomic_get(&listeners) & bit) || (head_done & bit)) {
-		return;
-	}
-	/* Too small a packet for a frame (it fails as if out of buffers): skipped. */
-	if (bt_gatt_get_mtu(conn) < FRAME_LEN + 3) {
-		head_done |= bit;
-		return;
-	}
-	if (k_sem_take(&window, K_NO_WAIT) != 0) {
-		/*
-		 * Nothing reported gone for a long time: those notifications
-		 * went with a link that dropped. Start again with the window
-		 * open. One reported late finds it full and is not counted.
-		 */
-		if (k_uptime_get() - window_used_ms < SEND_WAIT_MS) {
-			head_blocked = true;
-			return;
-		}
-		for (int i = 0; i < SEND_WINDOW; i++) {
-			k_sem_give(&window);
-		}
-		(void)k_sem_take(&window, K_NO_WAIT);
-	}
-	window_used_ms = k_uptime_get();
-
-	err = bt_gatt_notify_cb(conn, &params);
-	if (err == 0) {
-		head_done |= bit;
-		return;
-	}
-	/* Not queued, so not reported gone either. */
-	k_sem_give(&window);
-	if (err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN) {
-		head_blocked = true;
-	} else {
-		/* Unsubscribed or disconnecting: not this one, then. */
-		head_done |= bit;
-	}
-}
-
-static void send_frames(struct k_work *work)
-{
-	for (;;) {
-		if (!have_head) {
-			if (k_msgq_get(&frames, head, K_NO_WAIT) != 0) {
-				return;
-			}
-			have_head = true;
-			head_done = 0;
-		}
-		head_blocked = false;
-		bt_conn_foreach(BT_CONN_TYPE_LE, send_head_to, NULL);
-		if (head_blocked) {
-			k_work_reschedule(&send_work, K_MSEC(RETRY_MS));
-			return;
-		}
-		have_head = false;
-		if (head_done != 0) {
-			atomic_inc(&frames_sent);
-		}
-	}
-}
-
-/* --------------------------------------------------------------- service --- */
-
-#define UUID_AUDIO_SERVICE BT_UUID_DECLARE_128( \
-	BT_UUID_128_ENCODE(0x7c3b0010, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
-#define UUID_AUDIO_STREAM BT_UUID_DECLARE_128( \
-	BT_UUID_128_ENCODE(0x7c3b0011, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
-
-/* Only a write on this connection, never a subscription restored from a bond. */
-static ssize_t on_subscribe(struct bt_conn *conn, const struct bt_gatt_attr *attr,
-			    uint16_t value)
-{
-	uint32_t bit = BIT(bt_conn_index(conn));
-
-	if (value & BT_GATT_CCC_NOTIFY) {
-		atomic_or(&listeners, bit);
-	} else {
-		atomic_and(&listeners, ~bit);
-	}
-	k_sem_give(&wake);
-	return sizeof(value);
-}
-
-BT_GATT_SERVICE_DEFINE(audio_service,
-	BT_GATT_PRIMARY_SERVICE(UUID_AUDIO_SERVICE),
-	BT_GATT_CHARACTERISTIC(UUID_AUDIO_STREAM, BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_NONE,
-			       NULL, NULL, NULL),
-	BT_GATT_CCC_WITH_WRITE_CB(NULL, on_subscribe,
-				  BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
-);
-
-static const struct bt_gatt_attr *audio_attr(void)
-{
-	return &audio_service.attrs[1];
-}
-
-static void on_disconnected(struct bt_conn *conn, uint8_t reason)
-{
-	atomic_and(&listeners, ~BIT(bt_conn_index(conn)));
+	atomic_set(&wanted, on);
 	k_sem_give(&wake);
 }
-
-BT_CONN_CB_DEFINE(mic_conn_callbacks) = {
-	.disconnected = on_disconnected,
-};
 
 /* ---------------------------------------------------------------- thread --- */
 
@@ -420,7 +268,7 @@ static void mic_thread(void *p1, void *p2, void *p3)
 			k_sem_give(&shut_done);
 			return;
 		}
-		if (atomic_get(&listeners) == 0) {
+		if (!atomic_get(&wanted)) {
 			mic_stop();
 			(void)k_sem_take(&wake, K_FOREVER);
 			continue;
@@ -478,10 +326,12 @@ static void mic_thread(void *p1, void *p2, void *p3)
 		}
 		first = false;
 		seq++;
-		if (k_msgq_put(&frames, frame, K_NO_WAIT) != 0) {
+		/* Never waiting on the link: a frame with no room is dropped. */
+		if (control_audio(frame, FRAME_LEN)) {
+			atomic_inc(&frames_sent);
+		} else {
 			atomic_inc(&frames_dropped);
 		}
-		k_work_schedule(&send_work, K_NO_WAIT);
 	}
 }
 
@@ -530,10 +380,10 @@ static void print_gain(const struct shell *sh, int half_db)
 
 static int cmd_mic(const struct shell *sh, size_t argc, char **argv)
 {
-	uint32_t who = atomic_get(&listeners);
+	bool on = atomic_get(&wanted) != 0;
 
 	print_gain(sh, atomic_get(&gain_half_db));
-	shell_print(sh, "state   %s, %u listening", who ? "on" : "off", (unsigned int)__builtin_popcount(who));
+	shell_print(sh, "state   %s, %u listening", on ? "on" : "off", on ? 1u : 0u);
 	shell_print(sh, "frames  %u sent, %u dropped", (unsigned int)atomic_get(&frames_sent),
 		    (unsigned int)atomic_get(&frames_dropped));
 	shell_print(sh, "format  %d Hz mono, IMA ADPCM, %d ms frames", SAMPLE_RATE, FRAME_MS);

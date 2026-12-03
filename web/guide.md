@@ -29,32 +29,29 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its reset button once.
 2. Press **Connect** at the top of the page.
 3. MyCato asks how the Cato is connected: press **USB cable** if it is plugged into this computer, or **Bluetooth** if it is not.
-4. Pick the Cato from the browser's list. Its name starts with **Cato_** until you give it another one.
-5. Over Bluetooth, the first time, your computer asks to pair with the Cato. Say yes.
+4. Pick the Cato from the browser's list. Over Bluetooth, pick the one ending in **CC** (for example **Cato_F9A4 CC**). A Mac may show the Cato's name twice without the **CC**; pick either, and MyCato works out which is which.
+5. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**. For this, new devices must be allowed to pair (Connections tab).
 
-When it is connected, the Cato's name shows at the top, with how it is connected beside it (**USB**, **HID** or **Bluetooth**), and **Connect** turns into **Disconnect**.
+When it is connected, the Cato's name shows at the top, with how it is connected beside it (**USB**, **Control**, or **Bluetooth** for older firmware), and **Connect** turns into **Disconnect**.
 
 **How MyCato reaches the Cato.** MyCato uses the best way there is, and switches by itself as the Cato is plugged in, unplugged, switched off or on:
 
 - **USB**: the Cato plugged into this computer. MyCato runs the console and every tab's settings over the cable. Once you have chosen the Cato by USB, pressing **Connect** with it plugged in asks **Reconnect** (that Cato) or **Choose another**.
-- **Control** (firmware 0.7.3 or later): MyCato's own Bluetooth connection, to the Cato's second identity, listed as **Cato_xxxx CC** (a computer that saw an earlier test may show **Cato_xxxx Control**). Nothing pairs with it, so it works on Windows without restarting Chrome, and uses none of the five pairings. The first time with a Cato, MyCato sets up a key with it: the Cato's light blinks four colours, each for a second, then pauses, and MyCato shows the same colours. If they match, press **Yes, they match**. New devices must be allowed to pair for this (Connections tab). After that, MyCato reconnects by itself.
-- **HID**: the connection this computer already has to the Cato as its mouse (firmware 0.7.1 or later). Upgrades, files and the 3D orientation go this way, and MyCato needs none of the Cato's Bluetooth connections of its own, so it works when they are all in use, and on Windows without restarting Chrome. After you first connect over Bluetooth, MyCato offers this once: press **Choose the Cato** and pick it from the list.
-- **Bluetooth**: MyCato's own connection, for whatever the others cannot carry. It is the only way that brings the battery gauge, the 6D position and the microphone, and the only way on Android.
+- **Control** (firmware 0.7.3 or later): MyCato's own Bluetooth connection, to the Cato's second identity, the one ending in **CC**. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the 3D orientation, the battery gauge, which side is up, and the microphone.
+- **Bluetooth**: for a Cato with older firmware, MyCato pairs with it as before. Upgrade it, and it gets the Control channel.
 
-**On Windows**, choose the Cato ending in **CC** in the list: that is the Control identity, which Windows never pairs, so Chrome can always reach it. Pair the Cato as a mouse in Windows' Bluetooth settings as usual.
+**One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
 If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, an amber dot shows beside the Cato's name. Press **Disconnect** to stop it trying.
 
-After you reload the page, MyCato connects to the Cato it used last by itself, if it is plugged in or reachable through this computer; otherwise press **Connect** again. Some browsers also let MyCato find it over Bluetooth by itself.
+After you reload the page, MyCato connects to the Cato it used last by itself, if it is plugged in or nearby; otherwise press **Connect** again.
 
-**If the Cato is not in the list, or will not pair:**
+**If the Cato is not in the list, or the key cannot be set up:**
 
 - Press the Cato's reset button once, to wake it.
-- The Cato accepts new computers and phones only while pairing is allowed. On a device already paired with it, open the **Connections** tab and tick **Allow new devices to pair**.
-- The Cato remembers up to five devices. If all five places are used, remove one on the Connections tab first.
-- If pairing keeps failing, remove ("forget") the Cato in your computer's Bluetooth settings, then press **Connect** and pair again.
-- **On Windows**, if the Cato was paired in Windows' Bluetooth settings while Chrome was open, Chrome may not be able to reach it until it is restarted: Chrome keeps an old record of the Cato from before it was paired. MyCato notices this. It first asks Chrome to forget that record and offers **Choose again**; if that does not help, it says to restart Chrome and offers to copy `chrome://restart` for the address bar. Both offer **Open Bluetooth settings**, to remove the Cato there and pair it from MyCato instead, which keeps it from happening again.
-- After **Reset to factory defaults**, the Cato has forgotten every device. Forget the Cato in your computer's Bluetooth settings too, then connect and pair again.
+- The Cato accepts a new browser, like a new computer or phone, only while pairing is allowed. On a device already connected to it, open the **Connections** tab and tick **Allow new devices to pair**.
+- The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
+- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press **Connect** to set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery and orientation
 
@@ -99,7 +96,9 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 - **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again.
 - **Allow new devices to pair**: while this is ticked, any device nearby can pair with the Cato, as long as a place is free. Untick it once your own devices are paired, so nobody else can.
 
-Up to three devices can be connected at the same time.
+Up to four devices can be connected at the same time, and MyCato beside them.
+
+**MyCato**, underneath, lists the browsers that reach the Cato through its Control identity, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. New browsers are let in only while **Allow new devices to pair** is ticked, and the Cato keeps up to eight.
 
 ## Sleep tab
 
@@ -202,7 +201,7 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose on the History tab. Settings and paired devices are kept.
 
-**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way, over MyCato's own Bluetooth connection or the computer's (HID). Press it and wait: over MyCato's own connection it takes under a minute, through the computer's a few minutes, and the Cato restarts by itself. If the new firmware does not start properly, the Cato goes back to the old one.
+**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes about a minute, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one.
 
 **Upgrade over USB** is for a new Cato, or one that cannot take the Bluetooth upgrade. It shows when a Cato connected by USB, or in USB mode, is plugged into this computer; a Cato connected by USB is put in USB mode by itself. To put a Cato in USB mode, double-tap its reset button (or use **Restart into USB bootloader** on the General tab). It then shows as a drive named **XIAO-SENSE** or **AULI-UPDAT**. The first time, the browser asks you to choose the Cato and its drive, and to allow MyCato to use them.
 
@@ -230,7 +229,7 @@ The buttons in the console's heading put it on the left, at the bottom or on the
 
 The menu button at the end of the top row opens:
 
-- **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
+- **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one), and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
 - **User guide**: this guide.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.

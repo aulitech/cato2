@@ -13,19 +13,6 @@
 struct bt_conn;
 struct bt_hids_rep;
 
-/* Nordic UART Service, used for the Bluetooth shell and advertised. */
-#define APP_UUID_NUS_SERVICE_VAL \
-	BT_UUID_128_ENCODE(0x6e400001, 0xb5a3, 0xf393, 0xe0a9, 0xe50e24dcca9e)
-
-/*
- * ble_shell.c: start the Bluetooth shell (once, after Bluetooth is enabled).
- * Every connected device that subscribes shares the one shell.
- */
-int ble_shell_init(void);
-
-/* ble_shell.c: change the Bluetooth shell's prompt. */
-int ble_shell_set_prompt(const char *prompt);
-
 /*
  * hid.c: register the HID service (before Bluetooth is enabled) and tell it
  * about each connection.
@@ -46,6 +33,28 @@ void control_advertise(void);
 bool control_owns(struct bt_conn *conn);
 void control_connected(struct bt_conn *conn);
 void control_disconnected(struct bt_conn *conn);
+
+/*
+ * control.c: what goes to MyCato besides the shell and MCUmgr. The orientation
+ * stream (hid.c) while control_orientation_wanted(); the status (the battery
+ * level and the 6D position), sent whenever battery.c or hid.c says either
+ * changed; and the microphone's frames (mic.c), which control_audio() takes
+ * without waiting, saying whether there was room.
+ */
+bool control_orientation_wanted(void);
+void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
+void control_status_changed(void);
+bool control_audio(const uint8_t *frame, size_t len);
+
+/* mic.c: MyCato wants the microphone's audio, or no longer does. */
+#if defined(CONFIG_APP_MIC)
+void mic_set_wanted(bool on);
+#else
+static inline void mic_set_wanted(bool on) {}
+#endif
+
+/* battery.c: the level published, in percent. */
+uint8_t battery_level(void);
 
 /* bonds.c: whether new devices may pair now (the Connections tab's switch). */
 bool bonds_pairing_allowed(void);
@@ -159,20 +168,6 @@ int files_write(const char *name, const void *data, size_t len);
  */
 void link_init(void);
 void link_keep_awake(void);
-
-/*
- * hid_control.c: the shell and MCUmgr over the HID connection itself (see
- * there), as feature report HID_CONTROL_FRAME_LEN bytes long. hid.c registers
- * hid_control_feature() for it, says when a link goes, and feeds it the
- * orientation while hid_control_orientation_wanted().
- */
-#define HID_CONTROL_FRAME_LEN 128
-int hid_control_init(void);
-int hid_control_set_prompt(const char *prompt);
-void hid_control_feature(struct bt_hids_rep *rep, struct bt_conn *conn, bool write);
-void hid_control_disconnected(struct bt_conn *conn);
-bool hid_control_orientation_wanted(void);
-void hid_control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
 
 /*
  * mic.c: switch the microphone and its power off for good, ahead of

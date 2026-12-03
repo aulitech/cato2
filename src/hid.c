@@ -25,10 +25,9 @@
  * "hid rate". Each sensor also has the HID Sensor property (feature) report
  * that operating system sensor drivers use to start, stop and pace it.
  *
- * The orientation is also available outside HID, as a notification on a small
- * service of its own, which is what the web app's orientation viewer reads,
- * and so is the 6D position, notified when it changes: browsers keep web
- * pages away from HID over GATT altogether.
+ * The orientation and the 6D position also go to MyCato over its Control
+ * channel (control.c), which is what its orientation viewer and 6D display
+ * show: browsers keep web pages away from HID over GATT altogether.
  *
  * With "hid air on" the board is also an air mouse: turning it moves the
  * pointer. The gyroscope's turn rates are sent as mouse movement, 100 times a
@@ -63,7 +62,6 @@ LOG_MODULE_REGISTER(hid, LOG_LEVEL_INF);
 #define REPORT_ID_ORIENTATION 5
 #define REPORT_ID_6D          6
 #define REPORT_ID_CONSUMER    7
-#define REPORT_ID_CONTROL     8 /* the HID control channel, hid_control.c */
 
 /* Order in which the input reports are registered with the service. */
 enum {
@@ -297,23 +295,6 @@ static const uint8_t pointer_report_map[] = {
 	0xC0,                   /* End Collection */
 
 	/*
-	 * The control channel (hid_control.c): one feature report, written to
-	 * send and read to receive, in a vendor collection of its own, which a
-	 * page reaches through the computer's own HID driver (WebHID).
-	 */
-	0x06, 0xCA, 0xFF,       /* Usage Page (Vendor Defined 0xFFCA) */
-	0x09, 0x01,             /* Usage (Cato control) */
-	0xA1, 0x01,             /* Collection (Application) */
-	0x85, REPORT_ID_CONTROL, /*  Report ID */
-	0x09, 0x02,             /*   Usage (frame) */
-	0x15, 0x00,             /*   Logical Minimum (0) */
-	0x26, 0xFF, 0x00,       /*   Logical Maximum (255) */
-	0x75, 0x08,             /*   Report Size (8) */
-	0x96, HID_CONTROL_FRAME_LEN, 0x00, /* Report Count */
-	0xB1, 0x02,             /*   Feature (Data, Variable, Absolute) */
-	0xC0,                   /* End Collection */
-
-	/*
 	 * Consumer control: any usage of the consumer page up to 0x3FF, which
 	 * holds every one a TV or computer acts on, as one 16-bit array entry:
 	 * the key held, or 0 when none is. One at a time, as remotes send them.
@@ -391,7 +372,7 @@ BUILD_ASSERT(sizeof(pointer_report_map) <= 512 && sizeof(sensor_report_map) <= 5
 static const uint8_t mouse_relative_mask[] = { 0x3E };
 
 BT_HIDS_DEF(pointer_hids, MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN, D6D_REPORT_LEN,
-	    CONSUMER_REPORT_LEN, KEYBOARD_LED_LEN, D6D_REPORT_LEN, HID_CONTROL_FRAME_LEN);
+	    CONSUMER_REPORT_LEN, KEYBOARD_LED_LEN, D6D_REPORT_LEN);
 
 /* The 6D and consumer input reports' places among the mouse and keyboard service's. */
 #define D6D_INPUT_INDEX      2
@@ -615,7 +596,6 @@ int hid_connected(struct bt_conn *conn)
 
 void hid_disconnected(struct bt_conn *conn)
 {
-	hid_control_disconnected(conn);
 	bt_hids_disconnected(&sensor_hids, conn);
 	if (bt_hids_disconnected(&pointer_hids, conn) == 0) {
 		atomic_dec(&host_count);
@@ -746,10 +726,7 @@ int hid_init(void)
 	pointer.feat_rep_group_init.reports[0].id = REPORT_ID_6D;
 	pointer.feat_rep_group_init.reports[0].size = D6D_REPORT_LEN;
 	pointer.feat_rep_group_init.reports[0].handler = on_6d_feature;
-	pointer.feat_rep_group_init.reports[1].id = REPORT_ID_CONTROL;
-	pointer.feat_rep_group_init.reports[1].size = HID_CONTROL_FRAME_LEN;
-	pointer.feat_rep_group_init.reports[1].handler = hid_control_feature;
-	pointer.feat_rep_group_init.cnt = 2;
+	pointer.feat_rep_group_init.cnt = 1;
 
 	err = peers_init();
 	if (err) {
@@ -944,56 +921,18 @@ static void send_sensor_reports(struct bt_conn *conn, const struct hid_profile *
 /* ------------------------------------------------- orientation stream --- */
 
 /*
- * The fused orientation for applications that are not HID hosts, such as the
- * web app's viewer: one characteristic that notifies the quaternion x, y, z,
- * w (board to room, each scaled by 10000, little endian) 50 times a second
- * while anybody is subscribed. A second one holds the 6D position as in HID
- * report 6 (enum imu_face, then the chip's bits): read it, and it notifies
- * the moment the position changes. Like the rest, only on an encrypted link.
+ * The fused orientation for MyCato's viewer, over the Control channel
+ * (control.c), 50 times a second while it asks for it: the quaternion x, y,
+ * z, w (board to room, each scaled by 10000, little endian), then the 6D
+ * position as in HID report 6 (enum imu_face, then the chip's bits).
  */
-#define UUID_ORIENTATION_SERVICE BT_UUID_DECLARE_128( \
-	BT_UUID_128_ENCODE(0x7c3b0001, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
-#define UUID_ORIENTATION_VALUE BT_UUID_DECLARE_128( \
-	BT_UUID_128_ENCODE(0x7c3b0002, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
-#define UUID_ORIENTATION_6D BT_UUID_DECLARE_128( \
-	BT_UUID_128_ENCODE(0x7c3b0003, 0x5f1e, 0x4c8a, 0x9d2e, 0x3a6b8f1c2d4e))
-
 #define ORIENTATION_STREAM_HZ 50
-
-static atomic_t stream_wanted;
-
-static void on_stream_subscription(const struct bt_gatt_attr *attr, uint16_t value)
-{
-	atomic_set(&stream_wanted, value == BT_GATT_CCC_NOTIFY);
-}
 
 static void d6d_value(uint8_t value[D6D_REPORT_LEN])
 {
 	value[0] = (uint8_t)imu_6d_face();
 	value[1] = imu_6d_bits();
 }
-
-static ssize_t read_6d(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
-		       uint16_t len, uint16_t offset)
-{
-	uint8_t value[D6D_REPORT_LEN];
-
-	d6d_value(value);
-	return bt_gatt_attr_read(conn, attr, buf, len, offset, value, sizeof(value));
-}
-
-BT_GATT_SERVICE_DEFINE(orientation_service,
-	BT_GATT_PRIMARY_SERVICE(UUID_ORIENTATION_SERVICE),
-	BT_GATT_CHARACTERISTIC(UUID_ORIENTATION_VALUE, BT_GATT_CHRC_NOTIFY, BT_GATT_PERM_NONE,
-			       NULL, NULL, NULL),
-	BT_GATT_CCC(on_stream_subscription, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
-	BT_GATT_CHARACTERISTIC(UUID_ORIENTATION_6D, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
-			       BT_GATT_PERM_READ_ENCRYPT, read_6d, NULL, NULL),
-	BT_GATT_CCC(NULL, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE_ENCRYPT),
-);
-
-/* The 6D characteristic's declaration, as bt_gatt_notify() takes it. */
-#define D6D_ATTR (&orientation_service.attrs[4])
 
 /*
  * A change of the 6D position goes out from a work item: hid_6d_changed() may
@@ -1015,15 +954,13 @@ static bool out_of_buffers(int err)
 static void d6d_send(struct k_work *work)
 {
 	uint8_t value[D6D_REPORT_LEN];
-	int gatt_err;
 	int hid_err;
 
 	d6d_value(value);
 	/* To every subscriber; nobody subscribed is not an error. */
-	gatt_err = bt_gatt_notify(NULL, D6D_ATTR, value, sizeof(value));
 	hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value, sizeof(value),
 				       NULL);
-	if (out_of_buffers(gatt_err) || out_of_buffers(hid_err)) {
+	if (out_of_buffers(hid_err)) {
 		k_work_reschedule(&d6d_send_work, K_MSEC(D6D_RETRY_MS));
 	}
 }
@@ -1031,6 +968,8 @@ static void d6d_send(struct k_work *work)
 void hid_6d_changed(void)
 {
 	k_work_reschedule(&d6d_send_work, K_NO_WAIT);
+	/* And to MyCato, in the Control channel's status. */
+	control_status_changed();
 }
 
 static void send_orientation_stream(void)
@@ -1041,17 +980,11 @@ static void send_orientation_stream(void)
 	for (int i = 0; i < 4; i++) {
 		sys_put_le16(to_int16(quaternion[i] * 10000.0f), &value[2 * i]);
 	}
-	/* To every subscriber. Dropped if the link is busy: the next one follows. */
-	if (atomic_get(&stream_wanted)) {
-		(void)bt_gatt_notify(NULL, &orientation_service.attrs[1], value, sizeof(value));
-	}
-	/* And to a page on the HID control channel, with the 6D position. */
-	if (hid_control_orientation_wanted()) {
-		uint8_t d6d[D6D_REPORT_LEN];
+	/* To MyCato, with the 6D position. Dropped if the link is busy: the next one follows. */
+	uint8_t d6d[D6D_REPORT_LEN];
 
-		d6d_value(d6d);
-		hid_control_orientation(value, d6d);
-	}
+	d6d_value(d6d);
+	control_orientation(value, d6d);
 }
 
 /* What is kept for each connection while the sensors are running. */
@@ -1265,12 +1198,13 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 	while (1) {
 		float accel_g[3];
 		float gyro_dps[3];
-		bool wanted = atomic_get(&stream_wanted) != 0 || hid_control_orientation_wanted();
+		bool wanted = control_orientation_wanted();
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
 			bt_conn_foreach(BT_CONN_TYPE_LE, check_wanted, &wanted);
 		}
-		if (atomic_get(&host_count) == 0 || !wanted) {
+		/* MyCato may want the stream with no HID host connected at all. */
+		if (!wanted) {
 			streaming = false;
 			k_msleep(200);
 			continue;
@@ -1305,7 +1239,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 			since_stream += ORIENTATION_STREAM_HZ;
 			if (since_stream >= SAMPLE_HZ) {
 				since_stream -= SAMPLE_HZ;
-				if (atomic_get(&stream_wanted) || hid_control_orientation_wanted()) {
+				if (control_orientation_wanted()) {
 					send_orientation_stream();
 				}
 			}
