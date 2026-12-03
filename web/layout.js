@@ -282,7 +282,7 @@ function initTabs(layout, persist) {
 	new MutationObserver(() => {
 		const tab = tabs.get("firmware");
 
-		tab.classList.toggle("flagged", /available|found/i.test(badge.textContent));
+		tab.classList.toggle("flagged", /available|found|update mode/i.test(badge.textContent));
 		if (!live) {
 			if (tab.getAttribute("aria-selected") === "true") {
 				tab.setAttribute("aria-disabled", String(!activeOffline(tab)));

@@ -210,7 +210,7 @@ Steps 1 to 3 are released together: once the usual identity's services go
 (step 2), orientation, 6D and the mic have no other way than Control, and the
 battery shows only through it.
 
-## Built (firmware 0.7.3 to 0.7.7, web app 0.10.10 to 0.10.14)
+## Built (firmware 0.7.3 to 0.7.7, web app 0.10.10 to 0.10.15)
 
 What the first releases settled, beyond the design above:
 
@@ -227,8 +227,17 @@ What the first releases settled, beyond the design above:
 - **The removals of "Later, once boards have moved on" that concern the
   board were done at once** (0.7.7): its console (Nordic UART Service), MCUmgr
   over Bluetooth, and the orientation, 6D and audio services are gone from the
-  usual identity, as is the HID control channel. MyCato keeps its paired way
-  for firmware before 0.7.3 only.
+  usual identity, as is the HID control channel.
+- **MyCato's paired way, and its USB console, went too** (web app 0.10.15),
+  sooner than first decided. MyCato now reaches a Cato one way, Control:
+  Connect's chooser is filtered to the Control service, and nothing else is
+  ever connected to. Over USB it only writes firmware onto the update drive
+  (`AULI-UPDAT` or `XIAO-SENSE`), the user double-tapping the white button
+  for update mode; `AULI_CATO` or any other drive gets a reminder to
+  double-tap. A Cato on older firmware is upgraded that way. One reason: a
+  USB console opened beside the Control link could read the board's name
+  wrongly (another program on the same port took part of it), and the Control
+  link was then let go as another board's.
 - **Operating systems try to pair with the Control identity.** Windows and
   macOS ask to pair a few seconds after connecting, most likely because they
   see the mouse service there: the GATT database is one for both identities,
@@ -248,7 +257,7 @@ What the first releases settled, beyond the design above:
 1. **Name:** "Cato_xxxx CC", the Cato's name followed by " CC".
 2. **Blink check at key setup:** yes: four colours from blue, green, red and yellow, each 1 s on and 400 ms off, a 2 s pause, repeating until the setup ends; confirmed by eye in MyCato.
 3. **MyCato keys per Cato:** 8.
-4. **When the paired way goes from MyCato:** when the catalog's stable firmware has the Control channel.
+4. **When the paired way goes from MyCato:** at once (web app 0.10.15), with the USB console: Control is MyCato's only connection, USB only the update drive.
 5. **The usual identity's console, MCUmgr, orientation, audio and 6D services:** dropped (firmware 0.7.7).
 6. **Connections:** six: four devices, one MyCato, and a second taking over.
 7. **A second MyCato:** takes over, by its user's say-so.

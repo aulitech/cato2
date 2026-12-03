@@ -1,173 +1,13 @@
 // SPDX-License-Identifier: MIT
 //
-// The ways MyCato reaches a Cato, best first:
-//
-// - UsbConsole: the Cato's console on its USB port (Web Serial). The shell
-//   only: every command the tabs run, and the console itself.
-// - ControlLink: the Cato's Control identity over Bluetooth (firmware 0.7.3
-//   and later, src/control.c): the shell, MCUmgr (upgrades, files), the
-//   orientation stream, the battery, the 6D position and the microphone,
-//   with a key of its own and every frame sealed. Nothing pairs with it.
-//
-// For firmware without the Control identity, app.js keeps its paired
-// Bluetooth way. app.js uses each for what it carries.
+// The one way MyCato reaches a Cato: ControlLink, the Cato's Control identity
+// over Bluetooth (firmware 0.7.3 and later, src/control.c). It carries the
+// shell, MCUmgr (upgrades, files), the orientation stream, the battery, the
+// 6D position and the microphone, with a key of its own and every frame
+// sealed. Nothing pairs with it. Over USB, MyCato only writes firmware onto
+// the drive of a Cato in update mode (usb.js).
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
-
-export const SERIAL_SUPPORTED = "serial" in navigator;
-
-// ------------------------------------------------------------ USB console ---
-
-const ZEPHYR_VID = 0x2fe3; // this firmware's USB console (usb.js has the same)
-export const CONSOLE_FILTERS = [{ usbVendorId: ZEPHYR_VID }];
-const CLEAR_LINE = "\x15";
-const PROMPT_WAIT_MS = 1500;
-
-/** Whether a serial port may be a Cato's console. */
-export function isConsolePort(port) {
-	return port.getInfo().usbVendorId === ZEPHYR_VID;
-}
-
-/**
- * The console of a Cato on USB. open() finds its name from the shell's
- * prompt, which is the name followed by ":~$ ", and rejects if no prompt
- * comes: not a Cato, or its port taken by another program.
- */
-export class UsbConsole {
-	constructor(port) {
-		this.port = port;
-		this.name = null;
-		this.closed = false;
-		this.ondata = null; // (Uint8Array) => void
-		this.onclose = null; // () => void, when it goes by itself
-		this.writer = null;
-		this.reader = null;
-		this.reading = null;
-		this.seen = "";
-	}
-
-	async open() {
-		await this.port.open({ baudRate: 115200 });
-		try {
-			// The shell writes nothing until the terminal is ready (DTR).
-			await this.port.setSignals({ dataTerminalReady: true, requestToSend: true }).catch(() => {});
-			this.writer = this.port.writable.getWriter();
-			this.reader = this.port.readable.getReader();
-			this.reading = this.read();
-
-			// Enter draws the prompt.
-			await this.writer.write(new TextEncoder().encode(`${CLEAR_LINE}\r`));
-
-			const deadline = Date.now() + PROMPT_WAIT_MS;
-
-			while (!this.name && Date.now() < deadline && !this.closed) {
-				await sleep(50);
-				const lines = this.seen.replace(ANSI, "").split(/\r?\n/);
-				const match = /^(.*\S):~\$ ?$/.exec(lines[lines.length - 1].trimStart());
-
-				if (match) {
-					this.name = match[1];
-				}
-			}
-			if (!this.name) {
-				throw new Error("No Cato console on this port");
-			}
-			this.seen = "";
-		} catch (err) {
-			await this.close();
-			throw err;
-		}
-		return this;
-	}
-
-	async read() {
-		const decoder = new TextDecoder();
-
-		try {
-			for (;;) {
-				const { value, done } = await this.reader.read();
-
-				if (done) {
-					break;
-				}
-				if (!this.name) {
-					this.seen += decoder.decode(value, { stream: true });
-				} else {
-					this.ondata?.(value);
-				}
-			}
-		} catch {
-			// Unplugged, or the Cato restarted.
-		}
-		// Ended by itself, not by close(), which waits for this to return.
-		if (!this.closed) {
-			this.closed = true;
-			await this.release();
-			this.onclose?.();
-		}
-	}
-
-	send(bytes) {
-		if (this.closed || !this.writer) {
-			return Promise.reject(new Error("Not connected"));
-		}
-		return this.writer.write(bytes);
-	}
-
-	async close() {
-		if (this.closed) {
-			return;
-		}
-		this.closed = true;
-		await this.reader?.cancel().catch(() => {});
-		await this.reading;
-		await this.release();
-	}
-
-	async release() {
-		try {
-			this.reader?.releaseLock();
-			this.writer?.releaseLock();
-		} catch {
-			// Released already.
-		}
-		await this.port.close().catch(() => {});
-	}
-}
-
-/**
- * Opens the consoles of the Catos on USB that the page has been allowed to
- * use, except those in `skip` (ports already open). Resolves with the one
- * named `prefer` if it is there, else the first found; the rest are closed.
- */
-export async function findUsbConsole(prefer, skip = []) {
-	if (!SERIAL_SUPPORTED) {
-		return null;
-	}
-	const ports = (await navigator.serial.getPorts().catch(() => []))
-		.filter((port) => isConsolePort(port) && !skip.includes(port));
-	const found = [];
-
-	for (const port of ports) {
-		try {
-			const link = await new UsbConsole(port).open();
-
-			if (link.name === prefer) {
-				await Promise.all(found.map((other) => other.close()));
-				return link;
-			}
-			found.push(link);
-		} catch {
-			// Not a Cato's console, or in use by another program.
-		}
-	}
-	const [first, ...rest] = found;
-
-	await Promise.all(rest.map((other) => other.close()));
-	return first ?? null;
-}
-
 // ------------------------------------------------------- Control channel ---
 //
 // The board's Control identity (src/control.c, docs/control-channel.md): a
@@ -233,11 +73,6 @@ const CC_NAME = /\s+(CC|Control)$/;
 /** The name of the board a Control identity belongs to. */
 export function boardNameOf(device) {
 	return (device.name || "").replace(CC_NAME, "");
-}
-
-/** Whether a chosen Bluetooth device's name says it is a board's Control identity. */
-export function isControlIdentity(device) {
-	return CC_NAME.test(device.name || "");
 }
 
 /**

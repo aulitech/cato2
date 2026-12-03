@@ -732,21 +732,6 @@ input[type="file"] { width: 100%; }
 #usb-panel[hidden] { display: none; }
 #usb-steps { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
 #usb-steps li { margin-bottom: 6px; }
-/* The steps of a legacy Cato's upgrade, each marked as it is reached. */
-#legacy-guide { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; }
-#legacy-guide[hidden] { display: none; }
-#legacy-guide p { margin: 0; }
-#legacy-order { margin: 0; padding-left: 20px; line-height: 1.6; }
-#legacy-order li[data-state="doing"] { color: var(--warn); font-weight: 600; }
-#legacy-order li[data-state="done"] { color: var(--ok); }
-#legacy-order li[data-state="done"]::after { content: " ✓"; }
-#legacy-guide-note { font-size: 13px; }
-#usb-guide { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--muted); }
-#usb-guide li[data-state="doing"] { color: var(--text); font-weight: 600; }
-#usb-guide li[data-state="done"] { color: var(--ok); }
-#usb-guide li[data-state="done"]::after { content: " ✓"; }
-#usb-guide li[data-state="failed"] { color: var(--error); font-weight: 600; }
-#usb-guide li[data-state="failed"]::after { content: " ✗"; }
 #usb-result { margin: 0; }
 #usb-result:empty { display: none; }
 #usb-result.ok { color: var(--ok); }
@@ -912,7 +897,8 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 <p id="unsupported" hidden>
 	This browser has no Web Bluetooth. Use Chrome or Edge on a computer or
 	Android, and open the page from <code>localhost</code> or over HTTPS.
-	The firmware can still be upgraded over USB, under Upgrade.
+	The firmware can still be upgraded over USB, under Upgrade, in a browser
+	that can write to drives.
 </p>
 
 <div id="workspace">
@@ -1488,28 +1474,9 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 					<button id="revert-usb" class="danger developer-hidden" hidden>Revert over USB…</button>
 				</div>
 
-				<!-- A legacy Cato connected over Bluetooth: how to get it onto USB (app.js, legacy guide). -->
-				<div id="legacy-guide" role="region" aria-labelledby="legacy-guide-head" hidden>
-					<p id="legacy-guide-head">Do these three things <strong>in this order</strong>, and in no other:</p>
-					<ol id="legacy-order">
-						<li><strong>First,</strong> double-click the Cato's reset button: two quick presses.</li>
-						<li><strong>Then,</strong> plug the Cato into this computer with a USB cable that carries data.</li>
-						<li><strong>Last,</strong> press <strong>Find the Cato's drive</strong>, choose the drive named <strong>AULI-UPDAT</strong>, and allow access if the browser asks.</li>
-					</ol>
-					<div class="row">
-						<button id="legacy-find" class="primary">Find the Cato's drive…</button>
-					</div>
-					<p id="legacy-guide-note" class="message" aria-live="polite"></p>
-				</div>
-
 				<div id="usb-panel" hidden>
-					<ol id="usb-guide" hidden></ol>
-					<p id="usb-result" class="note"></p>
-					<div id="usb-choices" class="row" hidden>
-						<button id="usb-find-legacy" class="small" hidden>Legacy Cato</button>
-						<button id="usb-find" class="small" hidden>Board with this firmware</button>
-					</div>
-					<button id="usb-drive" class="small" hidden>Choose the board's drive…</button>
+					<p id="usb-result" class="note" aria-live="polite"></p>
+					<button id="usb-drive" class="primary" hidden>Choose the drive…</button>
 					<details id="usb-manual">
 						<summary>Do it by hand</summary>
 						<ol id="usb-steps">
@@ -1518,12 +1485,12 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 								(<code>usb-upgrade.uf2</code>).
 							</li>
 							<li>
-								Plug the board into this computer and double-tap its
-								reset button. A drive named <strong>XIAO-SENSE</strong>
-								or <strong>AULI-UPDAT</strong> appears.
+								Plug the Cato into this computer and double-tap its
+								white button (two quick presses). A drive named
+								<strong>AULI-UPDAT</strong> or <strong>XIAO-SENSE</strong> appears.
 							</li>
 							<li>
-								Copy the downloaded file onto that drive. The board
+								Copy the downloaded file onto that drive. The Cato
 								installs it and restarts by itself.
 							</li>
 						</ol>
