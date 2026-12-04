@@ -16,7 +16,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
+- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
@@ -31,7 +31,7 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 3. Pick the Cato from the browser's list. The list shows only Catos MyCato can connect to, by the name ending in **CC** (for example **Cato_F9A4 CC**); a Mac may show it without the **CC**.
 4. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**.
 
-When it is connected, the Cato's name shows at the top, with **Connected** beside it, and the Bluetooth button turns red: press it again to disconnect.
+When it is connected, the Cato's name shows at the top, with **Connected** beside it, and the Bluetooth button turns blue: press it again to disconnect.
 
 **How MyCato reaches the Cato.** By Bluetooth, through the Cato's Control channel (firmware 0.7.3 or later): MyCato's own connection, to the Cato's second identity, the one ending in **CC**. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade tab).
 
@@ -206,7 +206,7 @@ MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pic
 - Each version has its **release notes**. Press the arrows on the notes to read them larger.
 - Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the board**.
 - **Choose** makes a build the one the Upgrade buttons install, also an older version. The list then folds away, and the line above it says what you chose. **Use the latest instead** goes back to the newest standard firmware.
-- **Show preview builds** also lists work in progress, for testing. Preview builds may have problems.
+- **Show preview builds** also lists work in progress, for testing, in the Standard build only. Preview builds may have problems.
 
 Older versions that are no longer kept are listed, but cannot be chosen.
 

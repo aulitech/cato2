@@ -210,7 +210,7 @@ Steps 1 to 3 are released together: once the usual identity's services go
 (step 2), orientation, 6D and the mic have no other way than Control, and the
 battery shows only through it.
 
-## Built (firmware 0.7.3 to 0.8.1, web app 0.10.10 to 0.11.2)
+## Built (firmware 0.7.3 to 0.8.2, web app 0.10.10 to 0.11.2)
 
 What the first releases settled, beyond the design above:
 
@@ -255,6 +255,12 @@ What the first releases settled, beyond the design above:
   and Zephyr checks an attribute's encryption before anything a program could
   use to hide it per connection. The pairing is refused, and since 0.7.6 the
   connection is kept, so it does no harm.
+- **Not discoverable** (firmware 0.8.2). The Control identity's advertising
+  no longer carries the General discoverable flag, so the systems' own
+  pairing lists, which look only for discoverable devices, should leave it
+  out and show the usual identity alone; Chrome's chooser finds it by its
+  service. To check on each system: the Cato listed once in the system's
+  "add a Bluetooth device" list, and still in MyCato's chooser.
 - **The name.** Chrome on a Mac shows a device by the name it reads from the
   device after connecting, which is the same for both identities: so the
   Control identity may be listed as plain "Cato_F9A4". MyCato asks a chosen

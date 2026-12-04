@@ -190,12 +190,20 @@ button.primary {
 }
 
 button.danger { color: var(--error); }
-/* The Bluetooth button while it disconnects (or stops reconnecting): a muted red. */
-#connect.disconnect {
-	border-color: color-mix(in srgb, var(--error) 45%, var(--border));
-	background: color-mix(in srgb, var(--error) 14%, var(--panel));
-	color: color-mix(in srgb, var(--error) 80%, var(--text));
-	font-weight: 600;
+/* The Bluetooth button (app.js sets its data-state): green to connect,
+   pulsing green while connecting, blue while connected, pulsing red while
+   disconnecting. */
+#connect { border-color: var(--accent); background: var(--accent); color: var(--accent-text); --pulse: var(--accent); }
+#connect[data-state="connecting"] { animation: bt-pulse 1.2s ease-out infinite; }
+#connect[data-state="connected"] { border-color: var(--info); background: var(--info); }
+#connect[data-state="disconnecting"] { border-color: var(--error); background: var(--error); --pulse: var(--error); animation: bt-pulse 0.9s ease-out infinite; }
+@keyframes bt-pulse {
+	0% { box-shadow: 0 0 0 0 var(--pulse); opacity: 1; }
+	50% { opacity: 0.55; }
+	100% { box-shadow: 0 0 0 10px transparent; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+	#connect { animation: none !important; }
 }
 button.small { padding: 2px 8px; font-size: 12px; }
 button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: default; }
@@ -884,7 +892,7 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 	</button>
 	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the board's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
 	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>
-	<button id="connect" class="icon-button primary" aria-label="Connect" data-tip="Connect to a Cato over Bluetooth"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg></button>
+	<button id="connect" class="icon-button" data-state="idle" aria-label="Connect" data-tip="Connect to a Cato over Bluetooth"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg></button>
 	<button id="menu-button" class="icon-button" aria-label="Menu" data-tip="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
 		<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h12M3 9h12M3 13h12"/></svg>
 	</button>

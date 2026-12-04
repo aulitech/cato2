@@ -126,6 +126,7 @@ const state = {
 	legacyDrive: false,
 	busy: false, // an upgrade is running
 	expectDisconnect: false, // a Bluetooth upgrade is resetting the board
+	disconnecting: false, // the Bluetooth button shows it (showDisconnecting())
 	consoleLocked: false, // typing in the console is off (IMU card live)
 	slot: null, // where in flash the connected board's firmware runs from, once known
 	firmwareVersion: null, // [major, minor, patch] of the connected board's, from "version"
@@ -1049,6 +1050,7 @@ function stopReconnecting() {
 	state.linkWait = false;
 	state.autoLink = false;
 	rememberControl(null);
+	showDisconnecting(null);
 	setStatus("disconnected", "Disconnected");
 	updateControls();
 }
@@ -1077,12 +1079,14 @@ function unlink() {
 	state.linkWait = false;
 	rememberControl(null);
 	state.cc = null;
-	cc?.close();
+	const closing = cc?.close();
+
 	linksChanged();
+	return closing;
 }
 
 function disconnect() {
-	unlink();
+	showDisconnecting(unlink());
 	setStatus("disconnected", "Disconnected");
 	updateControls();
 }
@@ -1671,10 +1675,63 @@ function log(text, kind = "") {
  * is not put in words, nor is trying to reconnect: the Connect button says
  * the one, and an amber dot alone the other.
  */
+/**
+ * The Bluetooth button, an icon (index.html): its colour (data-state) says
+ * what is happening, its label and tip what a press does now.
+ */
+function showConnectButton() {
+	const connected = linked();
+	const connecting = !connected && (state.linkWait || ui.status.dataset.state === "connecting");
+	const look = state.disconnecting ? "disconnecting"
+		: connected ? "connected" : connecting ? "connecting" : "idle";
+	// What a press does: a reconnect can be stopped; a Connect under way
+	// (the key check among it) runs to its end.
+	const does = look === "connecting" ? (state.linkWait ? "stop" : "wait") : look;
+
+	ui.connect.dataset.state = look;
+	ui.connect.setAttribute("aria-pressed", String(connected || connecting));
+	ui.connect.setAttribute("aria-label", {
+		disconnecting: "Disconnecting",
+		connected: "Disconnect",
+		stop: "Stop reconnecting",
+		wait: "Connecting",
+		idle: "Connect",
+	}[does]);
+	ui.connect.dataset.tip = {
+		disconnecting: "Disconnecting…",
+		connected: "Connected: press to disconnect",
+		stop: "Reconnecting: press to stop",
+		wait: "Connecting…",
+		idle: "Connect to a Cato over Bluetooth",
+	}[does];
+}
+
+const DISCONNECT_SHOWN_MS = 800; // the red pulse, long enough to be seen
+const DISCONNECT_WAIT_MS = 3000; // for the link to close, at most
+let disconnectShown = 0; // the latest showing: an earlier one does not end it
+
+/** Pulses the Bluetooth button red until the link has closed, and a moment at least. */
+function showDisconnecting(closing) {
+	const mine = ++disconnectShown;
+
+	state.disconnecting = true;
+	showConnectButton();
+	Promise.all([
+		Promise.race([Promise.resolve(closing).catch(() => {}), sleep(DISCONNECT_WAIT_MS)]),
+		sleep(DISCONNECT_SHOWN_MS),
+	]).then(() => {
+		if (mine === disconnectShown) {
+			state.disconnecting = false;
+			updateControls();
+		}
+	});
+}
+
 function setStatus(kind, text) {
 	const quiet = text === "Disconnected" || text === "Reconnecting…";
 
 	ui.status.dataset.state = kind;
+	showConnectButton();
 	ui.status.textContent = quiet ? "" : text;
 	if (text === "Reconnecting…") {
 		ui.status.title = "Trying to reconnect";
@@ -1693,15 +1750,7 @@ function updateControls() {
 	// a connection or one is being won back.
 	const on = connected || state.linkWait;
 
-	// An icon (index.html): what it does now, in its label and tip.
-	const stopping = state.linkWait && !connected;
-
-	ui.connect.classList.toggle("primary", !on);
-	ui.connect.classList.toggle("disconnect", on);
-	ui.connect.setAttribute("aria-pressed", String(on));
-	ui.connect.setAttribute("aria-label", stopping ? "Stop reconnecting" : on ? "Disconnect" : "Connect");
-	ui.connect.dataset.tip = stopping ? "Stop trying to reconnect"
-		: on ? "Disconnect from the Cato" : "Connect to a Cato over Bluetooth";
+	showConnectButton();
 	ui.connect.disabled = state.busy || !BLUETOOTH;
 	// Shown only for a board connected now that can take the latest build
 	// over Bluetooth and does not have it (bleUpgradeBlocker); disabled while
@@ -1735,6 +1784,10 @@ function updateControls() {
 }
 
 ui.connect.addEventListener("click", async () => {
+	// Pulsing: a disconnect, or a Connect under way, runs to its end.
+	if (state.disconnecting || (ui.connect.dataset.state === "connecting" && !state.linkWait)) {
+		return;
+	}
 	if (linked()) {
 		disconnect();
 		return;

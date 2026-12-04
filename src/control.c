@@ -4,7 +4,8 @@
  * The Control channel: MyCato's own way to the board (docs/control-channel.md).
  *
  * The board has a second Bluetooth identity, advertised as its name followed
- * by " CC", that no device ever pairs. Windows therefore never pairs it, and
+ * by " CC", that no device ever pairs, and not discoverable, so that the
+ * systems' pairing lists leave it out. Windows therefore never pairs it, and
  * Chrome's record of it never goes stale, as it does for the usual identity
  * once Windows pairs that. One connection of the five is kept for it.
  *
@@ -1217,7 +1218,14 @@ bool control_owns(struct bt_conn *conn)
 	return id > 0 && bt_conn_get_info(conn, &info) == 0 && info.id == id;
 }
 
-static const uint8_t ad_flags[] = { BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR };
+/*
+ * Not discoverable (no General or Limited flag): the pairing lists of
+ * Windows, macOS, iOS and Android look only for discoverable devices, so
+ * they leave this identity out and show the usual one alone. Chrome's chooser
+ * finds it by its service, flags or not, and MyCato reconnects to it without
+ * scanning.
+ */
+static const uint8_t ad_flags[] = { BT_LE_AD_NO_BREDR };
 static const uint8_t service_uuid[] = { SERVICE_VAL };
 
 /* What the advertising is doing, for the "control" command (system work queue). */

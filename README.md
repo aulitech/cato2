@@ -136,7 +136,8 @@ west build -p -b xiao_ble/nrf52840/sense --sysbuild -- -DEXTRA_CONF_FILE=$PWD/va
 A build of a part left out has no shell command for it, and MyCato's tab for
 it says so. Settings of a part are kept while a build without it runs, and
 apply again when a build with it is installed. To add a build, add its
-`.conf` and an entry in `variants.json`; the workflow builds every one listed.
+`.conf` and an entry in `variants.json`; the workflow builds every one listed
+for `main` (previews build Standard only).
 
 ## First flash (USB)
 
@@ -460,7 +461,8 @@ panel uses it to draw the board turning in 3D.
 **Control channel.** MyCato reaches the board through a second Bluetooth
 identity of the board's own, advertised as its name followed by " CC", that
 nothing ever pairs (Windows can then never leave Chrome with a stale record of
-it). Two of the six connections are kept for it: the MyCato connected, and a
+it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
+iOS and Android leave it out, while MyCato's chooser finds it by its service. Two of the six connections are kept for it: the MyCato connected, and a
 second taking over from it. Bluetooth does not encrypt an unpaired link, so
 the channel does: a key set up once per browser (ECDH P-256), confirmed by comparing four colours the LED
 blinks with the same four in MyCato; then every frame of each session
@@ -1021,13 +1023,14 @@ public.
 
 The catalog of published firmware is the repository's
 [GitHub releases](https://github.com/aulitech/cato2/releases). GitHub
-Actions (`.github/workflows/firmware.yml`) builds every variant in
-`variants/variants.json` with the project's signing key:
+Actions (`.github/workflows/firmware.yml`) builds the variants in
+`variants/variants.json` with the project's signing key: every one for
+`main`, only `standard` for `preview`.
 
 | Pushed to | Release | |
 | --- | --- | --- |
-| `main` | `firmware-v<version>` | one per firmware version: the catalog's stable builds |
-| `preview` | `firmware-preview` | a prerelease, replaced on every push |
+| `main` | `firmware-v<version>` | one per firmware version, every build: the catalog's stable builds |
+| `preview` | `firmware-preview` | a prerelease, the Standard build only, replaced on every push |
 
 Each release carries, for each build, `<id>-cato.zip` (upgrade over
 Bluetooth) and `<id>-usb-upgrade.uf2` (USB), and `catalog.json`, which
