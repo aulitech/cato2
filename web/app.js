@@ -1440,8 +1440,8 @@ function showFirmwareStatus() {
 			? "To upgrade the board, " + toUsb
 			: "This browser has no Bluetooth: open the page in Chrome or Edge to upgrade the board.";
 	} else if (!running) {
-		text = "Connect to check the Cato's firmware. If the Cato won't connect over Bluetooth, its firmware " +
-			"may be older: " + (usb.DRIVE_SUPPORTED ? "press Upgrade over USB." : toUsb);
+		text = "If the Cato won't connect over Bluetooth, its firmware may be older: " +
+			(usb.DRIVE_SUPPORTED ? "press Upgrade over USB." : toUsb);
 	} else if (boardUpToDate()) {
 		text = latest.chosen ? "The board runs the chosen build." : "The board has the latest firmware.";
 		kind = "ok";

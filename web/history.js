@@ -73,6 +73,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		board: $("history-board"),
 		preview: $("history-preview"),
 		section: $("history"),
+		toggle: $("history-toggle"),
 		list: $("history-list"),
 		chosen: $("history-chosen"),
 		chosenText: $("history-chosen-text"),
@@ -450,8 +451,13 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		render();
 	});
 
+	// Opened from "Select different version" on the latest version's line.
+	ui.toggle.addEventListener("click", () => {
+		ui.section.open = !ui.section.open;
+	});
 	// The catalog is read each time the section is opened, not on every page load.
 	ui.section.addEventListener("toggle", () => {
+		ui.toggle.setAttribute("aria-expanded", String(ui.section.open));
 		if (ui.section.open) {
 			refresh();
 		}

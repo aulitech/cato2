@@ -728,7 +728,7 @@ export function initMic({ shell, enqueue }) {
 					? "To record, press the Bluetooth button to disconnect, then again to connect, and choose the board again: " +
 					  "the browser has to be allowed to use its microphone service."
 					: "This board's firmware has no microphone stream. Install a build with the " +
-					  "microphone (Upgrade tab, Other versions) to record.");
+					  "microphone (Upgrade tab, Select different version) to record.");
 			}
 		},
 

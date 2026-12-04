@@ -150,7 +150,7 @@ The Cato has a microphone. This tab records from it.
 - **Play** plays the recording from where the line is on the waveform. Press the waveform to move the line.
 - **Save…** saves the recording to your computer as a WAV sound file, and **Load…** opens one (or any sound file the browser can play). Playing, saving and loading work with no Cato connected.
 
-The microphone is on only while this tab records. If the tab says the Cato has no microphone, its firmware was built without one: install the **Standard** build under **Other versions** on the Upgrade tab.
+The microphone is on only while this tab records. If the tab says the Cato has no microphone, its firmware was built without one: install the **Standard** build with **Select different version** on the Upgrade tab.
 
 ## TV tab
 
@@ -168,7 +168,7 @@ Or, if the TV is already paired, choose it under **TV**.
 
 TVs differ in which keys they act on, which is why the brand matters. Samsung, Sony, TCL, Hisense and LG TVs with Bluetooth are supported; TCL and Hisense TVs running Roku cannot take Bluetooth remotes. Some TVs hide their on-screen keyboard while a keyboard is paired.
 
-If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build under **Other versions** on the Upgrade tab.
+If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build with **Select different version** on the Upgrade tab.
 
 ## Help tab
 
@@ -185,7 +185,7 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 ## Upgrade tab
 
-Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose under **Other versions**. Settings and paired devices are kept.
+Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
 
 **Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes about a minute, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one.
 
@@ -201,7 +201,7 @@ Installs new firmware on the Cato. The tab says whether your Cato is up to date.
 
 MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pick **AULI_CATO**, that is the everyday drive of a Cato with the first Cato firmware: it is plugged in but not in update mode, and MyCato reminds you to double-tap. Any other drive is not the Cato's. If no drive appears, try another cable; if the browser will not let you choose it, your computer may block USB drives: ask your IT department. A Cato with the first Cato firmware starts afresh after this upgrade: forget it in your computer's Bluetooth settings and pair again.
 
-**Other versions**, under the line naming the latest firmware, lists every published version, newest first:
+**Select different version**, beside the line naming the latest firmware, lists every published version, newest first:
 
 - Each version has its **release notes**. Press the arrows on the notes to read them larger.
 - Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the board**.
@@ -210,7 +210,7 @@ MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pic
 
 Older versions that are no longer kept are listed, but cannot be chosen.
 
-With Developer mode on, **Revert to the legacy firmware over USB**, at the end of **Other versions**, puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
+With Developer mode on, **Revert to the legacy firmware over USB**, at the end of the **Select different version** list, puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
 
 ## Roles tab
 
@@ -247,7 +247,7 @@ The menu button at the end of the top row opens:
 
 **The battery reads full while charging.** It reads high while on USB. Unplug it for a true reading.
 
-**A tab says the Cato has no microphone (or no TV remote).** Its firmware is a build without that part. Install the Standard build under **Other versions** on the Upgrade tab.
+**A tab says the Cato has no microphone (or no TV remote).** Its firmware is a build without that part. Install the Standard build with **Select different version** on the Upgrade tab.
 
 **The Upgrade over USB button does not show.** Use Chrome or Edge on a computer: other browsers cannot write to drives.
 

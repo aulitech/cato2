@@ -282,7 +282,7 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
    (layout.js), but for those the role in use keeps active then (roles.js)
    and one with a dot on it. */
 #tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { display: none; }
-#tabbed.offline #panels:not(:has(> .open))::before { content: "Press the Bluetooth button to scan for Cato devices"; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+#tabbed.offline #panels:not(:has(> .open))::before { content: "Press the Bluetooth button to scan for Cato devices, select Upgrade if your device isn\2019t found."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
@@ -596,8 +596,12 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .account-buttons [hidden] { display: none; }
 
 /* Other versions, on the Upgrade tab (history.js): the catalog, a release to a group. */
-#history > summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 0; }
-#history[open] > summary { margin-bottom: 8px; }
+#history > summary { display: none; }
+#history:not([open]) { display: none; } /* no gap where it would be */
+.latest-row { gap: 4px 10px; }
+.link-button { padding: 0; border: none; background: none; color: var(--accent); font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link-button::after { content: " ▸"; text-decoration: none; display: inline-block; margin-left: 3px; transition: transform 0.12s; }
+.link-button[aria-expanded="true"]::after { transform: rotate(90deg); }
 #history > .row { margin-bottom: 8px; }
 #history-list { min-height: 1px; display: flex; flex-direction: column; gap: 10px; }
 .build-release { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
@@ -1446,12 +1450,16 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 			<div class="card-body">
 				<div>
 					<p id="firmware-status">Checking for the latest firmware…</p>
-					<p id="firmware-latest" class="note"></p>
+					<!-- The latest (or chosen) version, and beside it the way to another. -->
+					<div class="row latest-row">
+						<span id="firmware-latest" class="note"></span>
+						<button id="history-toggle" class="link-button" type="button" aria-expanded="false" aria-controls="history">Select different version</button>
+					</div>
 				</div>
 
 				<!-- The firmware catalog (history.js): another version or build to install. -->
 				<details id="history">
-					<summary>Other versions</summary>
+					<summary>Other versions</summary><!-- not shown: #history-toggle opens it -->
 					<div class="row spread" data-read>
 						<span id="history-board" class="note"></span>
 						<label><input id="history-preview" type="checkbox"> Show preview builds</label>

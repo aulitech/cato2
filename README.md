@@ -33,7 +33,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
 - **TV remote** – the board pairs with a TV as its Bluetooth keyboard and
   remote, and MyCato's TV tab presses any consumer control or key on it
 - **Builds** – the microphone and the TV remote are optional, and every
-  firmware version is published in a few builds; MyCato's Upgrade tab (Other versions) installs
+  firmware version is published in a few builds; MyCato's Upgrade tab (Select different version) installs
   any of them, from the catalog kept as GitHub releases
 
 The app blinks the RGB LED and adds shell commands to set the blink rate and
@@ -804,7 +804,7 @@ the VS Code serial terminal or `screen`.
 
 MyCato's **Upgrade** tab says whether the board already has the most
 recent build of `main` (see [Published builds](#published-builds-the-catalog)), or
-the build chosen under **Other versions** on the same tab, and installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
+the build chosen with **Select different version** on the same tab, and installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new board or one that does not accept the Bluetooth upgrade. A
 board with the [earlier flash layout](#boards-with-the-earlier-layout) is
 offered the upgrade over USB only, which it needs once. **Upgrade over
@@ -817,7 +817,7 @@ are kept either way, except on a legacy Cato (below).
 ### Upgrading over Bluetooth
 
 **Upgrade over Bluetooth** sends the build to install (the latest, or the one
-chosen under Other versions) to the connected board and resets it. MCUboot swaps the new image in on that reset. The firmware
+chosen with Select different version) to the connected board and resets it. MCUboot swaps the new image in on that reset. The firmware
 confirms the image once Bluetooth is up; an image that never gets that far is
 reverted on the following reset.
 
@@ -850,7 +850,7 @@ that, a file went to the board at 14 kB/s and came back at 13 kB/s, and a
 between radio events, took 35 seconds.
 
 MyCato installs only published builds (the latest, or one chosen under
-Other versions). For your own build, copy `build/usb-upgrade.uf2` onto the
+Select different version). For your own build, copy `build/usb-upgrade.uf2` onto the
 board's update drive (see [First flash](#first-flash-usb)). (From firmware 0.7.7, MCUmgr runs only over the Control channel and USB,
 so nRF Connect Device Manager can no longer reach the board over Bluetooth.)
 The board accepts it only if it is signed with the key its bootloader has (see
@@ -872,7 +872,7 @@ board connected, the user puts it in update mode by hand, with a double-tap
 of its white (reset) button. Either way its UF2 bootloader shows a drive
 named `AULI-UPDAT` (a Cato) or `XIAO-SENSE` (a bare XIAO). **Upgrade over
 USB** says so, with **Choose the drive**; MyCato downloads the build's USB file (`usb-upgrade.uf2`, or
-`<build>-usb-upgrade.uf2` for one chosen under Other versions), writes it onto the
+`<build>-usb-upgrade.uf2` for one chosen with Select different version), writes it onto the
 drive, and watches the drive stay away for ten seconds: a board that cannot
 start what it was given comes back as the drive.
 
@@ -1044,7 +1044,7 @@ builds, and the **change history**: the commits that changed the firmware
 since the release before it (the previous preview, or the latest stable
 release), each linked. The catalog description is in them too, inside a
 `<!-- cato-catalog … -->` comment, where MyCato reads it through the GitHub
-API. MyCato's Upgrade tab (Other versions) shows the notes in a panel under each release, and
+API. MyCato's Upgrade tab (Select different version) shows the notes in a panel under each release, and
 larger in a viewer.
 
 A web page on another site may read the GitHub API, but not release
@@ -1064,9 +1064,9 @@ take it out of the catalog; edit its notes (outside the comment) at will. The
 branch keeps every prerelease and the eight newest stable releases; MyCato
 lists older ones, which cannot be chosen.
 
-**Other versions**, under the latest version on MyCato's **Upgrade** tab, shows the
+**Select different version**, beside the latest version on MyCato's **Upgrade** tab, opens the
 catalog: every release, newest first (previews when asked for), and its
-builds, marking the one the board runs. It is read each time the section is
+builds, marking the one the board runs. It is read each time the list is
 opened. Choosing one makes it what the tab installs, over Bluetooth or
 USB, instead of the latest firmware, also an earlier version. MCUboot accepts
 any build signed with the project key; settings and paired devices are kept.
@@ -1213,7 +1213,7 @@ cannot (erase the settings pages and the QSPI chip) on the first start, then
 removes itself. See [tools/recovery/README.md](tools/recovery/README.md).
 
 MyCato serves the file as `web/recovery.uf2` and, with Developer mode on,
-shows **Revert to the legacy firmware over USB** at the end of Other versions. It asks first, puts a
+shows **Revert to the legacy firmware over USB** at the end of the Select different version list. It asks first, puts a
 connected board in update mode (as Upgrade over USB does), then writes the
 file to the board's drive and checks that the board left USB mode to start
 the legacy firmware. MyCato then forgets the board, which no longer has the
