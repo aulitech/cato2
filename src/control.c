@@ -11,15 +11,13 @@
  * Bluetooth does not encrypt an identity that is never paired, so the channel
  * does its own security:
  *
- * - Key setup, once per browser: an ECDH (P-256) exchange, allowed only
- *   while new devices may pair (the Connections tab's switch), for at most
+ * - Key setup, once per browser: an ECDH (P-256) exchange, for at most
  *   KEYS_MAX browsers. Both sides derive the same long-term key, and from it
  *   a pattern of four colours, which the LED blinks (each colour 1 s on,
  *   400 ms off, a 2 s pause after the four, over and over) and MyCato shows
  *   too, for the user to see that they match. The key is kept only once MyCato has opened a
  *   session with it, which it does once the user has said they match. (The
- *   board itself cannot ask the user anything: the check is MyCato's, and the
- *   pairing switch is the board's.)
+ *   board itself cannot ask the user anything: the check is MyCato's.)
  * - Each connection: a session, its keys derived from the long-term key and a
  *   fresh random number from each side. Every frame is then encrypted and
  *   checked (AES-128-GCM, 16-byte tag), with a counter for its nonce that each
@@ -117,7 +115,8 @@ enum op {
 enum notice {
 	NOTICE_SESSION = 1,  /* [1] version, [2..17] the board's random, [18..19] the largest
 			      * frame it takes on this link (LE): encrypted from now */
-	NOTICE_UNKNOWN = 2,  /* [1] pairing allowed, [2] keys used, [3] keys kept at most */
+	NOTICE_UNKNOWN = 2,  /* [1] key setup allowed (always 1 now), [2] keys used,
+			      * [3] keys kept at most */
 	NOTICE_ENROLLED = 3, /* [1..65] the board's public key, [66..81] the key's id */
 	NOTICE_REFUSED = 4,  /* [1] why: REFUSED_* */
 	NOTICE_BUSY = 5,     /* to a second MyCato: [1...] the label of the one connected */
@@ -126,7 +125,7 @@ enum notice {
 };
 
 enum refused {
-	REFUSED_PAIRING_OFF = 1,
+	REFUSED_PAIRING_OFF = 1, /* no longer sent: key setup is always allowed */
 	REFUSED_FULL = 2,
 	REFUSED_BAD = 3,
 	REFUSED_FAILED = 4,
@@ -596,7 +595,7 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 			memcpy(ltk, cc.pending_key.ltk, LTK_LEN);
 			strcpy(label, cc.pending_key.label);
 		} else if (memcmp(&p[2], none, KEY_ID_LEN) == 0 || !key_find(&p[2], ltk, label)) {
-			const uint8_t unknown[] = { NOTICE_UNKNOWN, bonds_pairing_allowed(),
+			const uint8_t unknown[] = { NOTICE_UNKNOWN, 1,
 						    (uint8_t)keys_count(), KEYS_MAX };
 
 			notice(unknown, sizeof(unknown), true);
@@ -655,10 +654,6 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 
 		if (bt_gatt_get_mtu(conn) < MTU_MIN) {
 			refuse(REFUSED_LINK_SMALL);
-			return;
-		}
-		if (!bonds_pairing_allowed()) {
-			refuse(REFUSED_PAIRING_OFF);
 			return;
 		}
 		if (keys_count() >= KEYS_MAX) {
@@ -1600,8 +1595,7 @@ static int cmd_control(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "MyCato %s", state == ST_OPEN ? "connected, session open"
 				     : state == ST_HELLO ? "connected, no session yet"
 				     : "not connected");
-	shell_print(sh, "%d of %d keys, new keys %s", keys_count(), KEYS_MAX,
-		    bonds_pairing_allowed() ? "allowed" : "refused (pairing off)");
+	shell_print(sh, "%d of %d keys", keys_count(), KEYS_MAX);
 	return 0;
 }
 

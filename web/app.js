@@ -85,11 +85,6 @@ const ui = {
 	deviceName: $("device-name"),
 	terminal: $("terminal"),
 	clear: $("clear"),
-	slots: $("slots"),
-	refresh: $("refresh"),
-	file: $("file"),
-	fileInfo: $("file-info"),
-	upload: $("upload"),
 	firmwareBadge: $("firmware-badge"),
 	firmwareStatus: $("firmware-status"),
 	firmwareLatest: $("firmware-latest"),
@@ -98,10 +93,7 @@ const ui = {
 	revertUsb: $("revert-usb"),
 	usbPanel: $("usb-panel"),
 	usbDrive: $("usb-drive"),
-	usbManual: $("usb-manual"),
-	usbDownload: $("usb-download"),
 	usbResult: $("usb-result"),
-	firmwareAdvanced: $("firmware-advanced"),
 	upgradeProgress: $("upgrade-progress"),
 	progress: $("progress"),
 	progressText: $("progress-text"),
@@ -117,10 +109,9 @@ const state = {
 	flight: new Map(), // those sent and not yet answered, by sequence number
 	seq: 0,
 	pending: null, // { seq, resolve, reject, timer }
-	firmware: null, // a file chosen under Advanced
 	// The build the Upgrade tab installs: { info, firmware, base, download,
 	// chosen }. The published one (loadLatest()) unless another was chosen on
-	// the History tab, which gives chosen: { label } (see chooseBuild()).
+	// Other versions, which gives chosen: { label } (see chooseBuild()).
 	latest: null,
 	published: null, // the published build, to go back to
 	build: null, // { name, features } of the connected board's firmware, from "version"
@@ -369,11 +360,9 @@ const mic = initMic({ shell, enqueue });
 // firmware.yml), whose files the catalog workflow mirrors onto the "firmware"
 // branch: a release download cannot be read by a page on another site, the
 // branch can. There, firmware.json describes the newest stable standard
-// build, "the latest firmware"; the History tab (history.js) offers the rest.
+// build, "the latest firmware"; Other versions (history.js) offers the rest.
 const REPO = "aulitech/cato2";
 const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
-// Where firmware.json from before the catalog came from.
-const RELEASE_DIR = `https://github.com/${REPO}/releases/download/firmware-latest/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
 // ------------------------------------------------------- Help: reports ---
@@ -566,7 +555,6 @@ const historyTab = initHistory({
 	loadFirmware: (name, bytes) => smp.loadFirmware(name, bytes),
 	chooseBuild,
 	installing: () => state.latest?.chosen?.key ?? null,
-	openUpgrade: () => document.getElementById("tab-firmware")?.click(),
 });
 
 function termNote(text) {
@@ -762,7 +750,7 @@ function adoptCc(link) {
 		if (state.cc === link) {
 			state.cc = null;
 			if (reason === "taken") {
-				log(`${link.takenBy} took over the Cato. To have it back here, press Connect.`, "warn");
+				log(`${link.takenBy} took over the Cato. To have it back here, press the Bluetooth button.`, "warn");
 			}
 			linkLost(reason === "taken");
 		}
@@ -858,14 +846,14 @@ async function openControl(device, enrol = true) {
 	} catch (err) {
 		if (err instanceof links.Refused && enrol) {
 			const why = {
-				"pairing-off": "The Cato is not accepting new devices. On a device already connected to it, open " +
-					"the Connections tab and tick Allow new devices to pair, then press Connect.",
+				"pairing-off": "The Cato is not accepting new browsers: its firmware has pairing switched off. " +
+					"Upgrade it over USB (Upgrade tab), then press the Bluetooth button: firmware 0.8.1 and later always accept them.",
 				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
-					"in the console), then press Connect.",
+					"in the console), then press the Bluetooth button.",
 				"not-confirmed": "Nothing was kept: the patterns did not match, or no answer came.",
 				"busy": `${err.detail} is connected to the Cato, so this MyCato was not.`,
 				"busy-new": `${err.detail} is connected to the Cato. To set up this browser, close MyCato ` +
-					"there first, then press Connect.",
+					"there first, then press the Bluetooth button.",
 				"link-small": "This Bluetooth link is too small for the Control channel.",
 			}[err.reason] || err.message;
 
@@ -958,7 +946,7 @@ async function findControl(asked = false) {
 		if (err instanceof links.Refused && err.reason === "unknown") {
 			// It no longer knows this browser (a factory reset): Connect sets up a key again.
 			rememberControl(null);
-			log("The Cato no longer knows this browser: press Connect to set it up again.", "warn");
+			log("The Cato no longer knows this browser: press the Bluetooth button to set it up again.", "warn");
 		}
 		if (err instanceof links.Refused && err.reason === "busy") {
 			// Another MyCato has it: not asked again for a while, so as not to
@@ -973,7 +961,7 @@ async function findControl(asked = false) {
 $("setting-forget-cato").addEventListener("click", async () => {
 	if (!await ask("Forget the Cato in this browser?\n\nMyCato throws away its key for the Cato, and, if the " +
 		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, with the " +
-		"blink check, which needs new devices allowed to pair.", { action: "Forget", danger: true })) {
+		"blink check.", { action: "Forget", danger: true })) {
 		return;
 	}
 	const cc = state.cc;
@@ -1000,7 +988,7 @@ $("setting-forget-cato").addEventListener("click", async () => {
 		disconnect();
 	}
 	rememberControl(null);
-	$("settings-note").textContent = "Forgotten. Connect sets up a new key.";
+	$("settings-note").textContent = "Forgotten. Connecting again sets up a new key.";
 });
 
 /**
@@ -1347,33 +1335,10 @@ async function readSlots() {
 
 // ------------------------------------------------------------------ OTA ----
 
-function renderSlots(images) {
-	ui.slots.replaceChildren();
-
-	if (!images.length) {
-		const row = ui.slots.insertRow();
-
-		row.insertCell().textContent = "No images reported";
-		row.cells[0].colSpan = 4;
-		return;
-	}
-
-	for (const image of images) {
-		const row = ui.slots.insertRow();
-		const flags = ["active", "confirmed", "pending"].filter((flag) => image[flag]);
-
-		row.insertCell().textContent = image.slot === 0 ? "Running" : "Standby";
-		row.insertCell().textContent = image.version;
-		row.insertCell().textContent = image.hash ? smp.toHex(image.hash).slice(0, 16) : "–";
-		row.insertCell().textContent = flags.join(", ") || "–";
-	}
-}
-
 async function refreshSlots() {
 	const images = await readSlots();
 
 	state.images = images;
-	renderSlots(images);
 	if (state.build) {
 		historyTab.setBoard(state.build, runningImage()?.version ?? null);
 	}
@@ -1382,35 +1347,6 @@ async function refreshSlots() {
 	return images;
 }
 
-/** Makes a firmware file the one to upload; get() resolves to its bytes. */
-async function selectFirmware(name, get, source = "") {
-	state.firmware = null;
-	ui.fileInfo.textContent = "";
-	ui.fileInfo.classList.remove("error");
-
-	try {
-		state.firmware = await smp.loadFirmware(name, await get());
-		ui.fileInfo.textContent =
-			`${source}${state.firmware.name} · version ${state.firmware.version} · ` +
-			`${state.firmware.size.toLocaleString()} bytes`;
-	} catch (err) {
-		ui.fileInfo.textContent = err.message;
-		ui.fileInfo.classList.add("error");
-	}
-	updateControls();
-}
-
-async function chooseFile() {
-	const file = ui.file.files[0];
-
-	if (file) {
-		await selectFirmware(file.name, async () => new Uint8Array(await file.arrayBuffer()));
-	} else {
-		state.firmware = null;
-		ui.fileInfo.textContent = "";
-		updateControls();
-	}
-}
 
 
 async function fetchFirmwareFile(name, base = FIRMWARE_DIR) {
@@ -1438,10 +1374,6 @@ async function loadLatest() {
 			info,
 			firmware: await smp.loadFirmware(info.dfu, bytes),
 			base: FIRMWARE_DIR,
-			// The release the catalog mirror took it from; before the catalog, the rolling one.
-			download: info.release && info.usbAsset
-				? `https://github.com/${REPO}/releases/download/${info.release}/${info.usbAsset}`
-				: RELEASE_DIR + info.usb,
 			chosen: null,
 		};
 		// A build chosen meanwhile stays chosen.
@@ -1457,13 +1389,10 @@ async function loadLatest() {
 
 function setInstallBuild(build) {
 	state.latest = build;
-	if (build) {
-		ui.usbDownload.href = build.download;
-	}
 }
 
 /**
- * The History tab: install this build rather than the published one, or go
+ * Other versions: install this build rather than the published one, or go
  * back to that with null. Not while an upgrade runs.
  */
 function chooseBuild(build) {
@@ -1507,8 +1436,8 @@ function showFirmwareStatus() {
 			? "To upgrade the board, " + toUsb
 			: "This browser has no Bluetooth: open the page in Chrome or Edge to upgrade the board.";
 	} else if (!running) {
-		text = "Connect to check the Cato's firmware. A Cato that is not in Connect's list has firmware " +
-			"from before the Control channel: to upgrade it, " + toUsb;
+		text = "Connect to check the Cato's firmware. If the Cato won't connect over Bluetooth, its firmware " +
+			"may be older: " + (usb.DRIVE_SUPPORTED ? "press Upgrade over USB." : toUsb);
 	} else if (boardUpToDate()) {
 		text = latest.chosen ? "The board runs the chosen build." : "The board has the latest firmware.";
 		kind = "ok";
@@ -1764,14 +1693,16 @@ function updateControls() {
 	// a connection or one is being won back.
 	const on = connected || state.linkWait;
 
-	ui.connect.textContent = on ? "Disconnect" : "Connect";
+	// An icon (index.html): what it does now, in its label and tip.
+	const stopping = state.linkWait && !connected;
+
 	ui.connect.classList.toggle("primary", !on);
 	ui.connect.classList.toggle("disconnect", on);
 	ui.connect.setAttribute("aria-pressed", String(on));
-	ui.connect.title = state.linkWait && !connected ? "Stop trying to reconnect" : "";
+	ui.connect.setAttribute("aria-label", stopping ? "Stop reconnecting" : on ? "Disconnect" : "Connect");
+	ui.connect.dataset.tip = stopping ? "Stop trying to reconnect"
+		: on ? "Disconnect from the Cato" : "Connect to a Cato over Bluetooth";
 	ui.connect.disabled = state.busy || !BLUETOOTH;
-	ui.refresh.disabled = !smpConnected || state.busy;
-	ui.file.disabled = state.busy;
 	// Shown only for a board connected now that can take the latest build
 	// over Bluetooth and does not have it (bleUpgradeBlocker); disabled while
 	// anything is under way.
@@ -1785,7 +1716,6 @@ function updateControls() {
 	// firmware cannot be), or one in update mode is plugged in.
 	ui.upgradeUsb.classList.toggle("primary", !connected || Boolean(state.usbMode));
 
-	ui.upload.disabled = !smpConnected || state.busy || !state.firmware;
 	ui.upgradeBle.disabled = state.busy || Boolean(bleBlocker);
 	// Writing a build for the earlier layout over a board that has moved on
 	// leaves it unable to start, until a current build is written by USB.
@@ -1825,11 +1755,6 @@ ui.connect.addEventListener("click", async () => {
 	}
 });
 
-ui.refresh.addEventListener("click", () => {
-	refreshSlots().catch((err) => log(`Could not read image list: ${err.message}`, "error"));
-});
-ui.file.addEventListener("change", chooseFile);
-ui.upload.addEventListener("click", () => upgrade(state.firmware));
 ui.upgradeBle.addEventListener("click", () => {
 	// Things may have changed since the button was last brought up to date.
 	if (state.busy || bleUpgradeBlocker()) {
@@ -1851,6 +1776,9 @@ ui.upgradeBle.addEventListener("click", () => {
 // either way the user is reminded to double-tap.
 
 const DOUBLE_TAP_WAIT_MS = 120000; // for the double-tap, and the drive appearing
+const PLUG_WAIT_MS = 120000; // for the USB cable, before MyCato puts the Cato in update mode
+const PLUG_RETRY_MS = 2000;
+const RESET_GONE_MS = 6000; // for the Control link to go once the Cato restarts
 const DRIVE_POLL_MS = 500;
 const STARTED_CHECK_MS = 10000; // watching that the new firmware stays up
 
@@ -1933,7 +1861,110 @@ function usbRelease(attempt) {
 	}
 }
 
-/** Upgrade over USB pressed: the drive if it is there, else the double-tap asked for. */
+// What the drive is for, once it appears: set by the press that started it,
+// and used by the watch and by Choose the drive.
+let usbJob = "upgrade"; // or "revert"
+
+/** Writes the job's file onto the update drive. */
+function useDrive(drive) {
+	return usbJob === "revert" ? revertOnDrive(drive) : installFromDrive(drive);
+}
+
+/**
+ * Over Control, has the Cato restart in update mode (its "bootloader"
+ * command). Resolves "reset" once its link has gone, "unplugged" if it has no
+ * USB power (firmware 0.8.1 and later refuse then: its drive could not appear,
+ * and it would wait without Bluetooth), or "failed".
+ */
+async function askUpdateMode() {
+	const link = state.cc;
+
+	if (!link) {
+		return "failed";
+	}
+	try {
+		await shell.run("bootloader", { quiet: true, timeout: 3000 });
+	} catch (err) {
+		if (err instanceof ShellError) {
+			return /plugged into USB/i.test(err.message) ? "unplugged" : "failed";
+		}
+		// No prompt came back: the Cato restarted before it could send one.
+	}
+
+	const deadline = Date.now() + RESET_GONE_MS;
+
+	while (state.cc === link && Date.now() < deadline) {
+		await sleep(100);
+	}
+	return state.cc === link ? "failed" : "reset";
+}
+
+/**
+ * Puts the connected Cato into update mode, waiting for its USB cable if it
+ * has none. Busy throughout. Resolves true once it has restarted in update
+ * mode; false if it did not (the result says why), or the press was overtaken.
+ */
+async function enterUpdateMode(attempt) {
+	const deadline = Date.now() + PLUG_WAIT_MS;
+	let asked = false;
+
+	showUsbResult("Putting the Cato into update mode…");
+	for (;;) {
+		const outcome = await askUpdateMode();
+
+		if (attempt !== usbAttempt) {
+			return false;
+		}
+		if (outcome === "reset") {
+			setStatus("connecting", "Cato in update mode");
+			return true;
+		}
+		if (outcome === "failed" || !linked()) {
+			showUsbResult(`Could not put the Cato into update mode. ${doubleTapText()}`, "error");
+			return false;
+		}
+		if (Date.now() >= deadline) {
+			showUsbResult("The Cato is still not plugged into USB. Plug it into this computer with a USB " +
+				      `cable that carries data, then press ${usbJob === "revert" ? "Revert to the legacy firmware" : "Upgrade"} ` +
+				      "over USB again.", "error");
+			return false;
+		}
+		if (!asked) {
+			asked = true;
+			showUsbResult("Plug the Cato into this computer with a USB cable that carries data. MyCato " +
+				      "carries on by itself once it is plugged in.");
+		}
+		await sleep(PLUG_RETRY_MS);
+		if (attempt !== usbAttempt || !linked()) {
+			return false;
+		}
+	}
+}
+
+/**
+ * The Cato connected over Control: into update mode, then the job done on its
+ * drive as soon as it appears (Choose the drive, the first time on this
+ * computer, for the browser to allow it). Resolves false if it was not put
+ * into update mode.
+ */
+async function updateModeThenDrive(drives, attempt) {
+	ui.usbDrive.hidden = true;
+	if (!await enterUpdateMode(attempt)) {
+		return false;
+	}
+	ui.usbDrive.hidden = false;
+	showUsbResult("The Cato has restarted in update mode. " + (drives.length
+		? "MyCato carries on by itself when its drive appears."
+		: `When a drive named ${usb.DRIVE_NAMES} appears, press Choose the drive and pick it, and allow ` +
+		  "access if the browser asks. MyCato remembers it, so next time it carries on by itself."));
+	await waitForUpdateDrive(drives, true);
+	return true;
+}
+
+/**
+ * Upgrade over USB pressed: the drive if it is there; else the connected Cato
+ * put into update mode; else the double-tap asked for.
+ */
 async function upgradeOverUsb() {
 	if (!usbOffered() || state.busy) {
 		updateControls();
@@ -1943,6 +1974,7 @@ async function upgradeOverUsb() {
 	ui.usbDrive.hidden = true;
 	ui.log.replaceChildren();
 	sawLegacyDrive = false;
+	usbJob = "upgrade";
 	usbBusy(true);
 
 	const mine = usbAttempt;
@@ -1956,10 +1988,21 @@ async function upgradeOverUsb() {
 			await installFromDrive(mounted);
 			return;
 		}
+		// Not put into update mode: its message stays, and the double-tap is watched for.
+		let entryFailed = false;
+
+		if (linked()) {
+			if (await updateModeThenDrive(drives, mine) || mine !== usbAttempt) {
+				return;
+			}
+			entryFailed = true;
+		}
 		ui.usbDrive.hidden = false;
-		showUsbResult(`${doubleTapText()} ` + (drives.length
-			? "MyCato carries on by itself when it appears."
-			: "Then press Choose the drive and pick it, and allow access if the browser asks."));
+		if (!entryFailed) {
+			showUsbResult(`${doubleTapText()} ` + (drives.length
+				? "MyCato carries on by itself when it appears."
+				: "Then press Choose the drive and pick it, and allow access if the browser asks."));
+		}
 		await waitForUpdateDrive(drives);
 	} catch (err) {
 		ui.usbDrive.hidden = false;
@@ -1976,7 +2019,7 @@ async function upgradeOverUsb() {
  * double-tapped. Not busy meanwhile, so that the drive can be chosen by hand,
  * which ends the watch.
  */
-async function waitForUpdateDrive(drives) {
+async function waitForUpdateDrive(drives, entered = false) {
 	usbBusy(false);
 
 	const attempt = usbAttempt;
@@ -1991,7 +2034,7 @@ async function waitForUpdateDrive(drives) {
 		}
 		if (drive) {
 			usbResume();
-			await installFromDrive(drive);
+			await useDrive(drive);
 			return;
 		}
 		if (!reminded && await usb.legacyOnUsb()) {
@@ -2000,6 +2043,11 @@ async function waitForUpdateDrive(drives) {
 			showUsbResult(legacyDriveText(), "error");
 		}
 		await sleep(DRIVE_POLL_MS);
+	}
+	if (entered && attempt === usbAttempt) {
+		showUsbResult(`No drive named ${usb.DRIVE_NAMES} appeared. Check that the Cato is plugged into this ` +
+			      "computer with a USB cable that carries data, then press Choose the drive. To leave update " +
+			      "mode instead, press the Cato's white button once.", "error");
 	}
 }
 
@@ -2027,7 +2075,7 @@ async function chooseUpdateDrive() {
 			return;
 		}
 		if (picked.kind === "bootloader") {
-			await installFromDrive(picked.drive);
+			await useDrive(picked.drive);
 		} else if (picked.kind === "legacy") {
 			sawLegacyDrive = true;
 			showUsbResult(legacyDriveText(), "error");
@@ -2036,8 +2084,8 @@ async function chooseUpdateDrive() {
 		}
 	} catch (err) {
 		ui.usbDrive.hidden = false;
-		showUsbResult(`Could not install the firmware (${err.message}). Press Choose the drive to try again.`,
-			      "error");
+		showUsbResult(`Could not ${usbJob === "revert" ? "revert" : "install the firmware"} (${err.message}). ` +
+			      "Press Choose the drive to try again.", "error");
 	} finally {
 		usbRelease(mine);
 		checkUsbMode();
@@ -2078,7 +2126,8 @@ async function installFromDrive(drive) {
 			return;
 		}
 		showUsbResult(`Firmware ${build.info.version} is installed and the Cato has started it.` +
-			(linked() ? "" : " Press Connect and choose the Cato in the list.") +
+			(linked() ? "" : state.linkWait ? " MyCato reconnects to it by itself."
+				: " Press the Bluetooth button and choose the Cato in the list.") +
 			(sawLegacyDrive ? " It had the first Cato firmware, so it starts afresh: it is called Cato_ and " +
 				"four characters, has default settings, and is paired with nothing. Remove its old name in " +
 				"this computer's Bluetooth settings." : ""), "ok");
@@ -2097,11 +2146,64 @@ ui.usbDrive.addEventListener("click", chooseUpdateDrive);
 // The way back to a legacy Cato: recovery.uf2 (built by tools/recovery, served
 // with the page) puts back the legacy firmware and its flash layout, and on
 // the board's next start wipes its settings, paired devices and files. Only
-// with Developer mode on, onto a Cato already in update mode.
+// with Developer mode on; a Cato connected is put into update mode first.
 
 const RECOVERY_FILE = "recovery.uf2";
 const RECOVERY_VERSION = "1.0.1";
 
+/**
+ * Writes recovery.uf2 onto the update drive, then checks that the board
+ * started it. Throws if it could not be downloaded or written.
+ */
+async function revertOnDrive(drive) {
+	ui.usbDrive.hidden = true;
+	showUsbResult(`Downloading the legacy firmware ${RECOVERY_VERSION}…`);
+
+	const response = await fetch(RECOVERY_FILE, { cache: "no-cache" });
+
+	if (!response.ok) {
+		throw new Error(`${RECOVERY_FILE} could not be downloaded (${response.status})`);
+	}
+
+	const bytes = new Uint8Array(await response.arrayBuffer());
+
+	if (!usb.isUf2(bytes)) {
+		throw new Error(`${RECOVERY_FILE} is not a firmware file`);
+	}
+
+	showUsbResult("Reverting. Leave the board plugged in.");
+	ui.upgradeProgress.hidden = false;
+	try {
+		const taken = await usb.installOnDrive(drive, RECOVERY_FILE, bytes,
+			(fraction) => setProgress(fraction, `${Math.round(fraction * 100)} %`));
+
+		if (!taken) {
+			ui.usbDrive.hidden = false;
+			showUsbResult("The board did not take the file. Press Choose the drive to try again.", "error");
+			return;
+		}
+		setProgress(1, "Written");
+		showUsbResult("Written. The board is wiping itself, its red LED lit, and restarting…");
+		if (!await usb.driveStaysGone(drive, STARTED_CHECK_MS)) {
+			ui.usbDrive.hidden = false;
+			showUsbResult("The board went back to update mode instead of starting the legacy " +
+				      "firmware. Press Choose the drive to try again.", "error");
+			return;
+		}
+		// It no longer has the Control channel: nothing to reconnect to.
+		await forgetDevice();
+		showUsbResult(`Reverted: the board runs the legacy Cato firmware ${RECOVERY_VERSION} ` +
+			      "with nothing kept from before, and its drive is AULI_CATO again. Remove it " +
+			      "in this computer's Bluetooth settings, then pair again.", "ok");
+	} finally {
+		ui.upgradeProgress.hidden = true;
+	}
+}
+
+/**
+ * Revert over USB pressed: the drive if it is there; else the connected Cato
+ * put into update mode; else the drive chosen, the Cato already in update mode.
+ */
 async function revertOverUsb() {
 	if (!usbOffered() || state.busy) {
 		updateControls();
@@ -2121,14 +2223,22 @@ async function revertOverUsb() {
 	ui.usbPanel.hidden = false;
 	ui.usbDrive.hidden = true;
 	ui.log.replaceChildren();
+	// Its progress shows below Other versions, by the Upgrade buttons.
+	ui.usbPanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+	usbJob = "revert";
 	usbBusy(true);
 
 	const mine = usbAttempt;
 
 	try {
-		// The drive first, while the press on Revert still counts for the browser.
-		let drive = await usb.mountedDrive(await usableDrives(true));
+		// The drives first, while the press on Revert still counts for the browser.
+		const drives = await usableDrives(true);
+		let drive = await usb.mountedDrive(drives);
 
+		if (!drive && linked()) {
+			await updateModeThenDrive(drives, mine);
+			return;
+		}
 		if (!drive) {
 			showUsbResult(`Choose the Cato's drive, named ${usb.DRIVE_NAMES}…`);
 
@@ -2141,48 +2251,13 @@ async function revertOverUsb() {
 			}
 			drive = picked.drive;
 		}
-
-		showUsbResult(`Downloading the legacy firmware ${RECOVERY_VERSION}…`);
-
-		const response = await fetch(RECOVERY_FILE, { cache: "no-cache" });
-
-		if (!response.ok) {
-			throw new Error(`${RECOVERY_FILE} could not be downloaded (${response.status})`);
-		}
-
-		const bytes = new Uint8Array(await response.arrayBuffer());
-
-		if (!usb.isUf2(bytes)) {
-			throw new Error(`${RECOVERY_FILE} is not a firmware file`);
-		}
-
-		showUsbResult("Reverting. Leave the board plugged in.");
-		ui.upgradeProgress.hidden = false;
-
-		const taken = await usb.installOnDrive(drive, RECOVERY_FILE, bytes,
-			(fraction) => setProgress(fraction, `${Math.round(fraction * 100)} %`));
-
-		if (!taken) {
-			showUsbResult("The board did not take the file. Press Revert over USB to try again.", "error");
-			return;
-		}
-		setProgress(1, "Written");
-		showUsbResult("Written. The board is wiping itself, its red LED lit, and restarting…");
-		if (!await usb.driveStaysGone(drive, STARTED_CHECK_MS)) {
-			showUsbResult("The board went back to update mode instead of starting the legacy " +
-				      "firmware. Press Revert over USB to try again.", "error");
-			return;
-		}
-		showUsbResult(`Reverted: the board runs the legacy Cato firmware ${RECOVERY_VERSION} ` +
-			      "with nothing kept from before, and its drive is AULI_CATO again. Remove it " +
-			      "in this computer's Bluetooth settings, then pair again.", "ok");
+		await revertOnDrive(drive);
 	} catch (err) {
 		showUsbResult(err.name === "AbortError"
 			? "Nothing was chosen: the board was not changed."
 			: `Could not revert (${err.message}). The board was not changed if it is still ` +
 			  "in update mode.", "error");
 	} finally {
-		ui.upgradeProgress.hidden = true;
 		usbRelease(mine);
 	}
 }
@@ -2275,11 +2350,6 @@ if (!BLUETOOTH) {
 	document.body.classList.add("no-bluetooth");
 	ui.upgradeUsb.classList.add("primary");
 	ui.upgradeUsb.hidden = !usbOffered();
-	// Nor, without Bluetooth, is there usually any way to reach USB devices.
-	if (!usb.DRIVE_SUPPORTED && document.body.classList.contains("developer")) {
-		ui.usbPanel.hidden = false;
-		ui.usbManual.open = true;
-	}
 } else {
 	updateControls();
 }

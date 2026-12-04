@@ -13,7 +13,8 @@ const MIN_SIZE = 160;
 const $ = (id) => document.getElementById(id);
 
 // Tabs that were renamed: a remembered order or tab follows the new name.
-const RENAMED = { builds: "history" };
+// History went into Upgrade, as Other versions.
+const RENAMED = { builds: "firmware", history: "firmware" };
 
 function load() {
 	let layout;
@@ -24,7 +25,7 @@ function load() {
 		return {};
 	}
 	if (Array.isArray(layout.order)) {
-		layout.order = layout.order.map((name) => RENAMED[name] || name);
+		layout.order = [...new Set(layout.order.map((name) => RENAMED[name] || name))];
 	}
 	if (RENAMED[layout.tab]) {
 		layout.tab = RENAMED[layout.tab];
@@ -100,7 +101,7 @@ function initTabs(layout, persist) {
 		persist();
 	}
 
-	// With no board connected the tabs are dimmed and none of them is chosen
+	// With no board connected the tabs are hidden and none of them is chosen
 	// (the "offline" class), but for those the role in use keeps active then.
 	// The tab that was showing comes back with the board.
 

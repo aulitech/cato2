@@ -18,7 +18,7 @@
  *
  * A usage is a name ("volup", "home", see hid.c) or a number up to 0x3ff.
  *
- * Pairing: "tv pair" lets a device pair even with "bonds pairing off", puts
+ * Pairing: "tv pair" puts
  * the board's HID service and appearance (keyboard) in its advertising, where
  * TVs that do not ask for more look, and closes when the first device pairs,
  * which becomes the TV, or when its time is up. In the TV, open the Bluetooth

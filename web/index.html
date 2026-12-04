@@ -190,7 +190,7 @@ button.primary {
 }
 
 button.danger { color: var(--error); }
-/* The Connect button while it reads Disconnect: a muted red. */
+/* The Bluetooth button while it disconnects (or stops reconnecting): a muted red. */
 #connect.disconnect {
 	border-color: color-mix(in srgb, var(--error) 45%, var(--border));
 	background: color-mix(in srgb, var(--error) 14%, var(--panel));
@@ -270,11 +270,11 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
 	background: var(--warn);
 	vertical-align: middle;
 }
-/* With no board connected the tabs are dimmed and cannot be chosen
+/* With no board connected the tabs are hidden and cannot be chosen
    (layout.js), but for those the role in use keeps active then (roles.js)
    and one with a dot on it. */
-#tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { opacity: 0.5; pointer-events: none; }
-#tabbed.offline #panels:not(:has(> .open))::before { content: "Press Connect to scan for Cato devices"; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+#tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { display: none; }
+#tabbed.offline #panels:not(:has(> .open))::before { content: "Press the Bluetooth button to scan for Cato devices"; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
@@ -587,7 +587,10 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .account-buttons { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .account-buttons [hidden] { display: none; }
 
-/* History tab (history.js): the catalog, a release to a group. */
+/* Other versions, on the Upgrade tab (history.js): the catalog, a release to a group. */
+#history > summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 0; }
+#history[open] > summary { margin-bottom: 8px; }
+#history > .row { margin-bottom: 8px; }
 #history-list { min-height: 1px; display: flex; flex-direction: column; gap: 10px; }
 .build-release { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .build-release:last-child { border-bottom: none; }
@@ -647,7 +650,13 @@ body:not(.developer) .developer-hidden { display: none; }
    and the console left out. */
 #tabs [role="tab"][hidden] { display: none; }
 .card[data-access="none"] { display: none !important; }
-.card[data-access="read"] .card-head h2::after { content: " · read only"; font-weight: 400; color: var(--muted); }
+/* The tab names the section, so its heading is not shown again inside it
+   (layout.js reads it for the tab). The head stays for what else it holds (a
+   state, a Refresh button), and goes when that is nothing. */
+#panels > .card > .card-head > h2 { display: none; }
+#panels > .card > .card-head:not(:has(> :not(h2, [hidden], :empty))) { display: none; }
+.card[data-access="read"] > .card-head::before { content: "Read only"; margin-right: auto; font-size: 12px; color: var(--muted); }
+#panels > .card[data-access="read"] > .card-head { display: flex; }
 .card [inert], #orientation-zero[inert] { opacity: 0.5; }
 /* No board connected (app.js): the console and its button are dimmed. */
 body.no-board #console, body.no-board #console-toggle { opacity: 0.5; }
@@ -730,17 +739,11 @@ input[type="file"] { width: 100%; }
 #firmware-status.update { color: var(--warn); }
 #usb-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 #usb-panel[hidden] { display: none; }
-#usb-steps { margin: 6px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
-#usb-steps li { margin-bottom: 6px; }
 #usb-result { margin: 0; }
 #usb-result:empty { display: none; }
 #usb-result.ok { color: var(--ok); }
 #usb-result.error { color: var(--error); }
-#usb-steps a { color: var(--accent); font-weight: 600; }
-#usb-manual summary, #firmware-advanced summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 #log:empty { display: none; }
-#file-info { margin: 6px 0 0; font-size: 12px; color: var(--muted); min-height: 1.45em; }
-#file-info.error { color: var(--error); }
 progress { width: 100%; height: 8px; }
 #progress-text { font-size: 12px; color: var(--muted); min-height: 1.45em; }
 #log { margin: 0; padding: 0; list-style: none; font-size: 12px; }
@@ -881,7 +884,7 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 	</button>
 	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the board's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
 	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>
-	<button id="connect" class="primary">Connect</button>
+	<button id="connect" class="icon-button primary" aria-label="Connect" data-tip="Connect to a Cato over Bluetooth"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg></button>
 	<button id="menu-button" class="icon-button" aria-label="Menu" data-tip="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
 		<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h12M3 9h12M3 13h12"/></svg>
 	</button>
@@ -1050,13 +1053,12 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 					</tbody>
 				</table>
 				<div class="row spread">
-					<label><input id="bonds-pairing" type="checkbox" disabled>
-						Allow new devices to pair</label>
+					<span class="note">New devices may always pair; up to four are connected at once.</span>
 					<button id="bonds-remove-all" class="small danger" disabled>Remove all</button>
 				</div>
 				<div id="cc-keys" hidden>
 					<h3 class="card-subhead">MyCato <span id="cc-keys-summary" class="note"></span></h3>
-					<p class="note">Browsers that reach the Cato through its Control identity, each with a key of its own. New ones are let in only while new devices may pair.</p>
+					<p class="note">Browsers that reach the Cato through its Control identity, each with a key of its own. The blink check lets in a new one.</p>
 					<table>
 						<tbody id="cc-keys-list"></tbody>
 					</table>
@@ -1336,34 +1338,6 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 			</div>
 		</section>
 
-		<section class="card" data-card="history">
-			<div class="card-head">
-				<h2>History</h2>
-				<span id="history-board" class="note"></span>
-			</div>
-			<div class="card-body">
-				<div class="row spread" data-read>
-					<label><input id="history-preview" type="checkbox"> Show preview builds</label>
-					<button id="history-refresh" class="small">Refresh</button>
-				</div>
-				<div id="history-chosen" class="row spread" hidden>
-					<span id="history-chosen-text" class="grow"></span>
-					<button id="history-to-upgrade" class="primary">Install on the Upgrade tab</button>
-					<button id="history-unchoose" class="small">Use the latest instead</button>
-				</div>
-				<div id="history-list" data-read></div>
-				<p class="note">
-					Every firmware version is published in a few builds that leave out parts
-					some boards do without: Remote has no microphone, Core neither microphone nor
-					TV remote. Choose one here, then install it on the Upgrade tab, over
-					Bluetooth or USB, as you would the latest firmware. Settings and paired
-					devices are kept, also going back to an earlier version. Preview builds come
-					from work in progress.
-				</p>
-				<p id="history-message" class="message"></p>
-			</div>
-		</section>
-
 		<section class="card" data-card="help">
 			<div class="card-head">
 				<h2>Help</h2>
@@ -1467,34 +1441,33 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 					<p id="firmware-latest" class="note"></p>
 				</div>
 
+				<!-- The firmware catalog (history.js): another version or build to install. -->
+				<details id="history">
+					<summary>Other versions</summary>
+					<div class="row spread" data-read>
+						<span id="history-board" class="note"></span>
+						<label><input id="history-preview" type="checkbox"> Show preview builds</label>
+					</div>
+					<div id="history-chosen" class="row spread" hidden>
+						<span id="history-chosen-text" class="grow"></span>
+						<button id="history-unchoose" class="small">Use the latest instead</button>
+					</div>
+					<div id="history-list" data-read></div>
+					<p id="history-message" class="message"></p>
+					<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
+					<div class="row developer-hidden">
+						<button id="revert-usb" class="danger small" hidden>Revert to the legacy firmware over USB…</button>
+					</div>
+				</details>
+
 				<div class="row">
 					<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
 					<button id="upgrade-usb" disabled>Upgrade over USB…</button>
-					<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
-					<button id="revert-usb" class="danger developer-hidden" hidden>Revert over USB…</button>
 				</div>
 
 				<div id="usb-panel" hidden>
 					<p id="usb-result" class="note" aria-live="polite"></p>
 					<button id="usb-drive" class="primary" hidden>Choose the drive…</button>
-					<details id="usb-manual">
-						<summary>Do it by hand</summary>
-						<ol id="usb-steps">
-							<li>
-								<a id="usb-download" download>Download the firmware file</a>
-								(<code>usb-upgrade.uf2</code>).
-							</li>
-							<li>
-								Plug the Cato into this computer and double-tap its
-								white button (two quick presses). A drive named
-								<strong>AULI-UPDAT</strong> or <strong>XIAO-SENSE</strong> appears.
-							</li>
-							<li>
-								Copy the downloaded file onto that drive. The Cato
-								installs it and restarts by itself.
-							</li>
-						</ol>
-					</details>
 				</div>
 
 				<div id="upgrade-progress" hidden>
@@ -1504,40 +1477,7 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 
 				<ul id="log"></ul>
 
-				<p class="note">
-					Settings and paired devices are kept.
-					<span class="ble-only">Over Bluetooth, a build that does not start
-					up correctly is undone automatically.</span>
-				</p>
-
-				<details id="firmware-advanced" class="ble-only developer-hidden">
-					<summary>Advanced</summary>
-					<div class="card-body">
-						<div>
-							<p class="note">
-								Install your own build over Bluetooth
-								(<code>build/cato.zip</code> or a <code>zephyr.signed.bin</code>):
-							</p>
-							<input id="file" type="file" accept=".zip,.bin">
-							<p id="file-info"></p>
-							<button id="upload" disabled>Install this file</button>
-						</div>
-						<div>
-							<div class="row">
-								<span class="note">Images on the board</span>
-								<button id="refresh" data-read class="small" disabled>Refresh</button>
-							</div>
-							<table>
-								<thead>
-									<tr><th>Slot</th><th>Version</th><th>Hash</th><th>State</th></tr>
-								</thead>
-								<tbody id="slots">
-									<tr><td colspan="4">Connect to see the board's images.</td></tr>
-								</tbody>
-							</table>
-						</div>
-					</div>
-				</details>
+				<p class="note">Settings and paired devices are kept.</p>
 			</div>
 		</section>
 		<section class="card" data-card="roles">
@@ -1564,7 +1504,7 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 						<label for="role-console">Console</label>
 						<input id="role-console" type="checkbox">
 					</div>
-					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is dimmed and cannot be opened while no board is connected: untick that for Upgrade to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the board.</p>
+					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is hidden while no board is connected: untick that for Upgrade to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the board.</p>
 					<div class="row">
 						<button id="role-save" class="primary" type="submit">Add role</button>
 						<button id="role-cancel" type="button" hidden>Cancel</button>
@@ -1678,7 +1618,7 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Advanced on the Upgrade tab (installing your own build, the board's images), and adds the Roles tab.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB on the Upgrade tab, and adds the Roles tab.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>
@@ -1763,7 +1703,7 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 	<pre id="help-preview-body"></pre>
 </dialog>
 
-<!-- Release notes, larger (History tab, history.js). -->
+<!-- Release notes, larger (Other versions, history.js). -->
 <dialog id="notes-viewer" class="page notes-viewer" aria-labelledby="notes-viewer-title">
 	<div class="page-head"><h2 id="notes-viewer-title">Release notes</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div id="notes-viewer-body" class="build-notes-body" tabindex="0"></div>

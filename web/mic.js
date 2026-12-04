@@ -725,10 +725,10 @@ export function initMic({ shell, enqueue }) {
 					return;
 				}
 				message(err.name === "SecurityError"
-					? "To record, press Disconnect, then Connect and choose the board again: " +
+					? "To record, press the Bluetooth button to disconnect, then again to connect, and choose the board again: " +
 					  "the browser has to be allowed to use its microphone service."
 					: "This board's firmware has no microphone stream. Install a build with the " +
-					  "microphone (History tab) to record.");
+					  "microphone (Upgrade tab, Other versions) to record.");
 			}
 		},
 
