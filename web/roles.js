@@ -30,6 +30,34 @@ const NAME_MAX = 30;
 
 const $ = (id) => document.getElementById(id);
 
+// Built-in roles beside Full access: always there, neither changed nor
+// deleted. Tabs they leave out are hidden (the Roles tab named, since a role
+// that says nothing of it gets it).
+const BUILT_IN = [
+	{
+		id: "standard",
+		name: "Standard",
+		// Everything but the technical tabs, all read and write; Help and
+		// Upgrade also with no board, as in Full access; no console.
+		tabs: {
+			device: "write", bonds: "write", sleep: "write", pointer: "write", files: "write",
+			tv: "write", help: "write", firmware: "write",
+			blink: "none", imu: "none", hid: "none", mic: "none", roles: "none",
+		},
+		connectedOnly: { help: false, firmware: false },
+		console: false,
+	},
+	{
+		id: "limited",
+		name: "Limited",
+		// General, TV and Help, all read and write; Help also with no board.
+		tabs: { device: "write", tv: "write", help: "write", roles: "none" },
+		connectedOnly: { help: false },
+		console: false,
+	},
+];
+const BUILT_IN_IDS = new Set([FULL, ...BUILT_IN.map((role) => role.id)]);
+
 // Tabs that were renamed: what roles kept for them under the old name holds.
 // History went into Upgrade, as Other versions.
 const RENAMED = { builds: "firmware", history: "firmware" };
@@ -54,7 +82,7 @@ function load() {
 	}
 
 	const roles = (Array.isArray(stored.roles) ? stored.roles : [])
-		.filter((role) => role && typeof role.id === "string" && role.id !== FULL &&
+		.filter((role) => role && typeof role.id === "string" && !BUILT_IN_IDS.has(role.id) &&
 				  typeof role.name === "string" && role.tabs && typeof role.tabs === "object")
 		.map((role) => ({
 			id: role.id,
@@ -66,7 +94,7 @@ function load() {
 
 	return {
 		roles,
-		active: roles.some((role) => role.id === stored.active) ? stored.active : FULL,
+		active: [...BUILT_IN, ...roles].some((role) => role.id === stored.active) ? stored.active : FULL,
 	};
 }
 
@@ -91,7 +119,7 @@ export function initRoles() {
 	let store = load();
 	let editing = null; // id of the role in the form, or null for a new one
 
-	const activeRole = () => store.roles.find((role) => role.id === store.active) || null;
+	const activeRole = () => [...BUILT_IN, ...store.roles].find((role) => role.id === store.active) || null;
 	// A tab a role says nothing about (it was added to the app since) is
 	// hidden; the Roles tab, which roles made before it was theirs to decide
 	// say nothing about, is not.
@@ -150,14 +178,15 @@ export function initRoles() {
 	// --------------------------------------------------------- Settings ---
 
 	function fillSelect() {
-		select.replaceChildren(new Option("Full access", FULL), ...store.roles.map((role) => new Option(role.name, role.id)));
+		select.replaceChildren(new Option("Full access", FULL),
+			...[...BUILT_IN, ...store.roles].map((role) => new Option(role.name, role.id)));
 		select.value = store.active;
 	}
 
 	select.addEventListener("change", () => {
 		// The roles as they are now, not as they were when the page loaded.
 		store = load();
-		store.active = store.roles.some((role) => role.id === select.value) ? select.value : FULL;
+		store.active = [...BUILT_IN, ...store.roles].some((role) => role.id === select.value) ? select.value : FULL;
 		save(store);
 		refresh();
 	});
@@ -196,9 +225,12 @@ export function initRoles() {
 			return el;
 		};
 
+		const inUse = (role) => role.name + (role.id === store.active ? " (in use)" : "");
+
 		list.replaceChildren(
-			row("Full access", "Everything, read and write. Always there.", []),
-			...store.roles.map((role) => row(role.name + (role.id === store.active ? " (in use)" : ""), describe(role), [
+			row(inUse({ id: FULL, name: "Full access" }), "Everything, read and write. Always there.", []),
+			...BUILT_IN.map((role) => row(inUse(role), `${describe(role)}. Always there.`, [])),
+			...store.roles.map((role) => row(inUse(role), describe(role), [
 				button("Edit", () => edit(role.id)),
 				button("Delete", () => remove(role.id), true),
 			])));
@@ -269,7 +301,7 @@ export function initRoles() {
 			say("Give the role a name.", true);
 			return;
 		}
-		if (name.toLowerCase() === "full access" ||
+		if (["full access", ...BUILT_IN.map((role) => role.name.toLowerCase())].includes(name.toLowerCase()) ||
 		    store.roles.some((role) => role.id !== editing && role.name.toLowerCase() === name.toLowerCase())) {
 			say(`There is already a role called ${name}.`, true);
 			return;

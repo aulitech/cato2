@@ -748,8 +748,12 @@ orientation only while the panel is showing.
 (the Roles tab among them) whether it is hidden, read only, or read and
 write, and whether it is active only when a board is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
-deletes roles; the role in use is chosen under Settings, and "Full access" is
-always there. On a read-only tab everything still shows and refreshes, and
+deletes roles; the role in use is chosen under Settings. Three are built in,
+always there and not editable: "Full access"; "Standard" (every tab read and
+write but Blink, IMU, HID, Mic and Roles, which are hidden; Help and Upgrade
+also with no board; no console); and "Limited" (General, TV and Help read
+and write, Help also with no board; every other tab hidden, and no
+console). On a read-only tab everything still shows and refreshes, and
 nothing can be changed. Roles are kept in the browser and shape the page
 only: anyone can choose another role in Settings, a role with the console can
 type any command, and the board itself knows nothing of them.
