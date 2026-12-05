@@ -856,11 +856,87 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .page-body ul { padding-left: 18px; }
 .page-body li { margin-bottom: 4px; }
 .page-body a { color: var(--accent); }
-dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
-.guide-contents { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The user guide: the contents in a drawer on the left, the guide beside it. */
+dialog.page.guide-page { width: min(1100px, calc(100vw - 32px)); height: calc(100dvh - 48px); }
+dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: hidden; }
+.guide-page .page-head { justify-content: flex-start; gap: 8px; }
+.guide-page .page-head h2 { flex: 1; }
+#guide-toc-toggle { padding: 3px; border-color: transparent; background: none; color: var(--muted); }
+#guide-toc-toggle[aria-pressed="true"] { color: var(--accent); }
+#guide-toc-toggle[data-tip]:hover::after, #guide-toc-toggle[data-tip]:focus-visible::after { left: 0; right: auto; }
+.guide-layout { flex: 1; min-height: 0; display: flex; }
+.guide-toc {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: var(--guide-toc-width, clamp(180px, 24vw, 300px));
+	min-width: 150px;
+	max-width: 50%;
+	padding: 12px;
+	overflow: auto;
+}
+.guide-toc input[type="search"] {
+	width: 100%;
+	padding: 5px 8px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--inset);
+	color: var(--text);
+	font: inherit;
+	font-size: 13px;
+}
+.guide-contents { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.guide-contents a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
+.guide-contents a:hover, .guide-contents a:focus-visible { background: var(--inset); outline: none; }
+.guide-contents a[aria-current="true"] { background: var(--inset); box-shadow: inset 3px 0 var(--accent); font-weight: 600; }
+.guide-resizer { flex: none; width: 5px; background: var(--border); cursor: col-resize; touch-action: none; }
+.guide-resizer:hover, .guide-resizer:focus-visible { background: var(--accent); outline: none; }
+.guide-page[data-toc="closed"] .guide-toc, .guide-page[data-toc="closed"] .guide-resizer { display: none; }
+.guide-main { flex: 1; min-width: 0; overflow: auto; padding: 16px 20px; }
 .guide-text { font-size: 14px; line-height: 1.55; }
-.page-body .guide-text > * + * { margin-top: 10px; }
-.page-body .guide-text h4 { margin-top: 24px; font-size: 16px; scroll-margin-top: 60px; }
+.guide-section + .guide-section { margin-top: 24px; }
+.page-body .guide-text h4 { margin: 0; font-size: 16px; scroll-margin-top: 8px; }
+.guide-section { scroll-margin-top: 8px; }
+.guide-section-body { margin-top: 10px; }
+.page-body .guide-section-body > * + *, .page-body .guide-text > p + p { margin-top: 10px; }
+::highlight(guide-search) { background: #fde68a; color: #111111; }
+/* Narrow: no drawer; each section folds under its heading. */
+@media (max-width: 700px) {
+	.guide-toc, .guide-resizer, #guide-toc-toggle { display: none !important; }
+	.guide-main { padding: 0 16px 16px; }
+	.guide-section + .guide-section { margin-top: 0; }
+	.guide-section { border-bottom: 1px solid var(--border); }
+	.guide-fold {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		min-height: 48px;
+		padding: 10px 0;
+		border: none;
+		border-radius: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.guide-fold::after {
+		content: "";
+		flex: none;
+		width: 8px;
+		height: 8px;
+		margin: 0 4px 4px auto;
+		border-right: 2px solid currentColor;
+		border-bottom: 2px solid currentColor;
+		transform: rotate(45deg);
+	}
+	.guide-section.open .guide-fold::after { margin-bottom: 0; margin-top: 4px; transform: rotate(-135deg); }
+	.guide-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.guide-section:not(.open) .guide-section-body { display: none; }
+	.guide-section-body { margin: 0 0 16px; }
+}
 .guide-text ul, .guide-text ol { padding-left: 20px; }
 .guide-text li + li { margin-top: 4px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -1704,12 +1780,24 @@ dialog.page.guide-page { width: min(760px, calc(100vw - 32px)); }
 	</div>
 </dialog>
 
-<dialog id="page-guide" class="page guide-page" aria-labelledby="guide-title">
-	<div class="page-head"><h2 id="guide-title">User guide</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
-	<div class="page-body">
-		<nav id="guide-contents" class="guide-contents" aria-label="Sections"></nav>
-		<div id="guide-text" class="guide-text">Loading…</div>
-		<p class="note">Something not working, or an idea? Tell the team on the <strong>Help</strong> tab. More for developers in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
+<!-- The user guide (guide.js): a drawer of its sections on a wide window, folding sections on a narrow one. -->
+<dialog id="page-guide" class="page guide-page" aria-labelledby="guide-title" data-toc="open">
+	<div class="page-head">
+		<button id="guide-toc-toggle" class="icon-button" type="button" aria-controls="guide-toc" aria-pressed="true" aria-label="Contents" data-tip="Hide the contents"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="M6.5 3v12M3.8 6.5h1M3.8 9h1M3.8 11.5h1"/></svg></button>
+		<h2 id="guide-title">User guide</h2>
+		<button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+	</div>
+	<div class="guide-layout">
+		<nav id="guide-toc" class="guide-toc" aria-label="Contents">
+			<input id="guide-search" type="search" placeholder="Search the guide" aria-label="Search the guide" aria-controls="guide-contents" autocomplete="off" spellcheck="false">
+			<ol id="guide-contents" class="guide-contents"></ol>
+			<p id="guide-no-match" class="note" role="status" hidden>No section has those words.</p>
+		</nav>
+		<div id="guide-resizer" class="guide-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="guide-toc" aria-valuemin="150" aria-label="Resize the contents (double-click for the usual width)"></div>
+		<div id="guide-main" class="page-body guide-main">
+			<div id="guide-text" class="guide-text">Loading…</div>
+			<p class="note">Something not working, or an idea? Tell the team on the <strong>Help</strong> tab. More for developers in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
+		</div>
 	</div>
 </dialog>
 
