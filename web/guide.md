@@ -63,7 +63,6 @@ The basics of the Cato.
 
 - **Name.** The name the Cato shows to computers, phones and TVs. Type a new one (up to 26 characters) and press **Rename**. Computers remember names, so yours may show the old name for a while.
 - **Restart** restarts the Cato. Nothing is lost.
-- **Restart into USB bootloader** puts the Cato into update mode, for installing firmware with a USB cable (see the Upgrade tab), as a double-tap of its white button does. The Cato must be plugged into a computer with a USB cable.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
 - **Refresh** reads everything again from the Cato.
 
