@@ -56,9 +56,6 @@ static inline void mic_set_wanted(bool on) {}
 /* battery.c: the level published, in percent. */
 uint8_t battery_level(void);
 
-/* bonds.c: whether new devices may pair now (the Connections tab's switch). */
-bool bonds_pairing_allowed(void);
-
 /*
  * battery.c: start measuring the battery, which the Battery Service then
  * reports. Call before Bluetooth is enabled.
@@ -197,8 +194,8 @@ bool hid_parse_consumer(const char *text, uint16_t *usage);
 bool hid_parse_key(const char *text, uint8_t *modifiers, uint8_t *usage);
 
 /*
- * tv.c: whether pairing is open for a TV ("tv pair"): new devices may pair
- * even with pairing switched off, and the advertising says keyboard.
+ * tv.c: whether pairing is open for a TV ("tv pair"): the advertising says
+ * keyboard.
  */
 #if defined(CONFIG_APP_TV)
 bool tv_pairing_open(void);

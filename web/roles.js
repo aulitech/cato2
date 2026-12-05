@@ -20,10 +20,9 @@ import { ask } from "./dialog.js";
 // { active: <role id>, roles: [{ id, name, tabs: { <tab>: level }, connectedOnly: { <tab>: boolean }, console }] }
 const STORE_KEY = "cato-roles";
 // With the built-in role these tabs are active without a board too: setting up
-// roles needs none, the Mic tab plays, saves and loads recordings without
-// one, and the History tab lists the catalog (a board in USB mode is upgraded
-// without connecting). Upgrade is not: it waits for Connect.
-const FULL_OFFLINE = ["roles", "mic", "history", "help"];
+// roles needs none, and Upgrade lists the catalog and upgrades over USB a
+// Cato that cannot connect (firmware from before the Control channel).
+const FULL_OFFLINE = ["roles", "help", "firmware"];
 const FULL = "full"; // the built-in role's id
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
 const CONTROLS = "button, input, select, textarea";
@@ -32,7 +31,8 @@ const NAME_MAX = 30;
 const $ = (id) => document.getElementById(id);
 
 // Tabs that were renamed: what roles kept for them under the old name holds.
-const RENAMED = { builds: "history" };
+// History went into Upgrade, as Other versions.
+const RENAMED = { builds: "firmware", history: "firmware" };
 
 function renamed(byTab) {
 	for (const [old, name] of Object.entries(RENAMED)) {

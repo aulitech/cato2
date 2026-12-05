@@ -5,13 +5,12 @@
  *
  * The console and OTA services need an encrypted link, so a phone or computer
  * has to pair (bond) with the board before it can use them. Up to
- * CONFIG_BT_MAX_PAIRED bonds are kept across resets. New pairings are accepted
- * while there is a free slot and pairing has not been switched off with
- * "bonds pairing off".
+ * CONFIG_BT_MAX_PAIRED bonds are kept across resets. New pairings are always
+ * accepted while there is a free slot; four devices at most are connected at
+ * once (main.c), besides MyCato on the Control identity.
  *
  * The board has no display or buttons, so pairing is "Just Works": the link is
- * encrypted, but nothing proves who is pairing. Switch pairing off once your
- * devices are bonded.
+ * encrypted, but nothing proves who is pairing.
  *
  * A bond is known by its address, which says little, so each can be given a
  * name of up to BOND_NAME_MAX characters ("bonds name"), kept with it. A bond
@@ -46,8 +45,6 @@ struct bond_name {
 } __packed;
 
 static struct bond_name bond_names[CONFIG_BT_MAX_PAIRED];
-
-static bool pairing_enabled = true;
 
 static struct bond_name *bond_name_find(const bt_addr_le_t *addr)
 {
@@ -232,22 +229,12 @@ BT_CONN_CB_DEFINE(bond_conn_callbacks) = {
 	.security_changed = security_changed,
 };
 
-bool bonds_pairing_allowed(void)
-{
-	return pairing_enabled;
-}
-
 static enum bt_security_err pairing_accept(struct bt_conn *conn,
 					   const struct bt_conn_pairing_feat *const feat)
 {
 	/* The Control identity is never paired (control.c). */
 	if (control_owns(conn)) {
 		LOG_INF("Pairing refused: the Control identity is never paired");
-		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
-	}
-	/* "tv pair" opens pairing for a while even when it is switched off. */
-	if (!pairing_enabled && !tv_pairing_open()) {
-		LOG_WRN("Pairing refused: switched off");
 		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 	}
 	if (bond_count() >= CONFIG_BT_MAX_PAIRED) {
@@ -302,7 +289,6 @@ static int app_settings_set(const char *name, size_t len, settings_read_cb read_
 			    void *cb_arg)
 {
 	const char *slot;
-	uint8_t value;
 	ssize_t rc;
 
 	if (settings_name_steq(name, "bond", &slot) && slot != NULL) {
@@ -321,20 +307,10 @@ static int app_settings_set(const char *name, size_t len, settings_read_cb read_
 		return 0;
 	}
 
-	if (!settings_name_steq(name, "pairing", NULL)) {
-		/* Other "app/..." keys from older firmware are ignored. */
-		return 0;
-	}
-	if (len != sizeof(value)) {
-		return -EINVAL;
-	}
-
-	rc = read_cb(cb_arg, &value, sizeof(value));
-	if (rc < 0) {
-		return rc;
-	}
-	pairing_enabled = value != 0;
-
+	/*
+	 * Other "app/..." keys from older firmware are ignored: among them
+	 * "app/pairing", the switch that once let pairing be turned off.
+	 */
 	return 0;
 }
 
@@ -393,9 +369,9 @@ static int cmd_bonds(const struct shell *sh, size_t argc, char **argv)
 
 	bt_foreach_bond(BT_ID_DEFAULT, walk_bond, &walk);
 
+	/* "pairing on" stays in the line for MyCato before 0.11.2, which reads it. */
 	shell_print(sh, "%d of %d bonds used, pairing %s", walk.index, CONFIG_BT_MAX_PAIRED,
-		    !pairing_enabled ? "off"
-		    : walk.index >= CONFIG_BT_MAX_PAIRED ? "on (but no free slot)" : "on");
+		    walk.index >= CONFIG_BT_MAX_PAIRED ? "on (but no free slot)" : "on");
 
 	return 0;
 }
@@ -486,38 +462,13 @@ static int cmd_bonds_name(const struct shell *sh, size_t argc, char **argv)
 	return err;
 }
 
-static int cmd_bonds_pairing(const struct shell *sh, size_t argc, char **argv)
-{
-	uint8_t value;
-	int err;
-
-	if (strcmp(argv[1], "on") == 0) {
-		value = 1;
-	} else if (strcmp(argv[1], "off") == 0) {
-		value = 0;
-	} else {
-		shell_error(sh, "Use on or off");
-		return -EINVAL;
-	}
-
-	pairing_enabled = value != 0;
-
-	err = settings_save_one("app/pairing", &value, sizeof(value));
-	if (err) {
-		shell_error(sh, "Applied, but not saved (err %d)", err);
-	}
-	return err;
-}
-
 SHELL_STATIC_SUBCMD_SET_CREATE(bonds_cmds,
 	SHELL_CMD_ARG(name, NULL, "<number> [name]  Name a bonded device, or take its name away",
 		      cmd_bonds_name, 2, SHELL_OPT_ARG_CHECK_SKIP),
 	SHELL_CMD_ARG(remove, NULL, "<number|all>  Forget a bonded device, or all of them",
 		      cmd_bonds_remove, 2, 0),
-	SHELL_CMD_ARG(pairing, NULL, "<on|off>  Allow or refuse new devices to pair",
-		      cmd_bonds_pairing, 2, 0),
 	SHELL_SUBCMD_SET_END
 );
 
-SHELL_CMD_REGISTER(bonds, &bonds_cmds, "List bonded Bluetooth devices and control pairing",
+SHELL_CMD_REGISTER(bonds, &bonds_cmds, "List bonded Bluetooth devices",
 		   cmd_bonds);

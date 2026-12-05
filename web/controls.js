@@ -43,7 +43,7 @@ const LIVE_INTERVAL_MS = 400;
 const BOND_NAME_MAX = 14; // as on the board
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive, controlKeyId = () => null }) {
-	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='history'], [data-card='help'])");
+	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'])");
 	let connected = false;
 	let liveTimer = null;
 
@@ -155,7 +155,20 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		if (await ask("Restart into the USB bootloader?\n\nThe board disconnects and stays " +
 			      "in bootloader mode until firmware is copied to its USB drive or it is " +
 			      "reset.", { action: "Restart" })) {
-			act("device", () => shell.fire("bootloader"));
+			act("device", async () => {
+				// Firmware 0.8.1 and later refuse without USB power; otherwise the
+				// board restarts before its prompt comes back.
+				try {
+					await shell.run("bootloader", { timeout: 3000 });
+				} catch (err) {
+					if (err instanceof ShellError) {
+						throw new Error(/plugged into USB/i.test(err.message)
+							? "The Cato is not plugged into USB: plug it into a computer with a " +
+							  "USB cable first."
+							: err.message);
+					}
+				}
+			});
 		}
 	});
 
@@ -424,7 +437,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 
 		$("bonds-summary").textContent = `${state.used} of ${state.max} used`;
-		$("bonds-pairing").checked = state.pairing;
 	}
 
 	// ------------------------------------------------------- MyCato keys ---
@@ -433,7 +445,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		const mine = key.id === controlKeyId();
 		const warning = mine
 			? "\n\nThat is this browser's key. MyCato stays connected for now; the next time it " +
-			  "connects, it sets up a new key, with the blink check, which needs new devices allowed to pair."
+			  "connects, it sets up a new key, with the blink check."
 			: "\n\nThat browser sets up a new key the next time it connects, with the blink check.";
 
 		if (!(await ask(`Remove the key of ${key.label || "a MyCato"}?${warning}`,
@@ -480,14 +492,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 		$("cc-keys-summary").textContent = `${state.used} of ${state.max} used`;
 	}
-
-	$("bonds-pairing").addEventListener("change", () => act("bonds", async () => {
-		try {
-			await shell.run(`bonds pairing ${$("bonds-pairing").checked ? "on" : "off"}`);
-		} finally {
-			await loadBonds().catch(() => {});
-		}
-	}));
 
 	$("bonds-remove-all").addEventListener("click", async () => {
 		if (await ask("Remove all paired devices, including this one?\n\nYou are " +

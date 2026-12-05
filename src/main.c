@@ -428,8 +428,22 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 SHELL_CMD_ARG_REGISTER(name, NULL, "[new name]  Show or change the board's Bluetooth name",
 		       cmd_name, 1, SHELL_OPT_ARG_CHECK_SKIP);
 
+/*
+ * Without USB power the bootloader's drive cannot appear, and the board would
+ * wait in it, its Bluetooth gone, until its button is pressed: so it is not
+ * entered then, unless forced.
+ */
 static int cmd_bootloader(const struct shell *sh, size_t argc, char **argv)
 {
+	if (argc > 1 && strcmp(argv[1], "force") != 0) {
+		shell_error(sh, "Use force, or nothing");
+		return -EINVAL;
+	}
+	if (argc == 1 && !nrf_power_usbregstatus_vbusdet_get(NRF_POWER)) {
+		shell_error(sh, "Not plugged into USB: plug the board into a computer first "
+			    "(or \"bootloader force\")");
+		return -ENODEV;
+	}
 	shell_print(sh, "Resetting into the UF2 bootloader...");
 	/* Let the message reach the terminal before the link drops. */
 	k_msleep(500);
@@ -440,9 +454,10 @@ static int cmd_bootloader(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-SHELL_CMD_REGISTER(bootloader, NULL,
-		   "Reset into the UF2 bootloader (USB drive) for flashing over USB",
-		   cmd_bootloader);
+SHELL_CMD_ARG_REGISTER(bootloader, NULL,
+		       "[force]  Reset into the UF2 bootloader (USB drive) for flashing over USB; "
+		       "only when plugged into USB, unless forced",
+		       cmd_bootloader, 1, 1);
 
 /* Settings subtrees that belong to the application; "bt" is Bluetooth's. */
 static const char *const own_subtrees[] = { "app", "blink", "imu", "hid", "mic", "tv" };
@@ -601,8 +616,8 @@ static int cmd_version(const struct shell *sh, size_t argc, char **argv)
 SHELL_CMD_REGISTER(version, NULL, "Show the firmware version", cmd_version);
 
 /*
- * Everything the board remembers (name, blink, IMU and HID settings, pairing
- * switch and the bonds themselves) lives in the storage partition, so erasing
+ * Everything the board remembers (name, blink, IMU and HID settings, and the
+ * bonds themselves) lives in the storage partition, so erasing
  * it and restarting brings back every default at once.
  */
 static int cmd_factory_reset(const struct shell *sh, size_t argc, char **argv)

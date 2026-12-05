@@ -184,7 +184,7 @@ export function parseImuRead(lines) {
 }
 
 export function parseBonds(lines) {
-	const summary = /^(\d+) of (\d+) bonds used, pairing (on|off)/.exec(lines.at(-1) || "");
+	const summary = /^(\d+) of (\d+) bonds used/.exec(lines.at(-1) || "");
 
 	if (!summary) {
 		throw new Error("Unexpected reply to bonds");
@@ -209,7 +209,6 @@ export function parseBonds(lines) {
 		bonds,
 		used: Number(summary[1]),
 		max: Number(summary[2]),
-		pairing: summary[3] === "on",
 	};
 }
 

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: MIT
 #
-# Builds every catalog variant of the firmware (variants/variants.json) with
+# Builds the catalog variants of the firmware (variants/variants.json) with
 # the project's signing key and publishes them as one GitHub release:
 #
-#   main     "firmware-v<version>", one release per version: the catalog's
-#            stable builds. A later push with the same version replaces its
-#            files.
-#   preview  "firmware-preview", a prerelease replaced on every push.
+#   main     "firmware-v<version>", one release per version: every variant,
+#            the catalog's stable builds. A later push with the same version
+#            replaces its files.
+#   preview  "firmware-preview", a prerelease replaced on every push: the
+#            standard variant only.
 #
 # Each release has, per variant, <variant>-cato.zip (Bluetooth upgrade) and
 # <variant>-usb-upgrade.uf2 (USB), and catalog.json describing them. The
 # release notes (tools/release_notes.py) have a summary, the builds, the
 # change history since the release before, and the same description inside
-# an HTML comment, where MyCato's History tab reads it through the GitHub API. The catalog workflow then
+# an HTML comment, where MyCato's Upgrade tab (Other versions) reads it through the GitHub API. The catalog workflow then
 # mirrors the releases' files onto the "firmware" branch, which, unlike
 # release downloads, a web page on another site may read.
 
@@ -71,12 +72,24 @@ jobs:
           mkdir -m 700 "$RUNNER_TEMP/key"
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/key/signing.pem"
 
+      # Every variant for main; previews, which are for testing, only the
+      # standard one. The rest of the job goes by this list.
+      - name: Choose the variants
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            jq '.' app/variants/variants.json > "$RUNNER_TEMP/variants.json"
+          else
+            jq 'map(select(.id == "standard"))' app/variants/variants.json > "$RUNNER_TEMP/variants.json"
+          fi
+          test "$(jq length "$RUNNER_TEMP/variants.json")" -gt 0
+          cat "$RUNNER_TEMP/variants.json"
+
       # The image's entrypoint is "bash -c", which also sets up the toolchain
       # environment, so the whole script is passed as one argument.
-      - name: Build every variant
+      - name: Build the variants
         run: |
           mkdir -p ncs
-          export VARIANTS="$(jq -r '.[].id' app/variants/variants.json | tr '\n' ' ')"
+          export VARIANTS="$(jq -r '.[].id' "$RUNNER_TEMP/variants.json" | tr '\n' ' ')"
           docker run --rm \
             -v "$PWD:/work" -v "$RUNNER_TEMP/key:/key:ro" \
             -e MCUBOOT_SIGNING_KEY=/key/signing.pem \
@@ -109,7 +122,7 @@ jobs:
           else
             channel=preview; tag=firmware-preview
           fi
-          for v in $(jq -r '.[].id' app/variants/variants.json); do
+          for v in $(jq -r '.[].id' "$RUNNER_TEMP/variants.json"); do
             cp "build-$v/cato.zip" "out/$v-cato.zip"
             cp "build-$v/usb-upgrade.uf2" "out/$v-usb-upgrade.uf2"
           done
@@ -117,7 +130,7 @@ jobs:
              --arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{
                schema: 1, version: $version, commit: $commit, built: $built, channel: $channel,
                variants: map(. + { dfu: "\(.id)-cato.zip", usb: "\(.id)-usb-upgrade.uf2" })
-             }' app/variants/variants.json > out/catalog.json
+             }' "$RUNNER_TEMP/variants.json" > out/catalog.json
           cat out/catalog.json
           ls -l out
           echo "version=$version" >> "$GITHUB_OUTPUT"

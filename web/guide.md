@@ -8,7 +8,7 @@
 
 ## Overview
 
-MyCato is the app for your Cato. It runs in your web browser and talks to the Cato directly, over Bluetooth or a USB cable. With it you can name the Cato, choose what it does for each computer, phone or TV it is paired with, change how it moves the mouse pointer, record from its microphone, keep files on it, use it as a TV remote, and install new firmware (the Cato's own software).
+MyCato is the app for your Cato. It runs in your web browser and talks to the Cato directly, over Bluetooth; a USB cable is for installing firmware. With it you can name the Cato, choose what it does for each computer, phone or TV it is paired with, change how it moves the mouse pointer, record from its microphone, keep files on it, use it as a TV remote, and install new firmware (the Cato's own software).
 
 You need **Chrome or Edge** on a computer or an Android phone or tablet. Safari, Firefox and iPhones and iPads cannot use Bluetooth from a web page, so MyCato does not work in them.
 
@@ -16,42 +16,40 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** **Connect** links MyCato to your Cato. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
+- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
-While no Cato is connected, most tabs are dimmed and cannot be opened. Mic, History and Help still work, and so does Roles when Developer mode is on.
+While no Cato is connected, most tabs are hidden. Upgrade and Help still work, and so does Roles when Developer mode is on.
 
 Every change you make on a tab goes to the Cato straight away and the Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
 
 ## Connecting
 
-1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its reset button once.
-2. Press **Connect** at the top of the page.
-3. MyCato asks how the Cato is connected: press **USB cable** if it is plugged into this computer, or **Bluetooth** if it is not.
-4. Pick the Cato from the browser's list. Over Bluetooth, pick the one ending in **CC** (for example **Cato_F9A4 CC**). A Mac may show the Cato's name twice without the **CC**; pick either, and MyCato works out which is which.
-5. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**. For this, new devices must be allowed to pair (Connections tab).
+1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
+2. Press the **Bluetooth** button at the top of the page.
+3. Pick the Cato from the browser's list. The list shows only Catos MyCato can connect to, by the name ending in **CC** (for example **Cato_F9A4 CC**); a Mac may show it without the **CC**.
+4. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**.
 
-When it is connected, the Cato's name shows at the top, with how it is connected beside it (**USB**, **Control**, or **Bluetooth** for older firmware), and **Connect** turns into **Disconnect**.
+When it is connected, the Cato's name shows at the top, with **Connected** beside it, and the Bluetooth button turns blue: press it again to disconnect.
 
-**How MyCato reaches the Cato.** MyCato uses the best way there is, and switches by itself as the Cato is plugged in, unplugged, switched off or on:
+**How MyCato reaches the Cato.** By Bluetooth, through the Cato's Control channel (firmware 0.7.3 or later): MyCato's own connection, to the Cato's second identity, the one ending in **CC**. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade tab).
 
-- **USB**: the Cato plugged into this computer. MyCato runs the console and every tab's settings over the cable. Once you have chosen the Cato by USB, pressing **Connect** with it plugged in asks **Reconnect** (that Cato) or **Choose another**.
-- **Control** (firmware 0.7.3 or later): MyCato's own Bluetooth connection, to the Cato's second identity, the one ending in **CC**. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the 3D orientation, the battery gauge, which side is up, and the microphone.
-- **Bluetooth**: for a Cato with older firmware, MyCato pairs with it as before. Upgrade it, and it gets the Control channel.
+**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB on the Upgrade tab, then press the Bluetooth button.
 
 **One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
-If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, an amber dot shows beside the Cato's name. Press **Disconnect** to stop it trying.
+If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, an amber dot shows beside the Cato's name. Press the Bluetooth button to stop it trying.
 
-After you reload the page, MyCato connects to the Cato it used last by itself, if it is plugged in or nearby; otherwise press **Connect** again.
+After you reload the page, MyCato connects to the Cato it used last by itself, if it is nearby; otherwise press the Bluetooth button again. After you disconnect, it waits for the Bluetooth button.
 
 **If the Cato is not in the list, or the key cannot be set up:**
 
-- Press the Cato's reset button once, to wake it.
-- The Cato accepts a new browser, like a new computer or phone, only while pairing is allowed. On a device already connected to it, open the **Connections** tab and tick **Allow new devices to pair**.
+- Press the Cato's white button once, to wake it.
+- If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (Upgrade tab).
+- Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (Upgrade tab).
 - The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
-- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press **Connect** to set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
+- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button to set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery and orientation
 
@@ -65,7 +63,7 @@ The basics of the Cato.
 
 - **Name.** The name the Cato shows to computers, phones and TVs. Type a new one (up to 26 characters) and press **Rename**. Computers remember names, so yours may show the old name for a while.
 - **Restart** restarts the Cato. Nothing is lost.
-- **Restart into USB bootloader** puts the Cato into USB mode, for installing firmware with a USB cable (see the Upgrade tab).
+- **Restart into USB bootloader** puts the Cato into update mode, for installing firmware with a USB cable (see the Upgrade tab), as a double-tap of its white button does. The Cato must be plugged into a computer with a USB cable.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
 - **Refresh** reads everything again from the Cato.
 
@@ -94,11 +92,11 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 
 - Each device has a number and a name. Type in the name box to give a device a name you will recognise (up to 14 characters). The device you are using now is marked **this device**, and a TV is marked **TV**.
 - **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again.
-- **Allow new devices to pair**: while this is ticked, any device nearby can pair with the Cato, as long as a place is free. Untick it once your own devices are paired, so nobody else can.
+- New devices may always pair with the Cato, as long as a place is free.
 
 Up to four devices can be connected at the same time, and MyCato beside them.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Control identity, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. New browsers are let in only while **Allow new devices to pair** is ticked, and the Cato keeps up to eight.
+**MyCato**, underneath, lists the browsers that reach the Cato through its Control identity, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
 
 ## Sleep tab
 
@@ -152,7 +150,7 @@ The Cato has a microphone. This tab records from it.
 - **Play** plays the recording from where the line is on the waveform. Press the waveform to move the line.
 - **Save…** saves the recording to your computer as a WAV sound file, and **Load…** opens one (or any sound file the browser can play). Playing, saving and loading work with no Cato connected.
 
-The microphone is on only while this tab records. If the tab says the Cato has no microphone, its firmware was built without one: install the **Standard** build from the History tab.
+The microphone is on only while this tab records. If the tab says the Cato has no microphone, its firmware was built without one: install the **Standard** build with **Select different version** on the Upgrade tab.
 
 ## TV tab
 
@@ -170,19 +168,7 @@ Or, if the TV is already paired, choose it under **TV**.
 
 TVs differ in which keys they act on, which is why the brand matters. Samsung, Sony, TCL, Hisense and LG TVs with Bluetooth are supported; TCL and Hisense TVs running Roku cannot take Bluetooth remotes. Some TVs hide their on-screen keyboard while a keyboard is paired.
 
-If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build from the History tab.
-
-## History tab
-
-Every version of the Cato's firmware that has been published, newest first.
-
-- Each version has its **release notes**: what it is and what changed. Press the arrows on the notes to read them larger.
-- Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the board**.
-- **Choose** makes a build the one the Upgrade tab installs, also an older version. **Install on the Upgrade tab** takes you there. **Use the latest instead** goes back to the newest standard firmware.
-- **Show preview builds** also lists work in progress, for testing. Preview builds may have problems.
-- **Refresh** reads the list again.
-
-Settings and paired devices are kept when you change builds, also going back to an earlier version. Older versions that are no longer kept here have **Download for USB**, to install by hand (see the Upgrade tab).
+If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build with **Select different version** on the Upgrade tab.
 
 ## Help tab
 
@@ -199,17 +185,32 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 ## Upgrade tab
 
-Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose on the History tab. Settings and paired devices are kept.
+Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
 
 **Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes about a minute, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one.
 
-**Upgrade over USB** is for a new Cato, or one that cannot take the Bluetooth upgrade. It shows when a Cato connected by USB, or in USB mode, is plugged into this computer; a Cato connected by USB is put in USB mode by itself. To put a Cato in USB mode, double-tap its reset button (or use **Restart into USB bootloader** on the General tab). It then shows as a drive named **XIAO-SENSE** or **AULI-UPDAT**. The first time, the browser asks you to choose the Cato and its drive, and to allow MyCato to use them.
+**Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware).
 
-**An older Cato** (a "legacy Cato", with the first Cato firmware) can only be upgraded over USB. The tab shows three steps: do them in that order. First double-click the Cato's reset button, then plug it in with a USB cable that carries data, then press **Find the Cato's drive**, choose **AULI-UPDAT** and allow access. If no drive appears, or the browser will not allow it, your computer may block USB drives: ask your IT department. After this upgrade the Cato starts afresh: forget it in your computer's Bluetooth settings and pair again.
+**With the Cato connected**, MyCato does it all: press **Upgrade over USB**, and plug the Cato into this computer with a USB cable that carries data if MyCato asks. MyCato puts the Cato into update mode itself and installs the firmware as soon as its drive appears. The first time on a computer, press **Choose the drive** when the drive named **AULI-UPDAT** appears, pick it, and allow access; after that MyCato finds it by itself. Then the Cato restarts with the new firmware, and MyCato reconnects to it.
 
-**Do it by hand** explains how to install the firmware without MyCato's help, by copying a file onto the Cato's drive.
+**With no Cato connected:**
 
-With Developer mode on, **Advanced** installs your own firmware file and shows the firmware images on the Cato, and **Revert over USB** puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
+1. Press **Upgrade over USB**.
+2. Plug the Cato into this computer with a USB cable that carries data, and double-tap its white button (two quick presses). This puts it in update mode, and a drive named **AULI-UPDAT** or **XIAO-SENSE** appears.
+3. Press **Choose the drive**, pick that drive, and allow access if the browser asks. MyCato installs the firmware, and the Cato restarts by itself. The next time, MyCato finds the drive by itself as soon as it appears.
+
+MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pick **AULI_CATO**, that is the everyday drive of a Cato with the first Cato firmware: it is plugged in but not in update mode, and MyCato reminds you to double-tap. Any other drive is not the Cato's. If no drive appears, try another cable; if the browser will not let you choose it, your computer may block USB drives: ask your IT department. A Cato with the first Cato firmware starts afresh after this upgrade: forget it in your computer's Bluetooth settings and pair again.
+
+**Select different version**, beside the line naming the latest firmware, lists every published version, newest first:
+
+- Each version has its **release notes**. Press the arrows on the notes to read them larger.
+- Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the board**.
+- **Choose** makes a build the one the Upgrade buttons install, also an older version. The list then folds away, and the line above it says what you chose. **Use the latest instead** goes back to the newest standard firmware.
+- **Show preview builds** also lists work in progress, for testing, in the Standard build only. Preview builds may have problems.
+
+Older versions that are no longer kept are listed, but cannot be chosen.
+
+With Developer mode on, **Revert to the legacy firmware over USB**, at the end of the **Select different version** list, puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
 
 ## Roles tab
 
@@ -246,10 +247,12 @@ The menu button at the end of the top row opens:
 
 **The battery reads full while charging.** It reads high while on USB. Unplug it for a true reading.
 
-**A tab says the Cato has no microphone (or no TV remote).** Its firmware is a build without that part. Install the Standard build from the History tab.
+**A tab says the Cato has no microphone (or no TV remote).** Its firmware is a build without that part. Install the Standard build with **Select different version** on the Upgrade tab.
 
-**The Upgrade over USB button does not show.** Double-tap the Cato's reset button so it shows as a drive, and use Chrome or Edge on a computer. The first time, press **Upgrade over USB…** to give the browser the drive.
+**The Upgrade over USB button does not show.** Use Chrome or Edge on a computer: other browsers cannot write to drives.
+
+**My Cato won't connect over Bluetooth.** Wake it with its white button. If it is still not there, its firmware is older than the Control channel: upgrade it over USB on the Upgrade tab.
 
 **I renamed the Cato but my computer shows the old name.** Computers remember names for a while. Forget the Cato in Bluetooth settings and pair again to see the new name at once.
 
-**Everything is dimmed.** Most tabs need a connected Cato: press **Connect**.
+**Most tabs are missing.** They need a connected Cato: press the Bluetooth button.

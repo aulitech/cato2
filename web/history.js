@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
-// The History tab: the firmware catalog, from which a build is chosen for the
-// Upgrade tab to install.
+// Other versions, on the Upgrade tab: the firmware catalog, from which a
+// build is chosen to install.
 //
 // The catalog is the repository's GitHub releases. The firmware workflow
 // makes one for every firmware version from main ("firmware-v0.7.0") and a
@@ -11,8 +11,8 @@
 // This page lists the releases through the GitHub API, which a page on
 // another site may read. Their files it may not, so it takes them from the
 // copy the catalog workflow keeps on the "firmware" branch
-// (catalog/<tag>/<commit>/). A release too old to be kept there is listed
-// with a link to download its files from GitHub instead. If the API cannot
+// (catalog/<tag>/<commit>/). A release too old to be kept there is listed,
+// but cannot be chosen. If the API cannot
 // be reached (it allows 60 requests an hour from one address), the branch's
 // own list, catalog/index.json, stands in.
 //
@@ -66,18 +66,17 @@ function catalogOf(body) {
  * @param loadFirmware  (name, bytes) => firmware, as smp.loadFirmware
  * @param chooseBuild   (build or null) => void: what the Upgrade tab installs
  * @param installing    () => the key of the build chosen now, or null
- * @param openUpgrade   () => void: shows the Upgrade tab
  * @returns { setBoard(build, version) }
  */
-export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installing, openUpgrade }) {
+export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installing }) {
 	const ui = {
 		board: $("history-board"),
 		preview: $("history-preview"),
-		refresh: $("history-refresh"),
+		section: $("history"),
+		toggle: $("history-toggle"),
 		list: $("history-list"),
 		chosen: $("history-chosen"),
 		chosenText: $("history-chosen-text"),
-		toUpgrade: $("history-to-upgrade"),
 		unchoose: $("history-unchoose"),
 		message: $("history-message"),
 		viewer: $("notes-viewer"),
@@ -364,14 +363,6 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 			choose.className = key === chosen ? "small" : "small primary";
 			choose.addEventListener("click", () => choose_(release, variant, key));
 			action.append(choose);
-		} else if (release.assets[variant.usb]) {
-			// Not on the mirror: its USB file can still be downloaded by hand.
-			const download = document.createElement("a");
-
-			download.href = release.assets[variant.usb].url;
-			download.textContent = "Download for USB";
-			download.className = "note";
-			action.append(download);
 		}
 		row.append(text, action);
 		return row;
@@ -411,12 +402,14 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 				},
 				firmware,
 				base,
-				download: release.assets[variant.usb]?.url || base + variant.usb,
 				chosen: { key, label, features: variant.features || [] },
 			});
 			ui.chosenText.textContent = `Chosen: ${label}. ${warnings(variant).join(" ")}`.trim();
 			message();
 			render();
+			// Folded, so that the Upgrade buttons under it come into view; the
+			// line above it says what was chosen.
+			ui.section.open = false;
 		} catch (err) {
 			if (attempt === choosing) {
 				message(`${label} could not be chosen: ${err.message}.`, true);
@@ -439,18 +432,16 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		return out;
 	}
 
-	ui.toUpgrade.addEventListener("click", openUpgrade);
 	ui.unchoose.addEventListener("click", () => {
 		choosing++;
 		try {
 			chooseBuild(null);
-			message("The Upgrade tab installs the latest firmware again.");
+			message("The latest firmware is the one installed again.");
 		} catch (err) {
 			message(err.message, true);
 		}
 		render();
 	});
-	ui.refresh.addEventListener("click", refresh);
 	ui.preview.addEventListener("change", () => {
 		try {
 			localStorage.setItem(PREVIEW_KEY, ui.preview.checked ? "1" : "0");
@@ -460,13 +451,17 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		render();
 	});
 
-	// The catalog is read once the tab is first shown, not on every page load.
-	new IntersectionObserver((entries, observer) => {
-		if (entries.some((entry) => entry.isIntersecting)) {
-			observer.disconnect();
+	// Opened from "Select different version" on the latest version's line.
+	ui.toggle.addEventListener("click", () => {
+		ui.section.open = !ui.section.open;
+	});
+	// The catalog is read each time the section is opened, not on every page load.
+	ui.section.addEventListener("toggle", () => {
+		ui.toggle.setAttribute("aria-expanded", String(ui.section.open));
+		if (ui.section.open) {
 			refresh();
 		}
-	}).observe(ui.list);
+	});
 
 	return {
 		/** The connected board's build ({ name, features }) and version, or null. */
