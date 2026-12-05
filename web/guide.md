@@ -231,7 +231,7 @@ The buttons in the console's heading put it on the left, at the bottom or on the
 The menu button at the end of the top row opens:
 
 - **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one), and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
-- **User guide**: this guide.
+- **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
 

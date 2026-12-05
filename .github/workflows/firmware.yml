@@ -13,7 +13,7 @@
 # <variant>-usb-upgrade.uf2 (USB), and catalog.json describing them. The
 # release notes (tools/release_notes.py) have a summary, the builds, the
 # change history since the release before, and the same description inside
-# an HTML comment, where MyCato's Upgrade tab (Other versions) reads it through the GitHub API. The catalog workflow then
+# an HTML comment, where MyCato's Upgrade tab (Select different version) reads it through the GitHub API. The catalog workflow then
 # mirrors the releases' files onto the "firmware" branch, which, unlike
 # release downloads, a web page on another site may read.
 
