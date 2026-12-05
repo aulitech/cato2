@@ -112,9 +112,12 @@ static void adv_work_handler(struct k_work *work)
 	int hosts = 0;
 	int err;
 
-	/* Four devices at most: the other connections are MyCato's (control.c). */
+	/*
+	 * Four devices at most: the other connections are MyCato's (control.c).
+	 * None while a device with a stale pairing keeps connecting (stale.c).
+	 */
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
-	if (hosts >= HOSTS_MAX) {
+	if (hosts >= HOSTS_MAX || stale_paused()) {
 		(void)bt_le_adv_stop();
 		return;
 	}
@@ -179,7 +182,12 @@ static void connected(struct bt_conn *conn, uint8_t err)
 		return;
 	}
 
-	LOG_INF("Connected");
+	{
+		char addr[BT_ADDR_LE_STR_LEN];
+
+		bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+		LOG_INF("Connected: %s%s", addr, control_owns(conn) ? " (Admin Link)" : "");
+	}
 
 	/* MyCato's Admin Link: never encrypted by Bluetooth, no HID (control.c). */
 	if (control_owns(conn)) {
@@ -233,13 +241,14 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 		return;
 	}
 	if (err || level < BT_SECURITY_L2) {
-		LOG_WRN("Link not secured (%s), disconnecting", bt_security_err_to_str(err));
-		bt_conn_disconnect(conn, BT_HCI_ERR_AUTH_FAIL);
+		/* Logged, with which device it is, and dropped (stale.c). */
+		stale_failed(conn, err);
 		return;
 	}
 
 	LOG_INF("Link encrypted");
 	unsecured_remove(conn);
+	stale_secured(conn);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)

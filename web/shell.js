@@ -213,6 +213,35 @@ export function parseBonds(lines) {
 }
 
 /**
+ * The reply to "bonds broken" (firmware 0.9.3): devices whose pairing with
+ * the board is gone though they still have theirs, so they keep trying to
+ * connect, newest first, then the count:
+ *   1  4F:21:9C:0A:77:E3 (random)  12 tries, last 5 s ago  "Office Mac"
+ *   1 broken link
+ */
+export function parseBroken(lines) {
+	const summary = /^(\d+) broken links?$/.exec(lines.at(-1) || "");
+
+	if (!summary) {
+		throw new Error("Unexpected reply to bonds broken");
+	}
+	return lines.slice(0, -1).map((line) => {
+		const match = /^(\d+)\s+(\S+ \(\w+\))\s+(\d+) tr(?:y|ies), last (\d+) s ago(?:\s+"(.*)")?$/.exec(line);
+
+		if (!match) {
+			throw new Error("Unexpected reply to bonds broken");
+		}
+		return {
+			index: Number(match[1]),
+			address: match[2],
+			tries: Number(match[3]),
+			agoSeconds: Number(match[4]),
+			name: match[5] || "",
+		};
+	});
+}
+
+/**
  * The reply to "control keys": the MyCato keys the board keeps, numbered as
  * listed, each with the first four bytes of its id (hex) and its label.
  */

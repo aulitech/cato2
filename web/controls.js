@@ -5,7 +5,7 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
+import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -418,6 +418,53 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		$("bonds-summary").textContent = `${state.used} of ${state.max} used`;
 	}
 
+	// ------------------------------------------------------ broken links ---
+
+	// "12 s ago", "3 min ago", "2 h ago".
+	function ago(seconds) {
+		return seconds < 90 ? `${seconds} s ago`
+			: seconds < 90 * 60 ? `${Math.round(seconds / 60)} min ago`
+			: `${Math.round(seconds / 3600)} h ago`;
+	}
+
+	// Devices that keep trying to connect with a pairing the board no longer
+	// has: shown only when there are any, and only by firmware that lists them.
+	async function loadBroken() {
+		let broken;
+
+		try {
+			broken = parseBroken(await shell.run("bonds broken", { quiet: true }));
+		} catch (err) {
+			if (err instanceof ShellError) {
+				$("broken").hidden = true; // firmware before 0.9.3
+				return;
+			}
+			throw err;
+		}
+		const list = $("broken-list");
+
+		list.replaceChildren();
+		for (const device of broken) {
+			const row = list.insertRow();
+			const name = document.createElement("div");
+			const address = document.createElement("div");
+
+			name.textContent = device.name || "A device that did not say its name";
+			address.className = "note mono";
+			address.textContent = device.address;
+			row.insertCell().append(name, address);
+			row.insertCell().textContent = `${device.tries} ${device.tries === 1 ? "try" : "tries"}, ` +
+				`last ${ago(device.agoSeconds)}`;
+		}
+		$("broken-summary").textContent = broken.length ? String(broken.length) : "";
+		$("broken").hidden = !broken.length;
+	}
+
+	$("broken-clear").addEventListener("click", () => act("bonds", async () => {
+		await shell.run("bonds broken clear", { quiet: true });
+		await loadBroken();
+	}));
+
 	// ------------------------------------------------------- MyCato keys ---
 
 	async function removeKey(key) {
@@ -706,6 +753,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		await act("blink", loadBlink);
 		await act("imu", loadImu);
 		await act("bonds", loadBonds);
+		await act("bonds", loadBroken);
 		await act("bonds", loadKeys);
 		await act("hid", loadHid);
 	}

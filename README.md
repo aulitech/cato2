@@ -331,6 +331,12 @@ Cato_1A2B:~$ bonds
   A device with no name is asked for its own when it connects (its Bluetooth
   Device Name), and the first 14 plain characters of that become its name.
 - `bonds remove <number|all>` – forget one device, or all of them
+- `bonds broken [clear]` – the devices whose pairing with the board is gone,
+  though they still have theirs (below), newest first, with their names,
+  tries and when they last tried; or empty the list. A device leaves the list
+  when it encrypts again or has not tried for 10 minutes, and the list starts
+  afresh at each restart. MyCato's
+  Connections tab shows it as **Broken links** (firmware 0.9.3 and later)
 
 New devices may always pair while a slot is free (firmware 0.8.1 and later:
 the `bonds pairing` switch is gone). The board has no display or buttons, so
@@ -342,6 +348,30 @@ If a bond is removed on one side only, the other side's connection attempts
 fail: remove ("forget") the board on the phone or computer too, then pair
 again. The same applies to a device that was bonded to the board under other
 firmware.
+
+Such a device does not give up: it connects, fails to encrypt with its old
+key, is dropped, and connects again, about twice a second for as long as it
+is in range, which ties up a connection and radio time and slows upgrades and
+file transfers. So each failure is logged with the device's address and its
+own name, read from it before it is dropped (`src/stale.c`, firmware 0.9.3):
+
+```
+<wrn> stale: A device at 4F:21:9C:0A:77:E3 (random) could not encrypt (security error 2): its pairing with this board is gone; forget the board on that device and pair again
+<wrn> stale: The device at 4F:21:9C:0A:77:E3 (random) is "Office Mac"
+```
+
+A device that keeps its name to itself (a Mac does, to a board it cannot
+encrypt with) is named from the bonds removed before: the board remembers the
+address and name of the last ten (`app/removed`, kept across restarts but not
+a factory reset). That names computers, which come back from their fixed
+(public) address; a phone comes back from a private address that changes,
+which only the removed bond's keys could match, so it stays unnamed.
+
+Three failures from one device within ten seconds stop the usual identity
+advertising for 30 s, which ends the loop; each further loop doubles the
+pause, up to 5 minutes, and after a quiet spell as long the pauses start
+short again. Devices already connected, and MyCato's Admin Link, which
+advertises on its own, carry on meanwhile.
 
 ### HID: mouse, keyboard, consumer control and sensors
 

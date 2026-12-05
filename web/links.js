@@ -169,6 +169,8 @@ export class ControlLink {
 		this.frameMax = CC_FRAME_DEFAULT;
 		this.rxChain = Promise.resolve();
 		this.txChain = Promise.resolve();
+		// How long sending takes, frame by frame: sealing, and the browser taking the write.
+		this.txStats = { frames: 0, sealMs: 0, writeMs: 0, writeMaxMs: 0 };
 		this.rxCounter = 0;
 		this.txCounter = 0;
 		this.rxKey = null;
@@ -498,9 +500,11 @@ export class ControlLink {
 				}
 				const head = Uint8Array.of(channel | (i < pieces.length - 1 ? 0x80 : 0));
 				const counter = this.txCounter++;
+				const sealStarted = performance.now();
 				const sealed = new Uint8Array(await subtle().encrypt({
 					name: "AES-GCM", iv: nonce(TO_BOARD, counter), additionalData: head, tagLength: 128,
 				}, this.txKey, pieces[i]));
+				const writeStarted = performance.now();
 
 				// A write that fails is never sealed again with the same counter:
 				// the session ends instead.
@@ -510,6 +514,13 @@ export class ControlLink {
 					this.gone("gone");
 					throw err;
 				}
+				const stats = this.txStats;
+				const wrote = performance.now() - writeStarted;
+
+				stats.frames++;
+				stats.sealMs += writeStarted - sealStarted;
+				stats.writeMs += wrote;
+				stats.writeMaxMs = Math.max(stats.writeMaxMs, wrote);
 			}
 		});
 

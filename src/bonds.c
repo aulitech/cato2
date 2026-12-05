@@ -101,9 +101,14 @@ static int bond_name_set(const bt_addr_le_t *addr, const char *name)
 	return bond_name_store(entry);
 }
 
-/* A removed bond takes its name with it. */
+/*
+ * A removed bond takes its name with it, but the board remembers it for a
+ * while: a device that still has its side of the bond keeps trying to
+ * connect, and is then named on the broken links (stale.c).
+ */
 static void bond_deleted(uint8_t id, const bt_addr_le_t *peer)
 {
+	stale_remember(peer, bonds_name(peer));
 	(void)bond_name_set(peer, "");
 }
 
@@ -462,7 +467,26 @@ static int cmd_bonds_name(const struct shell *sh, size_t argc, char **argv)
 	return err;
 }
 
+/* Devices whose pairing with this board is gone, but not theirs (stale.c). */
+static int cmd_bonds_broken(const struct shell *sh, size_t argc, char **argv)
+{
+	if (argc > 1) {
+		if (strcmp(argv[1], "clear") != 0) {
+			shell_error(sh, "Use clear, or nothing");
+			return -EINVAL;
+		}
+		stale_clear();
+		shell_print(sh, "Broken links list cleared");
+		return 0;
+	}
+	stale_print(sh);
+	return 0;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(bonds_cmds,
+	SHELL_CMD_ARG(broken, NULL, "[clear]  Devices whose pairing with this board is gone, "
+		      "which keep trying to connect: forget the board on each",
+		      cmd_bonds_broken, 1, 1),
 	SHELL_CMD_ARG(name, NULL, "<number> [name]  Name a bonded device, or take its name away",
 		      cmd_bonds_name, 2, SHELL_OPT_ARG_CHECK_SKIP),
 	SHELL_CMD_ARG(remove, NULL, "<number|all>  Forget a bonded device, or all of them",
