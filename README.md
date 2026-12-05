@@ -912,9 +912,9 @@ tab reminds the user to double-tap. Nothing is installed without a press of
 the button. On macOS the system also asks once whether the browser may use
 removable volumes.
 
-This needs Chrome or Edge on a computer. The General
-tab's **Restart into USB bootloader** (the `bootloader` command) does what
-the double-tap does, for a connected board.
+This needs Chrome or Edge on a computer. For a connected board, the
+`bootloader` command in the console does what the double-tap does, and
+**Upgrade over USB** uses it.
 
 ### Upgrading a legacy Cato
 

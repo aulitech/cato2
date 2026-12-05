@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
 // Control cards: a GUI for the board's shell commands (name, blink, imu,
-// bonds, sleep, bootloader). Each control runs the same command a user would
+// bonds, sleep). Each control runs the same command a user would
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
@@ -147,27 +147,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			act("device", async () => {
 				await shell.fire("factory_reset confirm");
 				await onFactoryReset();
-			});
-		}
-	});
-
-	$("bootloader").addEventListener("click", async () => {
-		if (await ask("Restart into the USB bootloader?\n\nThe board disconnects and stays " +
-			      "in bootloader mode until firmware is copied to its USB drive or it is " +
-			      "reset.", { action: "Restart" })) {
-			act("device", async () => {
-				// Firmware 0.8.1 and later refuse without USB power; otherwise the
-				// board restarts before its prompt comes back.
-				try {
-					await shell.run("bootloader", { timeout: 3000 });
-				} catch (err) {
-					if (err instanceof ShellError) {
-						throw new Error(/plugged into USB/i.test(err.message)
-							? "The Cato is not plugged into USB: plug it into a computer with a " +
-							  "USB cable first."
-							: err.message);
-					}
-				}
 			});
 		}
 	});
