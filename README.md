@@ -1112,7 +1112,7 @@ when its own files do:
 | | Version in | Changes with |
 | --- | --- | --- |
 | Firmware | `VERSION` | everything that goes into the build (`src`, `dts`, `sysbuild`, `Kconfig`, `variants`, the configuration files) |
-| MyCato | `web/version.js` | the files under `web/` |
+| MyCato | `web/version.js` | the files under `web/` and `netlify/`, and `netlify.toml` (deployed together) |
 
 The patch number goes up with every commit that changes that part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what

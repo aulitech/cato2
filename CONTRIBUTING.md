@@ -26,8 +26,8 @@ CONTRIBUTING.md in the same pull request.
 | --- | --- | --- |
 | `src/`, `dts/`, `sysbuild/`, `prj.conf`, `Kconfig*`, `app.overlay`, `CMakeLists.txt`, `sysbuild.*`, `variants/` | the firmware (Zephyr, nRF Connect SDK) | `VERSION` |
 | `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
-| `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | not versioned |
-| `netlify.toml` | Netlify: publish folder, functions, redirects, headers | not versioned |
+| `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | `web/version.js` |
+| `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
 | `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`) | not versioned |
 | `brand/` | logos for use outside the site (made by `tools/icons`) | not versioned |
@@ -96,15 +96,16 @@ own files change.
 | Part | Version in | Changes with |
 | --- | --- | --- |
 | Firmware | `VERSION` (`VERSION_MINOR`, `PATCHLEVEL`) | anything that goes into the firmware build (see the [map](#repository-map)) |
-| MyCato | `web/version.js` (`self.MYCATO_VERSION`) | anything under `web/` |
+| MyCato | `web/version.js` (`self.MYCATO_VERSION`) | anything under `web/` or `netlify/`, and `netlify.toml`: they are deployed together, so a report's MyCato version also names the server code that handled it |
 
 - **Patch**: up by one in every commit that changes that part, in the same
   commit.
 - **Minor**: up by one, with the patch back to 0, in every release to `main`,
   for each part that changed since the last release.
 - **Major**: only when a release calls for it.
-- Changes only to documents, `tools/`, `netlify/`, `brand/` or the workflows
-  change neither version.
+- Changes only to documents, `tools/`, `brand/` or the workflows change
+  neither version. A tool's output that lands in `web/` (icons,
+  `recovery.uf2`) does change MyCato's.
 
 MyCato's version also names the installed app's cache (`web/sw.js`). Without
 a bump, browsers that installed the app keep the old files.
