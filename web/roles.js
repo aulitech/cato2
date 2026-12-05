@@ -38,14 +38,14 @@ const BUILT_IN = [
 		id: "standard",
 		name: "Standard",
 		// Everything but the technical tabs, all read and write; Help and
-		// Upgrade also with no board, as in Full access; the console kept.
+		// Upgrade also with no board, as in Full access; no console.
 		tabs: {
 			device: "write", bonds: "write", sleep: "write", pointer: "write", files: "write",
 			tv: "write", help: "write", firmware: "write",
 			blink: "none", imu: "none", hid: "none", mic: "none", roles: "none",
 		},
 		connectedOnly: { help: false, firmware: false },
-		console: true,
+		console: false,
 	},
 	{
 		id: "limited",

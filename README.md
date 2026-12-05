@@ -751,7 +751,7 @@ a new role starts for every tab; and whether the console is there. With Develope
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
 write but Blink, IMU, HID, Mic and Roles, which are hidden; Help and Upgrade
-also with no board; the console); and "Limited" (General, TV and Help read
+also with no board; no console); and "Limited" (General, TV and Help read
 and write, Help also with no board; every other tab hidden, and no
 console). On a read-only tab everything still shows and refreshes, and
 nothing can be changed. Roles are kept in the browser and shape the page
