@@ -1689,8 +1689,18 @@ async function upgrade(firmware) {
 		setProgress(0, "0%");
 		await logLinks();
 		const uploadStarted = performance.now();
+		const tx = state.cc?.txStats;
+		const txBefore = tx ? { ...tx } : null;
 
 		await uploadImage(firmware.image);
+		if (tx) {
+			const frames = tx.frames - txBefore.frames;
+			const each = (ms) => (frames ? ms / frames : 0).toFixed(1);
+
+			log(`${frames} frames, each ${each(tx.sealMs - txBefore.sealMs)} ms sealing and ` +
+			    `${each(tx.writeMs - txBefore.writeMs)} ms for the browser to take the write ` +
+			    `(at most ${tx.writeMaxMs.toFixed(0)} ms).`);
+		}
 		log(`Sent as requests of ${state.packetSize ?? "?"} bytes, ${state.depth} at a time, ` +
 		    `in frames of up to ${state.cc?.frameMax ?? "?"} bytes.`);
 		const uploadSeconds = secondsSince(uploadStarted);

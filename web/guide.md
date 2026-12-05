@@ -95,6 +95,8 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 
 Up to four devices can be connected at the same time, and MyCato beside them.
 
+**Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
+
 **MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
 
 ## Sleep tab

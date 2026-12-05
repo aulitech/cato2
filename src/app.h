@@ -5,6 +5,7 @@
 #ifndef APP_H_
 #define APP_H_
 
+#include <zephyr/bluetooth/conn.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -205,6 +206,25 @@ static inline bool tv_pairing_open(void) { return false; }
 
 /* main.c: advertise again with what is to be advertised now. Any context. */
 void app_advertising_update(void);
+
+/*
+ * stale.c: a device failed to encrypt (its pairing is gone here): logged with
+ * its address and name, and dropped. stale_paused(): whether the usual
+ * identity holds off advertising, as one keeps connecting.
+ */
+void stale_failed(struct bt_conn *conn, enum bt_security_err err);
+bool stale_paused(void);
+/*
+ * stale.c: a bond is being removed: its address and name (or NULL) are kept,
+ * the last ten, to name the device should it keep trying to connect.
+ */
+void stale_remember(const bt_addr_le_t *addr, const char *name);
+/* stale.c: a device encrypted after all, so it is no longer listed as broken. */
+void stale_secured(struct bt_conn *conn);
+/* stale.c: "bonds broken" (bonds.c): the devices that failed, and forgetting them. */
+struct shell;
+void stale_print(const struct shell *sh);
+void stale_clear(void);
 
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);

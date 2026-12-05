@@ -1137,6 +1137,17 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<span class="note">New devices may always pair; up to four are connected at once.</span>
 					<button id="bonds-remove-all" class="small danger" disabled>Remove all</button>
 				</div>
+				<div id="broken" hidden>
+					<h3 class="card-subhead">Broken links <span id="broken-summary" class="note"></span></h3>
+					<p class="note">These devices still have a pairing with this Cato that the Cato no longer has, so they keep trying to connect and fail, which slows the Cato down. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it.</p>
+					<table>
+						<tbody id="broken-list"></tbody>
+					</table>
+					<div class="row">
+						<button id="broken-clear" class="small" disabled>Clear the list</button>
+						<span class="note">A device drops off by itself once it has not tried for 10 minutes.</span>
+					</div>
+				</div>
 				<div id="cc-keys" hidden>
 					<h3 class="card-subhead">MyCato <span id="cc-keys-summary" class="note"></span></h3>
 					<p class="note">Browsers that reach the Cato through its Admin Link, each with a key of its own. The blink check lets in a new one.</p>
