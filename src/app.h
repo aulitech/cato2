@@ -47,6 +47,27 @@ void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
 void control_status_changed(void);
 bool control_audio(const uint8_t *frame, size_t len);
 
+/*
+ * control.c: something MyCato shows changed on the board, from anywhere (the
+ * USB console, another MyCato, a device pairing). The open session's MyCato is
+ * told which topics changed, never what to: one small frame for all changes
+ * made within CHANGED_SETTLE_MS, at most one a second, and none while a
+ * transfer is under way; it reads again what it is showing. Any context.
+ */
+enum changed_topic {
+	CHANGED_BONDS = BIT(0),   /* paired devices: added, removed, renamed */
+	CHANGED_DEVICES = BIT(1), /* a device connected or disconnected */
+	CHANGED_BROKEN = BIT(2),  /* the broken links (stale.c) */
+	CHANGED_KEYS = BIT(3),    /* the MyCato keys */
+	CHANGED_NAME = BIT(4),    /* the board's name */
+	CHANGED_BLINK = BIT(5),
+	CHANGED_IMU = BIT(6),
+	CHANGED_HID = BIT(7),     /* HID and the pointer, per device */
+	CHANGED_TV = BIT(8),
+	CHANGED_MIC = BIT(9),
+};
+void control_changed(uint32_t topics);
+
 /* mic.c: MyCato wants the microphone's audio, or no longer does. */
 #if defined(CONFIG_APP_MIC)
 void mic_set_wanted(bool on);
@@ -166,6 +187,8 @@ int files_write(const char *name, const void *data, size_t len);
  */
 void link_init(void);
 void link_keep_awake(void);
+/* link.c: an upgrade or file transfer is under way (MCUmgr in use, as above). */
+bool link_transfer_active(void);
 
 /*
  * mic.c: switch the microphone and its power off for good, ahead of

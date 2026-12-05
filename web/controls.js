@@ -6,6 +6,7 @@
 
 import { ask } from "./dialog.js";
 import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
+import { CHANGED } from "./links.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -760,8 +761,66 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	$("refresh-all").addEventListener("click", refresh);
 
+	// --------------------------------------------- what the board says changed ---
+	//
+	// The board says which topics changed (links.CHANGED, firmware 0.9.4), on
+	// its own and in one small frame at most a second. Each is read again
+	// where it shows: now, if its tab is in view, or else when the tab is next
+	// shown (or the window comes back). One read at a time each, and one more
+	// if the board says so again meanwhile. Quietly: a card's message, such as
+	// the "Saved." of a change made here, stays.
+
+	const readers = [
+		// The name also shows at the top: read wherever the tab is.
+		{ topics: CHANGED.NAME, cards: ["device"], load: loadName, always: true },
+		{ topics: CHANGED.BLINK, cards: ["blink"], load: loadBlink },
+		{ topics: CHANGED.IMU, cards: ["imu"], load: loadImu },
+		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
+		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
+		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
+		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
+	].map((reader) => ({ ...reader, stale: false, running: null, again: false }));
+
+	const inView = (reader) => !document.hidden && (reader.always ||
+		reader.cards.some((card) => Boolean([...cards].find((el) => el.dataset.card === card)?.offsetParent)));
+
+	function reread(reader) {
+		if (!reader.stale || !connected || !inView(reader)) {
+			return;
+		}
+		if (reader.running) {
+			reader.again = true;
+			return;
+		}
+		reader.stale = false;
+		reader.running = reader.load().catch(() => {
+			// Said by the next read, or the next action on the tab.
+		}).finally(() => {
+			reader.running = null;
+			if (reader.again) {
+				reader.again = false;
+				reader.stale = true;
+				reread(reader);
+			}
+		});
+	}
+
+	const rereadAll = () => readers.forEach(reread);
+
+	window.addEventListener("tab-shown", rereadAll);
+	document.addEventListener("visibilitychange", rereadAll);
+
 	return {
 		refresh,
+		/** The board says these topics changed (a mask of links.CHANGED). */
+		changed(mask) {
+			for (const reader of readers) {
+				if (mask & reader.topics) {
+					reader.stale = true;
+					reread(reader);
+				}
+			}
+		},
 		/** Sets the board axis that points at the screen, for the pointer. */
 		async setForward(axis) {
 			try {
@@ -783,6 +842,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			connected = value;
 			setEnabled(value);
 			syncLive();
+			// Changes held back while busy (an upgrade), now read.
+			rereadAll();
 		},
 	};
 }

@@ -691,6 +691,12 @@ export function initMic({ shell, enqueue }) {
 	queueDraw();
 
 	return {
+		/** The board says the gain changed (from the console, or another MyCato). */
+		refreshGain() {
+			if (connection) {
+				readGain(connection);
+			}
+		},
 		/** The board's GATT server once connected, null after. Not awaited. */
 		async setSource(server) {
 			const token = server ? {} : null;

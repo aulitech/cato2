@@ -98,6 +98,7 @@ enum channel {
 	CH_ORIENTATION = 3, /* the quaternion (8 bytes, as hid.c has it), then the 6D position (2) */
 	CH_STATUS = 4,      /* the battery level in percent, then the 6D position (2) */
 	CH_AUDIO = 5,       /* the microphone's frames (mic.c), in pieces while bit 7 is set */
+	CH_CHANGED = 6,     /* what changed, a mask of enum changed_topic (4, LE) */
 	CH_NOTICE = 0x7E,
 	CH_CONTROL = 0x7F,
 };
@@ -182,6 +183,7 @@ static int key_save(int slot)
 	char name[16];
 
 	snprintf(name, sizeof(name), "app/cc/%d", slot);
+	control_changed(CHANGED_KEYS);
 	return key_used[slot] ? settings_save_one(name, &keys[slot], sizeof(keys[slot]))
 			      : settings_delete(name);
 }
@@ -323,6 +325,8 @@ static struct {
 	bool orientation;
 	bool audio;
 	bool status;              /* the status is to be sent */
+	uint32_t changed;         /* topics changed, held back for now (control_changed()) */
+	uint32_t changed_out;     /* topics changed, to be sent */
 	uint8_t orient[10];       /* the latest orientation, and whether it is new */
 	bool orient_fresh;
 	char label[LABEL_MAX + 1]; /* the connected MyCato's, from its key */
@@ -642,6 +646,9 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		cc.orientation = false;
 		cc.audio = false;
 		cc.status = true; /* the battery and 6D position, first thing */
+		/* MyCato reads everything as a session opens. */
+		cc.changed = 0;
+		cc.changed_out = 0;
 		strcpy(cc.label, label);
 		k_spin_unlock(&lock, key);
 		smp_reassembly_drop(&transport);
@@ -987,6 +994,12 @@ static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear,
 		*channel = CH_ORIENTATION;
 		memcpy(out, cc.orient, sizeof(cc.orient));
 		return sizeof(cc.orient);
+	}
+	if (cc.changed_out) {
+		*channel = CH_CHANGED;
+		sys_put_le32(cc.changed_out, out);
+		cc.changed_out = 0;
+		return sizeof(uint32_t);
 	}
 	return 0;
 }
@@ -1425,6 +1438,8 @@ void control_disconnected(struct bt_conn *conn)
 		cc.orientation = false;
 		cc.audio = false;
 		cc.status = false;
+		cc.changed = 0;
+		cc.changed_out = 0;
 		cc.label[0] = '\0';
 		enrol.asked = false;
 		evicted = cc.evicting;
@@ -1486,6 +1501,57 @@ void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2])
 	k_spin_unlock(&lock, key);
 	if (wanted) {
 		wake_tx();
+	}
+}
+
+/* ----------------------------------------------------- what changed --- */
+
+#define CHANGED_SETTLE_MS 250  /* a burst of changes goes as one */
+#define CHANGED_GAP_MS    1000 /* at most one frame a second */
+#define CHANGED_BUSY_MS   1000 /* looked at again this often while a transfer runs */
+
+static int64_t changed_sent_ms; /* lock */
+
+static void changed_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(changed_work, changed_handler);
+
+/* Releases what changed to the sender: not in the middle of a transfer. */
+static void changed_handler(struct k_work *work)
+{
+	k_spinlock_key_t key;
+	bool send;
+
+	if (link_transfer_active()) {
+		k_work_schedule(&changed_work, K_MSEC(CHANGED_BUSY_MS));
+		return;
+	}
+	key = k_spin_lock(&lock);
+	send = cc.state == ST_OPEN && cc.changed;
+	if (send) {
+		cc.changed_out |= cc.changed;
+		changed_sent_ms = k_uptime_get();
+	}
+	cc.changed = 0;
+	k_spin_unlock(&lock, key);
+	if (send) {
+		wake_tx();
+	}
+}
+
+void control_changed(uint32_t topics)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+	bool open = cc.state == ST_OPEN;
+	int64_t wait = 0;
+
+	if (open) {
+		cc.changed |= topics;
+		wait = MAX(CHANGED_SETTLE_MS, changed_sent_ms + CHANGED_GAP_MS - k_uptime_get());
+	}
+	k_spin_unlock(&lock, key);
+	if (open) {
+		/* Already scheduled: that time stands, and takes these along. */
+		k_work_schedule(&changed_work, K_MSEC(wait));
 	}
 }
 

@@ -111,6 +111,7 @@ static int tv_store(const bt_addr_le_t *addr)
 		bt_addr_le_copy(&tv_addr, addr);
 	}
 	k_spin_unlock(&tv_spin, key);
+	control_changed(CHANGED_TV);
 
 	return addr != NULL ? settings_save_one("tv/peer", addr, sizeof(*addr))
 			    : settings_delete("tv/peer");
@@ -275,6 +276,7 @@ static void bond_deleted(uint8_t id, const bt_addr_le_t *peer)
 	k_spin_unlock(&tv_spin, key);
 	if (was_tv) {
 		(void)settings_delete("tv/peer");
+		control_changed(CHANGED_TV);
 	}
 }
 

@@ -68,6 +68,7 @@ static int bond_name_store(const struct bond_name *entry)
 	char key[sizeof("app/bond/") + 3];
 
 	snprintf(key, sizeof(key), "app/bond/%u", (unsigned int)(entry - bond_names) & 0xff);
+	control_changed(CHANGED_BONDS);
 
 	return entry->name[0] != '\0' ? settings_save_one(key, entry, sizeof(*entry))
 				      : settings_delete(key);
@@ -110,6 +111,7 @@ static void bond_deleted(uint8_t id, const bt_addr_le_t *peer)
 {
 	stale_remember(peer, bonds_name(peer));
 	(void)bond_name_set(peer, "");
+	control_changed(CHANGED_BONDS);
 }
 
 static void count_bond(const struct bt_bond_info *info, void *user_data)
@@ -256,6 +258,7 @@ static void pairing_complete(struct bt_conn *conn, bool bonded)
 
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 	LOG_INF("Paired with %s (%d of %d bonds)", addr, bond_count(), CONFIG_BT_MAX_PAIRED);
+	control_changed(CHANGED_BONDS);
 
 	/* The bond exists only now, after the link was encrypted. */
 	if (bonded) {

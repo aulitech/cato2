@@ -171,13 +171,17 @@ static int removed_set(const char *key, size_t len, settings_read_cb read_cb, vo
 SETTINGS_STATIC_HANDLER_DEFINE(stale_removed, "app/removed", NULL, removed_set, NULL, NULL);
 
 /* lock held: devices not seen for FORGET_MS are gone, or have been fixed. */
-static void expire(int64_t now)
+static bool expire(int64_t now)
 {
+	bool any = false;
+
 	ARRAY_FOR_EACH(seen, i) {
 		if (seen[i].tries && now - seen[i].last_ms >= FORGET_MS) {
 			memset(&seen[i], 0, sizeof(seen[i]));
+			any = true;
 		}
 	}
+	return any;
 }
 
 /* lock held */
@@ -260,16 +264,19 @@ void stale_failed(struct bt_conn *conn, enum bt_security_err err)
 	struct stale *entry;
 	bool read = false;
 	bool pause = false;
+	bool listed;
 	char name[NAME_MAX + 1];
 	int32_t pause_for = 0;
 
 	bt_addr_le_to_str(dst, addr, sizeof(addr));
 
 	k_mutex_lock(&lock, K_FOREVER);
-	expire(now);
+	listed = expire(now);
 	entry = entry_for(dst);
 	entry->count = now - entry->last_ms <= WINDOW_MS ? entry->count + 1 : 1;
 	entry->tries = MIN(entry->tries + 1, UINT16_MAX);
+	/* A device new on the list (not each try: those come twice a second). */
+	listed |= entry->tries == 1;
 	entry->last_ms = now;
 	/* A device whose bond was removed here: named as it was then. */
 	if (!entry->name[0]) {
@@ -299,6 +306,9 @@ void stale_failed(struct bt_conn *conn, enum bt_security_err err)
 		read = true;
 	}
 	k_mutex_unlock(&lock);
+	if (listed) {
+		control_changed(CHANGED_BROKEN);
+	}
 
 	LOG_WRN("%s%s%s at %s could not encrypt (security error %d): its pairing with this "
 		"board is gone; forget the board on that device and pair again",
@@ -341,14 +351,20 @@ void stale_secured(struct bt_conn *conn)
 {
 	const bt_addr_le_t *dst = bt_conn_get_dst(conn);
 
+	bool any = false;
+
 	/* Paired again, or never broken: off the list. */
 	k_mutex_lock(&lock, K_FOREVER);
 	ARRAY_FOR_EACH(seen, i) {
 		if (seen[i].tries && bt_addr_le_eq(&seen[i].addr, dst)) {
 			memset(&seen[i], 0, sizeof(seen[i]));
+			any = true;
 		}
 	}
 	k_mutex_unlock(&lock);
+	if (any) {
+		control_changed(CHANGED_BROKEN);
+	}
 }
 
 /*
@@ -394,6 +410,7 @@ void stale_clear(void)
 	k_mutex_lock(&lock, K_FOREVER);
 	memset(seen, 0, sizeof(seen));
 	k_mutex_unlock(&lock);
+	control_changed(CHANGED_BROKEN);
 }
 
 bool stale_paused(void)

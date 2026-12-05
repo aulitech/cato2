@@ -123,11 +123,33 @@ before the session starts, only `hello` and the key setup travel, unencrypted.
 | 3 orientation | quaternion + 6D, while MyCato asks for it | Cato → MyCato |
 | 4 status | battery %, 6D position; when the session opens and on change | Cato → MyCato |
 | 5 audio | the mic's ADPCM frames, while MyCato asks for them | Cato → MyCato |
+| 6 changed | which topics changed, a 32-bit mask; firmware 0.9.4 (below) | Cato → MyCato |
 | 0x7E notice | opened, busy, refused, pairing off, and so on | Cato → MyCato |
 | 0x7F control | orientation on/off, audio on/off, close | MyCato → Cato |
 
 It is the HID channel's protocol with the polling gone: the Cato sends when it
-has something. MCUmgr flow control is as it is over Bluetooth now. MyCato keeps
+has something.
+
+**What changed (channel 6, firmware 0.9.4).** When something MyCato shows
+changes on the Cato, from wherever (the USB console, another MyCato, a device
+pairing or connecting, a broken link appearing), the module calls
+`control_changed()` with its topic: paired devices, devices connected, broken
+links, MyCato keys, the name, Blink, IMU, HID and pointer, TV, Mic. The frame
+says only which topics changed, never what to: four bytes, one radio packet.
+Changes within 250 ms go as one frame, frames at most one a second, and none
+while an upgrade or file transfer runs (`link_transfer_active()`), so it never
+competes with them; it is also the last thing the sender sends. A device
+counts as connected once its link is encrypted, so a device with a stale
+pairing, failing twice a second, changes nothing but the broken links, once.
+
+MyCato reads again only what is in view, with the command the tab already
+uses (`bonds`, `bonds broken`, `blink`…): at once if its tab shows (the name
+wherever the tab is, as it shows at the top too), else when the tab is next
+shown or the window comes back. One read at a time each, and one more if the
+Cato says so again meanwhile. On 0.9.4 the TV tab stops asking every four
+seconds for the TV coming and going, and asks only while pairing is open.
+Nothing is numbered: frames on a session arrive in order, and a new session
+reads everything anyway. MCUmgr flow control is as it is over Bluetooth now. MyCato keeps
 at most "buffers minus one" requests in flight. The mic needs about 8 kB/s
 (16 kHz, 4:1 ADPCM). Notifications alone carry several times that, but it must
 be measured alongside orientation.

@@ -1672,6 +1672,7 @@ static int peer_store(const struct peer_profile *peer)
 	k_mutex_lock(&peers_lock, K_FOREVER);
 	err = peer->used ? settings_save_one(key, peer, sizeof(*peer)) : settings_delete(key);
 	k_mutex_unlock(&peers_lock);
+	control_changed(CHANGED_HID);
 	return err;
 }
 

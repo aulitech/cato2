@@ -819,6 +819,7 @@ static int cmd_save(const struct shell *sh, size_t argc, char **argv)
 		p += saved_ranges[i].count;
 	}
 
+	control_changed(CHANGED_IMU);
 	err = settings_save_one("imu/config", config, sizeof(config));
 	if (err) {
 		shell_error(sh, "Could not save (err %d)", err);
@@ -840,6 +841,7 @@ static int cmd_reset(const struct shell *sh, size_t argc, char **argv)
 		return -ENODEV;
 	}
 
+	control_changed(CHANGED_IMU);
 	err = settings_delete("imu/config");
 	if (err) {
 		shell_error(sh, "Could not delete the saved configuration (err %d)", err);

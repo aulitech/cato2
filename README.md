@@ -497,8 +497,11 @@ second taking over from it. Bluetooth does not encrypt an unpaired link, so
 the channel does: a key set up once per browser (ECDH P-256), confirmed by comparing four colours the LED
 blinks with the same four in MyCato; then every frame of each session
 encrypted and checked (AES-128-GCM). It carries the shell, MCUmgr (upgrades,
-files), the orientation stream, the battery level and 6D position, and the
-microphone. `control` shows the identity and what it is doing; `control keys`
+files), the orientation stream, the battery level and 6D position, the
+microphone, and (firmware 0.9.4) a note of what changed on the board (paired
+devices, devices connecting, broken links, MyCato keys, the name, a tab's
+settings), on which MyCato reads again what it shows: at most one small
+frame a second, none during a transfer, and no polling. `control` shows the identity and what it is doing; `control keys`
 lists the MyCato keys and `control keys remove <n|all>` forgets them. The
 design, and why, is in `docs/control-channel.md`; the firmware in
 `src/control.c`. Computers and phones try to pair with the identity anyway

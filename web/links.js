@@ -21,7 +21,16 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const CC_SERVICE = "7c3b0030-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
 const CC_FRAME = "7c3b0031-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
-const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, NOTICE: 0x7e, CONTROL: 0x7f };
+const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, CHANGED: 6, NOTICE: 0x7e, CONTROL: 0x7f };
+
+/**
+ * What a "changed" frame (firmware 0.9.4) says changed on the board: a mask
+ * of these. It never says what to: MyCato reads again what it shows.
+ */
+export const CHANGED = {
+	BONDS: 1 << 0, DEVICES: 1 << 1, BROKEN: 1 << 2, KEYS: 1 << 3, NAME: 1 << 4,
+	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9,
+};
 const CC_OP = {
 	NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3, ORIENTATION_ON: 4, ORIENTATION_OFF: 5, AUDIO_ON: 6, AUDIO_OFF: 7,
 	TAKEOVER: 8,
@@ -179,6 +188,7 @@ export class ControlLink {
 		this.onshell = null; // (Uint8Array) => void
 		this.onsmp = null; // (Uint8Array) => void, pieces of MCUmgr packets
 		this.onclose = null; // (reason) => void, when it goes by itself: "gone" or "taken"
+		this.onchanged = null; // (mask of CHANGED) => void, the board saying what changed
 		this.onGattGone = () => this.gone("gone");
 		this.status = null; // [battery %, 6D face, 6D bits], once the board has said
 		this.statusWaiters = [];
@@ -437,6 +447,13 @@ export class ControlLink {
 		} else if (channel === CC.ORIENTATION && plain.length >= 8) {
 			// The quaternion as the characteristic had it; the 6D position after.
 			this.orientation.push(view(plain.subarray(0, 8)));
+		} else if (channel === CC.CHANGED && plain.length >= 4) {
+			// What the page does about it is no reason to end the session.
+			try {
+				this.onchanged?.(new DataView(plain.buffer, plain.byteOffset, 4).getUint32(0, true));
+			} catch (err) {
+				console.warn("What changed:", err);
+			}
 		} else if (channel === CC.STATUS && plain.length >= 3) {
 			this.onStatus(plain);
 		} else if (channel === CC.AUDIO) {

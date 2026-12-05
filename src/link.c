@@ -134,6 +134,12 @@ static void wake_handler(struct k_work *work)
 
 static K_WORK_DEFINE(wake_work, wake_handler);
 
+bool link_transfer_active(void)
+{
+	/* A plain read: a moment's lag either way does no harm. */
+	return awake;
+}
+
 void link_keep_awake(void)
 {
 	/* Once a second is enough: the links stay awake LINK_AWAKE_MS. */

@@ -309,6 +309,7 @@ static int cmd_blink_rate(const struct shell *sh, size_t argc, char **argv)
 	value = ms;
 	apply_rate(value);
 
+	control_changed(CHANGED_BLINK);
 	err = settings_save_one("blink/rate", &value, sizeof(value));
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);
@@ -329,6 +330,7 @@ static int cmd_blink_pattern(const struct shell *sh, size_t argc, char **argv)
 
 	apply_pattern(argv[1]);
 
+	control_changed(CHANGED_BLINK);
 	err = settings_save_one("blink/pattern", argv[1], strlen(argv[1]));
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);

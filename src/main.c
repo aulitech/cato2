@@ -249,6 +249,8 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	LOG_INF("Link encrypted");
 	unsecured_remove(conn);
 	stale_secured(conn);
+	/* A device counts as connected once it can be used: its link encrypted. */
+	control_changed(CHANGED_DEVICES);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
@@ -260,6 +262,10 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		control_disconnected(conn);
 	} else {
 		hid_disconnected(conn);
+		/* Only one that was in use: not the stale ones dropped (stale.c). */
+		if (bt_conn_get_security(conn) >= BT_SECURITY_L2) {
+			control_changed(CHANGED_DEVICES);
+		}
 	}
 }
 
@@ -425,6 +431,7 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 		shell_error(sh, "Could not set the name (err %d)", err);
 		return err;
 	}
+	control_changed(CHANGED_NAME);
 
 	/* Takes effect now if advertising; otherwise when advertising next starts. */
 	app_advertising_update();
