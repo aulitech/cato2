@@ -1098,8 +1098,10 @@ after it changes, run `npm install` and then `npm run make` in `tools/icons`.
 
 ## Branches and versions
 
-Work is committed to `preview`, the repository's default branch, and reaches
-`main` by pull request. Firmware is built and published from both: from
+Work is done on a branch off `preview`, the repository's default branch, and
+merged into `preview` by pull request; `preview` reaches `main` by pull
+request. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole process: branches,
+versions, builds, Netlify, secrets and releases. Firmware is built and published from both: from
 `main` as the catalog's stable releases, from `preview` as its preview
 release. MyCato is deployed from `main` to cng.auli.tech and from `preview`
 to preview.cng.auli.tech.
@@ -1110,10 +1112,9 @@ when its own files do:
 | | Version in | Changes with |
 | --- | --- | --- |
 | Firmware | `VERSION` | everything that goes into the build (`src`, `dts`, `sysbuild`, `Kconfig`, `variants`, the configuration files) |
-| MyCato | `web/version.js` | the files under `web/` |
+| MyCato | `web/version.js` | the files under `web/` and `netlify/`, and `netlify.toml` (deployed together) |
 
-The patch number goes up with every commit to `preview` that changes that
-part, and the minor number with every pull request to `main` (the major
+The patch number goes up with every commit that changes that part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what
 `firmware.json` and the Upgrade tab report; MyCato's is shown under
 **About** and names the cache of the installed app, so a new version replaces
