@@ -863,6 +863,15 @@ that, a file went to the board at 14 kB/s and came back at 13 kB/s, and a
 350 kB firmware image, which the board also has to write to its own flash
 between radio events, took 35 seconds.
 
+Those figures need radio packets of 251 bytes, which each link agrees with
+the host as it connects. Firmware up to 0.9.1 left the controller at its
+default, which in nRF Connect SDK 3.4.2 is 27 bytes, and asked for nothing more, so a piece of a transfer took
+ten packets instead of one (the `hid` command's link line read `packets 27
+out 27 in`), and an upgrade on a Mac crawled. Firmware 0.9.2 allows 251
+(`CONFIG_BT_CTLR_DATA_LENGTH_MAX`) and asks every host for it on connecting
+(`CONFIG_BT_AUTO_DATA_LEN_UPDATE`), at the cost of about 14 kB of RAM for
+the larger buffers.
+
 MyCato installs only published builds (the latest, or one chosen under
 Select different version). For your own build, copy `build/usb-upgrade.uf2` onto the
 board's update drive (see [First flash](#first-flash-usb)). (From firmware 0.7.7, MCUmgr runs only over the Control channel and USB,
