@@ -115,7 +115,8 @@ h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; f
 .logo-large { width: 58px; height: 56px; }
 h2 { margin: 0; font-size: 13px; font-weight: 600; }
 
-#device-name { color: var(--muted); }
+/* The name pushes what follows to the right, now that the status shows no more. */
+#device-name { margin-right: auto; color: var(--muted); }
 /* The board's battery: a cell that fills with its level, and the percentage. */
 #battery { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border: 0; background: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; }
 #battery[hidden] { display: none; }
@@ -148,26 +149,19 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 #battery[data-level="low"] #battery-fill { background: var(--warn); }
 #battery[data-level="empty"] #battery-fill { background: var(--error); }
 
+/*
+ * The connection's state shows in the Bluetooth button's colour, not in words
+ * or a dot: the words (setStatus() in app.js) are there for screen readers
+ * only, which announce them as they change.
+ */
 #status {
-	margin-left: auto;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--muted);
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
-
-#status::before {
-	content: "";
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--muted);
-}
-
-/* Disconnected goes without saying: no dot, and no words (setStatus() in app.js). */
-#status[data-state="disconnected"]::before { display: none; }
-#status[data-state="connected"]::before { background: var(--ok); }
-#status[data-state="connecting"]::before { background: var(--warn); }
 
 button, input, select {
 	font: inherit;
@@ -965,7 +959,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 <header>
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
 	<span id="device-name"></span>
-	<span id="status" data-state="disconnected"></span>
+	<span id="status" data-state="disconnected" role="status"></span>
 	<button id="battery" hidden>
 		<span id="battery-body"><span id="battery-fill"></span></span>
 		<span id="battery-percent"></span>
