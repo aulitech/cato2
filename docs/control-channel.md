@@ -106,7 +106,7 @@ One characteristic in the Control service:
 - MyCato writes to it without waiting for a reply (write without response).
 - The Cato sends with notifications.
 
-Each frame fits in one Bluetooth packet: up to the link's ATT MTU minus 3 (244 bytes on a 247-byte MTU). It is laid out as:
+Each frame is one write or notification: up to the link's ATT MTU minus 3, at most 495 bytes on the 498-byte MTU the Cato asks for (firmware 0.9.5; 244 before). A Mac hands over about one write per connection event, so the larger the frame, the faster a transfer. `link info` shows each link's MTU and radio packet sizes, and `link stats` where the last transfer's time went on the board. It is laid out as:
 
 ```
 0       channel; bit 7 set when the sender has more of the same message

@@ -786,6 +786,8 @@ int main(void)
 			LOG_INF("New image confirmed");
 		}
 	}
+	/* The old image in the standby slot is no longer needed: cleared for the next upgrade. */
+	standby_erase_soon();
 
 	/* The LED is driven from its own thread, see blink.c. */
 	return 0;

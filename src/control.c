@@ -80,7 +80,15 @@ LOG_MODULE_REGISTER(control, LOG_LEVEL_INF);
 #define PUB_LEN       65 /* an uncompressed P-256 point */
 #define LABEL_MAX     40
 #define KEYS_MAX      8
-#define FRAME_MAX     244 /* on a 247-byte ATT MTU */
+/*
+ * The largest frame: as much as one write or notification carries on the
+ * MTU asked for (CONFIG_BT_L2CAP_TX_MTU), so that each carries as much as it
+ * can. A Mac hands over about one write per connection event, so the frame
+ * is what a transfer gets through per event (firmware up to 0.9.4: 244).
+ * A link with a smaller MTU gets frames to fit it (payload_max, hello).
+ */
+#define FRAME_MAX     (CONFIG_BT_L2CAP_TX_MTU - 3)
+BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at least");
 #define MTU_MIN       (PUB_LEN + KEY_ID_LEN + 2 + 3) /* the largest notice in the clear */
 /* The blink check: each colour on, then off, and a pause after the last. */
 #define CHECK_ON_MS    1000
@@ -688,8 +696,11 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 
 static void on_smp_piece(const uint8_t *data, uint16_t len)
 {
+	/* For "link stats": a packet's first piece, and its last. */
+	bool first = smp_reassembly_expected(&transport) < 0;
 	int ret = smp_reassembly_collect(&transport, data, len);
 
+	link_stat_piece(first, ret == 0);
 	if (ret == 0) {
 		smp_reassembly_complete(&transport, false);
 	} else if (ret < 0 && ret != -ENOMEM) {
@@ -701,7 +712,8 @@ static void on_smp_piece(const uint8_t *data, uint16_t len)
 /* With rx_lock held: a frame of the open session. */
 static void on_sealed(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 {
-	uint8_t plain[FRAME_MAX];
+	/* Not on the Bluetooth thread's small stack: rx_lock keeps it to one frame at a time. */
+	static uint8_t plain[FRAME_MAX];
 	uint8_t nonce[12];
 	size_t plain_len;
 	uint8_t channel = frame[0] & ~MORE;
@@ -1006,8 +1018,9 @@ static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear,
 
 static void control_thread(void *p1, void *p2, void *p3)
 {
-	uint8_t plain[FRAME_MAX];
-	uint8_t frame[FRAME_MAX];
+	/* This thread's alone. */
+	static uint8_t plain[FRAME_MAX];
+	static uint8_t frame[FRAME_MAX];
 
 	while (1) {
 		struct bt_conn *conn = NULL;

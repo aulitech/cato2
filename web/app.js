@@ -68,7 +68,17 @@ const LARGE_WRITE = 244;
 const MAX_DEPTH = 5; // upload requests in flight at once; the board has a buffer more than this
 
 const SMP_TIMEOUT_MS = 10000;
-const REBOOT_TIMEOUT_MS = 120000;
+// The first request of an upload, which may wait for the board to erase the
+// whole standby slot (firmware 0.9.5, when it has not done so beforehand).
+const SMP_FIRST_UPLOAD_TIMEOUT_MS = 90000;
+// After an upgrade's reset: MCUboot swaps the images first, about 40 s for a
+// whole image, with no Bluetooth. Looking for the board meanwhile only leaves
+// attempts hanging, which Chrome on a Mac does not get over (each later one
+// failing too), so the first look waits for most of the swap; then the board
+// is looked for, as the USB upgrade does, until it is back.
+const REBOOT_TIMEOUT_MS = 300000;
+const REBOOT_FIRST_LOOK_MS = 25000;
+const REBOOT_STILL_MS = 60000; // "still waiting" this often
 
 const $ = (id) => document.getElementById(id);
 
@@ -922,7 +932,8 @@ function linkLost(taken = false) {
 async function waitForLinks() {
 	while (state.linkWait && !linked()) {
 		await sleep(LINK_WAIT_EVERY_MS);
-		if (state.linkWait && !linked()) {
+		// Not while an upgrade waits for the board to restart: waitForReboot() looks then.
+		if (state.linkWait && !linked() && !state.expectDisconnect) {
 			await autoLink();
 		}
 	}
@@ -1225,12 +1236,12 @@ function dropFlight(err) {
  * Sends a request without waiting for the one before it to be answered.
  * Gives a promise of its response, whatever the board answered.
  */
-function flyAny(seq, packet) {
+function flyAny(seq, packet, timeout = SMP_TIMEOUT_MS) {
 	const response = new Promise((resolve, reject) => {
 		const timer = setTimeout(() => {
 			state.flight.delete(seq);
 			reject(new Error("No response from the board"));
-		}, SMP_TIMEOUT_MS);
+		}, timeout);
 
 		state.flight.set(seq, { resolve, reject, timer });
 	});
@@ -1250,8 +1261,8 @@ function flyAny(seq, packet) {
 }
 
 /** As flyAny(), for a request whose refusal is a failure. */
-function fly(seq, packet) {
-	const response = flyAny(seq, packet).then((payload) => {
+function fly(seq, packet, timeout) {
+	const response = flyAny(seq, packet, timeout).then((payload) => {
 		const rc = smp.responseError(payload);
 
 		if (rc) {
@@ -1601,7 +1612,14 @@ async function uploadImage(image) {
 					const seq = nextSeq();
 					const chunk = smp.encodeUploadChunk(image, sha, next, seq, packetSize);
 
-					flight.push({ end: chunk.next, response: fly(seq, chunk.packet) });
+					// The first may wait for the slot to be erased (the board says nothing meanwhile).
+					const first = done === 0 && next === 0;
+
+					if (first) {
+						setProgress(0, "Preparing the Cato's flash…");
+					}
+					flight.push({ end: chunk.next,
+						     response: fly(seq, chunk.packet, first ? SMP_FIRST_UPLOAD_TIMEOUT_MS : undefined) });
 					next = chunk.next;
 				}
 
@@ -1661,8 +1679,21 @@ async function waitForReboot(link) {
 		await sleep(250);
 	}
 	log(state.cc === link ? `The link was still up after ${at()}.` : `The link closed after ${at()}.`);
+	setProgress(1, "The Cato installs the new firmware…");
+	// Back before then only if the user brings it back (the Bluetooth button).
+	const firstLook = Date.now() + REBOOT_FIRST_LOOK_MS;
+
+	while (!smpLinked() && Date.now() < firstLook) {
+		await sleep(250);
+	}
+	let still = Date.now() + REBOOT_STILL_MS;
+
 	while (!smpLinked() && Date.now() < deadline) {
 		await sleep(1000);
+		if (Date.now() >= still && !smpLinked()) {
+			still = Date.now() + REBOOT_STILL_MS;
+			log(`Still waiting for the Cato, at ${at()}.`);
+		}
 		lastLookFailed = "";
 		// Not waiting on a look that never ends: the deadline still counts.
 		await Promise.race([autoLink(), sleep(Math.max(0, deadline - Date.now()))]);
@@ -1684,13 +1715,33 @@ async function waitForReboot(link) {
 /** The board's own view of each link ("hid"), for the upgrade's log. */
 async function logLinks() {
 	try {
-		const lines = await shell.run("hid", { quiet: true, timeout: 3000 });
+		// "link info" (firmware 0.9.5) lists them whatever is paired; "hid" before.
+		const lines = await shell.run("link info", { quiet: true, timeout: 3000 })
+			.catch(() => shell.run("hid", { quiet: true, timeout: 3000 }));
+		const links = lines.filter((text) => /^link:/.test(text.trim()));
 
-		for (const line of lines.filter((text) => /^link:/.test(text.trim()))) {
+		for (const line of links) {
 			log(`Board's ${line.trim()}`);
 		}
+		if (!links.length) {
+			log("The board listed no links (hid).");
+		}
+	} catch (err) {
+		// The upgrade goes on.
+		log(`Could not read the board's links: ${err.message}`);
+	}
+}
+
+/** Where the upload's time went on the board ("link stats", firmware 0.9.5). */
+async function logLinkStats() {
+	try {
+		const lines = await shell.run("link stats", { quiet: true, timeout: 3000 });
+
+		for (const line of lines.map((text) => text.trim()).filter(Boolean)) {
+			log(`Board: ${line}`);
+		}
 	} catch {
-		// Not said, then: the upgrade goes on.
+		// Earlier firmware: nothing to say.
 	}
 }
 
@@ -1732,6 +1783,7 @@ async function upgrade(firmware) {
 
 		log(`Upload complete: ${(firmware.image.length / 1024).toFixed(0)} kB in ` +
 		    `${uploadSeconds.toFixed(1)} s (${(firmware.image.length / 1024 / Math.max(uploadSeconds, 0.1)).toFixed(1)} kB/s).`);
+		await logLinkStats();
 
 		const uploaded = (await refreshSlots()).find((image) => image.slot === 1);
 

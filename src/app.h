@@ -189,6 +189,10 @@ void link_init(void);
 void link_keep_awake(void);
 /* link.c: an upgrade or file transfer is under way (MCUmgr in use, as above). */
 bool link_transfer_active(void);
+/* standby.c: the running image is confirmed: the standby slot may be erased, when idle. */
+void standby_erase_soon(void);
+/* link.c: a piece of an MCUmgr packet came in (control.c), for "link stats". */
+void link_stat_piece(bool first, bool last);
 
 /*
  * mic.c: switch the microphone and its power off for good, ahead of
