@@ -1,0 +1,176 @@
+[
+  {
+    "tag": "firmware-preview",
+    "name": "Preview firmware 0.9.2",
+    "prerelease": true,
+    "published": "2026-12-05T16:26:05Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-preview",
+    "notes": "Preview firmware 0.9.2, built from the preview branch at 3f046b346592d9263724ee3178487b73bf82b65e and signed with the project key. Replaced on every push to preview.\n\n## Summary\n\n**Merge pull request #23 from aulitech/radio-packets**\n\nFirmware 0.9.2: radio packets of 251 bytes, asked for on every link\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since preview 0.9.1\n\n- Firmware 0.9.2: radio packets of 251 bytes, asked for on every link ([`52c429a`](https://github.com/aulitech/cato2/commit/52c429aa16df3a06065c44f48212b680d9c97c68), 2026-12-05)",
+    "path": "catalog/firmware-preview/3f046b3",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.9.2",
+      "commit": "3f046b346592d9263724ee3178487b73bf82b65e",
+      "built": "2026-12-05T16:25:58Z",
+      "channel": "preview",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.9.0",
+    "name": "Firmware 0.9.0",
+    "prerelease": false,
+    "published": "2026-12-05T13:23:55Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.9.0",
+    "notes": "Firmware 0.9.0, built from c5799724eee9f1ade357daccf80cc4df3e18caea and signed with the project key.\n\n## Summary\n\n**Firmware 0.9.0, web app 0.12.0: USB upgrades by themselves, a simpler MyCato** ([#15](https://github.com/aulitech/cato2/pull/15))\n\nFirmware 0.8.0 \u2192 0.9.0 and web app 0.11.0 \u2192 0.12.0, from preview. Firmware 0.8.2 was tested on hardware: USB upgrade, the Bluetooth button's colours, and the Control identity hidden from the Mac and Windows pairing lists.\n\n### Firmware\n- **Update mode by itself:** `bootloader` checks the board is plugged into USB first (`bootloader force` skips the check), so MyCato can start USB upgrades and reverts on its own.\n- **No pairing switch:** up to four devices can always pair besides the Control channel. `bonds pairing` is gone; the summary line still says \"pairing on\" for older MyCato.\n- **Control identity not discoverable:** its advertising has no General flag, so the \"\u2026 CC\" identity stays out of the Windows and macOS pairing lists. MyCato's chooser still finds it by its service.\n\n### MyCato\n- **USB upgrade/revert:** puts the Cato into update mode, waits to be plugged in, and installs on the remembered drive without extra presses.\n- **Bluetooth button:** an icon replaces Connect. It's blue when connected, pulses green while connecting and pulses red while disconnecting.\n- **Simpler Upgrade tab:** History moved in as \"Select different version\", next to the latest version. Revert went under it (Developer mode). Advanced and the by-hand upgrades are gone.\n- **Tabs:** tabs that need a connection are hidden while disconnected, and tab names no longer repeat at the top of each tab.\n- **Mic:** the Full access role needs a connection to use it.\n- **CI:** preview builds only the Standard variant; main builds every variant.\n\n### Note\nNetlify's production deploy of the last merge (e171c36) failed with \"Timeout\", so cng.auli.tech is still on web app 0.10.0. Merging this triggers a new production deploy.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.8.0\n\n- Firmware 0.9.0, web app 0.12.0 ([`001c3c8`](https://github.com/aulitech/cato2/commit/001c3c8583141e343f7727d0ca8c8c28474fa09b), 2026-12-05)\n- Firmware 0.8.2, web app 0.11.3: Control not discoverable, a Bluetooth button that shows its state ([`0cfefb5`](https://github.com/aulitech/cato2/commit/0cfefb5f94a43e64a61588fffa3197cae9842aba), 2026-12-04)\n- Firmware 0.8.1, web app 0.11.2: USB upgrades by themselves, a simpler MyCato ([`139193f`](https://github.com/aulitech/cato2/commit/139193fd61e8053cb93dc358e27b1e76694f191c), 2026-12-04)",
+    "path": "catalog/firmware-v0.9.0/c579972",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.9.0",
+      "commit": "c5799724eee9f1ade357daccf80cc4df3e18caea",
+      "built": "2026-12-05T13:23:50Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.8.0",
+    "name": "Firmware 0.8.0",
+    "prerelease": false,
+    "published": "2026-12-03T20:16:35Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.8.0",
+    "notes": "Firmware 0.8.0, built from e171c36fe2a76a7b0ccb0acb6cace103f6f32797 and signed with the project key.\n\n## Summary\n\n**Firmware 0.8.0, web app 0.11.0: the Control channel** ([#14](https://github.com/aulitech/cato2/pull/14))\n\n### Summary\n\nMyCato gets a connection of its own to the Cato: the **Control channel**. It is a second Bluetooth identity on the Cato, \"Cato_xxxx CC\", that nothing ever pairs with. It replaces MyCato's paired connection for everything MyCato does. On Windows, the paired connection went stale whenever Windows re-paired the Cato, and Chrome then had to be restarted. The Control identity is never paired, so that cannot happen to it.\n\n- **One key per browser.** The first time a browser connects, MyCato and the Cato set up a key (ECDH P-256, then HKDF). The user confirms it by eye: the Cato blinks four colours from blue, green, red and yellow, and MyCato shows the same four as dots. Every frame after that is sealed with AES-128-GCM and a counter, so a changed, replayed or out-of-order frame ends the connection. The Cato keeps up to 8 keys. A key can be set up only while pairing is allowed.\n- **Everything goes over it:** the console, upgrades, files, the 3D orientation, the battery, which side is up (6D) and the microphone.\n- **One MyCato at a time.** A second MyCato is told the Cato is busy and who has it. If its user agrees, it takes over: the first one is told who took over and does not take the Cato back by itself.\n- **Connections tab:** lists the Cato's MyCato keys, with **Remove**. Settings has **Forget this Cato**.\n- **Six connections:** four devices, MyCato, and a second MyCato taking over.\n- **Removed from the usual identity:** the console (Nordic UART Service), MCUmgr over Bluetooth, and the orientation, 6D and audio services. nRF Connect Device Manager and Bluetooth terminal apps can no longer reach the Cato; USB still can.\n- **Removed from MyCato:** the Windows workarounds, and the HID control channel, an earlier attempt at the same problem that never reached main.\n- **Kept in this release:** MyCato still reaches firmware 0.7.0 the paired way, and over its USB console. So Catos on 0.7.0 keep working with the new MyCato until they are upgraded.\n- **Fixes along the way:**\n  - The Control identity's advertising no longer restarts in a loop. That loop starved the system work queue and stalled the USB console.\n  - A refused pairing attempt from the computer no longer drops the Control link.\n  - No connection step in MyCato waits for ever.\n  - The History tab finds the preview release by its tag.\n\nFirmware 0.7.0 \u2192 0.8.0. Web app 0.10.0 \u2192 0.11.0. Design note: `docs/control-channel.md`.\n\n### Verified\n\n- On Windows and a Mac: key setup with the blink check, opening a session, and reconnecting.\n- On a Mac, upgrades over Control: 0.7.4 \u2192 0.7.5 and 0.7.6 \u2192 0.7.7.\n- On 0.7.7, the same firmware as 0.8.0 apart from the version: the battery gauge, the Up value, the 3D view and a mic recording all work over Control.\n- A takeover between two computers (Windows taking over from the Mac).\n- Browser tests against a simulated Cato (32 checks): key setup, a refused pattern, pairing off, takeover, tampering, reload, timeouts, battery, 6D, orientation and mic.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.7.0\n\n- Firmware 0.8.0, web app 0.11.0 ([`bd670d7`](https://github.com/aulitech/cato2/commit/bd670d710a122ff1c0c02d5210cb6ed6cf300aed), 2026-12-03)\n- Firmware 0.7.7, web app 0.10.14: everything over the Control channel ([`9bbb63f`](https://github.com/aulitech/cato2/commit/9bbb63fb79e481ae9ce6d0df97b0a615e52517d1), 2026-12-02)\n- Firmware 0.7.6, web app 0.10.13: Control survives a pairing attempt ([`ecece5f`](https://github.com/aulitech/cato2/commit/ecece5f80e860ffc06356c56f148db7f52c6e85c), 2026-12-02)\n- Firmware 0.7.5: no more advertising restart loop ([`0ef4e21`](https://github.com/aulitech/cato2/commit/0ef4e212631e1231a7daa314634b97d090829ac2), 2026-12-02)\n- Firmware 0.7.4, web app 0.10.11: Control advertising keeps going ([`0e556cb`](https://github.com/aulitech/cato2/commit/0e556cbea4b0a0a73517dbc802bc5b247c1b4b4a), 2026-12-02)\n- Firmware 0.7.3, web app 0.10.10: the Control channel ([`8e58065`](https://github.com/aulitech/cato2/commit/8e58065a6b4b1af397fcd3caf92e4a463d7f70bc), 2026-12-02)\n- Firmware 0.7.2, web app 0.10.7: prototype of an unpaired control identity ([`c75625a`](https://github.com/aulitech/cato2/commit/c75625aec7192580f5c894788af44a55bd1a8f6b), 2026-12-02)\n- Firmware 0.7.1, web app 0.10.5: the HID control channel ([`695ce6d`](https://github.com/aulitech/cato2/commit/695ce6da1de71b0385aa01eddce8776f908b37f2), 2026-12-01)",
+    "path": "catalog/firmware-v0.8.0/e171c36",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.8.0",
+      "commit": "e171c36fe2a76a7b0ccb0acb6cace103f6f32797",
+      "built": "2026-12-03T20:16:28Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.7.0",
+    "name": "Firmware 0.7.0",
+    "prerelease": false,
+    "published": "2026-12-01T10:53:24Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.7.0",
+    "notes": "Firmware 0.7.0, built from 42fdd87bd1283996fb2090855beab28a4052cf3b and signed with the project key.\n\n## Summary\n\n**Web app 0.10.0: reports to cato2 with private files, one description box, a user guide** ([#13](https://github.com/aulitech/cato2/pull/13))\n\n### Summary\n\nMyCato's Help tab reports now go where the team works, keep people's private details private, and are checked before they are sent. The app also has a plain-English user guide.\n\n- **Reports go to `aulitech/cato2` as public issues.** Their files (recording, configuration, console log, screenshots) go to the private `aulitech/cato2-reports`. A separate token that may only write issues opens them, so the token for cato2 cannot touch its code.\n- **Email addresses never appear in an issue.** If the reporter ticks their address, it is kept as `contact.json` beside the report's files in the private repository, and only if that repository is private. Nothing is encrypted: privacy comes from the repository being private.\n- **One box to describe a problem.** Speech is written in where the cursor is, and typing goes in the same box. While recording, the box is locked until the last words arrive, so speech and typing never overwrite each other.\n- **User guide.** The menu's Help page becomes the **User guide** (`web/guide.md`): an overview and a section per tab, with buttons to jump to each section.\n- **Claude checks a report before it is sent:**\n  - against the user guide, with a plain answer and buttons that open the sections that help;\n  - against the 100 most recently active issues, naming up to three about the same thing. The reporter may add theirs to one of those as a comment instead of opening a new issue.\n  - Only sections and issues that exist are shown, titled and linked from the guide and GitHub, not from Claude.\n- **Fixes:**\n  - Claude Opus 5.5 takes no forced tool choice, so the review now asks for the tool rather than forcing it, and also accepts a draft written out as JSON.\n  - A newly created files repository, which has no commits yet, now gets a first commit before the reports branch is made.\n  - The release notes' change history no longer counts changes to the web app's server code, workflows or brand files as firmware changes.\n- **Documentation:** the README, the in-app guide and the privacy page match all of this.\n\nFirmware is unchanged (still 0.7.0). Web app 0.9.0 \u2192 0.10.0.\n\n### Verified\n\n- On preview: signing in with Google, Claude's review, and sending a report. Issue #12 has no email address; its files and `contact.json` are in the private repository.\n- Server tests (43 checks) and browser tests of the description box, the guide and the checks.\n- The production site has every setting the reports need. The old email-encryption key setting has been removed.\n\nNot yet tried on the real site: Claude's check against the guide and the issues, and adding a report to an existing issue.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes\n\nNo firmware changes: the same firmware, built again.",
+    "path": "catalog/firmware-v0.7.0/42fdd87",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.7.0",
+      "commit": "42fdd87bd1283996fb2090855beab28a4052cf3b",
+      "built": "2026-12-01T19:00:48Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  }
+]
