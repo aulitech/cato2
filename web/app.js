@@ -946,20 +946,26 @@ const BUSY_BACKOFF_MS = 60000;
  * lets the page use it. Asked (Connect pressed): a takeover or a key setup
  * may be put to the user; otherwise never.
  */
+// Why the last look for the board found nothing, for the upgrade's log.
+let lastLookFailed = "";
+
 async function findControl(asked = false) {
 	const id = rememberedControl();
 
 	if (!id || !BLUETOOTH || !navigator.bluetooth.getDevices) {
+		lastLookFailed = "no Cato remembered in this browser";
 		return null;
 	}
 	const device = (await navigator.bluetooth.getDevices().catch(() => [])).find((known) => known.id === id);
 
 	if (!device || (!asked && !await keystore.get(device.id))) {
+		lastLookFailed = device ? "no key for the Cato in this browser" : "the browser no longer lists the Cato";
 		return null;
 	}
 	try {
 		return await openControl(device, asked);
 	} catch (err) {
+		lastLookFailed = err instanceof links.Refused ? `refused (${err.reason})` : err.message;
 		if (err instanceof links.Refused && err.reason === "unknown") {
 			// It no longer knows this browser (a factory reset): Connect sets up a key again.
 			rememberControl(null);
@@ -1621,18 +1627,45 @@ async function uploadImage(image) {
  * come back on it (autoLink()), the new firmware swapped in.
  */
 async function waitForReboot(link) {
+	const started = performance.now();
 	const deadline = Date.now() + REBOOT_TIMEOUT_MS;
+	const at = () => `${((performance.now() - started) / 1000).toFixed(1)} s`;
+	const said = new Set(); // each reason once, with when it was first seen
 
 	while (state.cc === link && Date.now() < deadline) {
 		await sleep(250);
 	}
+	log(state.cc === link ? `The link was still up after ${at()}.` : `The link closed after ${at()}.`);
 	while (!smpLinked() && Date.now() < deadline) {
 		await sleep(1000);
+		lastLookFailed = "";
 		// Not waiting on a look that never ends: the deadline still counts.
 		await Promise.race([autoLink(), sleep(Math.max(0, deadline - Date.now()))]);
+		if (!smpLinked() && lastLookFailed && !said.has(lastLookFailed)) {
+			if (!said.size) {
+				log("If the Cato does not reconnect by itself, press the Bluetooth button and choose it: " +
+				    "the upgrade then finishes as usual.", "warn");
+			}
+			said.add(lastLookFailed);
+			log(`Reconnecting, at ${at()}: ${lastLookFailed}`);
+		}
 	}
 	if (!smpLinked()) {
 		throw new Error("The board did not come back after the reset. Reconnect to check its state.");
+	}
+	log(`Back after ${at()}.`);
+}
+
+/** The board's own view of each link ("hid"), for the upgrade's log. */
+async function logLinks() {
+	try {
+		const lines = await shell.run("hid", { quiet: true, timeout: 3000 });
+
+		for (const line of lines.filter((text) => /^link:/.test(text.trim()))) {
+			log(`Board's ${line.trim()}`);
+		}
+	} catch {
+		// Not said, then: the upgrade goes on.
 	}
 }
 
@@ -1647,11 +1680,23 @@ async function upgrade(firmware) {
 	updateControls();
 	ui.upgradeProgress.hidden = false;
 
+	// How long it took, said in the log: the upload, and all of it.
+	const started = performance.now();
+	const secondsSince = (from) => (performance.now() - from) / 1000;
+
 	try {
 		log(`Uploading version ${firmware.version}…`);
 		setProgress(0, "0%");
+		await logLinks();
+		const uploadStarted = performance.now();
+
 		await uploadImage(firmware.image);
-		log("Upload complete.");
+		log(`Sent as requests of ${state.packetSize ?? "?"} bytes, ${state.depth} at a time, ` +
+		    `in frames of up to ${state.cc?.frameMax ?? "?"} bytes.`);
+		const uploadSeconds = secondsSince(uploadStarted);
+
+		log(`Upload complete: ${(firmware.image.length / 1024).toFixed(0)} kB in ` +
+		    `${uploadSeconds.toFixed(1)} s (${(firmware.image.length / 1024 / Math.max(uploadSeconds, 0.1)).toFixed(1)} kB/s).`);
 
 		const uploaded = (await refreshSlots()).find((image) => image.slot === 1);
 
@@ -1678,7 +1723,8 @@ async function upgrade(firmware) {
 		const sameImage = running?.hash && smp.toHex(running.hash) === smp.toHex(uploaded.hash);
 
 		if (sameImage && running.confirmed) {
-			log(`Done. The board is running version ${running.version}.`, "ok");
+			log(`Done in ${secondsSince(started).toFixed(0)} s, with the restart. ` +
+			    `The board is running version ${running.version}.`, "ok");
 			setProgress(1, "Done");
 		} else if (sameImage) {
 			log(`Version ${running.version} is running but has not confirmed itself yet. ` +
@@ -1795,7 +1841,9 @@ function updateControls() {
 	const on = connected || state.linkWait;
 
 	showConnectButton();
-	ui.connect.disabled = state.busy || !BLUETOOTH;
+	// Usable while an upgrade waits for the board to restart: where the
+	// browser cannot reconnect by itself (Chrome on a Mac), the user can.
+	ui.connect.disabled = (state.busy && !state.expectDisconnect) || !BLUETOOTH;
 	// Shown only for a board connected now that can take the latest build
 	// over Bluetooth and does not have it (bleUpgradeBlocker); disabled while
 	// anything is under way.
