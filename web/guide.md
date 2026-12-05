@@ -28,7 +28,7 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
 2. Press the **Bluetooth** button at the top of the page.
-3. Pick the Cato from the browser's list. The list shows only Catos MyCato can connect to, by the name ending in **CC** (for example **Cato_F9A4 CC**); a Mac may show it without the **CC**.
+3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
 4. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**.
 
 When it is connected, the Cato's name shows at the top, with **Connected** beside it, and the Bluetooth button turns blue: press it again to disconnect.
@@ -96,7 +96,7 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 
 Up to four devices can be connected at the same time, and MyCato beside them.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Control identity, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
+**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
 
 ## Sleep tab
 

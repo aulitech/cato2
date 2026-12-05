@@ -2,7 +2,7 @@
 //
 // The keys of the Control channel (links.js, ControlLink), one for each Cato
 // this browser has set one up with, kept in IndexedDB under the browser's id
-// for the Cato's Control identity. The key itself is a WebCrypto key the page
+// for the Cato's Admin Link. The key itself is a WebCrypto key the page
 // can use but never read out (not extractable).
 
 const DB = "mycato";
