@@ -28,7 +28,7 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
 2. Press the **Bluetooth** button at the top of the page.
-3. Pick the Cato from the browser's list. The list shows only Catos MyCato can connect to, by the name ending in **CC** (for example **Cato_F9A4 CC**); a Mac may show it without the **CC**.
+3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
 4. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**.
 
 When it is connected, the Cato's name shows at the top, with **Connected** beside it, and the Bluetooth button turns blue: press it again to disconnect.
@@ -96,7 +96,7 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 
 Up to four devices can be connected at the same time, and MyCato beside them.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Control identity, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
+**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
 
 ## Sleep tab
 
@@ -231,7 +231,7 @@ The buttons in the console's heading put it on the left, at the bottom or on the
 The menu button at the end of the top row opens:
 
 - **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one), and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
-- **User guide**: this guide.
+- **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
 

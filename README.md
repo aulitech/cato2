@@ -336,7 +336,7 @@ New devices may always pair while a slot is free (firmware 0.8.1 and later:
 the `bonds pairing` switch is gone). The board has no display or buttons, so
 pairing only encrypts the link: it cannot check who is pairing. With all five
 slots in use, remove a bond before pairing another device. Up to four devices can be connected at the same time, and
-MyCato beside them on the Control identity, which needs no bond.
+MyCato beside them on the Admin Link, which needs no bond.
 
 If a bond is removed on one side only, the other side's connection attempts
 fail: remove ("forget") the board on the phone or computer too, then pair
@@ -459,9 +459,9 @@ not depend on which HID reports are enabled. The web app's **Orientation**
 panel uses it to draw the board turning in 3D.
 
 **Control channel.** MyCato reaches the board through a second Bluetooth
-identity of the board's own, advertised as its name followed by " CC", that
-nothing ever pairs (Windows can then never leave Chrome with a stale record of
-it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
+identity of the board's own, the Admin Link, advertised under the board's
+name (followed by " CC" up to firmware 0.9.0), that nothing ever pairs
+(Windows can then never leave Chrome with a stale record of it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
 iOS and Android leave it out, while MyCato's chooser finds it by its service. Two of the six connections are kept for it: the MyCato connected, and a
 second taking over from it. Bluetooth does not encrypt an unpaired link, so
 the channel does: a key set up once per browser (ECDH P-256), confirmed by comparing four colours the LED
@@ -690,7 +690,7 @@ no Web Bluetooth.
 
 Open <https://cng.auli.tech>, click the Bluetooth button and pick the board.
 
-It reaches the board one way: the board's Control identity over Bluetooth
+It reaches the board one way: the board's Admin Link over Bluetooth
 (`web/links.js`, firmware 0.7.3 and later), which carries the console and the
 tabs' shell commands, MCUmgr (upgrades, files, the image list), the
 orientation stream, the battery, the 6D position and the microphone.
@@ -710,7 +710,7 @@ taken up or let go while an upgrade or file transfer runs, except the Control
 link coming back after an upgrade's reset. Disconnecting forgets the board
 for this purpose, so the page then connects only when Connect is pressed.
 
-One MyCato at a time has the Control identity. Another that connects is told
+One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when
 Connect was pressed), takes over: the first is told who took over and does
 not take the board back by itself. The Connections tab lists the board's
@@ -775,8 +775,11 @@ HTML, as Google's sign-in asks the home page to link its privacy policy.
 
 The **User guide** is `web/guide.md`: plain English, an overview and a section
 for each tab, for the people who use a Cato rather than for developers. The
-page shows it with a list of its sections, and the Help tab opens it at the
-section Claude points to. Keep it true to the app when the app changes; each
+page shows it with its sections in a drawer on the left (`web/guide.js`),
+searchable, resizable and hidden with a button, its width remembered; on a
+window narrower than 700 px there is no drawer and each section folds
+instead, all folded when the guide opens, one opened scrolled to the top.
+The Help tab opens it at the section Claude points to. Keep it true to the app when the app changes; each
 `##` heading is a section that can be linked to, so keep those short and
 unique.
 
@@ -1102,8 +1105,10 @@ after it changes, run `npm install` and then `npm run make` in `tools/icons`.
 
 ## Branches and versions
 
-Work is committed to `preview`, the repository's default branch, and reaches
-`main` by pull request. Firmware is built and published from both: from
+Work is done on a branch off `preview`, the repository's default branch, and
+merged into `preview` by pull request; `preview` reaches `main` by pull
+request. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole process: branches,
+versions, builds, Netlify, secrets and releases. Firmware is built and published from both: from
 `main` as the catalog's stable releases, from `preview` as its preview
 release. MyCato is deployed from `main` to cng.auli.tech and from `preview`
 to preview.cng.auli.tech.
@@ -1114,10 +1119,9 @@ when its own files do:
 | | Version in | Changes with |
 | --- | --- | --- |
 | Firmware | `VERSION` | everything that goes into the build (`src`, `dts`, `sysbuild`, `Kconfig`, `variants`, the configuration files) |
-| MyCato | `web/version.js` | the files under `web/` |
+| MyCato | `web/version.js` | the files under `web/` and `netlify/`, and `netlify.toml` (deployed together) |
 
-The patch number goes up with every commit to `preview` that changes that
-part, and the minor number with every pull request to `main` (the major
+The patch number goes up with every commit that changes that part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what
 `firmware.json` and the Upgrade tab report; MyCato's is shown under
 **About** and names the cache of the installed app, so a new version replaces

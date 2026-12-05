@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// The one way MyCato reaches a Cato: ControlLink, the Cato's Control identity
+// The one way MyCato reaches a Cato: ControlLink, the Cato's Admin Link
 // over Bluetooth (firmware 0.7.3 and later, src/control.c). It carries the
 // shell, MCUmgr (upgrades, files), the orientation stream, the battery, the
 // 6D position and the microphone, with a key of its own and every frame
@@ -10,9 +10,9 @@
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // ------------------------------------------------------- Control channel ---
 //
-// The board's Control identity (src/control.c, docs/control-channel.md): a
-// Bluetooth identity no device pairs, advertised as "<name> CC", so Chrome's
-// record of it never goes stale on Windows. Bluetooth does not encrypt it, so
+// The board's Admin Link (src/control.c, docs/control-channel.md): a
+// Bluetooth identity no device pairs, advertised under the board's name, so
+// Chrome's record of it never goes stale on Windows. Bluetooth does not encrypt it, so
 // the channel does: a key set up once per browser (ECDH P-256, confirmed by
 // the user comparing a blink pattern), and every frame of a session sealed
 // with AES-128-GCM, its nonce a counter each side keeps. Frame: the channel
@@ -39,7 +39,6 @@ const STATUS_WAIT_MS = 3000;
 const CC_VERSION = 1;
 const CC_TAG = 16;
 const CC_FRAME_DEFAULT = 244;
-const CC_SUFFIX = " CC";
 const CC_CONNECT_MS = 15000;
 const CC_ANSWER_MS = 8000;
 const CC_ENROL_MS = 20000; // the board works out its half of the key
@@ -65,12 +64,13 @@ const concat = (...parts) => {
 	return out;
 };
 
-// The name the identity advertises ends in " CC". A computer that saw it
-// before may still show the name the prototype gave it (" Control"): the
-// browser keeps a device's name by its address.
+// The Admin Link advertises the board's own name. Up to firmware 0.9.0 it
+// ended in " CC", and in the prototype in " Control"; the browser keeps a
+// device's name by its address, so a computer that saw it then may still
+// show it so.
 const CC_NAME = /\s+(CC|Control)$/;
 
-/** The name of the board a Control identity belongs to. */
+/** The name of the board an Admin Link belongs to. */
 export function boardNameOf(device) {
 	return (device.name || "").replace(CC_NAME, "");
 }
@@ -146,7 +146,7 @@ class StandIn extends EventTarget {
 const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
 
 /**
- * MyCato's channel to one board's Control identity. open() connects, and
+ * MyCato's channel to one board's Admin Link. open() connects, and
  * sets up a key first if this browser has none for it: keys is keystore.js,
  * confirm(pattern) asks the user whether the board blinks that pattern
  * (resolving true or false), label names this browser to the board. With
@@ -157,7 +157,7 @@ export class ControlLink {
 	constructor(device, { keys, confirm, label, enrol = true, takeover = null }) {
 		this.mayEnrol = enrol;
 		this.takeover = takeover; // (name) => Promise<boolean>: may this take over from that MyCato?
-		this.takenBy = null; // who took the Control identity from this page
+		this.takenBy = null; // who took the Admin Link from this page
 		this.device = device;
 		this.name = boardNameOf(device);
 		this.keys = keys;
@@ -221,7 +221,7 @@ export class ControlLink {
 			try {
 				return await this.connectOnce();
 			} catch (err) {
-				// NotFoundError: no Control service, so not a Control identity.
+				// NotFoundError: no Control service, so not an Admin Link.
 				if (attempt >= 1 || this.closed || err instanceof Refused || err.name === "NotFoundError") {
 					throw err;
 				}

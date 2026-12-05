@@ -181,7 +181,7 @@ static void connected(struct bt_conn *conn, uint8_t err)
 
 	LOG_INF("Connected");
 
-	/* MyCato's Control identity: never encrypted by Bluetooth, no HID (control.c). */
+	/* MyCato's Admin Link: never encrypted by Bluetooth, no HID (control.c). */
 	if (control_owns(conn)) {
 		control_connected(conn);
 		(void)bt_conn_le_phy_update(conn, BT_CONN_LE_PHY_PARAM_2M);
@@ -225,7 +225,7 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 			     enum bt_security_err err)
 {
 	/*
-	 * The Control identity is never paired, nor needs to be (control.c): a
+	 * The Admin Link is never paired, nor needs to be (control.c): a
 	 * computer that tries anyway (Windows does) is refused (bonds.c), and
 	 * its connection, which needs no encryption, goes on.
 	 */

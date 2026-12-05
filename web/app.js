@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
 // The Cato's console (the shell), MCUmgr (upgrades, files) and the rest, over
-// its Control identity on Bluetooth (MyCato's own, never paired): see links.js
+// its Admin Link on Bluetooth (MyCato's own, never paired): see links.js
 // and linksChanged(). Over USB, MyCato only writes firmware onto the drive of
 // a Cato in update mode (usb.js).
 
@@ -130,11 +130,11 @@ const state = {
 	consoleLocked: false, // typing in the console is off (IMU card live)
 	slot: null, // where in flash the connected board's firmware runs from, once known
 	firmwareVersion: null, // [major, minor, patch] of the connected board's, from "version"
-	cc: null, // links.ControlLink: the board's Control identity, MyCato's one way to it
+	cc: null, // links.ControlLink: the board's Admin Link, MyCato's one way to it
 	boardName: null, // the connected board's
 	autoLink: false, // take up the board's Control link by itself (Connect pressed, not Disconnect)
 	linkWait: false, // the Control link went by itself, and the board is waited for
-	controlBusyUntil: 0, // another MyCato has the Control identity: not tried again before this
+	controlBusyUntil: 0, // another MyCato has the Admin Link: not tried again before this
 };
 
 // A build made for one flash layout cannot be installed over Bluetooth on a
@@ -577,7 +577,7 @@ function enqueue(operation) {
 
 // ----------------------------------------------------------------- links ---
 //
-// MyCato reaches the board one way: its Control identity over Bluetooth
+// MyCato reaches the board one way: its Admin Link over Bluetooth
 // (links.ControlLink), MyCato's own, never paired. It carries the console,
 // MCUmgr (upgrades, files, the image list), the orientation stream, the
 // battery, the 6D position and the microphone. linksChanged() hands each of
@@ -760,7 +760,7 @@ function adoptCc(link) {
 	return true;
 }
 
-// The browser's id for the board's Control identity, to find it again after
+// The browser's id for the board's Admin Link, to find it again after
 // a reload or when it comes back. Forgotten on Disconnect: the page then
 // connects only when Connect is pressed.
 const CONTROL_KEY = "cato-control";
@@ -926,7 +926,7 @@ async function findLinks(any) {
 const BUSY_BACKOFF_MS = 60000;
 
 /**
- * The Control identity this browser connected to last, if the browser still
+ * The Admin Link this browser connected to last, if the browser still
  * lets the page use it. Asked (Connect pressed): a takeover or a key setup
  * may be put to the user; otherwise never.
  */
