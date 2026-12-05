@@ -205,6 +205,19 @@ function bleUpgradeBlocker() {
 	return "";
 }
 
+/** Whether a version ([major, minor, patch]) is the one given or later. */
+function atLeast(version, wanted) {
+	if (!version) {
+		return false;
+	}
+	for (let i = 0; i < 3; i++) {
+		if (version[i] !== wanted[i]) {
+			return version[i] > wanted[i];
+		}
+	}
+	return true;
+}
+
 async function readSlot() {
 	let slot = LEGACY_SLOT;
 
@@ -217,6 +230,8 @@ async function readSlot() {
 		const version = lines.map((line) => /^firmware (\d+)\.(\d+)\.(\d+)/.exec(line)).find(Boolean);
 
 		state.firmwareVersion = version ? version.slice(1, 4).map(Number) : null;
+		// Firmware 0.9.4 says what changed, so the TV tab need not keep looking.
+		tv.setNotices(atLeast(state.firmwareVersion, [0, 9, 4]));
 
 		if (match) {
 			slot = parseInt(match[1], 16);
@@ -742,6 +757,16 @@ function adoptCc(link) {
 	link.onshell = (bytes) => {
 		if (state.cc === link && carriers.console === link) {
 			shell.feed(bytes);
+		}
+	};
+	// The board says what changed: each tab reads again what it shows.
+	link.onchanged = (mask) => {
+		if (state.cc === link) {
+			controls.changed(mask);
+			tv.changed(mask);
+			if (mask & links.CHANGED.MIC) {
+				mic.refreshGain();
+			}
 		}
 	};
 	link.onsmp = (bytes) => {

@@ -409,6 +409,7 @@ static int cmd_mic_gain(const struct shell *sh, size_t argc, char **argv)
 	/* Applied by the thread with the next frame, if the microphone is on. */
 	k_sem_give(&wake);
 
+	control_changed(CHANGED_MIC);
 	err = settings_save_one("mic/gain", &half_db, sizeof(half_db));
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);
