@@ -700,7 +700,7 @@ in update mode (see [Upgrading over USB](#upgrading-over-usb)). It never
 opens the board's USB console, and never connects to a Bluetooth device that
 does not advertise the Control service.
 
-The **Bluetooth** button (an icon; it reads Connect, Disconnect or Stop reconnecting to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
+The **Bluetooth** button (an icon; it reads Connect, Disconnect, Connecting or "Reconnecting: choose a Cato instead" to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
 service, so it lists only boards MyCato can use. The first time with a board,
 the key is set up with the blink check, and kept in IndexedDB as a key the
 page can use but not read (`web/keystore.js`). After that the board's Control
@@ -709,6 +709,13 @@ it goes. A key is only ever set up when the user pressed Connect. Nothing is
 taken up or let go while an upgrade or file transfer runs, except the Control
 link coming back after an upgrade's reset. Disconnecting forgets the board
 for this purpose, so the page then connects only when Connect is pressed.
+Pressed while it reconnects by itself (pulsing green, after a reload or while
+the board is waited for), the button gives that up at once, closing a
+connection half made, and opens the chooser; the board chosen is connected
+once the attempt given up has closed, so that it cannot cut the new
+connection off. Closing the chooser leaves the page disconnected, and not
+reconnecting. A Connect the user pressed runs to its end, and further
+presses are ignored until it is done.
 
 One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when

@@ -134,6 +134,8 @@ const state = {
 	boardName: null, // the connected board's
 	autoLink: false, // take up the board's Control link by itself (Connect pressed, not Disconnect)
 	linkWait: false, // the Control link went by itself, and the board is waited for
+	restoring: false, // after a reload, the first look for the Cato connected to last
+	linkGen: 0, // up by one when reconnecting is given up: a look begun before does not count
 	controlBusyUntil: 0, // another MyCato has the Admin Link: not tried again before this
 };
 
@@ -837,11 +839,17 @@ function confirmTakeover(other) {
  * said in the log. Only when asked (enrol) does it set up a key: never when
  * reconnecting by itself.
  */
+// The link a reconnect by itself is opening, to be closed if it is given up.
+let autoAttempt = null;
+
 async function openControl(device, enrol = true) {
 	const link = new links.ControlLink(device, {
 		keys: keystore, confirm: confirmPattern, label: controlLabel(), enrol, takeover: confirmTakeover,
 	});
 
+	if (!enrol) {
+		autoAttempt = link;
+	}
 	try {
 		return await link.open();
 	} catch (err) {
@@ -861,6 +869,10 @@ async function openControl(device, enrol = true) {
 			log(why, err.reason === "not-confirmed" ? "warn" : "error");
 		}
 		throw err;
+	} finally {
+		if (autoAttempt === link) {
+			autoAttempt = null;
+		}
 	}
 }
 
@@ -909,6 +921,8 @@ function autoLink(any = false) {
 }
 
 async function findLinks(any) {
+	const gen = state.linkGen;
+
 	if (!state.autoLink || holding()) {
 		return linked();
 	}
@@ -916,7 +930,9 @@ async function findLinks(any) {
 		// Connect pressed (any): the user is there to answer a takeover, or a key check.
 		const found = await findControl(any);
 
-		if (found && !(state.autoLink && adoptCc(found))) {
+		// Not if reconnecting was given up meanwhile (gen), even should a
+		// new Connect have begun since.
+		if (found && !(gen === state.linkGen && state.autoLink && adoptCc(found))) {
 			found.close();
 		}
 	}
@@ -997,10 +1013,12 @@ $("setting-forget-cato").addEventListener("click", async () => {
  * Catos advertising the Control channel (firmware 0.7.3 and later). Nothing
  * else is ever connected to: a Cato with older firmware is upgraded over USB.
  */
-async function connect() {
-	state.autoLink = true;
-	// A look for the board already under way (after a reload) is let finish.
-	if (linking) {
+async function connect({ fresh = false } = {}) {
+	// A look for the board already under way (after a reload) is let finish;
+	// one given up (fresh) is not waited for until a Cato is chosen, since
+	// the browser's list must open while the press still counts.
+	if (linking && !fresh) {
+		state.autoLink = true;
 		setStatus("connecting", "Connecting…");
 		if (await linking) {
 			return;
@@ -1009,7 +1027,13 @@ async function connect() {
 	}
 	const device = await navigator.bluetooth.requestDevice({ filters: [{ services: [links.CC_SERVICE] }] });
 
+	state.autoLink = true;
 	setStatus("connecting", "Connecting…");
+	// The look given up closes its connection first: it is to the same Cato,
+	// perhaps, and closing it later would cut off this one.
+	while (linking) {
+		await linking.catch(() => {});
+	}
 	try {
 		const link = await openControl(device);
 
@@ -1035,9 +1059,19 @@ async function restoreConnection() {
 	if (!rememberedControl()) {
 		return;
 	}
+	const gen = state.linkGen;
+
 	state.autoLink = true;
+	state.restoring = true;
 	setStatus("connecting", "Reconnecting…");
-	if (await autoLink() || !state.autoLink || linked()) {
+	const found = await autoLink();
+
+	if (gen !== state.linkGen) {
+		return; // given up meanwhile (the Bluetooth button pressed)
+	}
+	state.restoring = false;
+	if (found || !state.autoLink || linked()) {
+		updateControls();
 		return;
 	}
 	state.linkWait = true;
@@ -1045,12 +1079,22 @@ async function restoreConnection() {
 	waitForLinks();
 }
 
-/** Stops waiting for the board to come back. */
+/** Reconnecting by itself: after a reload, or waiting for the Cato to come back. */
+function reconnecting() {
+	return !linked() && (state.linkWait || state.restoring);
+}
+
+/**
+ * Gives up reconnecting, at once: the wait ends, a connection being opened
+ * is closed, and a look begun before counts for nothing (linkGen).
+ */
 function stopReconnecting() {
+	state.linkGen++;
 	state.linkWait = false;
+	state.restoring = false;
 	state.autoLink = false;
 	rememberControl(null);
-	showDisconnecting(null);
+	autoAttempt?.close(false);
 	setStatus("disconnected", "Disconnected");
 	updateControls();
 }
@@ -1681,26 +1725,26 @@ function log(text, kind = "") {
  */
 function showConnectButton() {
 	const connected = linked();
-	const connecting = !connected && (state.linkWait || ui.status.dataset.state === "connecting");
+	const connecting = !connected && (reconnecting() || ui.status.dataset.state === "connecting");
 	const look = state.disconnecting ? "disconnecting"
 		: connected ? "connected" : connecting ? "connecting" : "idle";
-	// What a press does: a reconnect can be stopped; a Connect under way
-	// (the key check among it) runs to its end.
-	const does = look === "connecting" ? (state.linkWait ? "stop" : "wait") : look;
+	// What a press does: a reconnect by itself is given up for the browser's
+	// list; a Connect under way (the key check among it) runs to its end.
+	const does = look === "connecting" ? (reconnecting() ? "stop" : "wait") : look;
 
 	ui.connect.dataset.state = look;
 	ui.connect.setAttribute("aria-pressed", String(connected || connecting));
 	ui.connect.setAttribute("aria-label", {
 		disconnecting: "Disconnecting",
 		connected: "Disconnect",
-		stop: "Stop reconnecting",
+		stop: "Reconnecting: choose a Cato instead",
 		wait: "Connecting",
 		idle: "Connect",
 	}[does]);
 	ui.connect.dataset.tip = {
 		disconnecting: "Disconnecting…",
 		connected: "Connected: press to disconnect",
-		stop: "Reconnecting: press to stop",
+		stop: "Reconnecting: press to choose a Cato instead",
 		wait: "Connecting…",
 		idle: "Connect to a Cato over Bluetooth",
 	}[does];
@@ -1783,21 +1827,30 @@ function updateControls() {
 	tv.setAvailable(connected, state.busy);
 }
 
+// A Connect pressed and not yet done, the browser's list among it: one at a
+// time, or two connections to the one Cato would cut each other off.
+let connectRun = null;
+
 ui.connect.addEventListener("click", async () => {
-	// Pulsing: a disconnect, or a Connect under way, runs to its end.
-	if (state.disconnecting || (ui.connect.dataset.state === "connecting" && !state.linkWait)) {
+	// Pulsing: a disconnect, or a Connect under way, runs to its end; a
+	// reconnect by itself is given up, and the browser's list opened.
+	if (connectRun || state.disconnecting || (ui.connect.dataset.state === "connecting" && !reconnecting())) {
 		return;
 	}
 	if (linked()) {
 		disconnect();
 		return;
 	}
-	if (state.linkWait) {
+	const fresh = reconnecting();
+
+	if (fresh) {
 		stopReconnecting();
-		return;
 	}
+	const run = connect({ fresh });
+
+	connectRun = run;
 	try {
-		await connect();
+		await run;
 	} catch (err) {
 		// Closing the device chooser is not an error worth reporting.
 		if (err.name !== "NotFoundError") {
@@ -1805,6 +1858,8 @@ ui.connect.addEventListener("click", async () => {
 			log(`Could not connect: ${err.message}`, "error");
 		}
 		updateControls();
+	} finally {
+		connectRun = null;
 	}
 });
 

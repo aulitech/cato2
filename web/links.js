@@ -320,13 +320,22 @@ export class ControlLink {
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.waiter = null;
+				this.abortWait = null;
 				reject(new Error("The Cato did not answer"));
 			}, ms);
 
 			this.waiter = (payload) => {
 				clearTimeout(timer);
 				this.waiter = null;
+				this.abortWait = null;
 				resolve(payload);
+			};
+			// Closed meanwhile: given up at once, not when the time runs out.
+			this.abortWait = () => {
+				clearTimeout(timer);
+				this.waiter = null;
+				this.abortWait = null;
+				reject(new Error("Closed"));
 			};
 		});
 	}
@@ -533,6 +542,7 @@ export class ControlLink {
 		}
 		this.closed = true;
 		this.waiter = null;
+		this.abortWait?.();
 		this.openGate?.();
 		this.device.removeEventListener("gattserverdisconnected", this.onGattGone);
 		if (this.char) {
