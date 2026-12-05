@@ -771,8 +771,11 @@ HTML, as Google's sign-in asks the home page to link its privacy policy.
 
 The **User guide** is `web/guide.md`: plain English, an overview and a section
 for each tab, for the people who use a Cato rather than for developers. The
-page shows it with a list of its sections, and the Help tab opens it at the
-section Claude points to. Keep it true to the app when the app changes; each
+page shows it with its sections in a drawer on the left (`web/guide.js`),
+searchable, resizable and hidden with a button, its width remembered; on a
+window narrower than 700 px there is no drawer and each section folds
+instead, all folded when the guide opens, one opened scrolled to the top.
+The Help tab opens it at the section Claude points to. Keep it true to the app when the app changes; each
 `##` heading is a section that can be linked to, so keep those short and
 unique.
 
