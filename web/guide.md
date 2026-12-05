@@ -216,7 +216,7 @@ With Developer mode on, **Revert to the legacy firmware over USB**, at the end o
 
 A role decides how much of MyCato a person gets: which tabs they see, whether each tab can be changed or only looked at, which tabs work with no Cato connected, and whether the console is there. This is useful when setting up a Cato for someone else.
 
-The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. **Full access** is always there.
+The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but Blink, IMU, HID, Mic and Roles, and the console; and **Limited**, only the General, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
 
 Roles are kept in this browser and only shape the page. They do not lock the Cato, and anyone can choose another role in Settings.
 
