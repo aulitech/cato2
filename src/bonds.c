@@ -7,7 +7,7 @@
  * has to pair (bond) with the board before it can use them. Up to
  * CONFIG_BT_MAX_PAIRED bonds are kept across resets. New pairings are always
  * accepted while there is a free slot; four devices at most are connected at
- * once (main.c), besides MyCato on the Control identity.
+ * once (main.c), besides MyCato on the Admin Link.
  *
  * The board has no display or buttons, so pairing is "Just Works": the link is
  * encrypted, but nothing proves who is pairing.
@@ -232,9 +232,9 @@ BT_CONN_CB_DEFINE(bond_conn_callbacks) = {
 static enum bt_security_err pairing_accept(struct bt_conn *conn,
 					   const struct bt_conn_pairing_feat *const feat)
 {
-	/* The Control identity is never paired (control.c). */
+	/* The Admin Link is never paired (control.c). */
 	if (control_owns(conn)) {
-		LOG_INF("Pairing refused: the Control identity is never paired");
+		LOG_INF("Pairing refused: the Admin Link is never paired");
 		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 	}
 	if (bond_count() >= CONFIG_BT_MAX_PAIRED) {
