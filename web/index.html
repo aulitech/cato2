@@ -853,6 +853,31 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 /* Tapper: each paired device's actions, one row per number of taps. */
 .tap-device + .tap-device { margin-top: 14px; }
 .tap-action label { min-width: 4.5em; }
+/* A key combination, as keycaps; the box takes one as it is pressed. */
+.keycaps {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	min-width: 12em;
+	min-height: 30px;
+	padding: 3px 6px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--inset);
+	cursor: pointer;
+}
+.keycaps.capturing { outline: 2px solid var(--accent); outline-offset: 1px; }
+.keycap {
+	padding: 1px 7px;
+	border: 1px solid var(--border);
+	border-bottom-width: 3px;
+	border-radius: 5px;
+	background: var(--panel);
+	color: var(--text);
+	font: 600 12px/1.6 ui-sans-serif, system-ui, sans-serif;
+	white-space: nowrap;
+}
 
 /* The user guide: the contents in a drawer on the left, the guide beside it. */
 dialog.page.guide-page { width: min(1100px, calc(100vw - 32px)); height: calc(100dvh - 48px); }

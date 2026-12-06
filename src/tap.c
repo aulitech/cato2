@@ -11,9 +11,18 @@
  * the last gesture ("tap"), and MyCato is told (CHANGED_TAP).
  *
  * Each paired device has its own Tapper settings: whether taps do anything
- * for it, and for one, two, three and four taps, a mouse click, a key (with
- * modifiers) or a consumer control (play, volume...). A gesture presses and
- * lets go of its action on every connected device that has Tapper on. The
+ * for it, and for one, two, three and four taps an action:
+ *
+ * - the left or right button: click, double-click, or hold down until the
+ *   pointer has been still for STILL_MS (dragging with the air mouse);
+ * - the middle button: click, double-click, or the wheel, the air mouse's up
+ *   and down scrolling until it has been still for STILL_MS;
+ * - keys: a keyboard report, modifiers and up to six keys at once;
+ * - a consumer control (play, volume...);
+ * - sleep, until moved or until the reset button (the whole board).
+ *
+ * A gesture carries out its action on every connected device that has Tapper
+ * on, at once. The
  * IMU looks for taps only while at least one such device is connected, or
  * while "tap watch" asks (MyCato's Tapper tab, for trying taps out), since tap
  * detection runs the accelerometer at 416 Hz.
@@ -32,6 +41,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/shell/shell.h>
+#include <zephyr/sys/byteorder.h>
 
 #include "app.h"
 
@@ -43,13 +53,38 @@ LOG_MODULE_REGISTER(tap, LOG_LEVEL_INF);
 #define GAP_DEFAULT_MS 400
 #define THS_DEFAULT    9    /* 9/32 of the range: 560 mg at +-2 g */
 #define PRESS_MS       30   /* how long an action is held down */
-#define TEXT_MAX       15
+#define DOUBLE_GAP_MS  60   /* between the two clicks of a double-click */
+#define STILL_MS       1000 /* a hold or the wheel ends when the pointer has been still this long */
+#define HOLD_MAX_MS    60000
+#define STILL_POLL_MS  50
+#define SLEEP_WAIT_MS  1000 /* before sleeping: the hand that tapped moves away */
+#define SLEEP_WAKE_MG  125
+#define KEYS_MAX       6    /* in one keyboard report */
 
+enum tap_kind {
+	TAP_NONE, TAP_CLICK, TAP_DOUBLE, TAP_HOLD, TAP_WHEEL, TAP_KEYS, TAP_CONSUMER, TAP_SLEEP,
+};
+
+/*
+ * codes: the buttons (bit 0 left, 1 right, 2 middle) for a click, double-click
+ * or hold; the keys for keys (with modifiers); the usage, little endian, for
+ * a consumer control; 0 (until moved) or 1 (until reset) for sleep.
+ */
 struct tap_action {
-	uint8_t kind;              /* enum hid_tap_kind */
+	uint8_t kind;
 	uint8_t modifiers;
-	uint16_t code;             /* mouse buttons, key usage or consumer usage */
-	char text[TEXT_MAX + 1];   /* as given: "left", "ctrl+c", "playpause" */
+	uint8_t codes[KEYS_MAX];
+} __packed;
+
+#define SLEEP_MOTION 0
+#define SLEEP_RESET  1
+
+/* As firmware 0.10.1 kept an action, to read its settings. */
+struct tap_action_v1 {
+	uint8_t kind;      /* 1 click, 2 key, 3 consumer */
+	uint8_t modifiers;
+	uint16_t code;
+	char text[16];
 } __packed;
 
 struct tap_peer {
@@ -114,11 +149,35 @@ static int tap_settings_set(const char *name, size_t len, settings_read_cb read_
 	if (settings_name_steq(name, "peer", &next) && next) {
 		int slot = atoi(next);
 		struct tap_peer loaded;
+		struct {
+			bt_addr_le_t addr;
+			uint8_t used;
+			uint8_t on;
+			struct tap_action_v1 actions[TAPS_MAX];
+		} __packed v1;
 
-		if (slot >= 0 && slot < ARRAY_SIZE(peers) && len == sizeof(loaded) &&
-		    read_cb(cb_arg, &loaded, sizeof(loaded)) == sizeof(loaded)) {
-			ARRAY_FOR_EACH(loaded.actions, i) {
-				loaded.actions[i].text[TEXT_MAX] = '\0';
+		if (slot < 0 || slot >= ARRAY_SIZE(peers)) {
+			return 0;
+		}
+		if (len == sizeof(loaded) && read_cb(cb_arg, &loaded, sizeof(loaded)) == sizeof(loaded)) {
+			peers[slot] = loaded;
+		} else if (len == sizeof(v1) && read_cb(cb_arg, &v1, sizeof(v1)) == sizeof(v1)) {
+			/* Kept by 0.10.1: its click, key and consumer control, as they were. */
+			memset(&loaded, 0, sizeof(loaded));
+			bt_addr_le_copy(&loaded.addr, &v1.addr);
+			loaded.used = v1.used;
+			loaded.on = v1.on;
+			ARRAY_FOR_EACH(v1.actions, i) {
+				struct tap_action *a = &loaded.actions[i];
+
+				a->kind = v1.actions[i].kind == 1 ? TAP_CLICK : v1.actions[i].kind == 2 ? TAP_KEYS
+					: v1.actions[i].kind == 3 ? TAP_CONSUMER : TAP_NONE;
+				a->modifiers = v1.actions[i].modifiers;
+				if (a->kind == TAP_CONSUMER) {
+					sys_put_le16(v1.actions[i].code, a->codes);
+				} else {
+					a->codes[0] = (uint8_t)v1.actions[i].code;
+				}
 			}
 			peers[slot] = loaded;
 		}
@@ -268,6 +327,7 @@ void tap_detected(char axis, bool negative)
 struct press {
 	struct bt_conn *conns[CONFIG_BT_MAX_CONN];
 	struct tap_action actions[CONFIG_BT_MAX_CONN];
+	bool lasting[CONFIG_BT_MAX_CONN]; /* a hold or the wheel, not ended yet */
 	int n;
 	int taps;
 };
@@ -283,7 +343,7 @@ static void collect(struct bt_conn *conn, void *data)
 		return;
 	}
 	peer = peer_find(bt_conn_get_dst(conn));
-	if (!peer || !peer->on || peer->actions[press->taps - 1].kind == HID_TAP_NONE ||
+	if (!peer || !peer->on || peer->actions[press->taps - 1].kind == TAP_NONE ||
 	    press->n >= ARRAY_SIZE(press->conns)) {
 		return;
 	}
@@ -292,7 +352,78 @@ static void collect(struct bt_conn *conn, void *data)
 	press->n++;
 }
 
-/* Its own thread: an action is held down for PRESS_MS, and the work queue is not. */
+static const uint8_t no_keys[KEYS_MAX];
+
+/* Down (or on) for every device at once, then up (or off). */
+static void press_all(struct press *press, bool down)
+{
+	for (int i = 0; i < press->n; i++) {
+		struct bt_conn *conn = press->conns[i];
+		const struct tap_action *a = &press->actions[i];
+
+		switch (a->kind) {
+		case TAP_CLICK:
+		case TAP_DOUBLE:
+			(void)hid_tap_buttons(conn, down ? a->codes[0] : 0);
+			break;
+		case TAP_KEYS:
+			(void)hid_tap_keys(conn, down ? a->modifiers : 0, down ? a->codes : no_keys);
+			break;
+		case TAP_CONSUMER:
+			(void)hid_tap_consumer(conn, down ? sys_get_le16(a->codes) : 0);
+			break;
+		case TAP_HOLD:
+			if (down) {
+				hid_tap_moved_now(conn);
+				(void)hid_tap_buttons(conn, a->codes[0]);
+				press->lasting[i] = true;
+			}
+			break;
+		case TAP_WHEEL:
+			if (down) {
+				hid_tap_moved_now(conn);
+				hid_tap_wheel(conn, true);
+				press->lasting[i] = true;
+			}
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+/* Holds and wheels end, each when its pointer has been still STILL_MS. */
+static void until_still(struct press *press)
+{
+	int64_t until = k_uptime_get() + HOLD_MAX_MS;
+	bool any;
+
+	do {
+		any = false;
+		for (int i = 0; i < press->n; i++) {
+			struct bt_conn *conn = press->conns[i];
+
+			if (!press->lasting[i]) {
+				continue;
+			}
+			if (hid_tap_still_ms(conn) >= STILL_MS || k_uptime_get() >= until) {
+				if (press->actions[i].kind == TAP_HOLD) {
+					(void)hid_tap_buttons(conn, 0);
+				} else {
+					hid_tap_wheel(conn, false);
+				}
+				press->lasting[i] = false;
+			} else {
+				any = true;
+			}
+		}
+		if (any) {
+			k_msleep(STILL_POLL_MS);
+		}
+	} while (any);
+}
+
+/* Its own thread: actions are held down, and holds last, which the work queue cannot. */
 static void tap_thread(void *p1, void *p2, void *p3)
 {
 	struct gesture gesture;
@@ -300,24 +431,56 @@ static void tap_thread(void *p1, void *p2, void *p3)
 	(void)bt_conn_auth_info_cb_register(&auth_info);
 	while (k_msgq_get(&gestures, &gesture, K_FOREVER) == 0) {
 		struct press press = { .taps = gesture.count };
+		int sleep = -1;
+		bool doubles = false;
 
 		k_mutex_lock(&lock, K_FOREVER);
 		bt_conn_foreach(BT_CONN_TYPE_LE, collect, &press);
 		k_mutex_unlock(&lock);
 
 		for (int i = 0; i < press.n; i++) {
-			const struct tap_action *a = &press.actions[i];
-
-			(void)hid_tap_send(press.conns[i], a->kind, a->modifiers, a->code, true);
+			if (press.actions[i].kind == TAP_SLEEP) {
+				/* Until reset wins over until moved, should two devices differ. */
+				sleep = MAX(sleep, press.actions[i].codes[0]);
+			}
+			doubles |= press.actions[i].kind == TAP_DOUBLE;
 		}
-		if (press.n) {
+
+		press_all(&press, true);
+		k_msleep(PRESS_MS);
+		press_all(&press, false);
+		if (doubles) {
+			/* The second click of each double-click. */
+			k_msleep(DOUBLE_GAP_MS);
+			for (int i = 0; i < press.n; i++) {
+				if (press.actions[i].kind == TAP_DOUBLE) {
+					(void)hid_tap_buttons(press.conns[i], press.actions[i].codes[0]);
+				}
+			}
 			k_msleep(PRESS_MS);
+			for (int i = 0; i < press.n; i++) {
+				if (press.actions[i].kind == TAP_DOUBLE) {
+					(void)hid_tap_buttons(press.conns[i], 0);
+				}
+			}
 		}
+		until_still(&press);
 		for (int i = 0; i < press.n; i++) {
-			const struct tap_action *a = &press.actions[i];
-
-			(void)hid_tap_send(press.conns[i], a->kind, a->modifiers, a->code, false);
 			bt_conn_unref(press.conns[i]);
+		}
+
+		if (sleep >= 0) {
+			uint32_t mg = SLEEP_WAKE_MG;
+
+			LOG_INF("Tapped to sleep, until %s", sleep == SLEEP_RESET ? "reset" : "moved");
+			k_msleep(SLEEP_WAIT_MS);
+			if (sleep == SLEEP_RESET) {
+				sleep_until_reset();
+			} else {
+				int err = sleep_until_motion(&mg);
+
+				LOG_WRN("Could not sleep (err %d)", err);
+			}
 		}
 	}
 }
@@ -326,14 +489,51 @@ K_THREAD_DEFINE(tap_tid, 1024, tap_thread, NULL, NULL, NULL, 7, 0, 0);
 
 /* ----------------------------------------------------------- shell --- */
 
+static const char *const buttons[] = { "left", "right", "middle" };
+
+static const char *button_name(uint8_t bits)
+{
+	return bits == BIT(1) ? buttons[1] : bits == BIT(2) ? buttons[2] : buttons[0];
+}
+
+/*
+ * One action, as "tap" lists it: none, click:left, double:right, hold:left,
+ * wheel, keys:01:06,07 (modifiers, then keys, in hex), consumer:0cd,
+ * sleep:motion, sleep:reset.
+ */
 static void print_action(char *out, size_t size, const struct tap_action *a)
 {
-	static const char *const kinds[] = { "none", "click", "key", "consumer" };
+	switch (a->kind) {
+	case TAP_CLICK:
+	case TAP_DOUBLE:
+	case TAP_HOLD:
+		snprintf(out, size, "%s:%s", a->kind == TAP_CLICK ? "click" : a->kind == TAP_DOUBLE
+			 ? "double" : "hold", button_name(a->codes[0]));
+		break;
+	case TAP_WHEEL:
+		snprintf(out, size, "wheel");
+		break;
+	case TAP_KEYS: {
+		size_t len = snprintf(out, size, "keys:%02x:", a->modifiers);
+		bool first = true;
 
-	if (a->kind == HID_TAP_NONE || a->kind >= ARRAY_SIZE(kinds)) {
+		for (int i = 0; i < KEYS_MAX && len < size; i++) {
+			if (a->codes[i]) {
+				len += snprintf(out + len, size - len, "%s%02x", first ? "" : ",", a->codes[i]);
+				first = false;
+			}
+		}
+		break;
+	}
+	case TAP_CONSUMER:
+		snprintf(out, size, "consumer:%03x", sys_get_le16(a->codes));
+		break;
+	case TAP_SLEEP:
+		snprintf(out, size, "sleep:%s", a->codes[0] == SLEEP_RESET ? "reset" : "motion");
+		break;
+	default:
 		snprintf(out, size, "none");
-	} else {
-		snprintf(out, size, "%s:%s", kinds[a->kind], a->text);
+		break;
 	}
 }
 
@@ -347,7 +547,7 @@ static void list_bond(const struct bt_bond_info *info, void *data)
 	struct listing *listing = data;
 	const struct tap_peer *peer = peer_find(&info->addr);
 	char addr[BT_ADDR_LE_STR_LEN];
-	char acts[TAPS_MAX][TEXT_MAX + 12];
+	char acts[TAPS_MAX][40];
 
 	listing->index++;
 	bt_addr_le_to_str(&info->addr, addr, sizeof(addr));
@@ -499,12 +699,37 @@ static int cmd_tap_off(const struct shell *sh, size_t argc, char **argv)
 	return set_on(sh, argv[1], false);
 }
 
-/* tap set <bond> <taps> none | click <left|right|middle> | key <key> | consumer <control> */
+static int button_bits(const char *name)
+{
+	ARRAY_FOR_EACH(buttons, i) {
+		if (strcmp(name, buttons[i]) == 0) {
+			return BIT(i);
+		}
+	}
+	return 0;
+}
+
+/* A byte in hex, "06" or "0x06"; -1 if not one. */
+static int hex_byte(const char *text)
+{
+	char *end;
+	unsigned long value = strtoul(text, &end, 16);
+
+	return *text && *end == '\0' && value <= 0xff ? (int)value : -1;
+}
+
+/*
+ * tap set <bond> <1-4> none | click|double <left|right|middle> | hold <left|right>
+ *   | wheel | keys <modifiers> [key...] | key <name> | consumer <name|number>
+ *   | sleep <motion|reset>
+ * keys: the keyboard report, in hex: its modifier byte, and up to six key usages.
+ */
 static int cmd_tap_set(const struct shell *sh, size_t argc, char **argv)
 {
-	static const char *const buttons[] = { "left", "right", "middle" };
-	struct tap_action action = { .kind = HID_TAP_NONE };
+	struct tap_action action = { .kind = TAP_NONE };
 	long taps = strtol(argv[2], NULL, 10);
+	const char *what = argv[3];
+	const char *arg = argc > 4 ? argv[4] : "";
 	struct tap_peer *peer;
 	int err = 0;
 
@@ -512,41 +737,55 @@ static int cmd_tap_set(const struct shell *sh, size_t argc, char **argv)
 		shell_error(sh, "Taps are 1 to %d", TAPS_MAX);
 		return -EINVAL;
 	}
-	if (strcmp(argv[3], "none") != 0) {
-		if (argc < 5 || strlen(argv[4]) > TEXT_MAX) {
-			shell_error(sh, "Give what to click, press or send");
-			return -EINVAL;
-		}
-		if (strcmp(argv[3], "click") == 0) {
-			ARRAY_FOR_EACH(buttons, i) {
-				if (strcmp(argv[4], buttons[i]) == 0) {
-					action.kind = HID_TAP_CLICK;
-					action.code = BIT(i);
-				}
-			}
-		} else if (strcmp(argv[3], "key") == 0) {
-			uint8_t usage;
+	if (strcmp(what, "none") == 0) {
+		/* Nothing. */
+	} else if (strcmp(what, "click") == 0 || strcmp(what, "double") == 0) {
+		action.codes[0] = button_bits(arg);
+		action.kind = action.codes[0] ? (what[0] == 'c' ? TAP_CLICK : TAP_DOUBLE) : TAP_NONE;
+	} else if (strcmp(what, "hold") == 0) {
+		action.codes[0] = button_bits(arg);
+		action.kind = action.codes[0] && action.codes[0] != BIT(2) ? TAP_HOLD : TAP_NONE;
+	} else if (strcmp(what, "wheel") == 0) {
+		action.kind = TAP_WHEEL;
+	} else if (strcmp(what, "keys") == 0) {
+		int modifiers = argc > 4 ? hex_byte(arg) : -1;
+		bool ok = modifiers >= 0 && argc - 5 <= KEYS_MAX;
 
-			uint8_t modifiers;
+		for (int i = 5; ok && i < argc; i++) {
+			int key = hex_byte(argv[i]);
 
-			if (hid_parse_key(argv[4], &modifiers, &usage)) {
-				action.kind = HID_TAP_KEY;
-				action.modifiers = modifiers;
-				action.code = usage;
-			}
-		} else if (strcmp(argv[3], "consumer") == 0) {
-			uint16_t usage;
+			ok = key > 0;
+			action.codes[i - 5] = (uint8_t)key;
+		}
+		if (ok && (modifiers || argc > 5)) {
+			action.kind = TAP_KEYS;
+			action.modifiers = modifiers;
+		}
+	} else if (strcmp(what, "key") == 0) {
+		uint8_t modifiers;
+		uint8_t usage;
 
-			if (hid_parse_consumer(argv[4], &usage)) {
-				action.kind = HID_TAP_CONSUMER;
-				action.code = usage;
-			}
+		if (hid_parse_key(arg, &modifiers, &usage)) {
+			action.kind = TAP_KEYS;
+			action.modifiers = modifiers;
+			action.codes[0] = usage;
 		}
-		if (action.kind == HID_TAP_NONE) {
-			shell_error(sh, "Not an action: %s %s", argv[3], argv[4]);
-			return -EINVAL;
+	} else if (strcmp(what, "consumer") == 0) {
+		uint16_t usage;
+
+		if (hid_parse_consumer(arg, &usage)) {
+			action.kind = TAP_CONSUMER;
+			sys_put_le16(usage, action.codes);
 		}
-		strcpy(action.text, argv[4]);
+	} else if (strcmp(what, "sleep") == 0) {
+		if (strcmp(arg, "motion") == 0 || strcmp(arg, "reset") == 0) {
+			action.kind = TAP_SLEEP;
+			action.codes[0] = arg[0] == 'r' ? SLEEP_RESET : SLEEP_MOTION;
+		}
+	}
+	if (action.kind == TAP_NONE && strcmp(what, "none") != 0) {
+		shell_error(sh, "Not an action: %s %s", what, arg);
+		return -EINVAL;
 	}
 
 	k_mutex_lock(&lock, K_FOREVER);
@@ -590,8 +829,9 @@ SHELL_STATIC_SUBCMD_SET_CREATE(tap_cmds,
 	SHELL_CMD_ARG(on, NULL, "<bond>  Taps act for this paired device", cmd_tap_on, 2, 0),
 	SHELL_CMD_ARG(off, NULL, "<bond>  Taps do nothing for it", cmd_tap_off, 2, 0),
 	SHELL_CMD_ARG(set, NULL,
-		      "<bond> <1-4> none | click <left|right|middle> | key <key> | consumer <control>",
-		      cmd_tap_set, 4, 1),
+		      "<bond> <1-4> none | click|double <left|right|middle> | hold <left|right> | wheel"
+		      " | keys <modifiers> [key...] (hex) | key <name> | consumer <name> | sleep <motion|reset>",
+		      cmd_tap_set, 4, 7),
 	SHELL_SUBCMD_SET_END
 );
 
