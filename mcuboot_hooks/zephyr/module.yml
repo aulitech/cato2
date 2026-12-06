@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+#
+# Added to MCUboot's build only (sysbuild.cmake): the LED while it swaps
+# images (swap_led.c).
+name: cato-mcuboot-hooks
+build:
+  cmake: .

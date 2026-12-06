@@ -86,6 +86,8 @@ int battery_init(void);
 
 /* blink.c: turn the LED off and stop blinking, ahead of power-off. */
 void blink_stop(void);
+/* blink.c: whether the usual identity is advertising (main.c): the pattern shows meanwhile. */
+void blink_advertising(bool on);
 
 /*
  * blink.c: a file transfer is under way and has got to this many bytes. Until

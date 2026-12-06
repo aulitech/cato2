@@ -68,13 +68,18 @@ The basics of the Cato.
 
 ## Blink tab
 
-The Cato's coloured light (LED) blinks in a pattern you choose.
+The Cato's coloured light (LED) blinks in a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising). When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
 
 - **Pattern** is a row of colours, shown one after the other. Press the colour buttons to add a step (red, green, blue, yellow, cyan, magenta, white, or off), and **Delete last** to take one away. Up to 32 steps.
 - **Step time** is how long each step lasts, in milliseconds (1000 ms is one second), from 20 to 60000.
 - Press **Apply** to send it to the Cato.
 
-While a file is being sent to or from the Cato, the light shows that instead, and goes back to your pattern afterwards.
+At times the light shows something else instead, at full brightness:
+
+- **Four colours, over and over**: the blink check, when a browser sets up its key with the Cato (see Connecting).
+- **Fast red**: an upgrade is being sent to the Cato over Bluetooth.
+- **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
+- **Other colours, changing**: a file is being sent to or from the Cato (Files tab).
 
 ## IMU tab
 
