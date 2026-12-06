@@ -436,7 +436,7 @@ enabled: mouse orientation
 hosts 1, listening to: mouse keyboard accel gyro orientation
 sensor rate 50 Hz
 keyboard LEDs 0x00
-air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y
+air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s
 link: interval 15.00 ms, latency 22, 2M, MTU 498, packets 251 out 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
@@ -488,6 +488,12 @@ mouse movement:
   the set speed: at half that rate it moves at half the speed, at twice that
   rate at double (default 60). `0` turns acceleration off, and the pointer
   speed then simply follows the turn rate.
+- `hid air floor <counts/s>`, `hid air ceiling <counts/s>` – past the dead
+  zone the pointer moves at least as fast as the floor (0 to 2000) and at most
+  as fast as the ceiling (100 to 30000), its speed held as a whole so that the
+  direction stays; 0 for none, the floor below the ceiling. `hid` shows them
+  at the end of the air mouse line (`floor 0 counts/s, ceiling 0 counts/s`).
+  Not the wheel
 - `hid air deadzone` – turning slower than this many degrees per second is
   ignored, so tremor and noise do not move the pointer, in tenths (`1.5`;
   default 2.0). Kept in tenths from firmware 0.11.1; a setting saved in whole

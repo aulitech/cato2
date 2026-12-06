@@ -16,6 +16,7 @@ const FILES = [
 	"battery.js",
 	"console.html",
 	"controls.js",
+	"curve.js",
 	"dialog.js",
 	"face.js",
 	"files.js",
