@@ -5,7 +5,7 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parseTap, ShellError } from "./shell.js";
+import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
 
 const $ = (id) => document.getElementById(id);
@@ -219,6 +219,42 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	const isTv = (bond) => bond.address === tvAddress;
 
 	/** A paired device, by its name; without one, by its address in Developer mode and its number otherwise. */
+	/** The mark for a device connected now (as a rule, the one MyCato runs on): a laptop, in the brand's muted colour. */
+	function thisDeviceIcon() {
+		const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+
+		svg.setAttribute("viewBox", "0 0 24 24");
+		svg.setAttribute("class", "this-device");
+		svg.setAttribute("role", "img");
+		svg.setAttribute("aria-label", "connected");
+		svg.setAttribute("fill", "none");
+		svg.setAttribute("stroke", "currentColor");
+		svg.setAttribute("stroke-width", "2");
+		svg.setAttribute("stroke-linecap", "round");
+		svg.setAttribute("stroke-linejoin", "round");
+		svg.innerHTML = '<title>Connected</title><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/>';
+		return svg;
+	}
+
+	/**
+	 * A list of paired devices, the one MyCato runs on marked by its icon
+	 * (the list draws options' content, appearance: base-select), first
+	 * maybe an option such as "None".
+	 */
+	function fillDevices(select, bonds, first = null) {
+		const options = bonds.map((bond) => {
+			const option = new Option(`${bond.name || bond.address}${isTv(bond) ? " (TV)" : ""}`, bond.index);
+
+			if (!isTv(bond) && isMe(bond)) {
+				option.append(thisDeviceIcon());
+			}
+			return option;
+		});
+
+		select.replaceChildren(...[select.querySelector(":scope > button")].filter(Boolean),
+			...(first ? [first] : []), ...options);
+	}
+
 	const describeBond = (bond) => bond.name ||
 		(document.body.classList.contains("developer") ? bond.address : `paired device ${bond.index}`);
 
@@ -566,8 +602,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			address.className = "note mono developer-hidden";
 			address.textContent = bond.address;
 			row.insertCell().append(name, address);
-			row.insertCell().textContent = isTv(bond) ? (bond.connected ? "TV, connected" : "TV")
-				: isMe(bond) ? "this device" : "";
+			const which = row.insertCell();
+
+			if (isTv(bond)) {
+				which.textContent = bond.connected ? "TV, connected" : "TV";
+			} else if (isMe(bond)) {
+				which.append(thisDeviceIcon());
+			}
 			remove.textContent = "Remove";
 			remove.className = "small";
 			remove.addEventListener("click", () => removeBond(bond));
@@ -711,14 +752,67 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	fill($("hid-rate"), HID_RATE_OPTIONS);
 
-	$("hid-peer").addEventListener("change", () => act("hid", async () => {
-		hidPeer = Number($("hid-peer").value);
+	// The device chosen here or on the Pointer tab is the same one: the
+	// settings and buttons of both are for it.
+	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, async () => {
+		hidPeer = Number($(id).value);
+		syncAwaitingDevice = false;
 		try {
 			await shell.run(`hid peer ${hidPeer}`);
 		} finally {
 			await loadHid().catch(() => {});
 		}
 	}));
+
+	peerChoice("hid-peer", "hid");
+	peerChoice("pointer-peer", "pointer");
+
+	// Sync: the chosen device takes another's pointer settings, now, and with
+	// Always whenever they change ("hid air sync", firmware 0.11.1).
+	let pointerSync = null; // the bond followed, as last read
+	let syncAwaitingDevice = false; // Always ticked here, the device not chosen yet
+
+	const syncName = (index) => {
+		const bond = knownBonds.find((b) => b.index === index);
+
+		return bond ? describeBond(bond) : `paired device ${index}`;
+	};
+
+	$("pointer-sync").addEventListener("change", () => {
+		const from = Number($("pointer-sync").value) || null;
+		const always = $("pointer-sync-always").checked;
+
+		syncAwaitingDevice = false;
+		act("pointer", async () => {
+			try {
+				if (from) {
+					await shell.run(`hid air sync ${from}${always ? " always" : ""}`);
+				} else if (pointerSync) {
+					await shell.run("hid air sync off");
+				}
+			} finally {
+				await loadHid().catch(() => {});
+			}
+		}, !from ? "" : always ? `Kept the same as ${syncName(from)}'s.` : `Copied ${syncName(from)}'s settings.`);
+	});
+
+	$("pointer-sync-always").addEventListener("change", () => {
+		const from = Number($("pointer-sync").value) || null;
+		const always = $("pointer-sync-always").checked;
+
+		syncAwaitingDevice = always && !from;
+		if (syncAwaitingDevice) {
+			message("pointer", "Now choose the device to keep the same as.");
+			return;
+		}
+		act("pointer", async () => {
+			try {
+				await shell.run(always ? `hid air sync ${from} always` : "hid air sync off");
+			} finally {
+				await loadHid().catch(() => {});
+			}
+		}, always ? `Kept the same as ${syncName(from)}'s.` : "Copied once, not kept the same.");
+	});
 
 	const hidSwitches = {};
 	let knownBonds = []; // as last listed, for the choice of device
@@ -734,9 +828,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		box.addEventListener("change", () => act("hid", async () => {
 			try {
 				await shell.run(`hid ${box.checked ? "enable" : "disable"} ${report}`);
-				// The air mouse has no switch of its own: it goes with the mouse.
-				if (report === "mouse" && airSupported) {
-					await shell.run(`hid air ${box.checked ? "on" : "off"}`);
+				// The pointer is enabled on the Pointer tab, not here. Without the
+				// Mouse report it stops, and is disabled, so that switching the
+				// report on again does not set it going.
+				if (report === "mouse" && !box.checked && airSupported) {
+					await shell.run("hid air off");
 				}
 			} finally {
 				await loadHid().catch(() => {});
@@ -761,12 +857,32 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	}, "Applied and saved."));
 
+	// The pointer's movement goes in mouse reports: enabling it switches those on too.
+	let pointerOn = false; // as last read
+
+	$("air-power").addEventListener("click", () => act("pointer", async () => {
+		try {
+			if (pointerOn) {
+				await shell.run("hid air off");
+			} else {
+				// As the board has it now, which another MyCato may have changed.
+				if (!(await readHid()).enabled.includes("mouse")) {
+					await shell.run("hid enable mouse");
+				}
+				await shell.run("hid air on");
+			}
+		} finally {
+			await loadHid().catch(() => {});
+		}
+	}, "Applied and saved."));
+
 	const airSpeed = () => `hid air speed ${$("air-speed-x").value} ${$("air-speed-y").value}`;
 
 	airSetting("air-speed-x", airSpeed);
 	airSetting("air-speed-y", airSpeed);
 	airSetting("air-accel", () => `hid air accel ${$("air-accel").value}`);
-	airSetting("air-deadzone", () => `hid air deadzone ${$("air-deadzone").value}`);
+	// In tenths (firmware 0.11.1; whole numbers before).
+	airSetting("air-deadzone", () => `hid air deadzone ${Math.round(Number($("air-deadzone").value) * 10) / 10}`);
 	// Until fixed axes have been chosen once, start from the firmware's defaults.
 	const manualAxes = () =>
 		`hid air axes ${$("air-axis-x").value || "-z"} ${$("air-axis-y").value || "-x"}`;
@@ -808,14 +924,26 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			hidPeer = hid.peer.index;
 		}
 
-		const select = $("hid-peer");
+		for (const [id, row] of [["hid-peer", "hid-peer-row"], ["pointer-peer", "pointer-peer-row"]]) {
+			const select = $(id);
 
-		$("hid-peer-row").hidden = !hid.peer;
-		select.replaceChildren(...(hid.peer ? knownBonds : []).map((bond) => new Option(
-			`${bond.name || bond.address}${isTv(bond) ? " (TV)" : isMe(bond) ? " (this device)" : ""}`,
-			bond.index)));
-		if (hid.peer) {
-			select.value = String(hid.peer.index);
+			$(row).hidden = !hid.peer;
+			fillDevices(select, hid.peer ? knownBonds : []);
+			if (hid.peer) {
+				select.value = String(hid.peer.index);
+			}
+		}
+
+		{
+			const others = hid.peer ? knownBonds.filter((bond) => bond.index !== hid.peer.index) : [];
+			const select = $("pointer-sync");
+
+			pointerSync = hid.air?.sync ?? null;
+			$("pointer-sync-row").hidden = !hid.air || hid.air.sync === undefined || !others.length;
+			fillDevices(select, others, new Option("None", ""));
+			select.value = pointerSync ? String(pointerSync) : "";
+			// Left ticked while a device is still to be chosen here.
+			$("pointer-sync-always").checked = Boolean(pointerSync) || syncAwaitingDevice;
 		}
 
 		const rate = String(hid.rate);
@@ -826,9 +954,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		$("hid-air").hidden = !hid.air;
 		$("pointer-none").hidden = Boolean(hid.air);
 		$("pointer-none").textContent = "This board's firmware has no pointer.";
-		$("air-state").textContent = "";
+		pointerOn = Boolean(hid.air?.on) && hid.enabled.includes("mouse");
+		$("air-power").setAttribute("aria-pressed", String(pointerOn));
+		$("air-power-label").textContent = pointerOn ? "Disable pointer" : "Enable pointer";
 		if (hid.air) {
-			$("air-state").textContent = hid.air.on && hid.enabled.includes("mouse") ? "On" : "Off";
 			$("air-speed-x").value = hid.air.speedX;
 			$("air-speed-y").value = hid.air.speedY;
 			$("air-accel").value = hid.air.accel;
@@ -908,6 +1037,630 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	}, "Applied and saved."));
 
+	// ------------------------------------------------- pointer: buttons ---
+	//
+	// Tapper's mouse actions, one button each ("tap panel", firmware 0.11.1),
+	// for the device chosen on the HID tab. The board waits out the guard,
+	// then acts at the pointer's first idle, wherever the pointer then is:
+	// perhaps on these buttons, when this computer is the one it acts for. So
+	// once the guard is over, clicks here are ignored until the board says the
+	// action is done, and for a moment after.
+
+	const PANEL_POLL_MS = 1000; // while an action is pending, besides the board's word
+	const PANEL_ECHO_MS = 600;
+	const panelKeys = [...document.querySelectorAll("#mouse-panel .mouse-key")];
+	let leftHanded = false; // as last read: the primary button is the right one
+
+	// Buttons by role, not side: which side is primary depends on the hand.
+	const buttonRole = (side) => (side === "middle" ? "Middle"
+		: (side === "left") !== leftHanded ? "Primary" : "Secondary");
+	/** "click:left" to "Primary click", by the hand. */
+	function panelName(action) {
+		const [kind, side = "middle"] = action.split(":");
+		const role = buttonRole(side);
+
+		return kind === "wheel" ? "Wheel" : kind === "hold" ? `Hold ${role.toLowerCase()} down`
+			: kind === "double" ? `${role} double-click` : `${role} click`;
+	}
+
+	/**
+	 * A key's icon: a mouse seen from above, the button it works filled in
+	 * (left, right, or the wheel for the middle), and under it the action:
+	 * one dot a click, two a double-click, an arrow down a hold, arrows up and
+	 * down the wheel.
+	 */
+	function mouseIcon(action) {
+		const [kind, side = "middle"] = action.split(":");
+		const button = {
+			left: '<path d="M12 2.5A6 6 0 0 0 6 8.5V10h6z" fill="currentColor" stroke="none"/>',
+			right: '<path d="M12 2.5A6 6 0 0 1 18 8.5V10h-6z" fill="currentColor" stroke="none"/>',
+			middle: '<rect x="10.6" y="4" width="2.8" height="4.6" rx="1.4" fill="currentColor" stroke="none"/>',
+		}[side];
+		const mark = {
+			click: '<circle cx="12" cy="15.6" r="1.7" fill="currentColor" stroke="none"/>',
+			double: '<circle cx="9.6" cy="15.6" r="1.6" fill="currentColor" stroke="none"/>' +
+				'<circle cx="14.4" cy="15.6" r="1.6" fill="currentColor" stroke="none"/>',
+			hold: '<path d="M12 12.4v6M9.6 16.2l2.4 2.4 2.4-2.4"/>',
+			wheel: '<path d="M9.8 14.4l2.2-2.2 2.2 2.2M9.8 17l2.2 2.2 2.2-2.2"/>',
+		}[kind];
+
+		return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" ' +
+			'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+			'<rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M6 10h12M12 2.5V10"/>' +
+			button + mark + "</svg>";
+	}
+
+	for (const key of panelKeys) {
+		key.innerHTML = mouseIcon(key.dataset.action.replace(" ", ":"));
+	}
+
+	// The keys' and groups' names, by the hand.
+	function panelNames() {
+		for (const key of panelKeys) {
+			const name = panelName(key.dataset.action.replace(" ", ":"));
+
+			key.setAttribute("aria-label", name);
+			key.dataset.tip = name;
+		}
+		for (const group of document.querySelectorAll("#mouse-panel [data-side]")) {
+			const side = group.dataset.side;
+
+			group.setAttribute("aria-label", side === "middle" ? "Middle button"
+				: `${buttonRole(side)} button, on the ${side}`);
+		}
+	}
+
+	panelNames();
+	// Modifier keys for the next action only: held through it, then let go.
+	// Each keycap's left half is the left-hand key (bits 0-3), its right half
+	// the right-hand one (bits 4-7).
+	const panelMods = [...document.querySelectorAll("#mouse-panel .mod-half")];
+	const modName = (bit) => `${bit >= 4 ? "Right" : "Left"} ${MODIFIER_NAMES[bit % 4]}`;
+
+	// On a Mac, as its keyboards mark them: four fit in a row.
+	const MAC_SYMBOLS = ["⌃", "⇧", "⌥", "⌘"];
+
+	for (const cap of document.querySelectorAll("#mouse-panel .keycap.mod")) {
+		const key = Number(cap.dataset.key);
+
+		cap.querySelector(".mod-label").textContent = IS_MAC ? MAC_SYMBOLS[key] : MODIFIER_NAMES[key];
+	}
+	for (const half of panelMods) {
+		half.setAttribute("aria-label", modName(Number(half.dataset.bit)));
+		half.dataset.tip = modName(Number(half.dataset.bit));
+	}
+	const chosenMods = () => panelMods.reduce((bits, half) =>
+		bits | (half.getAttribute("aria-pressed") === "true" ? 1 << Number(half.dataset.bit) : 0), 0);
+	const modsText = (bits) => [0, 4, 1, 5, 2, 6, 3, 7].filter((bit) => bits & (1 << bit))
+		.map((bit) => `${modName(bit)} + `).join("");
+	// "click left", as the command takes it, to "click:left", as "tap panel" lists it.
+	const panelAction = (key) => key.dataset.action.replace(" ", ":");
+	let panel = null; // as last read
+	// With Focus, a press waits here instead of a guard: { action, command, modifiers }.
+	let panelAwait = null;
+	// A locked button (see lockNext()): { action, command, modifiers }.
+	const LOCK_ZONE = 0.2;
+	let panelLock = null;
+	let pointerInside = true; // in this window, as its mouse events say
+	let panelSent = null; // { action, guardEnds }: pressed here, not done yet
+	let panelQuietUntil = 0;
+	let panelPoll = null;
+
+	function panelShow() {
+		// Pressed here with Focus, not sent yet: waiting for the pointer to leave this window.
+		const pending = panelAwait ? { ...panelAwait, phase: "waiting" } : panel?.pending || null;
+		const name = pending ? modsText(pending.modifiers) + panelName(pending.action) : "";
+		const guarding = panelSent && performance.now() < panelSent.guardEnds;
+
+		for (const key of panelKeys) {
+			const mine = Boolean(pending) && panelAction(key) === pending.action;
+			const locked = panelLock?.action === panelAction(key);
+
+			key.classList.toggle("pending", mine && pending.phase === "waiting");
+			key.classList.toggle("acting", mine && pending.phase === "acting");
+			key.classList.toggle("locked", locked);
+			key.setAttribute("aria-pressed", String(locked));
+		}
+		const lockName = panelLock ? modsText(panelLock.modifiers) + panelName(panelLock.action) : "";
+
+		$("mouse-status").textContent = panelLock && !pending
+			? `Locked: ${lockName}, each time the pointer rests outside this window. Press it again to unlock.`
+			: panelAwait
+			? `${name}: move out of this window to where it should act, and keep still.`
+			: !pending
+			? "Press a button, then point where it should act and keep still."
+			: pending.phase === "acting"
+				? (pending.action.startsWith("hold") ? `${name}: move to drag, keep still to let go.`
+					: pending.action === "wheel" ? "Wheel: move up or down to scroll, keep still to stop."
+						: `${name}…`)
+				: guarding ? `${name}: move to where it should act.` : `${name}: keep still to act.`;
+	}
+
+	function panelPolling() {
+		const wanted = connected && Boolean(panel?.pending);
+
+		if (wanted && !panelPoll) {
+			panelPoll = setInterval(() => {
+				if (connected) {
+					loadPanel().catch(() => {});
+				} else {
+					clearInterval(panelPoll);
+					panelPoll = null;
+				}
+			}, PANEL_POLL_MS);
+		} else if (!wanted && panelPoll) {
+			clearInterval(panelPoll);
+			panelPoll = null;
+		}
+	}
+
+	async function loadPanel() {
+		let read;
+
+		try {
+			read = parsePanel(await shell.run("tap panel", { quiet: true }));
+		} catch (err) {
+			if (err instanceof ShellError) {
+				// Firmware from before the buttons.
+				$("mouse-panel").hidden = true;
+				panel = null;
+				panelPolling();
+				return;
+			}
+			throw err;
+		}
+		panel = read;
+		$("mouse-panel").hidden = false;
+		let done = false;
+
+		if (panelSent && (!read.pending || read.pending.action !== panelSent.action)) {
+			// Done, or replaced from elsewhere: its click may still be on its way here.
+			panelQuietUntil = performance.now() + PANEL_ECHO_MS;
+			panelSent = null;
+			done = !read.pending;
+		}
+		for (const [id, value] of [["panel-guard", read.guardMs], ["panel-idle", read.idleMs]]) {
+			if (document.activeElement !== $(id)) {
+				$(id).value = value;
+			}
+		}
+		$("panel-focus").checked = read.focus;
+		if (!read.focus) {
+			panelAwait = null;
+		}
+		$("panel-hand").value = read.leftHanded ? "left" : "right";
+		if (leftHanded !== read.leftHanded) {
+			leftHanded = read.leftHanded;
+			panelNames();
+		}
+		panelShow();
+		panelPolling();
+		if (done) {
+			// A locked button's next turn: after the pointer next moves and rests.
+			lockNext(true);
+		}
+	}
+
+	// The device the buttons act for: as for the HID tab's buttons.
+	const panelBond = () => hidPeer || (knownBonds.find(isMe) || knownBonds[0])?.index;
+
+	// Clicks here are the action's own (see above): once the guard is over, until done.
+	const panelIgnoring = () => {
+		const now = performance.now();
+
+		return !panel || now < panelQuietUntil || panel.pending?.phase === "acting" ||
+			Boolean(panelSent && now >= panelSent.guardEnds);
+	};
+
+	for (const cap of panelMods) {
+		cap.addEventListener("click", () => {
+			if (!panelIgnoring()) {
+				cap.setAttribute("aria-pressed", String(cap.getAttribute("aria-pressed") !== "true"));
+			}
+		});
+	}
+
+	/*
+	 * Tells the board: an action, or none to cancel. noguard: straight to the
+	 * idle, the pointer having left this window. moved: the idle after the
+	 * pointer next moves (a locked button's next turn).
+	 */
+	function panelSend(command, action, modifiers, noguard = false, moved = false) {
+		return act("pointer", async () => {
+			const bond = panelBond();
+
+			if (!bond) {
+				throw new Error("Pair a device first (Connections tab).");
+			}
+			await shell.run(`tap panel do ${bond} ${command}` +
+					(modifiers ? ` mods ${hex2(modifiers)}` : "") + (noguard ? " noguard" : "") +
+					(moved ? " moved" : ""));
+			const guardMs = noguard ? 0 : panel.guardMs;
+
+			panelSent = action ? { action, guardEnds: performance.now() + guardMs } : null;
+			panel.pending = action ? { action, modifiers, phase: "waiting" } : null;
+			panelShow();
+			panelPolling();
+			if (panelSent && guardMs) {
+				// From "move" to "keep still" when the guard ends.
+				setTimeout(panelShow, guardMs + 50);
+			}
+		});
+	}
+
+	/*
+	 * Locked: a button chosen in its bottom LOCK_ZONE (invisible) stays lit,
+	 * muted, and its action is done again each time it is done, for as long as
+	 * the pointer is out of this window: it goes once the pointer leaves, and
+	 * then each next time the pointer moves and rests. Back in this window,
+	 * the turn waiting is called off, so that it cannot land here. Pressing
+	 * any mouse button unlocks it (the locked one: only that).
+	 */
+	function lockNext(moved) {
+		if (!panelLock || !connected || !panel || panel.pending || pointerInside) {
+			return;
+		}
+		panelSend(panelLock.command, panelLock.action, panelLock.modifiers, true, moved);
+	}
+
+	for (const key of panelKeys) {
+		key.addEventListener("click", (event) => {
+			const action = panelAction(key);
+			const box = key.getBoundingClientRect();
+			// A click from the keyboard has no place: not the lock zone.
+			const lockZone = event.clientY > 0 && event.clientY >= box.bottom - box.height * LOCK_ZONE;
+
+			if (panelIgnoring()) {
+				return;
+			}
+			if (panelLock) {
+				const was = panelLock;
+
+				panelLock = null;
+				if (panel.pending && panelSent) {
+					panelSend("none", null, 0);
+				}
+				if (was.action === action) {
+					panelShow();
+					return;
+				}
+			}
+			// The lit one again cancels it.
+			if (panelAwait?.action === action) {
+				panelAwait = null;
+				panelShow();
+				return;
+			}
+			if (!panelAwait && panel.pending?.action === action) {
+				panelSend("none", null, 0);
+				return;
+			}
+			const modifiers = chosenMods();
+
+			// For this action only (a locked one: each time).
+			panelMods.forEach((cap) => cap.setAttribute("aria-pressed", "false"));
+			if (lockZone) {
+				panelAwait = null;
+				panelLock = { action, command: key.dataset.action, modifiers };
+				panelShow();
+				return;
+			}
+			if (panel.focus) {
+				// Sent once the pointer leaves this window, for the window it goes to.
+				panelAwait = { action, command: key.dataset.action, modifiers };
+				panelShow();
+				return;
+			}
+			panelSend(key.dataset.action, action, modifiers);
+		});
+	}
+
+	// The pointer leaving this window: a press waiting for it, or a lock, goes to the board.
+	document.addEventListener("mouseout", (event) => {
+		if (event.relatedTarget) {
+			return;
+		}
+		pointerInside = false;
+		if (panelAwait) {
+			const { command, action, modifiers } = panelAwait;
+
+			panelAwait = null;
+			if (connected && panel) {
+				panelSend(command, action, modifiers, true);
+			} else {
+				panelShow();
+			}
+			return;
+		}
+		lockNext(false);
+	});
+
+	// Back in this window: a locked button's turn waiting is called off.
+	document.addEventListener("mouseover", (event) => {
+		if (event.relatedTarget || pointerInside) {
+			return;
+		}
+		pointerInside = true;
+		if (panelLock && panelSent && panel?.pending?.phase === "waiting") {
+			panelSend("none", null, 0);
+		}
+	});
+
+	/*
+	 * Dwell: the pointer resting on a control of this tab for the idle time
+	 * works it, as a click would: a button or tick box is pressed, a number box
+	 * takes the typing, a list opens (a menu of its own: a page cannot open a
+	 * browser's list without a click), and an item of that menu is chosen.
+	 * Resting means moving less than DWELL_SLOP_PX; a control worked so is not
+	 * worked again until the pointer has left it. On or off for this browser
+	 * (Dwell, beside Hand).
+	 */
+	const DWELL_SLOP_PX = 6;
+	const DWELL_KEY = "cato-pointer-dwell";
+	let dwell = null; // { el, x, y, timer }
+	let dwellOn = true;
+
+	try {
+		dwellOn = localStorage.getItem(DWELL_KEY) !== "off";
+	} catch {
+		// Storage refused: on.
+	}
+	$("panel-dwell").checked = dwellOn;
+	$("panel-dwell").addEventListener("change", () => {
+		dwellOn = $("panel-dwell").checked;
+		dwellStop();
+		try {
+			localStorage.setItem(DWELL_KEY, dwellOn ? "on" : "off");
+		} catch {
+			// Until reload only.
+		}
+	});
+
+	function dwellStop() {
+		if (dwell) {
+			clearTimeout(dwell.timer);
+			dwell.el.classList.remove("dwelling");
+			dwell = null;
+		}
+	}
+
+	const dwellActions = new Map(); // control: (x, y) => works it
+
+	/*
+	 * Where the pointer last moved to. When the page changes under a pointer
+	 * at rest, the browser says it entered whatever is now under it: that is
+	 * no dwell, only one the pointer moved into is.
+	 */
+	const pointerAt = { x: NaN, y: NaN };
+
+	document.addEventListener("pointermove", (event) => {
+		pointerAt.x = event.clientX;
+		pointerAt.y = event.clientY;
+	}, { capture: true });
+	const atRest = (event) => event.clientX === pointerAt.x && event.clientY === pointerAt.y;
+
+	function dwellStart(el, x, y) {
+		dwellStop();
+		if (!dwellOn || el.disabled || el.dataset.dwelt || el.closest("[inert]")) {
+			return;
+		}
+		const ms = panel?.idleMs || 500;
+
+		el.style.setProperty("--dwell-ms", `${ms}ms`);
+		el.classList.add("dwelling");
+		dwell = {
+			el, x, y,
+			timer: setTimeout(() => {
+				dwellStop();
+				el.dataset.dwelt = "1";
+				dwellActions.get(el)(x, y);
+			}, ms),
+		};
+	}
+
+	function dwellable(el, work) {
+		dwellActions.set(el, work);
+		// Worked, by a click or a dwell: not by a dwell again until the pointer leaves.
+		el.addEventListener("click", () => {
+			if (dwell?.el === el) {
+				dwellStop();
+			}
+			el.dataset.dwelt = "1";
+		}, { capture: true });
+		el.addEventListener("pointerenter", (event) => {
+			if (!atRest(event)) {
+				dwellStart(el, event.clientX, event.clientY);
+			}
+		});
+		el.addEventListener("pointermove", (event) => {
+			if (dwell?.el !== el) {
+				dwellStart(el, event.clientX, event.clientY);
+			} else if (Math.hypot(event.clientX - dwell.x, event.clientY - dwell.y) > DWELL_SLOP_PX) {
+				// Moving on it: the rest starts again from here.
+				dwellStart(el, event.clientX, event.clientY);
+			}
+		});
+		el.addEventListener("pointerleave", () => {
+			if (dwell?.el === el) {
+				dwellStop();
+			}
+			delete el.dataset.dwelt;
+		});
+	}
+
+	// A list's own menu, for dwell: its options as buttons, under it (or above, to fit).
+	let dwellMenu = null; // { menu, select, away }
+
+	function closeDwellMenu() {
+		if (dwellMenu) {
+			clearTimeout(dwellMenu.away);
+			dwellMenu.menu.remove();
+			dwellMenu = null;
+		}
+	}
+
+	function openDwellMenu(select) {
+		closeDwellMenu();
+		if (select.disabled) {
+			return;
+		}
+		const menu = document.createElement("div");
+		const at = select.getBoundingClientRect();
+
+		menu.className = "dwell-menu";
+		menu.setAttribute("role", "listbox");
+		menu.setAttribute("aria-label", select.labels[0]?.textContent || "Choose");
+		for (const option of [...select.options]) {
+			const item = document.createElement("button");
+
+			item.type = "button";
+			item.className = "dwell-option";
+			item.disabled = option.disabled;
+			item.setAttribute("role", "option");
+			item.setAttribute("aria-selected", String(option.selected));
+			item.append(...[...option.childNodes].map((node) => node.cloneNode(true)));
+			item.addEventListener("click", () => {
+				closeDwellMenu();
+				if (select.value !== option.value) {
+					select.value = option.value;
+					select.dispatchEvent(new Event("change", { bubbles: true }));
+				}
+			});
+			dwellable(item, () => item.click());
+			menu.append(item);
+		}
+		menu.style.left = `${at.left}px`;
+		menu.style.top = `${at.bottom + 4}px`;
+		menu.style.minWidth = `${at.width}px`;
+		document.body.append(menu);
+		const size = menu.getBoundingClientRect();
+
+		if (size.bottom > window.innerHeight - 8) {
+			menu.style.top = `${Math.max(8, at.top - size.height - 4)}px`;
+		}
+		if (size.right > window.innerWidth - 8) {
+			menu.style.left = `${Math.max(8, window.innerWidth - 8 - size.width)}px`;
+		}
+		dwellMenu = { menu, select, away: null };
+	}
+
+	// The menu closes once the pointer has been away from it and its list for
+	// the idle time (at least DWELL_MENU_AWAY_MS), or on a press elsewhere,
+	// Escape, scrolling, or another tab.
+	const DWELL_MENU_AWAY_MS = 800;
+
+	document.addEventListener("pointermove", (event) => {
+		if (!dwellMenu) {
+			return;
+		}
+		const near = dwellMenu.menu.contains(event.target) || dwellMenu.select.contains(event.target);
+
+		if (near) {
+			clearTimeout(dwellMenu.away);
+			dwellMenu.away = null;
+		} else if (!dwellMenu.away) {
+			dwellMenu.away = setTimeout(closeDwellMenu, Math.max(panel?.idleMs || 500, DWELL_MENU_AWAY_MS));
+		}
+	});
+	document.addEventListener("pointerdown", (event) => {
+		if (dwellMenu && !dwellMenu.menu.contains(event.target)) {
+			closeDwellMenu();
+		}
+	});
+	document.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			closeDwellMenu();
+		}
+	});
+	document.addEventListener("scroll", closeDwellMenu, { capture: true, passive: true });
+	window.addEventListener("tab-shown", closeDwellMenu);
+
+	// What dwell does on each control of the tab.
+	const pointerCard = [...cards].find((el) => el.dataset.card === "pointer");
+	const dwellWork = (el) => {
+		if (el.tagName === "SELECT") {
+			return () => openDwellMenu(el);
+		}
+		if (el.tagName === "INPUT" && el.type === "number") {
+			return () => {
+				el.focus();
+				el.select();
+			};
+		}
+		if (el.tagName === "LABEL" && el.control?.tagName === "SELECT") {
+			return () => openDwellMenu(el.control);
+		}
+		return () => el.click();
+	};
+
+	// A mouse button is worked where the pointer rests: its lock zone, or not.
+	for (const key of panelKeys) {
+		dwellable(key, (x, y) => key.dispatchEvent(new MouseEvent("click", {
+			bubbles: true, cancelable: true, clientX: x, clientY: y,
+		})));
+	}
+	for (const half of panelMods) {
+		dwellable(half, () => half.click());
+	}
+	for (const el of pointerCard.querySelectorAll(
+		"button, input[type=checkbox], input[type=number], select, summary, label[for]")) {
+		if (!dwellActions.has(el) && !el.parentElement.closest("select")) {
+			dwellable(el, dwellWork(el));
+		}
+	}
+
+	const panelSetting = (id, command, min, max) => $(id).addEventListener("change", () => act("pointer", async () => {
+		const value = Math.round(Number($(id).value));
+
+		if (!(value >= min && value <= max)) {
+			throw new Error(`Give a number from ${min} to ${max}.`);
+		}
+		try {
+			await shell.run(`${command} ${value}`);
+		} finally {
+			await loadPanel().catch(() => {});
+		}
+	}, "Saved."));
+
+	// How it works: open to begin with, then as this browser last left it.
+	const POINTER_HELP_KEY = "cato-pointer-help";
+
+	try {
+		const kept = localStorage.getItem(POINTER_HELP_KEY);
+
+		if (kept !== null) {
+			$("pointer-help").open = kept === "true";
+		}
+	} catch {
+		// Storage refused: open.
+	}
+	$("pointer-help").addEventListener("toggle", () => {
+		try {
+			localStorage.setItem(POINTER_HELP_KEY, String($("pointer-help").open));
+		} catch {
+			// Remembered until reload only.
+		}
+	});
+
+	$("panel-focus").addEventListener("change", () => act("pointer", async () => {
+		try {
+			await shell.run(`tap panel focus ${$("panel-focus").checked ? "on" : "off"}`);
+		} finally {
+			await loadPanel().catch(() => {});
+		}
+	}, "Saved."));
+
+	$("panel-hand").addEventListener("change", () => act("pointer", async () => {
+		try {
+			await shell.run(`tap panel hand ${$("panel-hand").value}`);
+		} finally {
+			await loadPanel().catch(() => {});
+		}
+	}, "Saved."));
+
+	panelSetting("panel-guard", "tap panel guard", 0, 9999);
+	panelSetting("panel-idle", "tap panel idle", 100, 5000);
+
 	// ---------------------------------------------------------- lifecycle ---
 
 	async function refresh() {
@@ -919,6 +1672,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		await act("bonds", loadKeys);
 		await act("hid", loadHid);
 		await act("tapper", loadTapper);
+		await act("pointer", loadPanel);
 		tapWatching();
 	}
 
@@ -1162,6 +1916,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
 		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
 		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },
+		{ topics: CHANGED.TAP, cards: ["pointer"], load: loadPanel },
 	].map((reader) => ({ ...reader, stale: false, running: null, again: false }));
 
 	const inView = (reader) => !document.hidden && (reader.always ||

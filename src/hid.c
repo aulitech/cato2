@@ -411,7 +411,7 @@ static const char *const report_names[INPUT_COUNT] = {
 struct air_config {
 	uint8_t on;
 	uint8_t speed;    /* pointer X counts per degree turned */
-	uint8_t deadzone; /* turn rates below this many deg/s are ignored */
+	uint8_t deadzone; /* turn rates below this, in tenths of a deg/s, are ignored */
 	int8_t axis_x;    /* manual axes */
 	int8_t axis_y;
 	uint8_t manual;   /* 0: automatic axes */
@@ -426,21 +426,44 @@ struct hid_profile {
 	struct air_config air;
 } __packed;
 
-/* A peer's own settings. Stored as it is, under "hid/peer/<slot>". */
+/*
+ * A peer's own settings. Stored as it is, under "hid/peer/<slot>". format:
+ * PROFILE_FORMAT; a record without it (firmware 0.11.0 and before) had the
+ * dead zone in whole deg/s, and is read so.
+ */
 struct peer_profile {
 	bt_addr_le_t addr;
 	uint8_t used;
 	struct hid_profile profile;
+	uint8_t format;
+} __packed;
+
+#define PROFILE_FORMAT 1
+
+/*
+ * A peer whose air mouse settings are kept the same as another's ("hid air
+ * sync <bond> always"): all but on, which is each device's own. Changing them
+ * on the follower ends it. Kept apart from the peer's settings, under
+ * "hid/follow/<slot>", so that firmware from before reads those as ever.
+ */
+struct follow_link {
+	uint8_t following;
+	bt_addr_le_t follows;
 } __packed;
 
 static struct hid_profile defaults = {
 	.enabled = 0,
 	.rate = SENSOR_RATE_DEFAULT,
-	.air = { .on = 0, .speed = 20, .deadzone = 2, .axis_x = -3, .axis_y = -1,
+	.air = { .on = 0, .speed = 20, .deadzone = 20, .axis_x = -3, .axis_y = -1,
 		 .manual = 0, .forward = 2, .speed_y = 20, .accel = 60 },
 };
 
 static struct peer_profile peers[CONFIG_BT_MAX_PAIRED];
+static struct follow_link links[CONFIG_BT_MAX_PAIRED]; /* by the slot in peers[] */
+/* What is stored of each (peers_lock): only a change is written. */
+static struct follow_link links_stored[CONFIG_BT_MAX_PAIRED];
+
+#define LINK(peer) (&links[(peer) - peers])
 
 /*
  * Held while peers[] is changed or stored: by the shell commands (each shell,
@@ -526,7 +549,7 @@ static uint8_t keyboard_leds;
  */
 #define AIR_SPEED_MIN     1
 #define AIR_SPEED_MAX     200
-#define AIR_DEADZONE_MAX  20
+#define AIR_DEADZONE_MAX  200 /* tenths of a deg/s */
 #define AIR_ACCEL_MAX     250
 
 static bool air_config_valid(const struct air_config *config)
@@ -1122,6 +1145,7 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	float *air_pending = link_state[bt_conn_index(conn)].air_pending;
 	/* With the buttons Tapper holds, or a movement would let them go. */
 	uint8_t report[MOUSE_REPORT_LEN] = { link_state[bt_conn_index(conn)].held };
+	const float deadzone = air->deadzone / 10.0f;
 	float rate[2];
 	float speed;
 	float gain;
@@ -1140,12 +1164,12 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	 * pointer. Subtracting it, rather than cutting off below it, lets
 	 * movement start from zero instead of with a jump.
 	 */
-	if (speed <= air->deadzone) {
+	if (speed <= deadzone) {
 		return;
 	}
 	link_state[bt_conn_index(conn)].moved_ms = k_uptime_get_32();
 	/* Same direction as the turn, at the turn rate that is left above the dead zone. */
-	gain = (speed - air->deadzone) / speed;
+	gain = (speed - deadzone) / speed;
 	/*
 	 * Acceleration: the pointer speed grows with the square of the turn rate
 	 * instead of in step with it, so slow turns are fine and precise and fast
@@ -1153,7 +1177,7 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	 * without acceleration; at half that rate a half, at twice that rate double.
 	 */
 	if (air->accel != 0) {
-		gain *= (speed - air->deadzone) / air->accel;
+		gain *= (speed - deadzone) / air->accel;
 	}
 	if (link_state[bt_conn_index(conn)].wheel) {
 		/* Tapper's wheel: up and down turn it, a notch per WHEEL_COUNTS; across does nothing. */
@@ -1204,6 +1228,24 @@ static void check_wanted(struct bt_conn *conn, void *user_data)
 	}
 }
 
+/*
+ * Turning slower than this is still, without the pointer: above any zero
+ * offset the gyroscope is left with before the board has rested once.
+ */
+#define STILL_FLOOR_DPS 4.0f
+
+/* Tapper and the panel waiting for stillness: see hid_tap_motion_watch(). */
+static atomic_t motion_watchers;
+
+void hid_tap_motion_watch(bool on)
+{
+	if (on) {
+		atomic_inc(&motion_watchers);
+	} else {
+		atomic_dec(&motion_watchers);
+	}
+}
+
 struct sample {
 	const float *accel_g;
 	const float *gyro_dps;
@@ -1220,6 +1262,17 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 
 	if (air_active(profile)) {
 		air_update(conn, &profile->air, sample->turn_dps, sample->dt);
+	} else if (atomic_get(&motion_watchers) != 0) {
+		/*
+		 * No pointer for this host, but Tapper or the panel waits for
+		 * stillness: the board's own turning, any way, above the dead zone.
+		 */
+		const float *t = sample->turn_dps;
+		const float floor_dps = MAX(profile->air.deadzone / 10.0f, STILL_FLOOR_DPS);
+
+		if (t[0] * t[0] + t[1] * t[1] + t[2] * t[2] > floor_dps * floor_dps) {
+			link_state[bt_conn_index(conn)].moved_ms = k_uptime_get_32();
+		}
 	}
 
 	*since_report += sensor_rate(profile);
@@ -1240,7 +1293,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 	while (1) {
 		float accel_g[3];
 		float gyro_dps[3];
-		bool wanted = control_orientation_wanted();
+		bool wanted = control_orientation_wanted() || atomic_get(&motion_watchers) != 0;
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
 			bt_conn_foreach(BT_CONN_TYPE_LE, check_wanted, &wanted);
@@ -1254,7 +1307,17 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 
 		if (!streaming) {
 			streaming = true;
-			memset(link_state, 0, sizeof(link_state));
+			/*
+			 * Movement starts afresh. What Tapper holds stays held, and
+			 * stillness counts from now, so that a wait already under way
+			 * does not end at once.
+			 */
+			ARRAY_FOR_EACH_PTR(link_state, state) {
+				state->air_pending[0] = state->air_pending[1] = 0.0f;
+				state->since_report = 0;
+				state->wheel_pending = 0.0f;
+				state->moved_ms = k_uptime_get_32();
+			}
 			next = k_uptime_get();
 			last_sample = next - 1000 / SAMPLE_HZ;
 			fusion_reset();
@@ -1316,6 +1379,23 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 	uint8_t value;
 	ssize_t rc;
 
+	if (settings_name_steq(name, "follow", &slot) && slot != NULL) {
+		struct follow_link stored;
+		int index = atoi(slot);
+
+		if (index < 0 || index >= ARRAY_SIZE(links) || len != sizeof(stored)) {
+			return 0;
+		}
+		rc = read_cb(cb_arg, &stored, len);
+		if (rc < 0) {
+			return rc;
+		}
+		links[index].following = stored.following == 1;
+		bt_addr_le_copy(&links[index].follows, &stored.follows);
+		links_stored[index] = stored;
+		return 0;
+	}
+
 	if (settings_name_steq(name, "peer", &slot) && slot != NULL) {
 		struct peer_profile stored = { .profile = defaults };
 		int index = atoi(slot);
@@ -1328,6 +1408,11 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 			return rc;
 		}
 		stored.profile.enabled &= ALL_REPORTS;
+		if (stored.format != PROFILE_FORMAT) {
+			/* From before tenths: whole deg/s. */
+			stored.profile.air.deadzone = MIN(stored.profile.air.deadzone * 10, AIR_DEADZONE_MAX);
+			stored.format = PROFILE_FORMAT;
+		}
 		if (stored.used == 1 && air_config_valid(&stored.profile.air) &&
 		    stored.profile.rate >= SENSOR_RATE_MIN &&
 		    stored.profile.rate <= SENSOR_RATE_MAX) {
@@ -1355,6 +1440,8 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 			/* Saved when one speed served both directions. */
 			stored.speed_y = stored.speed;
 		}
+		/* Saved in whole deg/s. */
+		stored.deadzone = MIN(stored.deadzone * 10, AIR_DEADZONE_MAX);
 		if (air_config_valid(&stored)) {
 			defaults.air = stored;
 		}
@@ -1675,7 +1762,9 @@ static struct peer_profile *peer_own(const bt_addr_le_t *addr)
 	if (own != NULL) {
 		bt_addr_le_copy(&own->addr, addr);
 		own->profile = defaults;
+		own->format = PROFILE_FORMAT;
 		own->used = 1;
+		LINK(own)->following = 0; /* stored with the peer, by peer_store() */
 	}
 	return own;
 }
@@ -1709,20 +1798,99 @@ static int peer_store(const struct peer_profile *peer)
 	char key[sizeof("hid/peer/") + 3];
 	int err;
 
+	char link_key[sizeof("hid/follow/") + 3];
+	const struct follow_link *link = LINK(peer);
+
 	snprintf(key, sizeof(key), "hid/peer/%u", (unsigned int)(peer - peers) & 0xff);
+	snprintf(link_key, sizeof(link_key), "hid/follow/%u", (unsigned int)(peer - peers) & 0xff);
 
 	k_mutex_lock(&peers_lock, K_FOREVER);
 	err = peer->used ? settings_save_one(key, peer, sizeof(*peer)) : settings_delete(key);
+	if (!err) {
+		struct follow_link *was = &links_stored[peer - peers];
+		struct follow_link now = { 0 };
+
+		if (peer->used && link->following) {
+			now = *link;
+		}
+		if (memcmp(&now, was, sizeof(now)) != 0) {
+			err = now.following ? settings_save_one(link_key, &now, sizeof(now))
+					    : settings_delete(link_key);
+			if (!err) {
+				*was = now;
+			}
+		}
+	}
 	k_mutex_unlock(&peers_lock);
 	control_changed(CHANGED_HID);
 	return err;
 }
 
-/* Saves what a command that began with edit_begin() changed. */
+/* The air mouse settings that sync copies: all but on. */
+static bool air_same(const struct air_config *a, const struct air_config *b)
+{
+	struct air_config x = *a;
+	struct air_config y = *b;
+
+	x.on = y.on = 0;
+	return memcmp(&x, &y, sizeof(x)) == 0;
+}
+
+static void air_copy(struct air_config *to, const struct air_config *from)
+{
+	uint8_t on = to->on;
+
+	*to = *from;
+	to->on = on;
+}
+
+/*
+ * With peers_lock held: the peers that follow changed take its air mouse
+ * settings, and those that follow them theirs, and so on. "hid air sync"
+ * allows no circle; were there one, nothing differs by its second time round.
+ */
+static void sync_followers(const struct peer_profile *changed)
+{
+	const struct peer_profile *todo[ARRAY_SIZE(peers)];
+	size_t n = 0;
+
+	todo[n++] = changed;
+	for (size_t at = 0; at < n; at++) {
+		const struct peer_profile *from = todo[at];
+
+		ARRAY_FOR_EACH_PTR(peers, peer) {
+			if (peer == from || !peer->used || !LINK(peer)->following ||
+			    !bt_addr_le_eq(&LINK(peer)->follows, &from->addr) ||
+			    air_same(&peer->profile.air, &from->profile.air)) {
+				continue;
+			}
+			air_copy(&peer->profile.air, &from->profile.air);
+			(void)peer_store(peer);
+			if (n < ARRAY_SIZE(todo)) {
+				todo[n++] = peer;
+			}
+		}
+	}
+}
+
+/*
+ * Saves what a command that began with edit_begin() changed. A follower whose
+ * air mouse settings were changed by hand no longer follows; the peers that
+ * follow this one take its settings.
+ */
 static int edit_save(const struct shell *sh)
 {
-	int err = peer_store(edit_peer);
+	int err;
 
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	if (LINK(edit_peer)->following &&
+	    !air_same(&edit_peer->profile.air, &profile_of(&LINK(edit_peer)->follows)->air)) {
+		LINK(edit_peer)->following = 0;
+		shell_print(sh, "No longer kept the same as the other device");
+	}
+	err = peer_store(edit_peer);
+	sync_followers(edit_peer);
+	k_mutex_unlock(&peers_lock);
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);
 	}
@@ -1739,6 +1907,14 @@ static void peer_bond_deleted(uint8_t id, const bt_addr_le_t *addr)
 	if (peer != NULL) {
 		peer->used = 0;
 		(void)peer_store(peer);
+	}
+	/* Those that followed it keep its settings as they last were. */
+	ARRAY_FOR_EACH_PTR(peers, follower) {
+		if (follower->used && LINK(follower)->following &&
+		    bt_addr_le_eq(&LINK(follower)->follows, addr)) {
+			LINK(follower)->following = 0;
+			(void)peer_store(follower);
+		}
 	}
 	k_mutex_unlock(&peers_lock);
 	if (have_selected && bt_addr_le_eq(&selected, addr)) {
@@ -1917,10 +2093,23 @@ static void print_air(const struct shell *sh)
 	if (edit->air.manual) {
 		snprintf(axes, sizeof(axes), "%s %s", x, y);
 	}
-	shell_print(sh, "air mouse %s, speed %u %u, accel %u deg/s, dead zone %u deg/s, "
+	shell_print(sh, "air mouse %s, speed %u %u, accel %u deg/s, dead zone %u.%u deg/s, "
 			"axes %s, forward %s",
-		    edit->air.on ? "on" : "off", edit->air.speed, edit->air.speed_y, edit->air.accel, edit->air.deadzone, axes,
+		    edit->air.on ? "on" : "off", edit->air.speed, edit->air.speed_y, edit->air.accel,
+		    edit->air.deadzone / 10, edit->air.deadzone % 10, axes,
 		    forward);
+
+	/* "air sync 2": kept the same as bond 2's; "air sync off". */
+	if (edit_peer != NULL && LINK(edit_peer)->following) {
+		struct bond_lookup lookup = { .addr = &LINK(edit_peer)->follows };
+
+		bt_foreach_bond(BT_ID_DEFAULT, lookup_bond, &lookup);
+		if (lookup.found_index != 0) {
+			shell_print(sh, "air sync %d", lookup.found_index);
+			return;
+		}
+	}
+	shell_print(sh, "air sync off");
 }
 
 /* Which peer the commands are about, and whether its settings are its own. */
@@ -2268,13 +2457,30 @@ static int cmd_air_accel(const struct shell *sh, size_t argc, char **argv)
 	return edit_save(sh);
 }
 
+/* "2", "2.5", ".5": tenths, or -1 if not such a number (one decimal at most). */
+static int parse_tenths(const char *text)
+{
+	const char *at = text;
+	int whole = 0;
+	int tenth = 0;
+
+	while (*at >= '0' && *at <= '9' && whole < 1000) {
+		whole = whole * 10 + (*at++ - '0');
+	}
+	if (*at == '.' && at[1] >= '0' && at[1] <= '9') {
+		tenth = at[1] - '0';
+		at += 2;
+	}
+	return *at == '\0' && at != text ? whole * 10 + tenth : -1;
+}
+
 static int cmd_air_deadzone(const struct shell *sh, size_t argc, char **argv)
 {
-	int err = 0;
-	unsigned long value = shell_strtoul(argv[1], 10, &err);
+	int value = parse_tenths(argv[1]);
 
-	if (err || value > AIR_DEADZONE_MAX) {
-		shell_error(sh, "Dead zone must be 0 to %d (deg/s)", AIR_DEADZONE_MAX);
+	if (value < 0 || value > AIR_DEADZONE_MAX) {
+		shell_error(sh, "Dead zone must be 0 to %d.0 deg/s, in tenths at most",
+			    AIR_DEADZONE_MAX / 10);
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
@@ -2338,15 +2544,80 @@ static int cmd_air_forward(const struct shell *sh, size_t argc, char **argv)
 	return edit_save(sh);
 }
 
+/*
+ * hid air sync <bond> [always] | off: the selected peer takes bond's air mouse
+ * settings, all but on (each device's own), now, and with always whenever
+ * they change from then on.
+ */
+static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
+{
+	struct bond_lookup lookup = { 0 };
+	bool always = argc > 2 && strcmp(argv[2], "always") == 0;
+	int err = 0;
+
+	if (argc > 2 && !always) {
+		shell_error(sh, "Give: hid air sync <bond> [always], or hid air sync off");
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	if (strcmp(argv[1], "off") == 0) {
+		LINK(edit_peer)->following = 0;
+		return edit_save(sh);
+	}
+
+	lookup.wanted = shell_strtol(argv[1], 10, &err);
+	if (!err && lookup.wanted >= 1) {
+		bt_foreach_bond(BT_ID_DEFAULT, lookup_bond, &lookup);
+	}
+	if (lookup.found_index == 0) {
+		shell_error(sh, "No bond %s (see \"bonds\")", argv[1]);
+		return -ENOENT;
+	}
+	if (bt_addr_le_eq(&lookup.found, &selected)) {
+		shell_error(sh, "That is this device");
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	if (always) {
+		/* Not if the other follows this one, however many devices along. */
+		const bt_addr_le_t *at = &lookup.found;
+
+		for (size_t steps = 0; steps < ARRAY_SIZE(peers); steps++) {
+			const struct peer_profile *peer = peer_find(at);
+
+			if (peer == NULL || !LINK(peer)->following) {
+				break;
+			}
+			if (bt_addr_le_eq(&LINK(peer)->follows, &selected)) {
+				k_mutex_unlock(&peers_lock);
+				shell_error(sh, "That device already follows this one");
+				return -ELOOP;
+			}
+			at = &LINK(peer)->follows;
+		}
+	}
+	air_copy(&edit_peer->profile.air, &profile_of(&lookup.found)->air);
+	LINK(edit_peer)->following = always;
+	bt_addr_le_copy(&LINK(edit_peer)->follows, &lookup.found);
+	err = edit_save(sh);
+	k_mutex_unlock(&peers_lock);
+	return err;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 	SHELL_CMD(on, NULL, "Move the pointer by turning the board", cmd_air_on),
+	SHELL_CMD_ARG(sync, NULL, "<bond> [always] | off  Take that device's settings (all but on), "
+		      "now, and with always whenever they change", cmd_air_sync, 2, 1),
 	SHELL_CMD(off, NULL, "Stop moving the pointer", cmd_air_off),
 	SHELL_CMD_ARG(speed, NULL, "<x> [y]  Pointer counts per degree turned, 1-200: one "
 		      "value for both directions, or X then Y", cmd_air_speed, 2, 1),
 	SHELL_CMD_ARG(accel, NULL, "<0-250>  Quadratic acceleration: the turn rate, in deg/s, "
 		      "at which the pointer moves at the set speed. 0 turns it off",
 		      cmd_air_accel, 2, 0),
-	SHELL_CMD_ARG(deadzone, NULL, "<0-20>  Ignore turning slower than this, in deg/s",
+	SHELL_CMD_ARG(deadzone, NULL, "<0-20.0>  Ignore turning slower than this, in deg/s (tenths)",
 		      cmd_air_deadzone, 2, 0),
 	SHELL_CMD_ARG(axes, NULL, "auto | <x> <y>  Work the axes out from gravity, or name the "
 		      "gyroscope axis for pointer X and Y (+x -x +y -y +z -z)", cmd_air_axes, 2, 1),
