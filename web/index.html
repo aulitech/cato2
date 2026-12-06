@@ -44,6 +44,17 @@ try {
 	--error: #b91c1c;
 	--info: #1d4ed8;
 	--terminal: #0a0a0a;
+	/* The Pointer tab's mouse: a shell of molded plastic, its buttons raised keys. */
+	--mouse-shell-top: #ececec;
+	--mouse-shell-bottom: #b9b9b9;
+	--mouse-shine: rgba(255, 255, 255, 0.75);
+	--mouse-key-top: #ffffff;
+	--mouse-key-bottom: #d9d9d9;
+	--mouse-key-edge: #8f8f8f;
+	--mouse-key-shine: rgba(255, 255, 255, 0.9);
+	--mouse-label: #404040;
+	/* The AULI mark's colours, toned down: for marks such as "this device". */
+	--brand-muted: #4b6378;
 	/* The AULI mark: navy on light, its own yellow on dark (web/icons). */
 	--logo: url("icons/logo-on-light.svg");
 }
@@ -63,6 +74,15 @@ try {
 		--warn: #f59e0b;
 		--error: #ef4444;
 		--info: #60a5fa;
+		--mouse-shell-top: #3b3b3b;
+		--mouse-shell-bottom: #121212;
+		--mouse-shine: rgba(255, 255, 255, 0.12);
+		--mouse-key-top: #4b4b4b;
+		--mouse-key-bottom: #2a2a2a;
+		--mouse-key-edge: #050505;
+		--mouse-key-shine: rgba(255, 255, 255, 0.18);
+		--mouse-label: #b0b0b0;
+		--brand-muted: #b9a55a;
 		--logo: url("icons/logo-on-dark.svg");
 	}
 }
@@ -80,6 +100,15 @@ try {
 	--warn: #f59e0b;
 	--error: #ef4444;
 	--info: #60a5fa;
+	--mouse-shell-top: #3b3b3b;
+	--mouse-shell-bottom: #121212;
+	--mouse-shine: rgba(255, 255, 255, 0.12);
+	--mouse-key-top: #4b4b4b;
+	--mouse-key-bottom: #2a2a2a;
+	--mouse-key-edge: #050505;
+	--mouse-key-shine: rgba(255, 255, 255, 0.18);
+	--mouse-label: #b0b0b0;
+	--brand-muted: #b9a55a;
 	--logo: url("icons/logo-on-dark.svg");
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -879,6 +908,265 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	white-space: nowrap;
 }
 
+/* Pointer: on or off, with a light that shows which. */
+.power { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.power .led {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--mouse-key-edge);
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.power[aria-pressed="true"] .led {
+	background: var(--ok);
+	box-shadow: 0 0 6px var(--ok), inset 0 -1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* Pointer: how it works, at the top; the settings, and the buttons beside them when they fit. */
+.pointer-help > summary { padding: 2px 0; font-size: 13px; }
+.pointer-help[open] > summary { margin-bottom: 6px; }
+.pointer-help .note { margin: 0 0 8px; }
+.pointer-layout { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 24px; }
+.pointer-layout > #hid-air { flex: 0 1 264px; min-width: 240px; }
+.pointer-layout > #mouse-panel { flex: 0 1 264px; gap: 10px; }
+/* Guard, idle and focus: one row, four digits each. */
+.panel-timing { gap: 5px; justify-content: center; flex-wrap: nowrap; }
+.panel-timing input[type="checkbox"] { margin: 0 0 0 4px; }
+input[type="number"].digits4 { width: calc(4ch + 28px); padding: 5px 4px 5px 6px; }
+/* A label that explains itself on mouseover or keyboard focus of its control. */
+label.tip { position: relative; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+label.tip:hover::after, :focus-visible + label.tip::after {
+	content: attr(data-tip);
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 30;
+	width: max-content;
+	max-width: 220px;
+	padding: 4px 8px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--panel);
+	box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+	color: var(--text);
+	font-size: 12px;
+	white-space: normal;
+	pointer-events: none;
+}
+label.tip.tip-end:hover::after, :focus-visible + label.tip.tip-end::after { left: auto; right: 0; transform: none; }
+
+/* Lists of paired devices: the one MyCato runs on marked with an icon. */
+select.device-select, select.device-select::picker(select) { appearance: base-select; }
+select.device-select { display: inline-flex; align-items: center; gap: 6px; max-width: 16em; }
+select.device-select > button { all: unset; display: flex; align-items: center; min-width: 0; }
+select.device-select::picker-icon { color: var(--muted); font-size: 10px; }
+select.device-select selectedcontent, select.device-select option { display: flex; align-items: center; gap: 6px; }
+select.device-select selectedcontent { overflow: hidden; white-space: nowrap; }
+select.device-select::picker(select) {
+	margin-top: 4px;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--panel);
+	color: var(--text);
+	box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+select.device-select option { padding: 5px 8px; border-radius: 4px; }
+select.device-select option:hover, select.device-select option:focus-visible { background: var(--inset); }
+select.device-select option:checked { font-weight: 600; }
+.this-device { flex: none; width: 16px; height: 16px; color: var(--brand-muted); vertical-align: middle; }
+
+/* Pointer: Tapper's mouse actions as the buttons of a mouse, seen from above. */
+.mouse {
+	display: grid;
+	grid-template-columns: 1fr 0.85fr 1fr;
+	gap: 6px;
+	width: min(100%, 220px);
+	margin: 0 auto;
+	padding: 14px 16px 46px;
+	border-radius: 48% 48% 44% 44% / 24% 24% 46% 46%;
+	background:
+		radial-gradient(ellipse 70% 40% at 35% 12%, var(--mouse-shine), transparent 70%),
+		linear-gradient(180deg, var(--mouse-shell-top), var(--mouse-shell-bottom));
+	box-shadow:
+		inset 0 2px 1px var(--mouse-shine),
+		inset 0 -8px 16px rgba(0, 0, 0, 0.25),
+		0 8px 18px rgba(0, 0, 0, 0.3);
+}
+.mouse-side { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+/* The groove the middle button and wheel sit in. */
+.mouse-middle {
+	padding: 4px 3px;
+	border-radius: 12px;
+	background: rgba(0, 0, 0, 0.12);
+	box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+.mouse-key {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 40px;
+	padding: 0;
+	border: 1px solid var(--mouse-key-edge);
+	border-radius: 9px;
+	background: linear-gradient(180deg, var(--mouse-key-top), var(--mouse-key-bottom));
+	box-shadow:
+		inset 0 1px 0 var(--mouse-key-shine),
+		0 3px 0 var(--mouse-key-edge),
+		0 4px 7px rgba(0, 0, 0, 0.3);
+	color: var(--text);
+	transition: transform 60ms ease-out, box-shadow 60ms ease-out;
+}
+.mouse-key svg { width: 26px; height: 26px; }
+.mouse-left .mouse-key:first-child { border-top-left-radius: 22px; }
+.mouse-right .mouse-key:first-child { border-top-right-radius: 22px; }
+/* The wheel: ridged. */
+.mouse-wheel {
+	background:
+		repeating-linear-gradient(180deg, transparent 0 4px, rgba(0, 0, 0, 0.16) 4px 6px),
+		linear-gradient(90deg, var(--mouse-key-bottom), var(--mouse-key-top) 50%, var(--mouse-key-bottom));
+}
+.mouse-key:hover:not(:disabled) { filter: brightness(1.04); }
+.mouse-key:active:not(:disabled), .mouse-key.pending, .mouse-key.acting {
+	transform: translateY(3px);
+	box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3), 0 0 0 var(--mouse-key-edge);
+}
+/* Pressed, waiting for the guard and the idle; then acting. */
+.mouse-key.pending, .mouse-key.acting {
+	border-color: var(--accent);
+	background: linear-gradient(180deg,
+		color-mix(in srgb, var(--accent) 30%, var(--mouse-key-top)),
+		color-mix(in srgb, var(--accent) 45%, var(--mouse-key-bottom)));
+}
+.mouse-key.pending { animation: mouse-waiting 1s ease-in-out infinite alternate; }
+@keyframes mouse-waiting { to { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3), 0 0 10px var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .mouse-key.pending { animation: none; } .mouse-key, .keycap.mod { transition: none; } }
+.mouse-key:disabled { opacity: 0.55; }
+/* Its name, at once on mouseover or keyboard focus: the buttons show icons only. */
+.mouse-key[data-tip]:hover::after, .mouse-key[data-tip]:focus-visible::after,
+.mod-half[data-tip]:hover::after, .mod-half[data-tip]:focus-visible::after {
+	content: attr(data-tip);
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 30;
+	padding: 4px 8px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--panel);
+	box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+	color: var(--text);
+	font-size: 12px;
+	font-weight: normal;
+	white-space: nowrap;
+	pointer-events: none;
+}
+/* Locked (chosen in its bottom fifth): lit, muted, until pressed again. */
+.mouse-key.locked {
+	border-color: color-mix(in srgb, var(--accent) 55%, var(--mouse-key-edge));
+	background: linear-gradient(180deg,
+		color-mix(in srgb, var(--accent) 14%, var(--mouse-key-top)),
+		color-mix(in srgb, var(--accent) 22%, var(--mouse-key-bottom)));
+}
+/* Dwell on any other control: an outline that comes up over the idle time. */
+.dwelling:not(.mouse-key):not(.mod-half) {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+	animation: dwell-outline var(--dwell-ms, 500ms) linear forwards;
+}
+@keyframes dwell-outline { from { outline-color: transparent; } to { outline-color: var(--accent); } }
+/* A list's menu, opened by dwell. */
+.dwell-menu {
+	position: fixed;
+	z-index: 50;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: 60vh;
+	overflow: auto;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--panel);
+	box-shadow: 0 6px 18px rgb(0 0 0 / 0.3);
+}
+.dwell-option {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 6px 12px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	text-align: left;
+	white-space: nowrap;
+}
+.dwell-option[aria-selected="true"] { font-weight: 600; background: var(--inset); }
+.dwell-option:hover { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+/* Dwell: the button fills up over the idle time, then presses. */
+.mouse-key.dwelling::before, .mod-half.dwelling::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--accent) 35%, transparent);
+	transform-origin: bottom;
+	animation: dwell-fill var(--dwell-ms, 500ms) linear forwards;
+	pointer-events: none;
+}
+@keyframes dwell-fill { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+	.mouse-key.dwelling::before, .mod-half.dwelling::before { animation: none; transform: none; background: none; outline: 2px dashed var(--accent); outline-offset: -3px; }
+}
+.mouse-status { margin: 0; min-height: 2.7em; text-align: center; font-size: 12px; line-height: 1.35; color: var(--muted); }
+/*
+ * Modifier keys for the next action: keycaps that stay down while chosen.
+ * Each is two buttons with no line between: its left half the left-hand key,
+ * its right half the right-hand one; the half chosen is lit.
+ */
+.mouse-mods { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.keycap.mod {
+	position: relative;
+	display: inline-flex;
+	min-width: 48px;
+	min-height: 32px;
+	padding: 0;
+	transition: transform 60ms ease-out;
+}
+.mod-label {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 14px;
+	pointer-events: none;
+}
+.mod-half {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px 0 0 4px;
+	background: transparent;
+}
+.mod-half + .mod-half { border-radius: 0 4px 4px 0; }
+.mod-half[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 30%, var(--panel)); }
+.mod-half:focus-visible { z-index: 2; outline: 2px solid var(--accent); outline-offset: -2px; }
+.keycap.mod:has(.mod-half[aria-pressed="true"]) {
+	border-color: var(--accent);
+	border-bottom-width: 1px;
+	transform: translateY(2px);
+}
+.keycap.mod:has(.mod-half:disabled) { opacity: 0.55; }
+.mod-half:disabled { cursor: default; }
+
 /* The user guide: the contents in a drawer on the left, the guide beside it. */
 dialog.page.guide-page { width: min(1100px, calc(100vw - 32px)); height: calc(100dvh - 48px); }
 dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: hidden; }
@@ -1214,7 +1502,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<div class="card-body">
 				<div class="row" id="hid-peer-row" hidden>
 					<label for="hid-peer">Settings for</label>
-					<select id="hid-peer" data-read class="grow" disabled></select>
+					<select id="hid-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
 				</div>
 				<div>
 					<div class="row" id="hid-reports"></div>
@@ -1261,49 +1549,145 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<section class="card" data-card="pointer">
 			<div class="card-head">
 				<h2>Pointer</h2>
-				<span id="air-state" class="note"></span>
 			</div>
 			<div class="card-body">
-				<div id="hid-air" class="card-body-group" hidden>
-					<div class="row">
-						<label for="air-deadzone">Dead zone</label>
-						<input id="air-deadzone" type="number" min="0" max="20" disabled>
-						<span class="note">°/s</span>
-					</div>
-					<div class="row">
-						<label for="air-speed-x">Speed X</label>
-						<input id="air-speed-x" type="number" min="1" max="200" disabled>
-						<label for="air-speed-y">Y</label>
-						<input id="air-speed-y" type="number" min="1" max="200" disabled>
-					</div>
-					<div class="row">
-						<label for="air-accel">Acceleration</label>
-						<input id="air-accel" type="number" min="0" max="250" disabled>
-						<span class="note">°/s (0 = off)</span>
-					</div>
-					<div class="row">
-						<label for="air-mode">Directions</label>
-						<select id="air-mode" disabled>
-							<option value="auto">Automatic, from gravity</option>
-							<option value="manual">Fixed gyroscope axes</option>
-						</select>
-					</div>
-					<div class="row" id="air-manual" hidden>
-						<label for="air-axis-x">Pointer X from</label>
-						<select id="air-axis-x" disabled></select>
-						<label for="air-axis-y">Y from</label>
-						<select id="air-axis-y" disabled></select>
-					</div>
+				<details id="pointer-help" class="pointer-help" data-read open>
+					<summary>How the pointer and its buttons work</summary>
 					<p class="note">
-						Turning the board moves the pointer. It is on whenever the Mouse
-						report is, which is switched on the HID tab, and these settings
-						are those of the paired device chosen there.
+						Choose the paired device first: the settings and buttons here are
+						its own, and each device keeps its own. Enabled, turning the Cato
+						moves that device's pointer.
 						Speed is pointer steps per degree, set separately for sideways (X) and
 						up-down (Y). With acceleration, slower turns than the rate given move
-						the pointer less than that and faster turns more. Automatic directions work however
-						the board is held, as long as it knows where the screen is: show it
-						in the Orientation panel.
+						the pointer less than that and faster turns more. Automatic directions
+						work however the Cato is held, as long as it knows where the screen
+						is: show it in the Orientation panel.
 					</p>
+					<p class="note">
+						Sync copies another device's settings to this one: speed, acceleration,
+						dead zone, directions and where the screen is, but not whether the
+						pointer is enabled. With Always, they stay the same as the other
+						device's whenever those change, until you change one here. The
+						buttons and modifier keys are not synced; guard, idle and focus are
+						the same for every device.
+					</p>
+					<p class="note">
+						The mouse's buttons click, double-click or hold down the primary or
+						secondary button, and click, double-click or turn the wheel with the
+						middle one. Set Hand as the computer has it: right-handed, the
+						primary button is the left one; left-handed, the right one. With
+						Dwell, resting the pointer on any control here for the idle time works
+						it: a button or keycap is pressed, a box ticked, a list opens, and
+						resting on one of its items chooses it. Choosing a mouse button near
+						its bottom edge locks it: it stays lit, and its action happens again
+						each time the pointer rests outside this window, until you press it
+						again. Not at once: first the guard goes by, time to take the
+						pointer from here to where the action is wanted, and then it acts the
+						first time the Cato has been still for the idle time. Hold keeps the
+						button down, and the wheel scrolls as you move up and down, until the
+						Cato has been still for a second. Choose modifier keys first (Shift,
+						for example) to hold them through the action: they are let go when it
+						is done, and are for that one action only. With Focus there is no
+						guard: the action waits for the pointer to leave this window, then for
+						the idle. Before the guard is over, press the lit button
+						again to cancel, or another to change it. Once it is over the buttons
+						ignore clicks until the action is done, as its own click may land on
+						them. Still means the Cato is: with the pointer enabled, the pointer
+						not moving; disabled, the Cato not turning, so that the buttons also
+						work with another pointer while you wear the Cato.
+					</p>
+				</details>
+				<div class="pointer-layout">
+					<div id="hid-air" class="card-body-group" hidden>
+						<div class="row" id="pointer-peer-row" hidden>
+							<label for="pointer-peer">Device</label>
+							<select id="pointer-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+						</div>
+						<div class="row" id="pointer-sync-row" hidden>
+							<label for="pointer-sync">Sync</label>
+							<select id="pointer-sync" class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+							<input id="pointer-sync-always" type="checkbox" disabled>
+							<label for="pointer-sync-always">Always</label>
+						</div>
+						<div class="row">
+							<button id="air-power" class="power" aria-pressed="false" disabled>
+								<span class="led" aria-hidden="true"></span>
+								<span id="air-power-label">Enable pointer</span>
+							</button>
+						</div>
+						<div class="row">
+							<label for="air-deadzone">Dead zone</label>
+							<input id="air-deadzone" type="number" min="0" max="20" step="0.1" disabled>
+							<span class="note">°/s</span>
+						</div>
+						<div class="row">
+							<label for="air-speed-x">Speed X</label>
+							<input id="air-speed-x" type="number" min="1" max="200" disabled>
+							<label for="air-speed-y">Y</label>
+							<input id="air-speed-y" type="number" min="1" max="200" disabled>
+						</div>
+						<div class="row">
+							<label for="air-accel">Acceleration</label>
+							<input id="air-accel" type="number" min="0" max="250" disabled>
+							<span class="note">°/s (0 = off)</span>
+						</div>
+						<div class="row">
+							<label for="air-mode">Directions</label>
+							<select id="air-mode" disabled>
+								<option value="auto">Automatic, from gravity</option>
+								<option value="manual">Fixed gyroscope axes</option>
+							</select>
+						</div>
+						<div class="row" id="air-manual" hidden>
+							<label for="air-axis-x">Pointer X from</label>
+							<select id="air-axis-x" disabled></select>
+							<label for="air-axis-y">Y from</label>
+							<select id="air-axis-y" disabled></select>
+						</div>
+					</div>
+					<div id="mouse-panel" class="card-body-group" hidden>
+						<div class="mouse-mods" role="group" aria-label="Modifier keys, held through the next action">
+							<span class="keycap mod" data-key="0"><span class="mod-label" aria-hidden="true"></span><button class="mod-half" data-bit="0" aria-pressed="false" disabled></button><button class="mod-half" data-bit="4" aria-pressed="false" disabled></button></span>
+							<span class="keycap mod" data-key="1"><span class="mod-label" aria-hidden="true"></span><button class="mod-half" data-bit="1" aria-pressed="false" disabled></button><button class="mod-half" data-bit="5" aria-pressed="false" disabled></button></span>
+							<span class="keycap mod" data-key="2"><span class="mod-label" aria-hidden="true"></span><button class="mod-half" data-bit="2" aria-pressed="false" disabled></button><button class="mod-half" data-bit="6" aria-pressed="false" disabled></button></span>
+							<span class="keycap mod" data-key="3"><span class="mod-label" aria-hidden="true"></span><button class="mod-half" data-bit="3" aria-pressed="false" disabled></button><button class="mod-half" data-bit="7" aria-pressed="false" disabled></button></span>
+						</div>
+						<div class="mouse" role="group" aria-label="Mouse buttons">
+							<div class="mouse-side mouse-left" role="group" aria-label="Left button" data-side="left">
+								<button class="mouse-key" data-action="click left" disabled></button>
+								<button class="mouse-key" data-action="double left" disabled></button>
+								<button class="mouse-key" data-action="hold left" disabled></button>
+							</div>
+							<div class="mouse-side mouse-middle" role="group" aria-label="Middle button" data-side="middle">
+								<button class="mouse-key" data-action="click middle" disabled></button>
+								<button class="mouse-key" data-action="double middle" disabled></button>
+								<button class="mouse-key mouse-wheel" data-action="wheel" disabled></button>
+							</div>
+							<div class="mouse-side mouse-right" role="group" aria-label="Right button" data-side="right">
+								<button class="mouse-key" data-action="click right" disabled></button>
+								<button class="mouse-key" data-action="double right" disabled></button>
+								<button class="mouse-key" data-action="hold right" disabled></button>
+							</div>
+						</div>
+						<p id="mouse-status" class="mouse-status" role="status"></p>
+						<div class="row panel-timing">
+							<label for="panel-guard" class="tip" data-tip="Milliseconds to move the pointer away first. With Focus, none: it waits for the pointer to leave this window instead">Guard</label>
+							<input id="panel-guard" class="digits4" type="number" min="0" max="9999" step="100" disabled>
+							<label for="panel-idle" class="tip" data-tip="Milliseconds still, after the guard, to act">Idle</label>
+							<input id="panel-idle" class="digits4" type="number" min="100" max="5000" step="100" disabled>
+							<input id="panel-focus" type="checkbox" disabled>
+							<label for="panel-focus" class="tip tip-end" data-tip="For another window: instead of the guard, it waits for the pointer to leave this window; then, at the idle, a primary click brings the window under the pointer forward, and the action follows 0.7 s later">Focus</label>
+						</div>
+						<div class="row panel-timing">
+							<label for="panel-hand" class="tip" data-tip="As set on the computer: right-handed, the primary button is the left one; left-handed, the right one">Hand</label>
+							<select id="panel-hand" disabled>
+								<option value="right">Right-handed</option>
+								<option value="left">Left-handed</option>
+							</select>
+							<input id="panel-dwell" type="checkbox" disabled>
+							<label for="panel-dwell" class="tip tip-end" data-tip="Resting the pointer on a button or keycap for the idle time presses it (this browser)">Dwell</label>
+						</div>
+					</div>
 				</div>
 				<p id="pointer-none" class="note">Connect to a board to see its pointer settings.</p>
 				<p class="message"></p>

@@ -436,7 +436,7 @@ enabled: mouse orientation
 hosts 1, listening to: mouse keyboard accel gyro orientation
 sensor rate 50 Hz
 keyboard LEDs 0x00
-air mouse off, speed 20 20, accel 60 deg/s, dead zone 2 deg/s, axes auto, forward +y
+air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y
 link: interval 15.00 ms, latency 22, 2M, MTU 498, packets 251 out 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
@@ -448,7 +448,13 @@ Cato_1A2B:~$ hid mouse move 50 -20
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
 - `hid air on`, `hid air off` – air mouse, see below
-- `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20>`,
+- `hid air sync <bond> [always]`, `hid air sync off` – the chosen peer takes
+  that bond's air mouse settings, all but on/off (each device's own): now, and
+  with `always` whenever they change, until one is changed on this peer by
+  hand. No circles. `hid` says `air sync 2` or `air sync off`. The link is
+  kept under `hid/follow/<slot>`, apart from the peer's settings, which older
+  firmware still reads
+- `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
   `hid air forward <axis>`,
   `hid air axes auto` or `hid air axes <x> <y>`
 - `hid key <key>` – tap one key: a character, a name (`enter` `esc` `tab`
@@ -466,8 +472,9 @@ Cato_1A2B:~$ hid mouse move 50 -20
 `hid` also lists, for each connected device, the connection interval, radio
 mode, MTU and radio packet lengths it negotiated.
 
-**Air mouse** (called **Pointer** in MyCato, where it has a tab of its own
-and goes on and off with the Mouse report on the HID tab). With the mouse report enabled and `hid air on`, turning the
+**Air mouse** (called **Pointer** in MyCato, where it has a tab of its own:
+its Enable button sends `hid enable mouse` and `hid air on`, and the HID
+tab's Mouse report, switched off, also sends `hid air off`). With the mouse report enabled and `hid air on`, turning the
 board moves the pointer, like a presentation remote. A hundred times a second
 the gyroscope's turn rates, with its zero offset removed, become relative
 mouse movement:
@@ -482,7 +489,9 @@ mouse movement:
   rate at double (default 60). `0` turns acceleration off, and the pointer
   speed then simply follows the turn rate.
 - `hid air deadzone` – turning slower than this many degrees per second is
-  ignored, so tremor and noise do not move the pointer (default 2)
+  ignored, so tremor and noise do not move the pointer, in tenths (`1.5`;
+  default 2.0). Kept in tenths from firmware 0.11.1; a setting saved in whole
+  degrees by an earlier version is read as such
 
 The pointer directions come from gravity (`hid air axes auto`, the default),
 so they are right however the board is held or mounted, and stay right when
@@ -594,7 +603,8 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   - `none`
   - `click <left|right|middle>`, `double <left|right|middle>`
   - `hold <left|right>`: the button held down, carried by the air mouse's
-    movement (a drag), until the pointer has been still for 1 s (60 s at most)
+    movement (a drag), until the pointer has been still for 1 s (60 s at most;
+    with the air mouse off, until the board has)
   - `wheel`: the air mouse's up and down turn the wheel until it has been
     still for 1 s
   - `keys <modifiers> [key...]`: a keyboard report in hex, the modifier byte
@@ -610,6 +620,37 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   as keycaps. Settings kept by 0.10.1 are carried over.
 - `tap watch <s>` – look for taps this long whatever is connected (0 stops):
   MyCato's Tapper tab keeps it going while it shows, so taps can be tried
+- `tap panel` – the Pointer tab's mouse buttons (firmware 0.11.1): their
+  timing, and the action pressed that is not done yet
+  ```
+  Cato_1A2B:~$ tap panel
+  guard 1000 ms, idle 500 ms, focus off, hand right
+  pending click:left mods 02 waiting
+  ```
+- `tap panel do <bond> <action> [mods <hex>] [noguard] [moved]` – one mouse action (`click`,
+  `double`, `hold`, `wheel`, as for `tap set`) for that paired device, with
+  the modifier keys given (the keyboard report's modifier byte, `02` Shift)
+  held from 20 ms before it until it is done (a hold or the wheel included),
+  then let go with an empty keyboard report (`noguard`: no guard; MyCato
+  sends it with focus on once the pointer has left its window; `moved`: the
+  idle after the pointer next moves, not the stillness it is in, for MyCato's
+  locked buttons, which go again each time one is done); not at once:
+  after the guard, at the first idle, the board still for the idle time
+  (60 s at most, or it is dropped): the air mouse not moving the pointer
+  while it is on, and otherwise the board not turning faster than its dead
+  zone (4 deg/s at least), so that it also works alongside another pointer.
+  A hold or the wheel likewise ends when still. It then lands wherever the pointer
+  is. A newer one replaces one still waiting; `none` cancels it. It is
+  `waiting`, then `acting` (a hold or the wheel lasts until still for 1 s),
+  and each change tells MyCato (the change notices).
+- `tap panel guard <ms>` (0 to 9999, 1000 to begin with), `tap panel idle
+  <ms>` (100 to 5000, 500)
+- `tap panel hand <right|left>` – which button is primary, as the computer
+  has it (left: the right button); MyCato names the buttons by it, and the
+  focus click uses it
+- `tap panel focus <on|off>` – at the idle, a single primary click first, to
+  bring forward the window under the pointer, then the action 700 ms later
+  (longer than a double-click's time)
 
 Detection runs only while a device with Tapper on is connected, or while
 watched: it raises the accelerometer to 416 Hz, as the chip's tap detection

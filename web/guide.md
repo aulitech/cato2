@@ -94,7 +94,7 @@ The IMU is the Cato's motion sensor: an accelerometer (it feels movement and whi
 
 The computers, phones and TVs paired with the Cato. It remembers up to five.
 
-- Each device has a number and a name. Type in the name box to give a device a name you will recognise (up to 14 characters). The device you are using now is marked **this device**, and a TV is marked **TV**.
+- Each device has a number and a name. Type in the name box to give a device a name you will recognise (up to 14 characters). A device connected now, as a rule the one you are using, is marked with a small laptop icon (point at it: **Connected**), here and in every list of devices, and a TV is marked **TV**.
 - **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again.
 - New devices may always pair with the Cato, as long as a place is free.
 
@@ -126,14 +126,39 @@ The device chosen may be the one you are using, so clicks and keys may land on t
 
 ## Pointer tab
 
-With the Mouse report on (on the HID tab), turning the Cato moves the mouse pointer, like a presentation remote or an air mouse. These settings are for the device chosen on the HID tab.
+With the pointer enabled, turning the Cato moves the mouse pointer, like a presentation remote or an air mouse.
+
+- **Device**: the paired device the settings and buttons are for; each has its own. It is the same choice as **Settings for** on the HID tab: changing one changes the other.
+- **Sync**: choose another device to copy its pointer settings to this one: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Tick **Always** to keep them the same whenever the other device's change; changing a setting here stops that. The buttons and modifier keys are not synced, and Guard, Idle and Focus are the same for every device.
+
+**How the pointer and its buttons work**, at the top of the tab, explains it all. Select it to close or open it; MyCato remembers which. When the window is wide enough, the buttons sit to the right of the settings.
+
+- **Enable pointer** / **Disable pointer**, at the top, turns it on and off; its light is lit while it is on. Enabling it also switches on the Mouse report (HID tab), which carries its movement. Ticking **Mouse** on the HID tab does not enable the pointer, and unticking it disables the pointer.
 
 - **Speed X** and **Y**: how far the pointer moves for each degree you turn the Cato, sideways (X) and up and down (Y).
 - **Acceleration**: with it, slow turns move the pointer a little, for precise work, and fast turns move it a lot, to cross the screen. The number is the turning speed at which the pointer moves at the set speed. 0 turns acceleration off.
-- **Dead zone**: turns slower than this are ignored, so a small tremor or shake does not move the pointer. Raise it if the pointer drifts or jitters.
+- **Dead zone**: turns slower than this are ignored, so a small tremor or shake does not move the pointer. Raise it if the pointer drifts or jitters. It goes in tenths of a degree per second, such as 1.5.
 - **Directions**: **Automatic, from gravity** works however the Cato is held or worn, as long as it knows where your screen is. Show it in the **Orientation** panel: a screen is drawn beside the Cato, and pressing the dot on another side moves it there. **Fixed gyroscope axes** lets you choose by hand which turn moves the pointer which way.
 
 If the pointer creeps by itself, let the Cato rest still for a second or two: it then corrects itself.
+
+**Buttons.** Beside or below the settings is a mouse with a button for each mouse action. Each button's icon is a small mouse with the button it uses filled in (left, right, or the wheel in the middle) and a mark for the action: one dot a click, two dots a double-click, an arrow down a hold, arrows up and down the wheel. Point at one to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand**: set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one. They act for the device chosen on the HID tab, but not straight away, so that you can point at what you want first:
+
+1. To hold modifier keys through the action, for example Shift for a Shift-click, first press their keycaps above the mouse (Control, Shift, Alt or Option, and the Windows key or Command). Each keycap's left half is the left-hand key and its right half the right-hand one: point at a half to see which. The half you choose lights up and stays down until you press a mouse button; it is for that one action only.
+2. Press a button. It lights up, and the text under the mouse says what to do.
+3. Within the **Guard** time, move the pointer to where the action should happen.
+4. Keep still. Once the pointer has been still for the **Idle** time, the action happens there, with the modifier keys held down from just before it until it is done, and then let go.
+
+**Hold** then keeps the button down while you move (a drag) and lets go once you keep still for a second. **Wheel** scrolls as you move up and down, and stops once you keep still for a second. To cancel, press the lit button again before the guard time is over; press another to change your mind. After that the buttons ignore clicks until the action is done, since its own click may land on them.
+
+- **Guard** and **Idle**, on one row with **Focus**, are in milliseconds, up to 9999. Point at each of the three to see what it does.
+- **Focus**: for acting in another window. When ticked there is no guard time: after you press a button, it waits for the pointer to leave the MyCato window, then for the pointer to keep still for the Idle time. The Cato then clicks the primary button once where the pointer stopped, to bring that window forward, and does the action 0.7 seconds later.
+- **Dwell**: when ticked, resting the pointer on any control of the Pointer tab for the Idle time works it, so you need not click. Buttons and keycaps are pressed (they fill up as you rest on them), tick boxes ticked, number boxes take your typing, and lists open as a menu: rest on one of its items to choose it. A control worked this way is not worked again until the pointer leaves it, and only moving the pointer onto a control starts a dwell. This is kept for this browser.
+- **Locking a button**: choose a mouse button near its bottom edge (the bottom fifth) to lock it. It stays lit in a paler green. Its action then happens once the pointer leaves the MyCato window and rests, and again each time the pointer moves and rests outside the window, so you can click, double-click or drag again and again. When the pointer comes back into MyCato, the next one is called off until it leaves again. Press any mouse button to unlock it.
+- Keeping still means the Cato keeps still. With the pointer enabled, that is the pointer not moving. With it disabled, it is the Cato not turning, so the buttons also work with another pointer, such as a head mouse, while you wear the Cato.
+- Guard, Idle and Focus can be set whether the pointer is enabled or not.
+
+The buttons act for the device chosen under **Device** at the top of the Pointer tab. Tapper is different: taps act for every connected device that has **Taps act for this device** ticked, each with its own actions.
 
 ## Tapper tab
 

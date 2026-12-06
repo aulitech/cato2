@@ -259,6 +259,31 @@ export function parseTap(lines) {
 }
 
 /**
+ * The reply to "tap panel" (firmware 0.11.1): the Pointer tab's mouse
+ * buttons, their timing, and the action pressed that has not finished yet:
+ *   guard 1000 ms, idle 500 ms, focus off, hand right
+ *   pending click:left waiting        (or: pending hold:left acting, pending none)
+ *   pending click:left mods 02 waiting   (modifier keys held through it, in hex)
+ */
+export function parsePanel(lines) {
+	const head = /^guard (\d+) ms, idle (\d+) ms, focus (on|off), hand (right|left)$/.exec(lines[0] || "");
+	const pending = /^pending (?:none|(\S+)(?: mods ([0-9a-f]{2}))? (waiting|acting))$/.exec(lines[1] || "");
+
+	if (!head || !pending) {
+		throw new Error("Unexpected reply to tap panel");
+	}
+	return {
+		guardMs: Number(head[1]),
+		idleMs: Number(head[2]),
+		focus: head[3] === "on",
+		leftHanded: head[4] === "left",
+		pending: pending[1]
+			? { action: pending[1], modifiers: parseInt(pending[2] || "0", 16), phase: pending[3] }
+			: null,
+	};
+}
+
+/**
  * The reply to "bonds broken" (firmware 0.9.3): devices whose pairing with
  * the board is gone though they still have theirs, so they keep trying to
  * connect, newest first, then the count:
@@ -319,7 +344,10 @@ export function parseHid(lines) {
 
 	// Absent on firmware from before the air mouse.
 	const air = find(
-		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+) deg\/s, axes (?:auto|(\S+) (\S+)), forward (\S+)$/);
+		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward (\S+)$/);
+
+	// The bond whose air mouse settings these follow (firmware 0.11.1), or off.
+	const sync = find(/^air sync (off|\d+)$/);
 
 	if (!enabled || !hosts || !rate) {
 		throw new Error("Unexpected reply to hid");
@@ -341,6 +369,8 @@ export function parseHid(lines) {
 			axisX: air[6] || null,
 			axisY: air[7] || null,
 			forward: air[8],
+			// undefined: firmware without sync; null: none.
+			sync: sync ? (sync[1] === "off" ? null : Number(sync[1])) : undefined,
 		},
 		enabled: list(enabled[1]),
 		hosts: Number(hosts[1]),
