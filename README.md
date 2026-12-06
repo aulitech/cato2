@@ -590,9 +590,24 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
 - `tap threshold <1-31>` – how hard a tap must be, in 32nds of the
   accelerometer's range (9: about 560 mg at +-2 g)
 - `tap on <bond>`, `tap off <bond>` – taps act for that paired device, or not
-- `tap set <bond> <1-4> none | click <left|right|middle> | key <key> |
-  consumer <control>` – keys and controls as `hid key` and `hid consumer`
-  name them
+- `tap set <bond> <1-4> <action>` – what that many taps do for that device:
+  - `none`
+  - `click <left|right|middle>`, `double <left|right|middle>`
+  - `hold <left|right>`: the button held down, carried by the air mouse's
+    movement (a drag), until the pointer has been still for 1 s (60 s at most)
+  - `wheel`: the air mouse's up and down turn the wheel until it has been
+    still for 1 s
+  - `keys <modifiers> [key...]`: a keyboard report in hex, the modifier byte
+    (bit 0 left Ctrl to bit 7 right GUI) and up to six key usages; `key
+    <name>` takes a name as `hid key` does (`ctrl+c`)
+  - `consumer <name|number>`, as `hid consumer` names them
+  - `sleep <motion|reset>`: the board sleeps 1 s later (if two devices ask,
+    until reset wins)
+
+  `tap` lists them as `click:left`, `double:middle`, `hold:right`, `wheel`,
+  `keys:03:17` (modifiers, then keys, hex), `consumer:0cd`, `sleep:motion`.
+  MyCato's Tapper tab takes a key combination as it is pressed and shows it
+  as keycaps. Settings kept by 0.10.1 are carried over.
 - `tap watch <s>` – look for taps this long whatever is connected (0 stops):
   MyCato's Tapper tab keeps it going while it shows, so taps can be tried
 

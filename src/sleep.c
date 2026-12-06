@@ -30,21 +30,42 @@ static void power_off(void)
 	sys_poweroff();
 }
 
-static int cmd_sleep_off(const struct shell *sh, size_t argc, char **argv)
+/* Deep sleep until the reset button: no return. */
+void sleep_until_reset(void)
 {
-	int err = imu_power_down();
-
-	if (err) {
-		shell_warn(sh, "Could not power down the IMU (err %d)", err);
-	}
-
+	(void)imu_power_down();
 	/* Make sure a previous motion sleep cannot wake this one. */
 	gpio_pin_interrupt_configure_dt(&imu_int1, GPIO_INT_DISABLE);
 	gpio_pin_configure_dt(&imu_int1, GPIO_DISCONNECTED);
-
-	shell_print(sh, "Sleeping until the reset button is pressed...");
 	power_off();
+}
 
+/* Sleep until motion above *threshold_mg (rounded to what the IMU takes); returns only on failure. */
+int sleep_until_motion(uint32_t *threshold_mg)
+{
+	int err;
+
+	if (!gpio_is_ready_dt(&imu_int1)) {
+		return -ENODEV;
+	}
+	err = imu_arm_wake(threshold_mg);
+	/* A high level on the IMU's INT1 pin wakes the SoC from System OFF. */
+	if (!err) {
+		err = gpio_pin_configure_dt(&imu_int1, GPIO_INPUT);
+	}
+	if (!err) {
+		err = gpio_pin_interrupt_configure_dt(&imu_int1, GPIO_INT_LEVEL_ACTIVE);
+	}
+	if (!err) {
+		power_off();
+	}
+	return err;
+}
+
+static int cmd_sleep_off(const struct shell *sh, size_t argc, char **argv)
+{
+	shell_print(sh, "Sleeping until the reset button is pressed...");
+	sleep_until_reset();
 	return 0;
 }
 
@@ -61,32 +82,11 @@ static int cmd_sleep_motion(const struct shell *sh, size_t argc, char **argv)
 		}
 	}
 
-	if (!gpio_is_ready_dt(&imu_int1)) {
-		shell_error(sh, "IMU interrupt pin not ready");
-		return -ENODEV;
-	}
-
-	err = imu_arm_wake(&threshold_mg);
-	if (err) {
-		shell_error(sh, "Could not arm the IMU (err %d)", err);
-		return err;
-	}
-
-	/* A high level on the IMU's INT1 pin wakes the SoC from System OFF. */
-	err = gpio_pin_configure_dt(&imu_int1, GPIO_INPUT);
-	if (!err) {
-		err = gpio_pin_interrupt_configure_dt(&imu_int1, GPIO_INT_LEVEL_ACTIVE);
-	}
-	if (err) {
-		shell_error(sh, "Could not arm the wake-up pin (err %d)", err);
-		return err;
-	}
-
-	shell_print(sh, "Sleeping until motion above %u mg, or the reset button...",
+	shell_print(sh, "Sleeping until motion above about %u mg, or the reset button...",
 		    threshold_mg);
-	power_off();
-
-	return 0;
+	err = sleep_until_motion(&threshold_mg);
+	shell_error(sh, "Could not sleep (err %d)", err);
+	return err;
 }
 
 SHELL_STATIC_SUBCMD_SET_CREATE(sleep_cmds,

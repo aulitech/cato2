@@ -594,8 +594,12 @@ int hid_connected(struct bt_conn *conn)
 	return err;
 }
 
+static void tap_state_clear(struct bt_conn *conn);
+
 void hid_disconnected(struct bt_conn *conn)
 {
+	/* Nothing held over for the next host in this place. */
+	tap_state_clear(conn);
 	bt_hids_disconnected(&sensor_hids, conn);
 	if (bt_hids_disconnected(&pointer_hids, conn) == 0) {
 		atomic_dec(&host_count);
@@ -993,7 +997,25 @@ static struct {
 	float air_pending[2];
 	/* Counts up to the next sensor report, at this host's rate. */
 	int since_report;
+	/*
+	 * Tapper (tap.c): buttons held down, which movement reports carry too;
+	 * the pointer's movement turned to the wheel; when the pointer last moved.
+	 * Single bytes and a 32-bit word, read and written whole.
+	 */
+	uint8_t held;
+	bool wheel;
+	float wheel_pending;
+	uint32_t moved_ms;
 } link_state[CONFIG_BT_MAX_CONN];
+
+/* Pointer counts to one notch of the wheel. */
+#define WHEEL_COUNTS 12
+
+static void tap_state_clear(struct bt_conn *conn)
+{
+	link_state[bt_conn_index(conn)].held = 0;
+	link_state[bt_conn_index(conn)].wheel = false;
+}
 
 static float air_rate(const float turn_dps[3], int8_t axis)
 {
@@ -1098,7 +1120,8 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 		       const float turn_dps[3], float dt)
 {
 	float *air_pending = link_state[bt_conn_index(conn)].air_pending;
-	uint8_t report[MOUSE_REPORT_LEN] = { 0 };
+	/* With the buttons Tapper holds, or a movement would let them go. */
+	uint8_t report[MOUSE_REPORT_LEN] = { link_state[bt_conn_index(conn)].held };
 	float rate[2];
 	float speed;
 	float gain;
@@ -1120,6 +1143,7 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	if (speed <= air->deadzone) {
 		return;
 	}
+	link_state[bt_conn_index(conn)].moved_ms = k_uptime_get_32();
 	/* Same direction as the turn, at the turn rate that is left above the dead zone. */
 	gain = (speed - air->deadzone) / speed;
 	/*
@@ -1130,6 +1154,24 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	 */
 	if (air->accel != 0) {
 		gain *= (speed - air->deadzone) / air->accel;
+	}
+	if (link_state[bt_conn_index(conn)].wheel) {
+		/* Tapper's wheel: up and down turn it, a notch per WHEEL_COUNTS; across does nothing. */
+		float *wheel = &link_state[bt_conn_index(conn)].wheel_pending;
+		int8_t notches;
+
+		*wheel -= rate[1] * gain * dt * air->speed_y / WHEEL_COUNTS;
+		notches = (int8_t)CLAMP(truncf(*wheel), -127, 127);
+		if (notches == 0) {
+			return;
+		}
+		report[5] = (uint8_t)notches;
+		if (send_to(conn, INPUT_MOUSE, report, sizeof(report)) == 0) {
+			*wheel -= notches;
+		} else {
+			*wheel = 0.0f;
+		}
+		return;
 	}
 	for (int i = 0; i < 2; i++) {
 		air_pending[i] += rate[i] * gain * dt * (i == 0 ? air->speed : air->speed_y);
@@ -1748,30 +1790,46 @@ int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage)
 	return send_enabled(conn, INPUT_KEYBOARD, report, sizeof(report));
 }
 
-int hid_tap_send(struct bt_conn *conn, enum hid_tap_kind kind, uint8_t modifiers, uint16_t code,
-		 bool press)
+/* Tapper's actions (tap.c): whatever the HID tab has on for this host, as Tapper chose them. */
+
+int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons)
 {
-	/* Whatever the HID tab has on for this host: the Tapper tab chose it. */
-	switch (kind) {
-	case HID_TAP_CLICK: {
-		uint8_t report[MOUSE_REPORT_LEN] = { press ? (uint8_t)code : 0 };
+	uint8_t report[MOUSE_REPORT_LEN] = { buttons };
 
-		return send_to(conn, INPUT_MOUSE, report, sizeof(report));
-	}
-	case HID_TAP_KEY: {
-		uint8_t report[KEYBOARD_REPORT_LEN] = { press ? modifiers : 0, 0, press ? (uint8_t)code : 0 };
+	link_state[bt_conn_index(conn)].held = buttons;
+	return send_to(conn, INPUT_MOUSE, report, sizeof(report));
+}
 
-		return send_to(conn, INPUT_KEYBOARD, report, sizeof(report));
-	}
-	case HID_TAP_CONSUMER: {
-		uint8_t report[CONSUMER_REPORT_LEN];
+void hid_tap_wheel(struct bt_conn *conn, bool on)
+{
+	link_state[bt_conn_index(conn)].wheel_pending = 0.0f;
+	link_state[bt_conn_index(conn)].wheel = on;
+}
 
-		sys_put_le16(press ? code : 0, report);
-		return send_to(conn, INPUT_CONSUMER, report, sizeof(report));
-	}
-	default:
-		return -EINVAL;
-	}
+void hid_tap_moved_now(struct bt_conn *conn)
+{
+	link_state[bt_conn_index(conn)].moved_ms = k_uptime_get_32();
+}
+
+uint32_t hid_tap_still_ms(struct bt_conn *conn)
+{
+	return k_uptime_get_32() - link_state[bt_conn_index(conn)].moved_ms;
+}
+
+int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6])
+{
+	uint8_t report[KEYBOARD_REPORT_LEN] = { modifiers };
+
+	memcpy(&report[2], keys, 6);
+	return send_to(conn, INPUT_KEYBOARD, report, sizeof(report));
+}
+
+int hid_tap_consumer(struct bt_conn *conn, uint16_t usage)
+{
+	uint8_t report[CONSUMER_REPORT_LEN];
+
+	sys_put_le16(usage, report);
+	return send_to(conn, INPUT_CONSUMER, report, sizeof(report));
 }
 
 bool hid_consumer_listening(struct bt_conn *conn)

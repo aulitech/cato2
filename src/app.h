@@ -218,13 +218,21 @@ static inline void mic_off(void) {}
 int hid_tv_reports_on(const bt_addr_le_t *addr);
 int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
 /*
- * hid.c: a Tapper action pressed (press) or let go on one host, whatever the
- * HID tab has switched on for it: a mouse button (code: bit 0 left, 1 right,
- * 2 middle), a key with modifiers, or a consumer control usage.
+ * hid.c: Tapper's actions (tap.c) on one host, whatever the HID tab has
+ * switched on for it. hid_tap_buttons(): mouse buttons down (bit 0 left, 1
+ * right, 2 middle; 0 lets go), held through the air mouse's movement until
+ * let go. hid_tap_wheel(): the air mouse's up and down turn the wheel
+ * instead. hid_tap_still_ms(): how long the pointer has not moved (since
+ * hid_tap_moved_now() at the latest). hid_tap_keys(): a keyboard report,
+ * modifiers and up to six keys (all 0 lets go). hid_tap_consumer(): a
+ * consumer control usage (0 lets go).
  */
-enum hid_tap_kind { HID_TAP_NONE, HID_TAP_CLICK, HID_TAP_KEY, HID_TAP_CONSUMER };
-int hid_tap_send(struct bt_conn *conn, enum hid_tap_kind kind, uint8_t modifiers, uint16_t code,
-		 bool press);
+int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons);
+void hid_tap_wheel(struct bt_conn *conn, bool on);
+void hid_tap_moved_now(struct bt_conn *conn);
+uint32_t hid_tap_still_ms(struct bt_conn *conn);
+int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6]);
+int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
 int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage);
 /* Whether the peer has subscribed to the consumer report. */
 bool hid_consumer_listening(struct bt_conn *conn);
@@ -264,6 +272,13 @@ void stale_secured(struct bt_conn *conn);
 struct shell;
 void stale_print(const struct shell *sh);
 void stale_clear(void);
+
+/*
+ * sleep.c: deep sleep until the reset button (no return), or until motion
+ * above *threshold_mg, rounded to what the IMU takes (returns only on failure).
+ */
+void sleep_until_reset(void);
+int sleep_until_motion(uint32_t *threshold_mg);
 
 /* bonds.c: the address of bond <number>, as "bonds" numbers them. */
 bool bonds_address(int number, bt_addr_le_t *addr);

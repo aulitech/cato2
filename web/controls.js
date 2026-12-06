@@ -44,15 +44,160 @@ const LIVE_INTERVAL_MS = 400;
 const BOND_NAME_MAX = 14; // as on the board
 
 // Tapper (firmware 0.10.1): what each number of taps can do.
-const TAP_KINDS = [["none", "Nothing"], ["click", "Mouse click"], ["key", "Key"], ["consumer", "Media control"]];
-const TAP_BUTTONS = [["left", "Left button"], ["right", "Right button"], ["middle", "Middle button"]];
-const TAP_CONTROLS = [
-	["playpause", "Play/pause"], ["next", "Next track"], ["prev", "Previous track"], ["stop", "Stop"],
-	["volup", "Volume up"], ["voldown", "Volume down"], ["mute", "Mute"],
-	["home", "Home"], ["back", "Back"], ["menu", "Menu"], ["select", "Select"],
-	["up", "Up"], ["down", "Down"], ["left", "Left"], ["right", "Right"],
-	["chup", "Channel up"], ["chdown", "Channel down"], ["power", "Power"],
+// What each number of taps can do (firmware 0.10.2): what the first list says, then how.
+const TAP_KINDS = [
+	["none", "Nothing"], ["left", "Left button"], ["right", "Right button"], ["middle", "Middle button"],
+	["keys", "Keys"], ["consumer", "Media control"], ["sleep", "Sleep"],
 ];
+const TAP_MODES = {
+	left: [["click", "Click"], ["double", "Double-click"], ["hold", "Hold until still"]],
+	right: [["click", "Click"], ["double", "Double-click"], ["hold", "Hold until still"]],
+	middle: [["click", "Click"], ["double", "Double-click"], ["wheel", "Wheel until still"]],
+	sleep: [["motion", "Until moved"], ["reset", "Until the reset button"]],
+};
+// Media controls: the name the firmware takes, its usage (as "tap" lists it), and a label.
+const TAP_CONTROLS = [
+	["playpause", 0x0cd, "Play/pause"], ["next", 0x0b5, "Next track"], ["prev", 0x0b6, "Previous track"],
+	["stop", 0x0b7, "Stop"], ["volup", 0x0e9, "Volume up"], ["voldown", 0x0ea, "Volume down"],
+	["mute", 0x0e2, "Mute"], ["home", 0x223, "Home"], ["back", 0x224, "Back"], ["menu", 0x040, "Menu"],
+	["select", 0x041, "Select"], ["up", 0x042, "Up"], ["down", 0x043, "Down"], ["left", 0x044, "Left"],
+	["right", 0x045, "Right"], ["chup", 0x09c, "Channel up"], ["chdown", 0x09d, "Channel down"],
+	["power", 0x030, "Power"],
+];
+
+/*
+ * Keys as a HID keyboard report has them: from the browser's KeyboardEvent.code
+ * to the usage (HID Usage Tables, Keyboard/Keypad page), and the modifier
+ * byte's bits. Labels for the keycaps.
+ */
+const KEY_USAGES = (() => {
+	const map = {};
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((c, i) => { map[`Key${c}`] = [0x04 + i, c]; });
+	"1234567890".split("").forEach((c, i) => { map[`Digit${c}`] = [0x1e + i, c]; });
+	for (let i = 1; i <= 12; i++) {
+		map[`F${i}`] = [0x39 + i, `F${i}`];
+	}
+	for (let i = 13; i <= 24; i++) {
+		map[`F${i}`] = [0x68 + i - 13, `F${i}`];
+	}
+	"1234567890".split("").forEach((c, i) => { map[`Numpad${c}`] = [0x59 + i, `Num ${c}`]; });
+	Object.assign(map, {
+		Enter: [0x28, "Enter"], Escape: [0x29, "Esc"], Backspace: [0x2a, "Backspace"], Tab: [0x2b, "Tab"],
+		Space: [0x2c, "Space"], Minus: [0x2d, "-"], Equal: [0x2e, "="], BracketLeft: [0x2f, "["],
+		BracketRight: [0x30, "]"], Backslash: [0x31, "\\"], IntlHash: [0x32, "#"], Semicolon: [0x33, ";"],
+		Quote: [0x34, "'"], Backquote: [0x35, "`"], Comma: [0x36, ","], Period: [0x37, "."], Slash: [0x38, "/"],
+		CapsLock: [0x39, "Caps Lock"], PrintScreen: [0x46, "Print Screen"], ScrollLock: [0x47, "Scroll Lock"],
+		Pause: [0x48, "Pause"], Insert: [0x49, "Insert"], Home: [0x4a, "Home"], PageUp: [0x4b, "Page Up"],
+		Delete: [0x4c, "Delete"], End: [0x4d, "End"], PageDown: [0x4e, "Page Down"], ArrowRight: [0x4f, "→"],
+		ArrowLeft: [0x50, "←"], ArrowDown: [0x51, "↓"], ArrowUp: [0x52, "↑"], NumLock: [0x53, "Num Lock"],
+		NumpadDivide: [0x54, "Num /"], NumpadMultiply: [0x55, "Num *"], NumpadSubtract: [0x56, "Num -"],
+		NumpadAdd: [0x57, "Num +"], NumpadEnter: [0x58, "Num Enter"], NumpadDecimal: [0x63, "Num ."],
+		IntlBackslash: [0x64, "\\"], ContextMenu: [0x65, "Menu"], NumpadEqual: [0x67, "Num ="],
+		AudioVolumeMute: [0x7f, "Mute"], AudioVolumeUp: [0x80, "Volume Up"], AudioVolumeDown: [0x81, "Volume Down"],
+	});
+	return map;
+})();
+const KEY_LABELS = new Map(Object.values(KEY_USAGES).map(([usage, label]) => [usage, label]));
+const MODIFIER_BITS = {
+	ControlLeft: 0, ShiftLeft: 1, AltLeft: 2, MetaLeft: 3, ControlRight: 4, ShiftRight: 5, AltRight: 6, MetaRight: 7,
+};
+const IS_MAC = /mac/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+const MODIFIER_NAMES = IS_MAC ? ["Control", "Shift", "Option", "Command"] : ["Ctrl", "Shift", "Alt", "Win"];
+const modifierLabel = (bit) => `${bit >= 4 ? "Right " : ""}${MODIFIER_NAMES[bit % 4]}`;
+const hex2 = (n) => n.toString(16).padStart(2, "0");
+
+/** A keyboard report ({ modifiers, keys }) as keycaps. */
+function keycaps({ modifiers, keys }) {
+	const caps = [];
+
+	for (let bit = 0; bit < 8; bit++) {
+		if (modifiers & (1 << bit)) {
+			caps.push(modifierLabel(bit));
+		}
+	}
+	for (const key of keys) {
+		caps.push(KEY_LABELS.get(key) || `Key ${hex2(key)}`);
+	}
+	return caps.map((text) => Object.assign(document.createElement("kbd"), { className: "keycap", textContent: text }));
+}
+
+/**
+ * A box that takes a key combination as it is pressed: the modifiers held
+ * (left and right told apart) and up to six other keys, a keyboard report's
+ * worth, taken once the keys are let go. On a Mac a key let go with Command
+ * held says nothing, so letting go of the modifiers ends it too.
+ */
+function keyCapture(initial, label, onDone) {
+	const box = document.createElement("div");
+	let chord = null; // being pressed
+	const held = new Set(); // modifier codes down
+
+	box.className = "keycaps";
+	box.tabIndex = 0;
+	box.setAttribute("role", "button");
+	box.setAttribute("aria-label", `${label}: press the keys`);
+	const show = (report, placeholder) => {
+		const caps = report && (report.modifiers || report.keys.length) ? keycaps(report) : [];
+
+		box.replaceChildren(...(caps.length ? caps : [Object.assign(document.createElement("span"), {
+			className: "note", textContent: placeholder,
+		})]));
+	};
+	const finish = () => {
+		if (chord && (chord.modifiers || chord.keys.length)) {
+			const done = chord;
+
+			chord = null;
+			show(done, "");
+			onDone(done);
+		}
+		chord = null;
+	};
+
+	show(initial, "Select, then press the keys");
+	box.addEventListener("focus", () => {
+		box.classList.add("capturing");
+		show(initial, "Press the keys…");
+	});
+	box.addEventListener("blur", () => {
+		box.classList.remove("capturing");
+		held.clear();
+		finish();
+		show(initial, "Select, then press the keys");
+	});
+	box.addEventListener("keydown", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		chord ||= { modifiers: 0, keys: [] };
+		if (event.code in MODIFIER_BITS) {
+			held.add(event.code);
+			chord.modifiers |= 1 << MODIFIER_BITS[event.code];
+		} else if (KEY_USAGES[event.code]) {
+			const usage = KEY_USAGES[event.code][0];
+
+			// Modifiers an on-screen keyboard holds without saying so: the left
+			// one, unless either side is down already.
+			[event.ctrlKey, event.shiftKey, event.altKey, event.metaKey].forEach((on, bit) => {
+				if (on && !(chord.modifiers & ((1 << bit) | (1 << (bit + 4))))) {
+					chord.modifiers |= 1 << bit;
+				}
+			});
+			if (!chord.keys.includes(usage) && chord.keys.length < 6) {
+				chord.keys.push(usage);
+			}
+		}
+		show(chord, "Press the keys…");
+	});
+	box.addEventListener("keyup", (event) => {
+		event.preventDefault();
+		held.delete(event.code);
+		if (!held.size) {
+			finish();
+		}
+	});
+	return box;
+}
+
 // The direction of a tap, as the IMU gives it: the axis it came along, and its sign.
 const tapDirection = (dir) => `${dir[0] === "-" ? "−" : "+"}${dir.slice(1).toUpperCase()}`;
 // MyCato asks the Cato to listen for taps this long while the tab shows, renewed before it ends.
@@ -783,72 +928,105 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	let tapSupported = true;
 
+	/** What "tap" lists for an action, as this tab shows it: the kind, how, and its keys or control. */
+	function tapChoice(action) {
+		const [how = "", ...rest] = action.value.split(":");
+
+		switch (action.kind) {
+		case "click":
+		case "double":
+		case "hold":
+			return { kind: action.value || "left", mode: action.kind };
+		case "wheel":
+			return { kind: "middle", mode: "wheel" };
+		case "keys":
+		case "key": {
+			const keys = (rest.join(":") || "").split(",").filter(Boolean).map((k) => parseInt(k, 16));
+
+			return { kind: "keys", report: { modifiers: parseInt(how, 16) || 0, keys } };
+		}
+		case "consumer": {
+			const usage = parseInt(action.value, 16);
+
+			return { kind: "consumer", control: TAP_CONTROLS.find(([, u]) => u === usage)?.[0] || action.value };
+		}
+		case "sleep":
+			return { kind: "sleep", mode: action.value };
+		default:
+			return { kind: "none" };
+		}
+	}
+
 	function tapActionControls(bond, taps, action) {
 		const row = document.createElement("div");
+		const name = `${taps} tap${taps > 1 ? "s" : ""}`;
 		const label = Object.assign(document.createElement("label"), {
-			textContent: `${taps} tap${taps > 1 ? "s" : ""}`, htmlFor: `tap-kind-${bond.index}-${taps}`,
+			textContent: name, htmlFor: `tap-kind-${bond.index}-${taps}`,
 		});
 		const kind = document.createElement("select");
-		const value = document.createElement("span");
-		const send = (command) => act("tapper", async () => {
+		const detail = document.createElement("span");
+		const chosen = tapChoice(action);
+		const send = (args) => act("tapper", async () => {
 			try {
-				await shell.run(command);
+				await shell.run(`tap set ${bond.index} ${taps} ${args}`);
 			} finally {
 				await loadTapper().catch(() => {});
 			}
 		}, "Saved.");
-		let input = null;
+		const select = (list, value, aria) => {
+			const el = document.createElement("select");
+
+			el.append(...list.map(([v, , text]) => new Option(text ?? list.find(([x]) => x === v)[1], v)));
+			el.value = list.some(([v]) => v === value) ? value : list[0][0];
+			el.setAttribute("aria-label", `${name}: ${aria}`);
+			return el;
+		};
+		// The command for a kind and its detail control's value.
+		const command = (k, value) => {
+			if (k === "left" || k === "right" || k === "middle") {
+				return value === "wheel" ? "wheel" : `${value} ${k}`;
+			}
+			return k === "sleep" ? `sleep ${value}` : k === "consumer" ? `consumer ${value}` : null;
+		};
+		const showDetail = (k, current) => {
+			let el = null;
+
+			if (TAP_MODES[k]) {
+				el = select(TAP_MODES[k], current, k === "sleep" ? "sleep until" : "how");
+			} else if (k === "consumer") {
+				el = select(TAP_CONTROLS.map(([v, , text]) => [v, text]), current, "control");
+			} else if (k === "keys") {
+				el = keyCapture(current, name, (report) => {
+					send(`keys ${hex2(report.modifiers)} ${report.keys.map(hex2).join(" ")}`.trim());
+				});
+			}
+			detail.replaceChildren(...(el ? [el] : []));
+			if (el && el.tagName === "SELECT") {
+				el.addEventListener("change", () => send(command(kind.value, el.value)));
+			}
+			return el;
+		};
 
 		row.className = "row tap-action";
 		kind.id = `tap-kind-${bond.index}-${taps}`;
 		kind.append(...TAP_KINDS.map(([v, text]) => new Option(text, v)));
-		kind.value = action.kind;
-
-		const valueFor = (chosen, current) => {
-			if (chosen === "click" || chosen === "consumer") {
-				const choice = document.createElement("select");
-				const list = chosen === "click" ? TAP_BUTTONS : TAP_CONTROLS;
-
-				choice.append(...list.map(([v, text]) => new Option(text, v)));
-				choice.value = list.some(([v]) => v === current) ? current : list[0][0];
-				choice.setAttribute("aria-label", `${label.textContent}: ${chosen === "click" ? "button" : "control"}`);
-				return choice;
-			}
-			if (chosen === "key") {
-				const text = Object.assign(document.createElement("input"), {
-					type: "text", value: current, placeholder: "enter, space, a, ctrl+c", maxLength: 15,
-				});
-
-				text.setAttribute("aria-label", `${label.textContent}: key`);
-				return text;
-			}
-			return null;
-		};
-		const showValue = (chosen, current) => {
-			input = valueFor(chosen, current);
-			value.replaceChildren(...(input ? [input] : []));
-			input?.addEventListener("change", () => {
-				const v = input.value.trim();
-
-				if (v) {
-					send(`tap set ${bond.index} ${taps} ${kind.value} ${v}`);
-				}
-			});
-		};
-
-		showValue(action.kind, action.value);
+		kind.value = chosen.kind;
+		showDetail(chosen.kind, chosen.kind === "keys" ? chosen.report : chosen.kind === "consumer"
+			? chosen.control : chosen.mode);
 		kind.addEventListener("change", () => {
-			showValue(kind.value, "");
+			const el = showDetail(kind.value, kind.value === "keys" ? null : "");
+
 			if (kind.value === "none") {
-				send(`tap set ${bond.index} ${taps} none`);
-			} else if (kind.value !== "key") {
-				// A list: its first choice applies at once. A key waits to be typed.
-				send(`tap set ${bond.index} ${taps} ${kind.value} ${input.value}`);
+				send("none");
+			} else if (kind.value === "keys") {
+				// Taken once pressed.
+				el.focus();
 			} else {
-				input.focus();
+				// A list: its first choice applies at once.
+				send(command(kind.value, el.value));
 			}
 		});
-		row.append(label, kind, value);
+		row.append(label, kind, detail);
 		return row;
 	}
 
