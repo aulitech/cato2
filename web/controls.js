@@ -7,6 +7,7 @@
 import { ask } from "./dialog.js";
 import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
+import { initCurve } from "./curve.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -881,6 +882,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	airSetting("air-speed-x", airSpeed);
 	airSetting("air-speed-y", airSpeed);
 	airSetting("air-accel", () => `hid air accel ${$("air-accel").value}`);
+	airSetting("air-floor", () => `hid air floor ${Math.round(Number($("air-floor").value) || 0)}`);
+	airSetting("air-ceiling", () => `hid air ceiling ${Math.round(Number($("air-ceiling").value) || 0)}`);
 	// In tenths (firmware 0.11.1; whole numbers before).
 	airSetting("air-deadzone", () => `hid air deadzone ${Math.round(Number($("air-deadzone").value) * 10) / 10}`);
 	// Until fixed axes have been chosen once, start from the firmware's defaults.
@@ -888,6 +891,52 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		`hid air axes ${$("air-axis-x").value || "-z"} ${$("air-axis-y").value || "-x"}`;
 
 	airSetting("air-mode", () => ($("air-mode").value === "auto" ? "hid air axes auto" : manualAxes()));
+
+	// A role that may only read the Pointer tab (roles.js marks the card).
+	const pointerCardReadOnly = () =>
+		[...cards].find((card) => card.dataset.card === "pointer")?.dataset.access === "read";
+
+	// The graph of speed and acceleration: its handles set the boxes as they
+	// move, and the Cato once let go.
+	const airCurve = initCurve($("air-curve"), {
+		onInput(values) {
+			$("air-deadzone").value = values.dz.toFixed(1);
+			$("air-speed-x").value = values.speedX;
+			$("air-speed-y").value = values.speedY;
+			$("air-accel").value = values.accel;
+			$("air-floor").value = values.floor;
+			$("air-ceiling").value = values.ceiling;
+		},
+		onCommit(values, changed) {
+			act("pointer", async () => {
+				try {
+					if (changed.includes("dz")) {
+						await shell.run(`hid air deadzone ${values.dz.toFixed(1)}`);
+					}
+					if (changed.includes("speed")) {
+						await shell.run(`hid air speed ${values.speedX} ${values.speedY}`);
+					}
+					if (changed.includes("accel")) {
+						await shell.run(`hid air accel ${values.accel}`);
+					}
+					// The floor stays below the ceiling: the one that makes room first.
+					const limits = [
+						...(changed.includes("floor") ? [`hid air floor ${values.floor}`] : []),
+						...(changed.includes("ceiling") ? [`hid air ceiling ${values.ceiling}`] : []),
+					];
+
+					if (limits.length === 2 && values.floor >= Number($("air-floor").dataset.board || 0)) {
+						limits.reverse();
+					}
+					for (const command of limits) {
+						await shell.run(command);
+					}
+				} finally {
+					await loadHid().catch(() => {});
+				}
+			}, "Applied and saved.");
+		},
+	});
 	airSetting("air-axis-x", manualAxes);
 	airSetting("air-axis-y", manualAxes);
 
@@ -952,6 +1001,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		// Shown, and set, on the orientation viewer.
 		onForward(hid.air ? hid.air.forward : null);
 		$("hid-air").hidden = !hid.air;
+		$("air-curve-box").hidden = !hid.air;
+		airCurve.setDisabled(!connected || pointerCardReadOnly());
 		$("pointer-none").hidden = Boolean(hid.air);
 		$("pointer-none").textContent = "This board's firmware has no pointer.";
 		pointerOn = Boolean(hid.air?.on) && hid.enabled.includes("mouse");
@@ -962,6 +1013,16 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			$("air-speed-y").value = hid.air.speedY;
 			$("air-accel").value = hid.air.accel;
 			$("air-deadzone").value = hid.air.deadzone;
+			airCurve.set({
+				dz: hid.air.deadzone, speedX: hid.air.speedX, speedY: hid.air.speedY, accel: hid.air.accel,
+				floor: hid.air.floor, ceiling: hid.air.ceiling,
+			});
+			$("air-limits").hidden = hid.air.floor === undefined;
+			if (hid.air.floor !== undefined) {
+				$("air-floor").value = hid.air.floor;
+				$("air-ceiling").value = hid.air.ceiling;
+				$("air-floor").dataset.board = hid.air.floor;
+			}
 			$("air-mode").value = hid.air.auto ? "auto" : "manual";
 			$("air-manual").hidden = hid.air.auto;
 			if (!hid.air.auto) {

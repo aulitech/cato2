@@ -418,6 +418,8 @@ struct air_config {
 	int8_t forward;   /* the board axis that points at the screen */
 	uint8_t speed_y;  /* pointer Y counts per degree turned */
 	uint8_t accel;    /* turn rate (deg/s) at which the speeds apply; 0: no acceleration */
+	uint16_t floor;   /* past the dead zone, the pointer at least this fast (counts/s); 0: none */
+	uint16_t ceiling; /* the pointer at most this fast (counts/s); 0: none */
 } __packed;
 
 struct hid_profile {
@@ -428,8 +430,9 @@ struct hid_profile {
 
 /*
  * A peer's own settings. Stored as it is, under "hid/peer/<slot>". format:
- * PROFILE_FORMAT; a record without it (firmware 0.11.0 and before) had the
- * dead zone in whole deg/s, and is read so.
+ * PROFILE_FORMAT. Older records are shorter (see hid_settings_set()):
+ * firmware 0.11.0 and before had no format and the dead zone in whole deg/s;
+ * 0.11.1 had format 1, and no floor or ceiling.
  */
 struct peer_profile {
 	bt_addr_le_t addr;
@@ -438,7 +441,10 @@ struct peer_profile {
 	uint8_t format;
 } __packed;
 
-#define PROFILE_FORMAT 1
+#define PROFILE_FORMAT 2
+/* Records as earlier firmware kept them: without floor and ceiling (4 bytes), and format. */
+#define PROFILE_LEN_0_11_1 (sizeof(struct peer_profile) - 2 * sizeof(uint16_t))
+#define PROFILE_LEN_0_11_0 (PROFILE_LEN_0_11_1 - 1)
 
 /*
  * A peer whose air mouse settings are kept the same as another's ("hid air
@@ -455,7 +461,7 @@ static struct hid_profile defaults = {
 	.enabled = 0,
 	.rate = SENSOR_RATE_DEFAULT,
 	.air = { .on = 0, .speed = 20, .deadzone = 20, .axis_x = -3, .axis_y = -1,
-		 .manual = 0, .forward = 2, .speed_y = 20, .accel = 60 },
+		 .manual = 0, .forward = 2, .speed_y = 20, .accel = 60, .floor = 0, .ceiling = 0 },
 };
 
 static struct peer_profile peers[CONFIG_BT_MAX_PAIRED];
@@ -550,6 +556,9 @@ static uint8_t keyboard_leds;
 #define AIR_SPEED_MIN     1
 #define AIR_SPEED_MAX     200
 #define AIR_DEADZONE_MAX  200 /* tenths of a deg/s */
+#define AIR_FLOOR_MAX     2000  /* counts/s */
+#define AIR_CEILING_MIN   100
+#define AIR_CEILING_MAX   30000
 #define AIR_ACCEL_MAX     250
 
 static bool air_config_valid(const struct air_config *config)
@@ -561,7 +570,11 @@ static bool air_config_valid(const struct air_config *config)
 	       abs(config->axis_x) >= 1 && abs(config->axis_x) <= 3 &&
 	       abs(config->axis_y) >= 1 && abs(config->axis_y) <= 3 &&
 	       config->manual <= 1 &&
-	       abs(config->forward) >= 1 && abs(config->forward) <= 3;
+	       abs(config->forward) >= 1 && abs(config->forward) <= 3 &&
+	       config->floor <= AIR_FLOOR_MAX &&
+	       (config->ceiling == 0 ||
+		(config->ceiling >= AIR_CEILING_MIN && config->ceiling <= AIR_CEILING_MAX &&
+		 config->floor < config->ceiling));
 }
 
 static bool air_active(const struct hid_profile *profile)
@@ -1149,6 +1162,8 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	float rate[2];
 	float speed;
 	float gain;
+	float velocity[2];
+	float pace;
 	int16_t move[2];
 
 	if (air->manual) {
@@ -1197,8 +1212,21 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 		}
 		return;
 	}
+	/* The pointer's velocity, counts/s, held between the floor and the ceiling as a whole. */
+	velocity[0] = rate[0] * gain * air->speed;
+	velocity[1] = rate[1] * gain * air->speed_y;
+	pace = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+	if (pace > 0.0f) {
+		float limited = MAX(pace, (float)air->floor);
+
+		if (air->ceiling != 0) {
+			limited = MIN(limited, (float)air->ceiling);
+		}
+		velocity[0] *= limited / pace;
+		velocity[1] *= limited / pace;
+	}
 	for (int i = 0; i < 2; i++) {
-		air_pending[i] += rate[i] * gain * dt * (i == 0 ? air->speed : air->speed_y);
+		air_pending[i] += velocity[i] * dt;
 		move[i] = to_int16(truncf(air_pending[i]));
 	}
 	if (move[0] == 0 && move[1] == 0) {
@@ -1408,9 +1436,15 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 			return rc;
 		}
 		stored.profile.enabled &= ALL_REPORTS;
-		if (stored.format != PROFILE_FORMAT) {
-			/* From before tenths: whole deg/s. */
-			stored.profile.air.deadzone = MIN(stored.profile.air.deadzone * 10, AIR_DEADZONE_MAX);
+		if (len <= PROFILE_LEN_0_11_1) {
+			/* No floor or ceiling then; 0.11.1's format byte fell where the floor is now. */
+			stored.profile.air.floor = 0;
+			stored.profile.air.ceiling = 0;
+			if (len <= PROFILE_LEN_0_11_0) {
+				/* From before tenths: whole deg/s. */
+				stored.profile.air.deadzone =
+					MIN(stored.profile.air.deadzone * 10, AIR_DEADZONE_MAX);
+			}
 			stored.format = PROFILE_FORMAT;
 		}
 		if (stored.used == 1 && air_config_valid(&stored.profile.air) &&
@@ -2094,10 +2128,10 @@ static void print_air(const struct shell *sh)
 		snprintf(axes, sizeof(axes), "%s %s", x, y);
 	}
 	shell_print(sh, "air mouse %s, speed %u %u, accel %u deg/s, dead zone %u.%u deg/s, "
-			"axes %s, forward %s",
+			"axes %s, forward %s, floor %u counts/s, ceiling %u counts/s",
 		    edit->air.on ? "on" : "off", edit->air.speed, edit->air.speed_y, edit->air.accel,
 		    edit->air.deadzone / 10, edit->air.deadzone % 10, axes,
-		    forward);
+		    forward, edit->air.floor, edit->air.ceiling);
 
 	/* "air sync 2": kept the same as bond 2's; "air sync off". */
 	if (edit_peer != NULL && LINK(edit_peer)->following) {
@@ -2457,6 +2491,51 @@ static int cmd_air_accel(const struct shell *sh, size_t argc, char **argv)
 	return edit_save(sh);
 }
 
+/*
+ * hid air floor <counts/s> | hid air ceiling <counts/s>: the pointer at least
+ * (past the dead zone) and at most this fast; 0 for none. The floor stays
+ * below the ceiling.
+ */
+static int air_limit(const struct shell *sh, const char *text, bool ceiling)
+{
+	int err = 0;
+	unsigned long value = shell_strtoul(text, 10, &err);
+
+	if (err || (ceiling ? value != 0 && (value < AIR_CEILING_MIN || value > AIR_CEILING_MAX)
+			    : value > AIR_FLOOR_MAX)) {
+		shell_error(sh, ceiling ? "The ceiling is %d to %d counts/s, or 0 for none"
+					: "The floor is 0 (none) to %d counts/s",
+			    ceiling ? AIR_CEILING_MIN : AIR_FLOOR_MAX, AIR_CEILING_MAX);
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	if (ceiling ? value != 0 && value <= edit->air.floor
+		    : edit->air.ceiling != 0 && value >= edit->air.ceiling) {
+		shell_error(sh, "The floor must be below the ceiling (floor %u, ceiling %u counts/s)",
+			    ceiling ? edit->air.floor : (unsigned int)value,
+			    ceiling ? (unsigned int)value : edit->air.ceiling);
+		return -EINVAL;
+	}
+	if (ceiling) {
+		edit->air.ceiling = value;
+	} else {
+		edit->air.floor = value;
+	}
+	return edit_save(sh);
+}
+
+static int cmd_air_floor(const struct shell *sh, size_t argc, char **argv)
+{
+	return air_limit(sh, argv[1], false);
+}
+
+static int cmd_air_ceiling(const struct shell *sh, size_t argc, char **argv)
+{
+	return air_limit(sh, argv[1], true);
+}
+
 /* "2", "2.5", ".5": tenths, or -1 if not such a number (one decimal at most). */
 static int parse_tenths(const char *text)
 {
@@ -2617,6 +2696,10 @@ SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 	SHELL_CMD_ARG(accel, NULL, "<0-250>  Quadratic acceleration: the turn rate, in deg/s, "
 		      "at which the pointer moves at the set speed. 0 turns it off",
 		      cmd_air_accel, 2, 0),
+	SHELL_CMD_ARG(floor, NULL, "<counts/s>  Past the dead zone, the pointer at least this fast, "
+		      "0 (none) to 2000", cmd_air_floor, 2, 0),
+	SHELL_CMD_ARG(ceiling, NULL, "<counts/s>  The pointer at most this fast, 100 to 30000, "
+		      "or 0 for none", cmd_air_ceiling, 2, 0),
 	SHELL_CMD_ARG(deadzone, NULL, "<0-20.0>  Ignore turning slower than this, in deg/s (tenths)",
 		      cmd_air_deadzone, 2, 0),
 	SHELL_CMD_ARG(axes, NULL, "auto | <x> <y>  Work the axes out from gravity, or name the "

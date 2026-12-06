@@ -933,6 +933,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .panel-timing { gap: 5px; justify-content: center; flex-wrap: nowrap; }
 .panel-timing input[type="checkbox"] { margin: 0 0 0 4px; }
 input[type="number"].digits4 { width: calc(4ch + 28px); padding: 5px 4px 5px 6px; }
+input[type="number"].digits5 { width: calc(5ch + 28px); padding: 5px 4px 5px 6px; }
 /* A label that explains itself on mouseover or keyboard focus of its control. */
 label.tip { position: relative; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 label.tip:hover::after, :focus-visible + label.tip::after {
@@ -976,6 +977,38 @@ select.device-select option { padding: 5px 8px; border-radius: 4px; }
 select.device-select option:hover, select.device-select option:focus-visible { background: var(--inset); }
 select.device-select option:checked { font-weight: 600; }
 .this-device { flex: none; width: 16px; height: 16px; color: var(--brand-muted); vertical-align: middle; }
+
+/* Pointer: speed and acceleration, as a graph with handles (curve.js). */
+.air-curve { display: block; width: 100%; max-width: 620px; height: auto; margin: 0 auto; touch-action: none; }
+.air-curve text { fill: var(--muted); font-size: 11px; }
+.air-curve .curve-title { font-size: 11px; }
+.curve-grid line { stroke: var(--border); stroke-width: 1; }
+.curve-deadzone { fill: color-mix(in srgb, var(--muted) 14%, transparent); }
+.curve-x, .curve-y { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.curve-x { stroke: var(--accent); }
+.curve-y { stroke: var(--info); stroke-dasharray: 7 4; }
+.curve-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+/* The lines without floor and ceiling, faintly, where those change them; the limits themselves. */
+.curve-plain { fill: none; stroke-width: 1.5; opacity: 0.35; }
+.curve-plain-x { stroke: var(--accent); }
+.curve-plain-y { stroke: var(--info); stroke-dasharray: 5 4; }
+.curve-limit { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
+.curve-handle-floor .curve-dot, .curve-handle-ceiling .curve-dot { stroke: var(--text); }
+.curve-handle.curve-none .curve-dot { stroke-dasharray: 3 2; opacity: 0.7; }
+.curve-handle { cursor: grab; outline: none; }
+.curve-handle.dragging { cursor: grabbing; }
+.curve-hit { fill: transparent; }
+.curve-dot { fill: var(--panel); stroke-width: 2.5; }
+.curve-handle-x .curve-dot { stroke: var(--accent); }
+.curve-handle-y .curve-dot { stroke: var(--info); }
+.curve-handle-dz .curve-dot { stroke: var(--muted); }
+.curve-handle:hover .curve-dot, .curve-handle:focus-visible .curve-dot, .curve-handle.dragging .curve-dot { r: 9; stroke-width: 3; }
+.curve-handle:hover rect.curve-dot, .curve-handle:focus-visible rect.curve-dot, .curve-handle.dragging rect.curve-dot { transform: scale(1.3); }
+.curve-handle:focus-visible .curve-hit { stroke: var(--accent); stroke-width: 2; }
+.air-curve[data-disabled="true"] .curve-handle { cursor: default; opacity: 0.5; }
+.curve-key { display: inline-block; width: 18px; height: 0; margin: 0 2px 3px 8px; border-top: 3px solid var(--accent); vertical-align: middle; }
+.curve-key:first-child { margin-left: 0; }
+.curve-key-y { border-top: 3px dashed var(--info); }
 
 /* Pointer: Tapper's mouse actions as the buttons of a mouse, seen from above. */
 .mouse {
@@ -1626,6 +1659,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 							<label for="air-speed-y">Y</label>
 							<input id="air-speed-y" type="number" min="1" max="200" disabled>
 						</div>
+						<div class="row" id="air-limits" hidden>
+							<label for="air-floor" class="tip" data-tip="Past the dead zone, the pointer moves at least this many counts a second (0: no floor)">Floor</label>
+							<input id="air-floor" class="digits4" type="number" min="0" max="2000" step="10" disabled>
+							<label for="air-ceiling" class="tip" data-tip="The pointer moves at most this many counts a second, however fast you turn (0: no ceiling)">Ceiling</label>
+							<input id="air-ceiling" class="digits5" type="number" min="0" max="30000" step="100" disabled>
+						</div>
 						<div class="row">
 							<label for="air-accel">Acceleration</label>
 							<input id="air-accel" type="number" min="0" max="250" disabled>
@@ -1688,6 +1727,20 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 							<label for="panel-dwell" class="tip tip-end" data-tip="Resting the pointer on a button or keycap for the idle time presses it (this browser)">Dwell</label>
 						</div>
 					</div>
+				</div>
+				<div id="air-curve-box" class="card-body-group" hidden>
+					<h3 class="card-subhead">Speed and acceleration</h3>
+					<svg id="air-curve" class="air-curve" role="group"
+					     aria-label="Pointer speed for how fast the Cato turns, with handles for the dead zone, speeds and acceleration"></svg>
+					<p class="note curve-legend">
+						<span class="curve-key curve-key-x"></span> X, sideways
+						<span class="curve-key curve-key-y"></span> Y, up and down.
+						Drag the round handle on the bottom for the dead zone, and each line's
+						handle up or down for its speed, sideways for the acceleration
+						(both lines). The square handles on the right edge are the floor and
+						the ceiling: drag them up and down, to the bottom or the top for none.
+						With the keyboard: the arrow keys, Shift for ten steps.
+					</p>
 				</div>
 				<p id="pointer-none" class="note">Connect to a board to see its pointer settings.</p>
 				<p class="message"></p>

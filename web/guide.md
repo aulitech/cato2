@@ -138,7 +138,17 @@ With the pointer enabled, turning the Cato moves the mouse pointer, like a prese
 - **Speed X** and **Y**: how far the pointer moves for each degree you turn the Cato, sideways (X) and up and down (Y).
 - **Acceleration**: with it, slow turns move the pointer a little, for precise work, and fast turns move it a lot, to cross the screen. The number is the turning speed at which the pointer moves at the set speed. 0 turns acceleration off.
 - **Dead zone**: turns slower than this are ignored, so a small tremor or shake does not move the pointer. Raise it if the pointer drifts or jitters. It goes in tenths of a degree per second, such as 1.5.
+- **Floor** and **Ceiling**, in counts a second: once you turn faster than the dead zone, the pointer moves at least as fast as the floor, so slow turns are not too slow; and never faster than the ceiling, however fast you turn. 0 means none. The floor stays below the ceiling.
 - **Directions**: **Automatic, from gravity** works however the Cato is held or worn, as long as it knows where your screen is. Show it in the **Orientation** panel: a screen is drawn beside the Cato, and pressing the dot on another side moves it there. **Fixed gyroscope axes** lets you choose by hand which turn moves the pointer which way.
+
+**Speed and acceleration** is a graph of how fast the pointer moves (counts a second, up the side) for how fast you turn the Cato (degrees a second, along the bottom), worked out the way the Cato does it: a solid line for sideways (X) and a dashed one for up and down (Y). Nothing moves inside the shaded dead zone. With acceleration the lines curve upwards: slow turns move the pointer less, fast ones more. The lines level off at the floor and the ceiling (dotted), and where they do, a faint line shows how they would go without them. The graph's scales fit the lines. You can set everything on the graph:
+
+- Drag the handle on the floor sideways for the **Dead zone**.
+- Drag each line's handle up or down for that direction's **Speed**, and sideways for the **Acceleration**, which both lines share. The X handle sits where acceleration gives exactly the set speed (the dotted line); the Y handle sits further along its line.
+- Drag the square handles on the right edge up or down for the **Floor** and the **Ceiling**. Drag the floor to the bottom, or the ceiling to the top, for none.
+- With the keyboard, select a handle and use the arrow keys; hold Shift for ten steps at a time.
+
+The boxes above change as you drag, and the Cato takes the new settings when you let go.
 
 If the pointer creeps by itself, let the Cato rest still for a second or two: it then corrects itself.
 
