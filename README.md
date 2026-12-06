@@ -905,6 +905,40 @@ out 27 in`), and an upgrade on a Mac crawled. Firmware 0.9.2 allows 251
 (`CONFIG_BT_AUTO_DATA_LEN_UPDATE`), at the cost of about 14 kB of RAM for
 the larger buffers.
 
+Firmware 0.9.5 took a 400 kB upgrade on a Mac from 94 s to 33 s (4.2 to
+12.1 kB/s), each step measured with `link stats`, which the upgrade's log
+shows (below):
+
+| Change | Upload | Then the time went to |
+| --- | --- | --- |
+| 27-byte radio packets (0.9.1) | 94 s | the radio |
+| a stale pairing gone, 251-byte packets (0.9.2) | 45 s | the radio, 90% |
+| frames of 495 bytes, not 244 (`FRAME_MAX`, the MTU asked for less 3): a Mac hands over about one write per connection event | 46 s | radio 55% and flash 55%, one after the other |
+| flash pages erased in 3 ms pieces between radio events (`CONFIG_SOC_FLASH_NRF_PARTIAL_ERASE`), not 85 ms at once, which kept the radio from receiving the next request meanwhile | 34.5 s | the flash, 98% |
+| the standby slot erased beforehand (`src/standby.c`), so that an upload only writes | 33 s | the radio, 77%: the Mac's pace |
+
+The standby slot is erased by the board itself, a page at a time on a
+thread of the lowest priority, once the running image is confirmed (the old
+one is then no longer needed for a revert), nothing waits in the slot to be
+installed and no transfer is under way; it stops when a transfer starts, and
+for good once an upload has begun, until the board restarts. Uploads no
+longer erase as they go (`CONFIG_IMG_ERASE_PROGRESSIVELY` off): MCUmgr finds
+the slot blank and only writes, or, if it is not (an upgrade within 30 s of a
+restart), erases it all before answering the first request, for which MyCato
+waits up to 90 s.
+
+`link info` shows each link's interval, radio mode, MTU and packet sizes,
+the Admin Link marked; `link stats` where the last transfer's time went on
+the board: the requests' radio time, their wait for MCUmgr, and MCUmgr's
+work with them, flash writes included, each against the whole (they overlap,
+so the shares add up to more than 100%). The upgrade's log shows both, and
+the time and speed of the upload, the restart and the whole.
+
+After the reset, MCUboot swaps the images, about 40 s with no Bluetooth.
+MyCato looks for the board only after 25 s, then until it is back, for up to
+five minutes: attempts made during the swap only hang, and Chrome on a Mac
+did not recover from them.
+
 MyCato installs only published builds (the latest, or one chosen under
 Select different version). For your own build, copy `build/usb-upgrade.uf2` onto the
 board's update drive (see [First flash](#first-flash-usb)). (From firmware 0.7.7, MCUmgr runs only over the Control channel and USB,
