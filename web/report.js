@@ -670,7 +670,7 @@ export function initReport({ account, collect }) {
 				     type: audio.type, blob: audio.blob });
 		}
 		if (ui.incConfig.checked) {
-			files.push({ name: "configuration.json", kind: "data", label: "Configuration of MyCato and the board",
+			files.push({ name: "configuration.json", kind: "data", label: "Configuration of MyCato and the Cato",
 				     type: "application/json", blob: new Blob([JSON.stringify(facts.config, null, 2)]) });
 		}
 		if (ui.incLog.checked) {

@@ -199,7 +199,7 @@ function initOrientationView({ setForward }) {
 
 		spot.className = "screen-spot";
 		spot.type = "button";
-		spot.title = `The screen is on the board's ${side} side`;
+		spot.title = `The screen is on the Cato's ${side} side`;
 		spot.setAttribute("aria-label", spot.title);
 		spot.addEventListener("click", () => {
 			if (axis === forward) {
@@ -243,10 +243,10 @@ function initOrientationView({ setForward }) {
 
 	function showNote() {
 		note.textContent = !supported
-			? "This board's firmware has no orientation stream. Upgrade it to use the viewer."
+			? "This Cato's firmware has no orientation stream. Upgrade it to use the viewer."
 			: !live
-				? "Connect to see the board's orientation."
-				: "Heading has no fixed reference: it starts from where the board was " +
+				? "Connect to see the Cato's orientation."
+				: "Heading has no fixed reference: it starts from where the Cato was " +
 				  "and drifts slowly. Face forward sets it back to straight ahead.";
 	}
 
@@ -451,7 +451,7 @@ export function initOrientation({ setForward }) {
 		open = value;
 		panel.classList.toggle("open", open);
 		toggle.setAttribute("aria-pressed", String(open));
-		toggle.dataset.tip = open ? "Hide the orientation panel" : "Show the board's orientation in 3D";
+		toggle.dataset.tip = open ? "Hide the orientation panel" : "Show the Cato's orientation in 3D";
 		if (open) {
 			raise();
 			position();

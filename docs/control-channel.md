@@ -106,7 +106,7 @@ One characteristic in the Control service:
 - MyCato writes to it without waiting for a reply (write without response).
 - The Cato sends with notifications.
 
-Each frame is one write or notification: up to the link's ATT MTU minus 3, at most 495 bytes on the 498-byte MTU the Cato asks for (firmware 0.9.5; 244 before). A Mac hands over about one write per connection event, so the larger the frame, the faster a transfer. `link info` shows each link's MTU and radio packet sizes, and `link stats` where the last transfer's time went on the board. It is laid out as:
+Each frame is one write or notification: up to the link's ATT MTU minus 3, at most 495 bytes on the 498-byte MTU the Cato asks for (firmware 0.9.5; 244 before). A Mac hands over about one write per connection event, so the larger the frame, the faster a transfer. `link info` shows each link's MTU and radio packet sizes, and `link stats` where the last transfer's time went on the Cato. It is laid out as:
 
 ```
 0       channel; bit 7 set when the sender has more of the same message
@@ -134,7 +134,9 @@ has something.
 changes on the Cato, from wherever (the USB console, another MyCato, a device
 pairing or connecting, a broken link appearing), the module calls
 `control_changed()` with its topic: paired devices, devices connected, broken
-links, MyCato keys, the name, Blink, IMU, HID and pointer, TV, Mic. The frame
+links, MyCato keys, the name, Blink, IMU, HID and pointer, TV, Mic, and
+(firmware 0.10.1) Tapper, which also covers taps and the Pointer tab's mouse
+buttons (`tap panel`, firmware 0.11.1) as they wait and act. The frame
 says only which topics changed, never what to: four bytes, one radio packet.
 Changes within 250 ms go as one frame, frames at most one a second, and none
 while an upgrade or file transfer runs (`link_transfer_active()`), so it never
@@ -174,7 +176,7 @@ be measured alongside orientation.
 | The prototype: echo service, `web/bletest.html` (`src/control_test.c` becomes the real thing) | both |
 | MyCato's services on the usual identity: the console (`ble_shell.c`, Nordic UART Service), MCUmgr over Bluetooth (upgrades, files), orientation, audio and 6D. A Cato with Control firmware is reached only through Control, so these serve nothing MyCato needs. Other apps lose them: nRF Connect Device Manager and Bluetooth terminal apps no longer reach the Cato. | firmware |
 
-### Later, once boards have moved on
+### Later, once Catos have moved on
 
 When the oldest firmware MyCato still connects to has the Control service (a decision, see below):
 
@@ -226,7 +228,7 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 3. Orientation, status and audio over the channel, with adapters for the tabs.
 4. The Connections tab's MyCato keys, and **Forget this Cato** in Settings.
 5. Guide, README, tests on Windows, Mac and Android.
-6. Later: the "once boards have moved on" removals.
+6. Later: the "once Catos have moved on" removals.
 
 Steps 1 to 3 are released together: once the usual identity's services go
 (step 2), orientation, 6D and the mic have no other way than Control, and the
@@ -241,13 +243,13 @@ What the first releases settled, beyond the design above:
   while one MyCato is connected, so that another can reach it. A second
   connection is told "busy", with the first one's name (from its key's
   label); only if its user agrees does it send "take over" with a key the
-  board knows. The first is then sent a sealed "taken", with the second's
+  Cato knows. The first is then sent a sealed "taken", with the second's
   name, and disconnected; the second is told "ready" and opens its session.
   A MyCato taken over does not reconnect by itself; one reconnecting by itself
-  never takes over, and after "busy" leaves the board alone for a minute. A
+  never takes over, and after "busy" leaves the Cato alone for a minute. A
   second connection that does not take over within a minute is let go.
-- **The removals of "Later, once boards have moved on" that concern the
-  board were done at once** (0.7.7): its console (Nordic UART Service), MCUmgr
+- **The removals of "Later, once Catos have moved on" that concern the
+  Cato were done at once** (0.7.7): its console (Nordic UART Service), MCUmgr
   over Bluetooth, and the orientation, 6D and audio services are gone from the
   usual identity, as is the HID control channel.
 - **MyCato's paired way, and its USB console, went too** (web app 0.11.1),
@@ -257,18 +259,18 @@ What the first releases settled, beyond the design above:
   (`AULI-UPDAT` or `XIAO-SENSE`), the user double-tapping the white button
   for update mode; `AULI_CATO` or any other drive gets a reminder to
   double-tap. A Cato on older firmware is upgraded that way. One reason: a
-  USB console opened beside the Control link could read the board's name
+  USB console opened beside the Control link could read the Cato's name
   wrongly (another program on the same port took part of it), and the Control
-  link was then let go as another board's.
+  link was then let go as another Cato's.
 - **No pairing switch** (firmware 0.8.1, web app 0.11.2). "Allow new devices
   to pair" is gone: new devices may always pair while a bond is free, four
   at most connected at once, and a new browser may always set up a key (the
-  blink check, up to 8). The board ignores the old `app/pairing` setting, and
+  blink check, up to 8). The Cato ignores the old `app/pairing` setting, and
   still says "pairing on" in `bonds` for older MyCatos.
 - **MyCato puts the Cato into update mode itself** (firmware 0.8.1, web app
   0.11.2). Upgrade or Revert over USB, with the Cato connected, sends
   `bootloader` over Control and installs on the drive when it appears. The
-  board refuses `bootloader` without USB power (`bootloader force` overrides),
+  Cato refuses `bootloader` without USB power (`bootloader force` overrides),
   since in update mode with no drive it would sit without Bluetooth until its
   button is pressed; MyCato then asks for the cable and tries again.
 - **Operating systems try to pair with the Admin Link.** Windows and

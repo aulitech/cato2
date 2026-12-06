@@ -783,7 +783,7 @@ static void list_bond(const struct bt_bond_info *info, void *data)
  * "tap":
  *   gap 400 ms, threshold 9
  *   last 2 taps -z -z, 5 s ago        (or: last none)
- *   1  80:A9:97:09:B1:31 (public)  on  1=click:left  2=key:enter  3=none  4=consumer:playpause
+ *   1  80:A9:97:09:B1:31 (public)  on  1=click:left  2=keys:00:28  3=none  4=consumer:0cd
  * MyCato's Tapper tab reads it (shell.js, parseTap()).
  */
 static int cmd_tap(const struct shell *sh, size_t argc, char **argv)

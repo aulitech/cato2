@@ -518,7 +518,7 @@ static int report_error(const struct shell *sh, int err)
 		shell_error(sh, "The TV is not connected");
 		break;
 	case -EACCES:
-		shell_error(sh, "The TV is connected but not listening to the board's keys yet");
+		shell_error(sh, "The TV is connected but not listening to the Cato's keys yet");
 		break;
 	case -EPERM:
 		shell_error(sh, "The consumer or keyboard report is off for the TV: "

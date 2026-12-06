@@ -311,7 +311,7 @@ void stale_failed(struct bt_conn *conn, enum bt_security_err err)
 	}
 
 	LOG_WRN("%s%s%s at %s could not encrypt (security error %d): its pairing with this "
-		"board is gone; forget the board on that device and pair again",
+		"Cato is gone; forget the Cato on that device and pair again",
 		name[0] ? "\"" : "A device", name, name[0] ? "\"" : "", addr, err);
 
 	if (pause) {

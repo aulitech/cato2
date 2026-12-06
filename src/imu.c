@@ -666,7 +666,7 @@ static int cmd_accel(const struct shell *sh, size_t argc, char **argv)
 	return check_ready(sh) ? report(sh, print_accel(sh)) : -ENODEV;
 }
 
-SHELL_CMD_REGISTER(accel, NULL, "Read the on-board accelerometer", cmd_accel);
+SHELL_CMD_REGISTER(accel, NULL, "Read the built-in accelerometer", cmd_accel);
 
 static int cmd_read(const struct shell *sh, size_t argc, char **argv)
 {

@@ -8,7 +8,7 @@
 // the viewer, seen from `perspective` pixels away. The two then line up
 // without either knowing about the other.
 
-// How the model's own axes lie on the board's (the IMU's). In the model the
+// How the model's own axes lie on the Cato's (the IMU's). In the model the
 // USB socket points along -X and the LED side, which carries the logo, along
 // +Z. On the board the USB socket points along -X too (measured: with the USB
 // end up, the accelerometer reads -1 g on X), and the LED side is its top,
@@ -67,7 +67,7 @@ export function parseStl(buffer) {
 const VERTEX_SHADER = `
 attribute vec3 aPosition;
 attribute vec3 aNormal;
-uniform mat3 uTurn;        // board axes to the scene's CSS axes
+uniform mat3 uTurn;        // Cato axes to the scene's CSS axes
 uniform vec2 uHalf;        // half the scene's size, in CSS pixels
 uniform float uPerspective;
 varying vec3 vNormal;

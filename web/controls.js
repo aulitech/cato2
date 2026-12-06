@@ -7,7 +7,6 @@
 import { ask } from "./dialog.js";
 import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
-import { initCurve } from "./curve.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -330,18 +329,44 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		await loadName();
 	}, "Renamed. Other devices may show the old name for a while."));
 
+	// The crash log (firmware 0.12.1, "crash"): shown in Developer mode.
+	async function loadCrash() {
+		try {
+			const text = (await shell.run("crash", { quiet: true })).join("\n").trim();
+
+			$("crash-log").textContent = text ? text[0].toUpperCase() + text.slice(1) : "No crash logged.";
+		} catch (err) {
+			if (!(err instanceof ShellError)) {
+				throw err;
+			}
+			$("crash-log").textContent = "This Cato's firmware keeps no crash log.";
+		}
+	}
+
+	$("crash-refresh").addEventListener("click", () => act("device", loadCrash));
+	$("crash-clear").addEventListener("click", () => act("device", async () => {
+		await shell.run("crash clear");
+		await loadCrash();
+	}, "Crash log cleared."));
+	// Read when Developer mode comes on, as it shows then.
+	window.addEventListener("developer-mode", () => {
+		if (connected && developerMode()) {
+			act("device", loadCrash);
+		}
+	});
+
 	$("reboot").addEventListener("click", async () => {
-		if (await ask("Restart the board?\n\nYou are disconnected for a moment; settings are kept.",
+		if (await ask("Restart the Cato?\n\nYou are disconnected for a moment; settings are kept.",
 			      { action: "Restart" })) {
 			act("device", () => shell.fire("reboot"));
 		}
 	});
 
 	$("factory-reset").addEventListener("click", async () => {
-		if (await ask("Reset the board to factory defaults?\n\nThis erases its name, blink, " +
+		if (await ask("Reset the Cato to factory defaults?\n\nThis erases its name, blink, " +
 			      "IMU and HID settings and all paired devices, then restarts it. The app " +
-			      "forgets the board and does not reconnect.\n\nTo connect again, first " +
-			      "remove (forget) the board in the Bluetooth settings of this and every " +
+			      "forgets the Cato and does not reconnect.\n\nTo connect again, first " +
+			      "remove (forget) the Cato in the Bluetooth settings of this and every " +
 			      "other paired device.", { action: "Reset", danger: true })) {
 			act("device", async () => {
 				await shell.fire("factory_reset confirm");
@@ -547,7 +572,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	async function removeBond(bond) {
 		const warning = isMe(bond)
 			? "\n\nThis is the device you are connected with: removing it disconnects you, " +
-			  "and you must also forget the board in this device's Bluetooth settings " +
+			  "and you must also forget the Cato in this device's Bluetooth settings " +
 			  "before pairing again."
 			: "";
 
@@ -725,7 +750,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	$("bonds-remove-all").addEventListener("click", async () => {
 		if (await ask("Remove all paired devices, including this one?\n\nYou are " +
-			      "disconnected, and each device must forget the board in its Bluetooth " +
+			      "disconnected, and each device must forget the Cato in its Bluetooth " +
 			      "settings before pairing again.", { action: "Remove all", danger: true })) {
 			act("bonds", () => shell.fire("bonds remove all"));
 		}
@@ -736,14 +761,14 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	$("sleep-motion").addEventListener("click", async () => {
 		const mg = $("sleep-threshold").value || 125;
 
-		if (await ask(`Put the board to sleep?\n\nIt wakes when it is moved (more than ${mg} mg) ` +
+		if (await ask(`Put the Cato to sleep?\n\nIt wakes when it is moved (more than ${mg} mg) ` +
 			      "or reset.", { action: "Sleep" })) {
 			act("sleep", () => shell.fire(`sleep motion ${mg}`));
 		}
 	});
 
 	$("sleep-off").addEventListener("click", async () => {
-		if (await ask("Put the board into deep sleep?\n\nOnly its reset button wakes it.",
+		if (await ask("Put the Cato into deep sleep?\n\nOnly its reset button wakes it.",
 			      { action: "Sleep" })) {
 			act("sleep", () => shell.fire("sleep off"));
 		}
@@ -892,51 +917,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	airSetting("air-mode", () => ($("air-mode").value === "auto" ? "hid air axes auto" : manualAxes()));
 
-	// A role that may only read the Pointer tab (roles.js marks the card).
-	const pointerCardReadOnly = () =>
-		[...cards].find((card) => card.dataset.card === "pointer")?.dataset.access === "read";
-
-	// The graph of speed and acceleration: its handles set the boxes as they
-	// move, and the Cato once let go.
-	const airCurve = initCurve($("air-curve"), {
-		onInput(values) {
-			$("air-deadzone").value = values.dz.toFixed(1);
-			$("air-speed-x").value = values.speedX;
-			$("air-speed-y").value = values.speedY;
-			$("air-accel").value = values.accel;
-			$("air-floor").value = values.floor;
-			$("air-ceiling").value = values.ceiling;
-		},
-		onCommit(values, changed) {
-			act("pointer", async () => {
-				try {
-					if (changed.includes("dz")) {
-						await shell.run(`hid air deadzone ${values.dz.toFixed(1)}`);
-					}
-					if (changed.includes("speed")) {
-						await shell.run(`hid air speed ${values.speedX} ${values.speedY}`);
-					}
-					if (changed.includes("accel")) {
-						await shell.run(`hid air accel ${values.accel}`);
-					}
-					// The floor stays below the ceiling: the one that makes room first.
-					const limits = [
-						...(changed.includes("floor") ? [`hid air floor ${values.floor}`] : []),
-						...(changed.includes("ceiling") ? [`hid air ceiling ${values.ceiling}`] : []),
-					];
-
-					if (limits.length === 2 && values.floor >= Number($("air-floor").dataset.board || 0)) {
-						limits.reverse();
-					}
-					for (const command of limits) {
-						await shell.run(command);
-					}
-				} finally {
-					await loadHid().catch(() => {});
-				}
-			}, "Applied and saved.");
-		},
-	});
 	airSetting("air-axis-x", manualAxes);
 	airSetting("air-axis-y", manualAxes);
 
@@ -1001,10 +981,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		// Shown, and set, on the orientation viewer.
 		onForward(hid.air ? hid.air.forward : null);
 		$("hid-air").hidden = !hid.air;
-		$("air-curve-box").hidden = !hid.air;
-		airCurve.setDisabled(!connected || pointerCardReadOnly());
 		$("pointer-none").hidden = Boolean(hid.air);
-		$("pointer-none").textContent = "This board's firmware has no pointer.";
+		$("pointer-none").textContent = "This Cato's firmware has no pointer.";
 		pointerOn = Boolean(hid.air?.on) && hid.enabled.includes("mouse");
 		$("air-power").setAttribute("aria-pressed", String(pointerOn));
 		$("air-power-label").textContent = pointerOn ? "Disable pointer" : "Enable pointer";
@@ -1013,10 +991,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			$("air-speed-y").value = hid.air.speedY;
 			$("air-accel").value = hid.air.accel;
 			$("air-deadzone").value = hid.air.deadzone;
-			airCurve.set({
-				dz: hid.air.deadzone, speedX: hid.air.speedX, speedY: hid.air.speedY, accel: hid.air.accel,
-				floor: hid.air.floor, ceiling: hid.air.ceiling,
-			});
 			$("air-limits").hidden = hid.air.floor === undefined;
 			if (hid.air.floor !== undefined) {
 				$("air-floor").value = hid.air.floor;
@@ -1726,6 +1700,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	async function refresh() {
 		await act("device", loadName);
+		if (developerMode()) {
+			await act("device", loadCrash);
+		}
 		await act("blink", loadBlink);
 		await act("imu", loadImu);
 		await act("bonds", loadBonds);

@@ -275,7 +275,7 @@ static int cmd_link_stats(const struct shell *sh, size_t argc, char **argv)
 
 	k_spin_unlock(&stat_lock, key);
 	if (!copy.requests) {
-		shell_print(sh, "No transfer since the board started");
+		shell_print(sh, "No transfer since the Cato started");
 		return 0;
 	}
 	uint64_t whole = us_since(copy.begun, copy.ended);
@@ -313,7 +313,7 @@ static int cmd_link_info(const struct shell *sh, size_t argc, char **argv)
 
 SHELL_STATIC_SUBCMD_SET_CREATE(link_cmds,
 	SHELL_CMD(info, NULL, "Every Bluetooth link: interval, radio mode, MTU, packet sizes", cmd_link_info),
-	SHELL_CMD(stats, NULL, "Where the last transfer's time went on the board", cmd_link_stats),
+	SHELL_CMD(stats, NULL, "Where the last transfer's time went on the Cato", cmd_link_stats),
 	SHELL_SUBCMD_SET_END
 );
 

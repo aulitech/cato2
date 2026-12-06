@@ -12,52 +12,54 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   MyCato's Control channel
 - **OTA upgrade** – MCUmgr/SMP over MyCato's Control channel, with MCUboot
   swapping in the new image and reverting it if it fails to start
-- **Control channel** – MyCato's own way to the board: a second Bluetooth
+- **Control channel** – MyCato's own way to the Cato: a second Bluetooth
   identity that nothing pairs, with a key set up once per browser and every
   frame encrypted (`src/control.c`, `docs/control-channel.md`)
-- **Pairing** – for computers, phones and TVs using the board as a mouse,
+- **Pairing** – for computers, phones and TVs using the Cato as a mouse,
   keyboard or remote: up to five paired devices are remembered and four can
   be connected at once, beside MyCato
-- **HID** – the board is a Bluetooth mouse, keyboard and media remote
+- **HID** – the Cato is a Bluetooth mouse, keyboard and media remote
   (consumer control), reports which way up it is, and streams its
   accelerometer, gyroscope and fused orientation as HID sensor reports
-- **No debug probe needed** – MCUboot is chain-loaded by the board's stock
+- **No debug probe needed** – MCUboot is chain-loaded by the Cato's stock
   Adafruit UF2 bootloader, so the first flash is drag-and-drop, or one button
   in MyCato
 - **No SoftDevice** – the 152 KB it took goes to the firmware, and MCUboot is
   cut down to 20 KB
-- **Files** – a file system on the board's 2 MB QSPI flash, shared safely by
+- **Files** – a file system on the Cato's 2 MB QSPI flash, shared safely by
   the firmware, the shell and MyCato over Bluetooth
 - **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
   Mic tab records, plays, shows and saves as WAV files
-- **TV remote** – the board pairs with a TV as its Bluetooth keyboard and
+- **TV remote** – the Cato pairs with a TV as its Bluetooth keyboard and
   remote, and MyCato's TV tab presses any consumer control or key on it
 - **Builds** – the microphone and the TV remote are optional, and every
   firmware version is published in a few builds; MyCato's Upgrade tab (Select different version) installs
   any of them, from the catalog kept as GitHub releases
 
 The app blinks the RGB LED and adds shell commands to set the blink rate and
-pattern (`blink`), rename the board (`name`), manage paired devices (`bonds`),
-read and fully configure the on-board LSM6DS3TR-C IMU (`imu`, and `accel`
+pattern (`blink`), rename the Cato (`name`), manage paired devices (`bonds`),
+read and fully configure the built-in LSM6DS3TR-C IMU (`imu`, and `accel`
 for one reading), read the battery (`battery`), list and manage files
 (`files`), set the microphone's gain (`mic`), send mouse, keyboard and
-consumer control input and use the board as an air mouse (`hid`), work a
-paired TV (`tv`), sleep until reset or motion (`sleep`), restart (`reboot`),
-show the firmware version and build (`version`), return to factory defaults
+consumer control input and use the Cato as an air mouse (`hid`), set what
+taps do and the Pointer tab's mouse buttons (`tap`), work a paired TV (`tv`),
+see MyCato's Admin Link and its keys (`control`) and the Bluetooth links
+(`link`), show why it last restarted by itself (`crash`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
+firmware version and build (`version`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
 > **Verified on hardware** (XIAO nRF52840 Sense, UF2 bootloader 0.6.1): UF2 first
 > flash, MCUboot chain-load, the shell over BLE and USB, every shell command
 > below, pairing with a Mac, the HID input and property reports as seen by macOS, and OTA
 > upgrades in both directions; and, with the SoftDevice gone, the move of a
-> board from the earlier flash layout by one USB upgrade (name, settings and
+> Cato from the earlier flash layout by one USB upgrade (name, settings and
 > bond kept) and a Bluetooth upgrade after it; and the files: the `files`
 > commands, transfers over Bluetooth in both directions from a test client,
 > the refusals (wrong name, wrong checksum, a file in use) and the clean-up
 > after a restart; the microphone stream (50 frames a second, none lost, at
 > MTU 498) and its gain; the `tv` commands and the pairing window's
-> advertising; and moving a board between the `standard` and `core` builds
-> with its settings kept. MyCato's Files tab has sent its own packets to a real board
+> advertising; and moving a Cato between the `standard` and `core` builds
+> with its settings kept. MyCato's Files tab has sent its own packets to a real Cato
 > but has not been used against one from the browser. On the hosted MyCato,
 > signing in with GitHub and with Google, Claude's review of a report and
 > sending it (the issue in `aulitech/cato2` with no email address, its files
@@ -66,23 +68,23 @@ show the firmware version and build (`version`), return to factory defaults
 > and the issues, adding a report to an existing issue, MCUboot's automatic
 > revert of a
 > bad image, refusing a sixth or locked-out device, more than one device
-> connected at once, and any host other than macOS (no phone, Windows or
-> Linux). Also not yet tried on a real board: `factory_reset`, the erasing of a
-> legacy Cato's stored data, how the air mouse feels in the hand, and MyCato's
-> upgrade over USB (including of a legacy Cato), which has run only against a
-> simulated board.
+> connected at once, and hosts other than macOS and Windows (no phone or
+> Linux). `factory_reset` has been used on a real Cato. Not yet tried on a
+> real Cato: the erasing of a legacy Cato's stored data, the Pointer tab's
+> mouse buttons, dwell, sync, floor and ceiling, and MyCato's upgrade over USB
+> of a legacy Cato.
 
 ## Requirements
 
 - nRF Connect SDK v3.4.2 and its toolchain
-- The board's stock Adafruit nRF52 UF2 bootloader (tested with 0.6.1). The SoftDevice
+- The Cato's stock Adafruit nRF52 UF2 bootloader (tested with 0.6.1). The SoftDevice
   it comes with is not used, and the first flash writes over it (see
   [Flash layout](#flash-layout))
 
-## Board target
+## Build target
 
-The app builds for `xiao_ble/nrf52840/sense`. The SDK has no dedicated Sense
-Plus board; the Plus uses the same nRF52840, LEDs, IMU and microphone as the
+The app builds for Zephyr's `xiao_ble/nrf52840/sense`. The SDK has no target
+of its own for the Sense Plus; the Plus uses the same nRF52840, LEDs, IMU and microphone as the
 Sense and adds extra pads on the underside. To use those extra pins, add them
 to `app.overlay`.
 
@@ -121,11 +123,11 @@ microphone stream and the TV remote are optional, Kconfig options in the
 The builds published to the catalog are listed in `variants/variants.json`,
 each with a `variants/<id>.conf` of its options:
 
-| Build | Leaves out | Flash | RAM |
+| Build | Leaves out | Flash (of 463 kB) | RAM (of 256 KB) |
 | --- | --- | --- | --- |
-| `standard` | nothing | 371 kB | 131 kB |
-| `remote` | the microphone | 362 kB | 124 kB |
-| `core` | the microphone and the TV remote | 358 kB | 124 kB |
+| `standard` | nothing | 429 kB | 165 kB |
+| `remote` | the microphone | 422 kB | 160 kB |
+| `core` | the microphone and the TV remote | 417 kB | 159 kB |
 
 To build one:
 
@@ -141,21 +143,21 @@ for `main` (previews build Standard only).
 
 ## First flash (USB)
 
-1. Double-tap the reset button. The board mounts as a USB drive named
+1. Double-tap the reset button. The Cato mounts as a USB drive named
    `XIAO-SENSE` (`AULI-UPDAT` on a Cato).
 2. Copy `build/usb-upgrade.uf2` onto the drive.
 
-A board already running this firmware can skip the button: the `bootloader`
+A Cato already running this firmware can skip the button: the `bootloader`
 shell command resets it into the same USB drive mode, once it is plugged into
 USB (`bootloader force` skips that check).
 
-The same procedure recovers a board at any time, since the UF2 bootloader is
+The same procedure recovers a Cato at any time, since the UF2 bootloader is
 left untouched.
 
-The file starts right after the MBR, so it writes over the SoftDevice a board
+The file starts right after the MBR, so it writes over the SoftDevice the XIAO
 comes with, which this firmware has no use for. The UF2 bootloader then starts
 MCUboot in its place. Firmware that needs the SoftDevice (Arduino,
-CircuitPython, the legacy Cato firmware) will not start on the board
+CircuitPython, the legacy Cato firmware) will not start on the Cato
 afterwards unless the SoftDevice is written back first.
 
 MyCato does both steps with the published build: see
@@ -164,15 +166,43 @@ MyCato does both steps with the published build: see
 ## Console
 
 The Zephyr shell (with log output) is available over both Bluetooth and USB.
-Type `help` for the command list. The prompt is the board's name.
+Type `help` for the command list. The prompt is the Cato's name.
 
 ```
 Cato_1A2B:~$ accel
 accel x=0.12 y=-0.34 z=9.79 m/s^2
 ```
 
-If the firmware crashes it restarts by itself, and the next boot logs what
-failed (`Restarted after a crash: ...`).
+If the firmware crashes it restarts by itself, and so it does if it stops
+responding: a hardware watchdog resets it 4 s after it was last fed, and it is
+fed only while the system work queue has run within 8 s and the
+lowest-priority thread within 60 s (`src/crash.c`, firmware 0.12.1). The next
+start logs why (`Restarted after a crash: ...`) and keeps it as the **crash
+log**, the latest crash only, cleared immediately before it is written:
+
+```
+Cato_1A2B:~$ crash
+firmware 0.12.1, 1234 s after starting
+reason: CPU fault: bus fault (an address that is not there)
+thread: BT RX
+pc 0x00012345, lr 0x00023456, cfsr 0x00008200
+```
+
+The reason is a fault (with its kind, where it was and the fault status
+register), a stack overflow, an assertion, the watchdog (which check failed,
+and the thread that was running, most likely the one holding the CPU), or a
+CPU lockup; when nothing more could be recorded (interrupts locked out), the
+restart's cause still says "watchdog". `crash` shows it ("no crash logged"
+when there is none), `crash clear` clears it, and `crash test
+<fault|hang|work>` crashes on purpose, to try it. MyCato's General tab shows
+it in Developer mode.
+
+The watchdog cannot be stopped once started, not even by a software reset:
+MCUboot (`CONFIG_BOOT_WATCHDOG_FEED`) and the UF2 bootloader (0.6.1 and later)
+feed it while they run, so upgrades are not cut short, and sleep stops it
+with everything else. After "Revert to the legacy firmware", which does not
+feed it, the Cato restarts once more by itself, and a watchdog reset stops the
+watchdog.
 
 ### Blink
 
@@ -197,7 +227,7 @@ peripheral playing a rise and fall of brightness on the red and green LEDs
 from RAM by itself, as MCUboot has no drivers or threads and is busy with
 flash throughout, and stops it, handing the pins back, before the firmware
 starts. `sysbuild.cmake` adds `mcuboot_hooks/` to MCUboot's build only. As
-MCUboot changes only with a USB upgrade, a board pulses yellow once it has
+MCUboot changes only with a USB upgrade, a Cato pulses yellow once it has
 had one from firmware 0.9.6 on. During a USB upgrade itself the UF2
 bootloader, which is not ours, drives the LED.
 
@@ -215,7 +245,7 @@ Cato_1A2B:~$ blink pattern r-b-w
 - `blink pattern <steps>` – up to 32 steps, one character each: `r` `g` `b`
   red, green, blue; `y` `c` `m` yellow, cyan, magenta; `w` white; `-` off
 
-While a file is being sent to or fetched from the board over Bluetooth, the
+While a file is being sent to or fetched from the Cato over Bluetooth, the
 LED shows the transfer instead: blue, white, cyan, white, one step for every
 3 kB, so the colour changes once a second at 3 kB/s and faster as the
 transfer goes faster. The configured blink starts again when the transfer
@@ -223,19 +253,19 @@ ends, or a few seconds after it stops arriving.
 
 ### Name
 
-`name` shows the board's Bluetooth name and `name <new name>` changes it, up
-to 26 characters. Until it is given one, a board is called `Cato_` and the
+`name` shows the Cato's Bluetooth name and `name <new name>` changes it, up
+to 26 characters. Until it is given one, a Cato is called `Cato_` and the
 last four digits of its serial number, such as `Cato_1A2B`. The name is also
 the shell's prompt. The name is kept across resets. Phones and computers cache
-names, so a board they have already seen may show its old name for a while.
+names, so a Cato they have already seen may show its old name for a while.
 
 ### Battery
 
-The board measures its battery every 20 seconds and offers the level as the
+The Cato measures its battery every 20 seconds and offers the level as the
 standard Bluetooth Battery Service, to paired devices only. Phones and
-computers show it beside the board's name, and MyCato shows it as a gauge in
+computers show it beside the Cato's name, and MyCato shows it as a gauge in
 its top row. Pressing the gauge charts the levels MyCato has read from that
-board while connected, which it keeps in the browser for 30 days, and exports
+Cato while connected, which it keeps in the browser for 30 days, and exports
 them as a CSV file. `battery` measures at once:
 
 ```
@@ -245,27 +275,27 @@ battery 3912 mV, 68%, not charging
 
 The level is a straight line from 0 % at 3.3 V to 100 % at 4.2 V, as in the
 legacy Cato firmware, and follows a running average of the measurements.
-While the board is on USB the charger holds the battery's voltage up, so the
+While the Cato is on USB the charger holds the battery's voltage up, so the
 level reads high until it is unplugged; with no battery fitted it reads as
-full. The voltage comes through the board's 1 M / 510 k divider on P0.31,
+full. The voltage comes through the Cato's 1 M / 510 k divider on P0.31,
 which P0.14 switches in. The firmware holds P0.14 low always, in sleep too
 (left floating, P0.31 would sit above the chip's supply), which costs under
 3 µA. P0.17 is the charger's status: it only pulls low, and off USB it is not
 driven at all, so it is read with a pull-up and counts as charging only
-while there is USB power. The charging current is left at the board's
+while there is USB power. The charging current is left at the Cato's
 default of 50 mA.
 
 ### Restart, version and factory reset
 
-`reboot` restarts the board; every setting is kept.
+`reboot` restarts the Cato; every setting is kept.
 
 `version` shows the firmware version, from the `VERSION` file the build was
 made with, and where in flash the firmware runs from, which tells the
-[flash layout](#flash-layout) the board has:
+[flash layout](#flash-layout) the Cato has:
 
 ```
 Cato_1A2B:~$ version
-firmware 0.7.0
+firmware 0.12.0
 build standard: mic tv
 image slot at 0x6000
 ```
@@ -273,13 +303,16 @@ image slot at 0x6000
 The `build` line names the [build](#builds-variants) and its optional parts
 (`none` for the core alone). Firmware from before the builds has no such line.
 
-`factory_reset confirm` erases every setting the board has stored – name,
-blink, IMU, HID, microphone gain and TV settings, the pairing switch, all
-paired devices and their names – and restarts it with the defaults. The
-firmware itself is not touched, nor are the [files](#files) on the QSPI
-flash. Phones and computers
-that were paired still hold their half of the pairing and cannot reconnect
-until the board is removed ("forgotten") in their Bluetooth settings.
+`factory_reset confirm` erases every setting the Cato has stored – name,
+blink, IMU, HID and pointer, Tapper and mouse buttons, microphone gain and TV
+settings, all paired devices and their names, the names of removed ones,
+MyCato's keys, and the Admin Link's identity – and restarts it with the
+defaults. The firmware itself is not touched, nor are the [files](#files) on
+the QSPI flash. Phones and computers that were paired still hold their half of
+the pairing and cannot reconnect until the Cato is removed ("forgotten") in
+their Bluetooth settings. The Admin Link comes back with a new address and no
+keys, so each browser chooses the Cato again and sets up a new key (the blink
+check).
 
 ### IMU
 
@@ -289,13 +322,13 @@ position (`accel` reads the accelerometer alone).
 
 **6D position.** The IMU's 6D orientation detection is always on, whatever
 configuration is applied: it tells which of the six axis directions points
-up, within 30 degrees of vertical (`+z up` with the board flat, components
+up, within 30 degrees of vertical (`+z up` with the Cato flat, components
 up), and raises INT1 (P0.11) when that changes. The firmware reads the
 position then and only then, plus once a quarter second after start-up, since
 the chip interrupts only on a change. Between positions it keeps none
 (`6d    none`); it moves to a new one as soon as another axis points up. INT1
 is latched and taken as a level, and is handed back to the motion wake-up
-before the board sleeps. Nothing polls it: a change goes out at once, as HID
+before the Cato sleeps. Nothing polls it: a change goes out at once, as HID
 input report 6 to the hosts and as a notification of the orientation
 service's 6D characteristic, which is how MyCato shows it as **Up** in the IMU
 tab and the Orientation panel the moment it changes. A notification that finds
@@ -330,14 +363,15 @@ pedometer and so on) is reachable with `imu reg write`. Changes apply
 immediately but last only until the next reset unless followed by `imu save`,
 which stores the chip's FIFO, interrupt, control and tap/wake-up registers.
 The `sleep` command takes the IMU over; the saved or default configuration is
-restored when the board wakes.
+restored when the Cato wakes.
 
 ### Pairing
 
-The Bluetooth console and OTA service only work over an encrypted link, so a
-phone or computer pairs with the board the first time it connects; most ask
-you to confirm. Up to five paired devices (bonds) are remembered across resets
-and upgrades. The USB console needs no pairing.
+A computer, phone or TV that uses the Cato as a mouse, keyboard or remote
+pairs with it the first time it connects; most ask you to confirm. Up to five
+paired devices (bonds) are remembered across resets and upgrades. MyCato needs
+no pairing: it reaches the console, upgrades and files over its own Admin
+Link (see [Connecting](#connecting)), and the USB console needs none either.
 
 ```
 Cato_1A2B:~$ bonds
@@ -352,11 +386,11 @@ Cato_1A2B:~$ bonds
 - `bonds` – list the bonded devices
 - `bonds name <number> [name]` – give a bonded device a name of up to 14
   characters, shown in the list in quotes; with no name, take it away. The
-  name is kept on the board and goes when the bond is removed.
+  name is kept on the Cato and goes when the bond is removed.
   A device with no name is asked for its own when it connects (its Bluetooth
   Device Name), and the first 14 plain characters of that become its name.
 - `bonds remove <number|all>` – forget one device, or all of them
-- `bonds broken [clear]` – the devices whose pairing with the board is gone,
+- `bonds broken [clear]` – the devices whose pairing with the Cato is gone,
   though they still have theirs (below), newest first, with their names,
   tries and when they last tried; or empty the list. A device leaves the list
   when it encrypts again or has not tried for 10 minutes, and the list starts
@@ -364,14 +398,14 @@ Cato_1A2B:~$ bonds
   Connections tab shows it as **Broken links** (firmware 0.9.3 and later)
 
 New devices may always pair while a slot is free (firmware 0.8.1 and later:
-the `bonds pairing` switch is gone). The board has no display or buttons, so
+the `bonds pairing` switch is gone). The Cato has no display or buttons, so
 pairing only encrypts the link: it cannot check who is pairing. With all five
 slots in use, remove a bond before pairing another device. Up to four devices can be connected at the same time, and
 MyCato beside them on the Admin Link, which needs no bond.
 
 If a bond is removed on one side only, the other side's connection attempts
-fail: remove ("forget") the board on the phone or computer too, then pair
-again. The same applies to a device that was bonded to the board under other
+fail: remove ("forget") the Cato on the phone or computer too, then pair
+again. The same applies to a device that was bonded to the Cato under other
 firmware.
 
 Such a device does not give up: it connects, fails to encrypt with its old
@@ -381,12 +415,12 @@ file transfers. So each failure is logged with the device's address and its
 own name, read from it before it is dropped (`src/stale.c`, firmware 0.9.3):
 
 ```
-<wrn> stale: A device at 4F:21:9C:0A:77:E3 (random) could not encrypt (security error 2): its pairing with this board is gone; forget the board on that device and pair again
+<wrn> stale: A device at 4F:21:9C:0A:77:E3 (random) could not encrypt (security error 2): its pairing with this Cato is gone; forget the Cato on that device and pair again
 <wrn> stale: The device at 4F:21:9C:0A:77:E3 (random) is "Office Mac"
 ```
 
-A device that keeps its name to itself (a Mac does, to a board it cannot
-encrypt with) is named from the bonds removed before: the board remembers the
+A device that keeps its name to itself (a Mac does, to a Cato it cannot
+encrypt with) is named from the bonds removed before: the Cato remembers the
 address and name of the last ten (`app/removed`, kept across restarts but not
 a factory reset). That names computers, which come back from their fixed
 (public) address; a phone comes back from a private address that changes,
@@ -400,9 +434,10 @@ advertises on its own, carry on meanwhile.
 
 ### HID: mouse, keyboard, consumer control and sensors
 
-The board is a Bluetooth HID device. A paired computer or phone sees a mouse
-and a keyboard, and keeps the connection open like any other Bluetooth mouse;
-two more devices can still connect for the console and OTA.
+The Cato is a Bluetooth HID device. A paired computer or phone sees a mouse
+and a keyboard, and keeps the connection open like any other Bluetooth mouse.
+Up to four can be connected at once, and MyCato beside them on its Admin
+Link.
 
 | Report | Contents |
 | --- | --- |
@@ -416,12 +451,12 @@ two more devices can still connect for the console and OTA.
 
 **The settings are kept for each paired device separately**: which reports it
 is sent, how often the sensor ones, and how the air mouse behaves for it. One
-computer can use the board as a mouse while another is sent only its
+computer can use the Cato as a mouse while another is sent only its
 orientation. `hid peer <number>` chooses the device the other `hid` commands
 are about, by its number in the `bonds` list, and `hid peer` shows it; with
 only one device paired there is nothing to choose. The commands that act as a
 mouse or keyboard (`hid mouse`, `hid key`, `hid type`) go to that device alone.
-A device's settings go when its bond is removed. On a board upgraded from
+A device's settings go when its bond is removed. On a Cato upgraded from
 firmware that had one set of settings for all, every device starts with those.
 
 **Every report is off until you switch it on**, and the choice is kept across
@@ -437,6 +472,7 @@ hosts 1, listening to: mouse keyboard accel gyro orientation
 sensor rate 50 Hz
 keyboard LEDs 0x00
 air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s
+air sync off
 link: interval 15.00 ms, latency 22, 2M, MTU 498, packets 251 out 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
@@ -455,7 +491,7 @@ Cato_1A2B:~$ hid mouse move 50 -20
   kept under `hid/follow/<slot>`, apart from the peer's settings, which older
   firmware still reads
 - `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
-  `hid air forward <axis>`,
+  `hid air floor <counts/s>`, `hid air ceiling <counts/s>`, `hid air forward <axis>`,
   `hid air axes auto` or `hid air axes <x> <y>`
 - `hid key <key>` – tap one key: a character, a name (`enter` `esc` `tab`
   `space` `backspace` `delete` `insert` `home` `end` `pageup` `pagedown` `up`
@@ -475,7 +511,7 @@ mode, MTU and radio packet lengths it negotiated.
 **Air mouse** (called **Pointer** in MyCato, where it has a tab of its own:
 its Enable button sends `hid enable mouse` and `hid air on`, and the HID
 tab's Mouse report, switched off, also sends `hid air off`). With the mouse report enabled and `hid air on`, turning the
-board moves the pointer, like a presentation remote. A hundred times a second
+Cato moves the pointer, like a presentation remote. A hundred times a second
 the gyroscope's turn rates, with its zero offset removed, become relative
 mouse movement:
 
@@ -500,36 +536,37 @@ mouse movement:
   degrees by an earlier version is read as such
 
 The pointer directions come from gravity (`hid air axes auto`, the default),
-so they are right however the board is held or mounted, and stay right when
+so they are right however the Cato is held or mounted, and stay right when
 the wrist rolls: turning about the vertical moves the pointer sideways, and
-tipping the board's forward axis up or down moves it up or down.
+tipping the Cato's forward axis up or down moves it up or down.
 
-- `hid air forward <axis>` – the board axis that points at the screen, one of
+- `hid air forward <axis>` – the Cato axis that points at the screen, one of
   `+x -x +y -y +z -z` (default `+y`). This is the one thing gravity cannot
   tell. While that axis points within about 17 degrees of straight up or
   down, sideways has no meaning and the pointer holds still.
   In MyCato this is set in the **Orientation** panel: a screen is drawn on the
-  side of the board it is taken to be on, and clicking the dot on another
+  side of the Cato it is taken to be on, and clicking the dot on another
   side moves it there.
 - `hid air axes <x> <y>` – fixed axes instead: the gyroscope axis that drives
   pointer X and the one that drives pointer Y, each with a sign. `-z -x` is
-  what automatic gives for a board lying flat with forward `+y`.
+  what automatic gives for a Cato lying flat with forward `+y`.
 
 The settings are kept across resets. The zero offset is measured when the
-board has been still for a second, so let it rest briefly after power-up if
-the pointer creeps. Buttons and the wheel still come from `hid mouse`.
+Cato has been still for a second, so let it rest briefly after power-up if
+the pointer creeps. Buttons and the wheel come from `hid mouse`, from
+[taps](#taps) and from the Pointer tab's mouse buttons (`tap panel`).
 
 **Orientation stream.** The fused orientation also goes to MyCato over its
-Control channel, while MyCato asks for it: the quaternion x, y, z, w (board to
+Control channel, while MyCato asks for it: the quaternion x, y, z, w (Cato to
 room, Z up) as little-endian 16-bit integers scaled by 10000, then the two
 bytes of HID report 6 (the 6D position), 50 times a second. The battery level
 and the 6D position also go to MyCato whenever either changes. Browsers keep
 web pages away from HID over GATT, so this is how MyCato gets them; it does
 not depend on which HID reports are enabled. The web app's **Orientation**
-panel uses it to draw the board turning in 3D.
+panel uses it to draw the Cato turning in 3D.
 
-**Control channel.** MyCato reaches the board through a second Bluetooth
-identity of the board's own, the Admin Link, advertised under the board's
+**Control channel.** MyCato reaches the Cato through a second Bluetooth
+identity of the Cato's own, the Admin Link, advertised under the Cato's
 name (followed by " CC" up to firmware 0.9.0), that nothing ever pairs
 (Windows can then never leave Chrome with a stale record of it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
 iOS and Android leave it out, while MyCato's chooser finds it by its service. Two of the six connections are kept for it: the MyCato connected, and a
@@ -538,7 +575,7 @@ the channel does: a key set up once per browser (ECDH P-256), confirmed by compa
 blinks with the same four in MyCato; then every frame of each session
 encrypted and checked (AES-128-GCM). It carries the shell, MCUmgr (upgrades,
 files), the orientation stream, the battery level and 6D position, the
-microphone, and (firmware 0.9.4) a note of what changed on the board (paired
+microphone, and (firmware 0.9.4) a note of what changed on the Cato (paired
 devices, devices connecting, broken links, MyCato keys, the name, a tab's
 settings), on which MyCato reads again what it shows: at most one small
 frame a second, none during a transfer, and no polling. `control` shows the identity and what it is doing; `control keys`
@@ -559,18 +596,18 @@ operating system sensor drivers use: connection type, reporting state, power
 state, sensor state, report interval and change sensitivity. A host can pace a
 sensor by writing the report interval (one rate serves all three sensors) and
 stop or restart its reports with the reporting or power state. A report is
-sent only if it is enabled on the board and the host has not turned it off.
+sent only if it is enabled on the Cato and the host has not turned it off.
 Maximum and minimum properties are left out to fit the size limit.
 
 The enabled sensor reports are streamed while a host is connected. The IMU is
 sampled at 100 Hz with whatever rate and range `imu` has set, so keep both
 sensors on at 104 Hz or more for a meaningful orientation. The orientation
 combines the gyroscope with the accelerometer's sense of down, and removes the
-gyroscope's zero offset whenever the board has been still for a second. There
-is no magnetometer, so heading is relative to where the board was when
+gyroscope's zero offset whenever the Cato has been still for a second. There
+is no magnetometer, so heading is relative to where the Cato was when
 streaming started and drifts slowly.
 
-**Throughput.** The board asks for the 2 Mbit radio mode, a 498-byte MTU and
+**Throughput.** The Cato asks for the 2 Mbit radio mode, a 498-byte MTU and
 an 11.25 ms connection interval, queues several reports per connection event,
 and packs reports into one packet for hosts that support multiple-value
 notifications. What gets through is up to the host. macOS kept a 15 ms
@@ -583,7 +620,7 @@ replace those in `prj.conf` with your own.
 
 ### Taps
 
-One to four taps on the board click, press a key or send a consumer
+One to four taps on the Cato click, press a key or send a consumer
 control, for each paired device as chosen (`src/tap.c`, firmware 0.10.1).
 The IMU detects single taps itself, on INT1 with the 6D position, and gives
 each one's direction: the axis the knock came along and its sign. Taps are
@@ -597,7 +634,7 @@ pressed for 30 ms, whatever the HID tab has switched on for it.
 Cato_1A2B:~$ tap
 gap 400 ms, threshold 9
 last 2 taps -z -z, 12 s ago
-1  80:A9:97:09:B1:31 (public)  on  1=click:left  2=key:enter  3=none  4=consumer:playpause
+1  80:A9:97:09:B1:31 (public)  on  1=click:left  2=keys:00:28  3=none  4=consumer:0cd
 Cato_1A2B:~$ tap set 1 3 key ctrl+c
 ```
 
@@ -610,14 +647,14 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   - `click <left|right|middle>`, `double <left|right|middle>`
   - `hold <left|right>`: the button held down, carried by the air mouse's
     movement (a drag), until the pointer has been still for 1 s (60 s at most;
-    with the air mouse off, until the board has)
+    with the air mouse off, until the Cato has)
   - `wheel`: the air mouse's up and down turn the wheel until it has been
     still for 1 s
   - `keys <modifiers> [key...]`: a keyboard report in hex, the modifier byte
     (bit 0 left Ctrl to bit 7 right GUI) and up to six key usages; `key
     <name>` takes a name as `hid key` does (`ctrl+c`)
   - `consumer <name|number>`, as `hid consumer` names them
-  - `sleep <motion|reset>`: the board sleeps 1 s later (if two devices ask,
+  - `sleep <motion|reset>`: the Cato sleeps 1 s later (if two devices ask,
     until reset wins)
 
   `tap` lists them as `click:left`, `double:middle`, `hold:right`, `wheel`,
@@ -641,9 +678,9 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   sends it with focus on once the pointer has left its window; `moved`: the
   idle after the pointer next moves, not the stillness it is in, for MyCato's
   locked buttons, which go again each time one is done); not at once:
-  after the guard, at the first idle, the board still for the idle time
+  after the guard, at the first idle, the Cato still for the idle time
   (60 s at most, or it is dropped): the air mouse not moving the pointer
-  while it is on, and otherwise the board not turning faster than its dead
+  while it is on, and otherwise the Cato not turning faster than its dead
   zone (4 deg/s at least), so that it also works alongside another pointer.
   A hold or the wheel likewise ends when still. It then lands wherever the pointer
   is. A newer one replaces one still waiting; `none` cancels it. It is
@@ -665,7 +702,7 @@ taps only). Settings are kept under `tap/` and a device's go with its bond.
 
 ### Files
 
-The board's 2 MB QSPI flash holds a LittleFS file system, mounted at `/lfs`.
+The Cato's 2 MB QSPI flash holds a LittleFS file system, mounted at `/lfs`.
 The firmware reads and writes it (`files_read()` and `files_write()` in
 `src/files.c`), the shell lists and removes files, and MyCato's **Files** tab
 sends, downloads and deletes them over Bluetooth. The flash chip sleeps
@@ -705,16 +742,17 @@ MyCato's), MCUmgr, and the firmware. They are kept apart like this:
 - **Only plain names** are reachable over Bluetooth and from the shell: nothing
   outside `/lfs`, and the `.part` and `.tmp` files only as described.
 - **Leftovers go.** `files discard <name>` drops an upload that was not
-  stored, and the board removes any it finds when it starts.
+  stored, and the Cato removes any it finds when it starts.
 
-The transfers use MCUmgr's file commands (SMP group 8) on the same paired,
-encrypted link as the firmware upgrade. Another client can use them too, by
-the same steps: upload to `/lfs/<name>.part`, then `files commit` in the shell.
+The transfers use MCUmgr's file commands (SMP group 8) over MyCato's Admin
+Link, encrypted like the firmware upgrade. Another client of the Control
+channel can use them too, by the same steps: upload to `/lfs/<name>.part`,
+then `files commit` in the shell.
 
 ### Microphone
 
-The board's PDM microphone is streamed over Bluetooth while a connected
-device asks for it, and MyCato's **Mic** tab records it. `mic` shows its
+The Cato's PDM microphone is streamed to MyCato over its Admin Link while
+MyCato asks for it, and MyCato's **Mic** tab records it. `mic` shows its
 state, and `mic gain <dB>` sets the microphone's own gain, -20 to +20 dB in
 steps of 0.5, kept across restarts (0 dB by default, which records a quiet
 room very quietly):
@@ -729,10 +767,9 @@ frames  501 sent, 0 dropped
 format  16000 Hz mono, IMA ADPCM, 20 ms frames
 ```
 
-The stream is service `7c3b0010-5f1e-4c8a-9d2e-3a6b8f1c2d4e`, characteristic
-`7c3b0011-…`, on an encrypted link: 16 kHz mono, compressed 4:1 with IMA
-ADPCM to 8 kB/s, one 20 ms frame of 166 bytes per notification, so the link's
-MTU must be at least 169 (every desktop browser's is). A frame is:
+The stream is the Control channel's audio messages (channel 5, see
+`docs/control-channel.md`): 16 kHz mono, compressed 4:1 with IMA ADPCM to
+8 kB/s, one 20 ms frame of 166 bytes per message. A frame is:
 
 | Bytes | |
 | --- | --- |
@@ -748,20 +785,15 @@ as 20 ms of silence). A high-pass filter at about 10 Hz takes off the
 microphone's offset, and the first 100 ms after it starts are dropped while
 it settles.
 
-The microphone and its power are on only while a device connected now has
-subscribed on this connection. A subscription remembered from a bonded
-device's earlier connection, which Bluetooth restores when it reconnects,
-does not turn it on; unsubscribing or disconnecting turns it off, and so does
-`sleep`. Frames are sent with at most three in flight, so that a busy link
-holds up the audio rather than the mouse: a frame with no room is dropped
-(and counted) instead.
-
-A browser that was given the board before this service existed has to be
-given it again: in MyCato, Disconnect, then Connect and choose the board.
+The microphone and its power are on only while MyCato asks for it; when it
+stops asking or goes, they are switched off, and so they are by `sleep`.
+The firmware never waits on the link for audio, so that a busy link holds up
+the audio rather than the mouse: a frame with no room in the Control
+channel's short audio queue is dropped (and counted) instead.
 
 ### TV remote
 
-The board can be a TV's remote: it pairs with the TV as a Bluetooth keyboard
+The Cato can be a TV's remote: it pairs with the TV as a Bluetooth keyboard
 (its appearance, which every TV's pairing menu lists) and is sent keys there,
 on the TV's own connection, while MyCato or a terminal stays connected on
 another and says what to press. MyCato's **TV** tab is a remote whose buttons
@@ -779,7 +811,7 @@ Cato_1A2B:~$ tv tap volup
 Cato_1A2B:~$ tv tap key f5
 ```
 
-- `tv` – the TV, whether it is connected and listening to the board's keys,
+- `tv` – the TV, whether it is connected and listening to the Cato's keys,
   whether pairing is open, and what is held down
 - `tv pair [seconds|stop]` – let a TV pair, for 120 s by default (10 to 600).
   It puts HID and the keyboard appearance
@@ -813,13 +845,13 @@ them) hide their on-screen keyboard.
 
 ### Sleep
 
-`sleep` powers the board down to its lowest-power state. Bluetooth and USB
+`sleep` powers the Cato down to its lowest-power state. Bluetooth and USB
 stop, and waking restarts the firmware.
 
 - `sleep off` – sleep until the reset button is pressed. The IMU is powered
   down as well.
-- `sleep motion [mg]` – sleep until the board is moved, or reset. The
-  accelerometer stays on at 26 Hz in low-power mode and wakes the board when
+- `sleep motion [mg]` – sleep until the Cato is moved, or reset. The
+  accelerometer stays on at 26 Hz in low-power mode and wakes the Cato when
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
 
@@ -827,7 +859,7 @@ After a motion wake-up the log shows `Woken from sleep by motion`.
 
 ### Connecting
 
-**USB** – the console is the board's USB serial port: any serial terminal
+**USB** – the console is the Cato's USB serial port: any serial terminal
 (115200 baud; the rate does not matter over USB).
 
 **Bluetooth** – from firmware 0.7.7 the console is reached over Bluetooth only
@@ -836,37 +868,38 @@ through MyCato's Control channel; there is no Nordic UART Service any more.
 
 **MyCato, the web app** – a browser page with the console, tabs of controls
 for the commands above (name, restart, factory reset, blink, IMU, paired
-devices, sleep, mouse, keyboard and pointer, files, microphone, TV remote), a
-live 3D view of the board's orientation, a battery gauge, the firmware
+devices, sleep, mouse, keyboard, pointer and its mouse buttons, taps, files,
+microphone, TV remote), a
+live 3D view of the Cato's orientation, a battery gauge, the firmware
 catalog and upgrades, and problem reports. The
 controls run the same shell commands you would type, visibly in the console.
 It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
 no Web Bluetooth.
 
-Open <https://cng.auli.tech>, click the Bluetooth button and pick the board.
+Open <https://cng.auli.tech>, click the Bluetooth button and pick the Cato.
 
-It reaches the board one way: the board's Admin Link over Bluetooth
+It reaches the Cato one way: the Cato's Admin Link over Bluetooth
 (`web/links.js`, firmware 0.7.3 and later), which carries the console and the
 tabs' shell commands, MCUmgr (upgrades, files, the image list), the
 orientation stream, the battery, the 6D position and the microphone.
 `linksChanged()` in `web/app.js` hands them the link as it comes and goes.
 Over USB, MyCato does one thing: it writes firmware onto the drive of a Cato
 in update mode (see [Upgrading over USB](#upgrading-over-usb)). It never
-opens the board's USB console, and never connects to a Bluetooth device that
+opens the Cato's USB console, and never connects to a Bluetooth device that
 does not advertise the Control service.
 
 The **Bluetooth** button (an icon; it reads Connect, Disconnect, Connecting or "Reconnecting: choose a Cato instead" to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
-service, so it lists only boards MyCato can use. The first time with a board,
+service, so it lists only Catos MyCato can use. The first time with a Cato,
 the key is set up with the blink check, and kept in IndexedDB as a key the
-page can use but not read (`web/keystore.js`). After that the board's Control
+page can use but not read (`web/keystore.js`). After that the Cato's Control
 link is taken up by itself: after a reload, and while it is waited for after
 it goes. A key is only ever set up when the user pressed Connect. Nothing is
 taken up or let go while an upgrade or file transfer runs, except the Control
-link coming back after an upgrade's reset. Disconnecting forgets the board
+link coming back after an upgrade's reset. Disconnecting forgets the Cato
 for this purpose, so the page then connects only when Connect is pressed.
 Pressed while it reconnects by itself (pulsing green, after a reload or while
-the board is waited for), the button gives that up at once, closing a
-connection half made, and opens the chooser; the board chosen is connected
+the Cato is waited for), the button gives that up at once, closing a
+connection half made, and opens the chooser; the Cato chosen is connected
 once the attempt given up has closed, so that it cannot cut the new
 connection off. Closing the chooser leaves the page disconnected, and not
 reconnecting. A Connect the user pressed runs to its end, and further
@@ -875,50 +908,50 @@ presses are ignored until it is done.
 One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when
 Connect was pressed), takes over: the first is told who took over and does
-not take the board back by itself. The Connections tab lists the board's
+not take the Cato back by itself. The Connections tab lists the Cato's
 MyCato keys, this browser's marked, with **Remove**; Settings has **Forget
 this Cato**, which throws away both halves of this browser's key.
 
-A board with firmware from before the Control channel (0.7.2 and earlier, or
+A Cato with firmware from before the Control channel (0.7.2 and earlier, or
 the legacy Cato firmware) is not in the chooser: it is upgraded over USB,
 which needs no connection.
 
-If the connection drops for any reason but disconnecting (the board
+If the connection drops for any reason but disconnecting (the Cato
 restarted, slept, went out of range), the app reconnects by itself as soon as
-the board is back. After a reload it also reconnects to the board it was last
+the Cato is back. After a reload it also reconnects to the Cato it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press the Bluetooth button.
 
 The page is laid out as tabs (General, Blink, IMU, Connections, Sleep, HID,
-Pointer, Files, Mic, TV, Help, Upgrade, and Roles with Developer
+Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
 mode on). One shows at a time, and dragging a tab sideways changes the order.
 The tabs stay in one row, which scrolls sideways when the window is too
-narrow for them. With no board connected the tabs are hidden, but for
+narrow for them. With no Cato connected the tabs are hidden, but for
 those the role in use keeps active then: with "Full access"
 that is Roles, Help and Upgrade (for the upgrade over USB and the catalog, which need no connection). In a role
-that keeps Upgrade for a connected board, it can still be opened while it has
+that keeps Upgrade for a connected Cato, it can still be opened while it has
 its dot: a Cato in update mode, or a legacy Cato's own drive, was noticed. If
 the dot goes while the tab is showing, it stays open until another is chosen.
 The Orientation
 view is not a tab: the **Orientation** button in the top row (a cube), there
-while a board is connected, shows it in a translucent
+while a Cato is connected, shows it in a translucent
 panel that floats over the page and stays on top of it. Drag the panel by its
-heading and size it by its corner; both are remembered. The board streams its
+heading and size it by its corner; both are remembered. The Cato streams its
 orientation only while the panel is showing.
 
 **Roles** decide how much of the app a person gets. A role says for each tab
 (the Roles tab among them) whether it is hidden, read only, or read and
-write, and whether it is active only when a board is connected, which is how
+write, and whether it is active only when a Cato is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
 write but Blink, IMU, HID, Mic and Roles, which are hidden; Help and Upgrade
-also with no board; no console); and "Limited" (General, TV and Help read
-and write, Help also with no board; every other tab hidden, and no
+also with no Cato; no console); and "Limited" (General, Pointer, TV and
+Help read and write, Help also with no Cato; every other tab hidden, and no
 console). On a read-only tab everything still shows and refreshes, and
 nothing can be changed. Roles are kept in the browser and shape the page
 only: anyone can choose another role in Settings, a role with the console can
-type any command, and the board itself knows nothing of them.
+type any command, and the Cato itself knows nothing of them.
 
 The console is a drawer: the buttons in its heading dock it left, at the
 bottom or right, open it in a window of its own, or hide it. The **Console**
@@ -931,7 +964,7 @@ The menu at the right end of the top row opens **Settings** (light or dark
 appearance, console text size, Developer mode, the role in use, resetting the
 arrangement, forgetting USB drives, and the **Account** signed in for
 reports), the **User guide**, **About**, which shows the app's version,
-the board's firmware version and the latest published one, and **Privacy**,
+the Cato's firmware version and the latest published one, and **Privacy**,
 the privacy policy (`web/privacy.html`). That is a link in the page's own
 HTML, as Google's sign-in asks the home page to link its privacy policy.
 
@@ -948,10 +981,10 @@ unique.
 To run it locally instead:
 
 ```sh
-python3 -m http.server -d web 8000
+python3 -m http.server -d web 8137
 ```
 
-Then open <http://localhost:8000>. The page must be served from `localhost` or
+Then open <http://localhost:8137>. The page must be served from `localhost` or
 over HTTPS; opening `index.html` as a file does not work.
 
 The page is an installable app: use the install button in the browser's address
@@ -965,19 +998,19 @@ The hosted copy is the Netlify project `auli-ng`, configured by
 server functions (`netlify/functions`) serve the Help tab's reports and
 sign-in; see [Reporting a problem](#reporting-a-problem-help-tab).
 
-**USB** – open the board's CDC ACM serial port (`/dev/cu.usbmodem*` on macOS,
+**USB** – open the Cato's CDC ACM serial port (`/dev/cu.usbmodem*` on macOS,
 `/dev/ttyACM*` on Linux, a COM port on Windows) in any serial terminal, such as
 the VS Code serial terminal or `screen`.
 
 ## Firmware upgrade
 
-MyCato's **Upgrade** tab says whether the board already has the most
+MyCato's **Upgrade** tab says whether the Cato already has the most
 recent build of `main` (see [Published builds](#published-builds-the-catalog)), or
 the build chosen with **Select different version** on the same tab, and installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
-USB** for a new board or one that does not accept the Bluetooth upgrade. A
-board with the [earlier flash layout](#boards-with-the-earlier-layout) is
+USB** for a new Cato or one that does not accept the Bluetooth upgrade. A
+Cato with the [earlier flash layout](#catos-with-the-earlier-layout) is
 offered the upgrade over USB only, which it needs once. **Upgrade over
-Bluetooth** shows only while a board is connected, its images have been read,
+Bluetooth** shows only while a Cato is connected, its images have been read,
 and the build to install is for its flash layout and is not what it already
 runs. **Upgrade over USB** shows wherever the browser can write to a drive
 (Chrome or Edge on a computer), connected or not. Settings and paired devices
@@ -986,25 +1019,25 @@ are kept either way, except on a legacy Cato (below).
 ### Upgrading over Bluetooth
 
 **Upgrade over Bluetooth** sends the build to install (the latest, or the one
-chosen with Select different version) to the connected board and resets it. MCUboot swaps the new image in on that reset. The firmware
+chosen with Select different version) to the connected Cato and resets it. MCUboot swaps the new image in on that reset. The firmware
 confirms the image once Bluetooth is up; an image that never gets that far is
 reverted on the following reset.
 
-The upload goes in requests as large as the board's buffer (2.4 kB, which the
-board says when asked), each sent as several Control frames (as large as the
-board says the link carries) and answered once. Up to five
-requests are in flight at once (one fewer than the board has buffers), so
-that the next arrives while the board writes the last to flash. Files are
+The upload goes in requests as large as the Cato's buffer (2.4 kB, which the
+Cato says when asked), each sent as several Control frames (as large as the
+Cato says the link carries) and answered once. Up to five
+requests are in flight at once (one fewer than the Cato has buffers), so
+that the next arrives while the Cato writes the last to flash. Files are
 sent and fetched the same way, a fetch in pieces of 2.4 kB. If a request goes
-astray, the transfer falls back into step from where the board says it is.
+astray, the transfer falls back into step from where the Cato says it is.
 
 Two things in `src/link.c` keep a transfer from going slower than the link:
 
-- A Mac gives the board, as a HID device, leave to skip up to 22 connection
+- A Mac gives the Cato, as a HID device, leave to skip up to 22 connection
   events in a row when it has nothing to send (the "latency" in the `hid`
   command's link line), and the radio takes that leave in the middle of a
   transfer, whenever it is waiting for the next piece. So while upgrade or
-  file transfer commands are arriving, and for three seconds after, the board
+  file transfer commands are arriving, and for three seconds after, the Cato
   attends every connection event.
 - The SDK's transfer code waits, after each notification of a response, for
   the radio to report it delivered before handing over the next. That wait is
@@ -1014,8 +1047,8 @@ Beyond that, how fast it goes is up to the computer. A Mac holds the link at
 a 15 ms connection interval (it refuses shorter ones) and was measured to
 send or take one full radio packet (251 bytes), seldom two, in each
 connection event, however much was waiting: 16 kB/s at the very most. Against
-that, a file went to the board at 14 kB/s and came back at 13 kB/s, and a
-350 kB firmware image, which the board also has to write to its own flash
+that, a file went to the Cato at 14 kB/s and came back at 13 kB/s, and a
+350 kB firmware image, which the Cato also has to write to its own flash
 between radio events, took 35 seconds.
 
 Those figures need radio packets of 251 bytes, which each link agrees with
@@ -1039,11 +1072,11 @@ shows (below):
 | flash pages erased in 3 ms pieces between radio events (`CONFIG_SOC_FLASH_NRF_PARTIAL_ERASE`), not 85 ms at once, which kept the radio from receiving the next request meanwhile | 34.5 s | the flash, 98% |
 | the standby slot erased beforehand (`src/standby.c`), so that an upload only writes | 33 s | the radio, 77%: the Mac's pace |
 
-The standby slot is erased by the board itself, a page at a time on a
+The standby slot is erased by the Cato itself, a page at a time on a
 thread of the lowest priority, once the running image is confirmed (the old
 one is then no longer needed for a revert), nothing waits in the slot to be
 installed and no transfer is under way; it stops when a transfer starts, and
-for good once an upload has begun, until the board restarts. Uploads no
+for good once an upload has begun, until the Cato restarts. Uploads no
 longer erase as they go (`CONFIG_IMG_ERASE_PROGRESSIVELY` off): MCUmgr finds
 the slot blank and only writes, or, if it is not (an upgrade within 30 s of a
 restart), erases it all before answering the first request, for which MyCato
@@ -1051,41 +1084,41 @@ waits up to 90 s.
 
 `link info` shows each link's interval, radio mode, MTU and packet sizes,
 the Admin Link marked; `link stats` where the last transfer's time went on
-the board: the requests' radio time, their wait for MCUmgr, and MCUmgr's
+the Cato: the requests' radio time, their wait for MCUmgr, and MCUmgr's
 work with them, flash writes included, each against the whole (they overlap,
 so the shares add up to more than 100%). The upgrade's log shows both, and
 the time and speed of the upload, the restart and the whole.
 
 After the reset, MCUboot swaps the images, about 40 s with no Bluetooth.
-MyCato looks for the board only after 25 s, then until it is back, for up to
+MyCato looks for the Cato only after 25 s, then until it is back, for up to
 five minutes: attempts made during the swap only hang, and Chrome on a Mac
 did not recover from them.
 
 MyCato installs only published builds (the latest, or one chosen under
 Select different version). For your own build, copy `build/usb-upgrade.uf2` onto the
-board's update drive (see [First flash](#first-flash-usb)). (From firmware 0.7.7, MCUmgr runs only over the Control channel and USB,
-so nRF Connect Device Manager can no longer reach the board over Bluetooth.)
-The board accepts it only if it is signed with the key its bootloader has (see
+Cato's update drive (see [First flash](#first-flash-usb)). (From firmware 0.7.7, MCUmgr runs only over the Control channel and USB,
+so nRF Connect Device Manager can no longer reach the Cato over Bluetooth.)
+The Cato accepts it only if it is signed with the key its bootloader has (see
 [Signing key](#signing-key)).
 
-MyCato's Control connection is one of its own, so a computer using the board
+MyCato's Control connection is one of its own, so a computer using the Cato
 as a mouse does not block the upgrade.
 
 ### Upgrading over USB
 
-Over USB, MyCato only writes firmware onto the board's update drive. With
-the board connected over Control, **Upgrade over USB** (and **Revert over
+Over USB, MyCato only writes firmware onto the Cato's update drive. With
+the Cato connected over Control, **Upgrade over USB** (and **Revert over
 USB**) put it in update mode themselves, with the `bootloader` command, and
-carry on when the drive appears. The board refuses `bootloader` without USB
+carry on when the drive appears. The Cato refuses `bootloader` without USB
 power (`bootloader force` overrides it), since in update mode with no drive
 it would sit without Bluetooth until its button is pressed: MyCato then asks
 for the cable and tries again every two seconds, for two minutes. With no
-board connected, the user puts it in update mode by hand, with a double-tap
+Cato connected, the user puts it in update mode by hand, with a double-tap
 of its white (reset) button. Either way its UF2 bootloader shows a drive
 named `AULI-UPDAT` (a Cato) or `XIAO-SENSE` (a bare XIAO). **Upgrade over
 USB** says so, with **Choose the drive**; MyCato downloads the build's USB file (`usb-upgrade.uf2`, or
 `<build>-usb-upgrade.uf2` for one chosen with Select different version), writes it onto the
-drive, and watches the drive stay away for ten seconds: a board that cannot
+drive, and watches the drive stay away for ten seconds: a Cato that cannot
 start what it was given comes back as the drive.
 
 MyCato writes only to a drive named `AULI-UPDAT` or `XIAO-SENSE` that holds
@@ -1110,7 +1143,7 @@ tab reminds the user to double-tap. Nothing is installed without a press of
 the button. On macOS the system also asks once whether the browser may use
 removable volumes.
 
-This needs Chrome or Edge on a computer. For a connected board, the
+This needs Chrome or Edge on a computer. For a connected Cato, the
 `bootloader` command in the console does what the double-tap does, and
 **Upgrade over USB** uses it.
 
@@ -1124,7 +1157,7 @@ seen, it says the Cato starts afresh.
 
 On its first start after such an upgrade, this firmware finds the earlier
 firmware's data where its settings belong, with none of its own in it, and
-erases that area once. The board starts with default settings and no paired
+erases that area once. The Cato starts with default settings and no paired
 devices, so remove ("forget") the old Cato on phones and computers and pair
 again.
 
@@ -1155,9 +1188,9 @@ idea or a question into a GitHub issue:
    the user to fill in.
 3. **What to send**, each of which can be looked at first and left out:
    the recording, `configuration.json` (MyCato's version and settings, the
-   browser and system, and the connected board: firmware, build, images and
+   browser and system, and the connected Cato: firmware, build, images and
    the answers of `version`, `name`, `bonds`, `hid`, `imu`, `blink`, `mic`
-   and `tv`), `console.txt` (the board's console, the upgrade log and the
+   and `tv`), `console.txt` (the Cato's console, the upgrade log and the
    page's own errors), screenshots (taken through the browser's sharing
    dialog, added from files, or pasted), and the user's verified email
    addresses, which go to the team privately.
@@ -1278,14 +1311,14 @@ lists older ones, which cannot be chosen.
 
 **Select different version**, beside the latest version on MyCato's **Upgrade** tab, opens the
 catalog: every release, newest first (previews when asked for), and its
-builds, marking the one the board runs. It is read each time the list is
+builds, marking the one the Cato runs. It is read each time the list is
 opened. Choosing one makes it what the tab installs, over Bluetooth or
 USB, instead of the latest firmware, also an earlier version. MCUboot accepts
 any build signed with the project key; settings and paired devices are kept.
 
-A board accepts a published build only if its bootloader has the project's
+A Cato accepts a published build only if its bootloader has the project's
 key, that is, if it was last flashed over USB with a published `.uf2`. A
-board flashed from a local build without the key needs that USB flash once.
+Cato flashed from a local build without the key needs that USB flash once.
 
 ## Logo and icons
 
@@ -1352,10 +1385,10 @@ without setting the variable, so on a machine that has the project's key every
 build is signed with it. The key is chosen when the build is configured, so use
 a fresh build directory (`-p`) when switching keys.
 
-Changing the key changes the bootloader. A board must be flashed once over USB
+Changing the key changes the bootloader. A Cato must be flashed once over USB
 with the new `usb-upgrade.uf2`; after that it rejects OTA images signed with
-any other key, and an OTA image signed with the new key is rejected by boards
-still running the old bootloader. If the key is lost, deployed boards can only
+any other key, and an OTA image signed with the new key is rejected by Catos
+still running the old bootloader. If the key is lost, deployed Catos can only
 be updated over USB.
 
 For CI builds, the repository has the key as the GitHub Actions secret
@@ -1383,7 +1416,7 @@ bootloader starts whatever follows the MBR when it finds none. MCUboot is
 built with nothing it does not need (`sysbuild/mcuboot.conf`), which makes it
 about 16.5 KB, and has 20 KB. The build fails if it outgrows that.
 
-### Boards with the earlier layout
+### Catos with the earlier layout
 
 Firmware up to 0.4.0 kept the SoftDevice: MCUboot was at `0x27000` (48 KB) and
 the slots at `0x33000` and `0x8F000` (368 KB each). The settings had 36 KB
@@ -1397,29 +1430,29 @@ erases the original, which is now the end of slot 1. A power cut part way
 through is picked up on the next start. A word in the UICR (`CUSTOMER[0]`)
 records that it is done.
 
-A board moves to the present layout by one upgrade over USB, which keeps its
+A Cato moves to the present layout by one upgrade over USB, which keeps its
 settings and paired devices. It cannot be done over Bluetooth, which replaces
 the firmware and leaves MCUboot and the slots where they are. `version` says
-where a board's firmware runs from (`image slot at 0x6000`; firmware that does
-not say is at `0x33000`), and MyCato reads it: for a board on the earlier
+where a Cato's firmware runs from (`image slot at 0x6000`; firmware that does
+not say is at `0x33000`), and MyCato reads it: for a Cato on the earlier
 layout it offers the upgrade over USB only. Other tools do not check. A build
-for one layout sent over Bluetooth to a board with the other does not start,
+for one layout sent over Bluetooth to a Cato with the other does not start,
 and MCUboot puts the previous firmware back on the next reset.
 
-Do not write a `usb-upgrade.uf2` from 0.4.0 or earlier onto a board with the
+Do not write a `usb-upgrade.uf2` from 0.4.0 or earlier onto a Cato with the
 present layout. MCUboot stays at `0x01000` and finds half of its slot
-overwritten, so the board does not start until a current `usb-upgrade.uf2` is
+overwritten, so the Cato does not start until a current `usb-upgrade.uf2` is
 written the same way.
 
 The UF2 bootloader keeps flash from `0xEA000` up for the application's data
 and refuses a file that writes there, so `usb-upgrade.uf2` must not. After
 refusing a file it takes no other until it is reset: press the reset button
-once (the firmware already on the board starts), or send the firmware by the
+once (the firmware already on the Cato starts), or send the firmware by the
 bootloader's serial protocol with `adafruit-nrfutil dfu serial`.
 
 ### Back to the legacy firmware
 
-`tools/recovery/` builds `recovery.uf2`, which puts a board back as a legacy
+`tools/recovery/` builds `recovery.uf2`, which puts a Cato back as a legacy
 Cato with firmware 1.0.1 and the SoftDevice layout, settings, paired devices
 and files all wiped. A small wiper in the file does what the UF2 bootloader
 cannot (erase the settings pages and the QSPI chip) on the first start, then
@@ -1427,9 +1460,9 @@ removes itself. See [tools/recovery/README.md](tools/recovery/README.md).
 
 MyCato serves the file as `web/recovery.uf2` and, with Developer mode on,
 shows **Revert to the legacy firmware over USB** at the end of the Select different version list. It asks first, puts a
-connected board in update mode (as Upgrade over USB does), then writes the
-file to the board's drive and checks that the board left USB mode to start
-the legacy firmware. MyCato then forgets the board, which no longer has the
+connected Cato in update mode (as Upgrade over USB does), then writes the
+file to the Cato's drive and checks that the Cato left USB mode to start
+the legacy firmware. MyCato then forgets the Cato, which no longer has the
 Control channel.
 
 ## Before shipping a product
