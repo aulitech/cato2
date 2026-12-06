@@ -112,10 +112,14 @@ static void adv_work_handler(struct k_work *work)
 	int hosts = 0;
 	int err;
 
-	/* Four devices at most: the other connections are MyCato's (control.c). */
+	/*
+	 * Four devices at most: the other connections are MyCato's (control.c).
+	 * None while a device with a stale pairing keeps connecting (stale.c).
+	 */
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
-	if (hosts >= HOSTS_MAX) {
+	if (hosts >= HOSTS_MAX || stale_paused()) {
 		(void)bt_le_adv_stop();
+		blink_advertising(false);
 		return;
 	}
 
@@ -123,6 +127,8 @@ static void adv_work_handler(struct k_work *work)
 	if (err == -EALREADY) {
 		err = bt_le_adv_update_data(ad, n, sd, ARRAY_SIZE(sd));
 	}
+	/* The LED shows the pattern while devices can find the board (blink.c). */
+	blink_advertising(!err || err == -EALREADY);
 	if (err && err != -EALREADY && err != -ENOMEM && err != -ECONNREFUSED) {
 		LOG_ERR("Advertising failed to start (err %d)", err);
 	}
@@ -179,9 +185,19 @@ static void connected(struct bt_conn *conn, uint8_t err)
 		return;
 	}
 
-	LOG_INF("Connected");
+	{
+		char addr[BT_ADDR_LE_STR_LEN];
 
-	/* MyCato's Control identity: never encrypted by Bluetooth, no HID (control.c). */
+		bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+		LOG_INF("Connected: %s%s", addr, control_owns(conn) ? " (Admin Link)" : "");
+	}
+
+	/* A connection to the usual identity ends its advertising; adv_work starts it again. */
+	if (!control_owns(conn)) {
+		blink_advertising(false);
+	}
+
+	/* MyCato's Admin Link: never encrypted by Bluetooth, no HID (control.c). */
 	if (control_owns(conn)) {
 		control_connected(conn);
 		(void)bt_conn_le_phy_update(conn, BT_CONN_LE_PHY_PARAM_2M);
@@ -225,7 +241,7 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 			     enum bt_security_err err)
 {
 	/*
-	 * The Control identity is never paired, nor needs to be (control.c): a
+	 * The Admin Link is never paired, nor needs to be (control.c): a
 	 * computer that tries anyway (Windows does) is refused (bonds.c), and
 	 * its connection, which needs no encryption, goes on.
 	 */
@@ -233,13 +249,16 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 		return;
 	}
 	if (err || level < BT_SECURITY_L2) {
-		LOG_WRN("Link not secured (%s), disconnecting", bt_security_err_to_str(err));
-		bt_conn_disconnect(conn, BT_HCI_ERR_AUTH_FAIL);
+		/* Logged, with which device it is, and dropped (stale.c). */
+		stale_failed(conn, err);
 		return;
 	}
 
 	LOG_INF("Link encrypted");
 	unsecured_remove(conn);
+	stale_secured(conn);
+	/* A device counts as connected once it can be used: its link encrypted. */
+	control_changed(CHANGED_DEVICES);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
@@ -251,6 +270,10 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		control_disconnected(conn);
 	} else {
 		hid_disconnected(conn);
+		/* Only one that was in use: not the stale ones dropped (stale.c). */
+		if (bt_conn_get_security(conn) >= BT_SECURITY_L2) {
+			control_changed(CHANGED_DEVICES);
+		}
 	}
 }
 
@@ -416,6 +439,7 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 		shell_error(sh, "Could not set the name (err %d)", err);
 		return err;
 	}
+	control_changed(CHANGED_NAME);
 
 	/* Takes effect now if advertising; otherwise when advertising next starts. */
 	app_advertising_update();
@@ -770,6 +794,8 @@ int main(void)
 			LOG_INF("New image confirmed");
 		}
 	}
+	/* The old image in the standby slot is no longer needed: cleared for the next upgrade. */
+	standby_erase_soon();
 
 	/* The LED is driven from its own thread, see blink.c. */
 	return 0;

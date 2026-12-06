@@ -7,6 +7,9 @@
 # zephyr.uf2 files are not enough on their own (the application one is
 # unsigned, so MCUboot would refuse to boot it).
 
+# MCUboot's own LED while it swaps images: a module added to its build only.
+set(mcuboot_EXTRA_ZEPHYR_MODULES ${CMAKE_CURRENT_LIST_DIR}/mcuboot_hooks CACHE INTERNAL "")
+
 set(usb_upgrade_hex ${CMAKE_BINARY_DIR}/usb-upgrade.hex)
 set(usb_upgrade_uf2 ${CMAKE_BINARY_DIR}/usb-upgrade.uf2)
 set(usb_upgrade_blank ${CMAKE_BINARY_DIR}/usb-upgrade-blank.hex)

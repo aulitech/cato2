@@ -19,6 +19,9 @@
  * link. After that the links are allowed their latency again.
  */
 
+#include <stdio.h>
+#include <string.h>
+
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/hci.h>
@@ -27,6 +30,7 @@
 #include <zephyr/mgmt/mcumgr/mgmt/mgmt.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/mgmt/mcumgr/mgmt/callbacks.h>
+#include <zephyr/shell/shell.h>
 
 #include <zephyr/sys/byteorder.h>
 
@@ -37,6 +41,8 @@
 LOG_MODULE_REGISTER(link, LOG_LEVEL_INF);
 
 #define LINK_AWAKE_MS 3000
+
+static void stat_command(bool done);
 
 /*
  * Guards the two below. Commands arrive on the MCUmgr thread, the time-out
@@ -123,6 +129,7 @@ static enum mgmt_cb_return on_command(uint32_t event, enum mgmt_cb_return prev_s
 				      int32_t *rc, uint16_t *group, bool *abort_more,
 				      void *data, size_t data_size)
 {
+	stat_command(false);
 	wake();
 	return MGMT_CB_OK;
 }
@@ -133,6 +140,12 @@ static void wake_handler(struct k_work *work)
 }
 
 static K_WORK_DEFINE(wake_work, wake_handler);
+
+bool link_transfer_active(void)
+{
+	/* A plain read: a moment's lag either way does no harm. */
+	return awake;
+}
 
 void link_keep_awake(void)
 {
@@ -150,6 +163,162 @@ static struct mgmt_callback command_callback = {
 	.event_id = MGMT_EVT_OP_CMD_RECV,
 };
 
+/* ----------------------------------------------------------- timing --- */
+/*
+ * Where a transfer's time goes on the board ("link stats"): each MCUmgr
+ * request's radio time (its first piece to its last, over the Admin Link),
+ * how long it then waits for MCUmgr, and how long MCUmgr takes with it
+ * (writing to flash and all). Requests are pipelined, so these overlap: set
+ * against the transfer's whole time, they say which one it is waiting on.
+ * A transfer starts with the first piece after LINK_AWAKE_MS without any.
+ */
+#define STAT_QUEUE 8 /* requests received and not started yet, at most */
+
+static struct k_spinlock stat_lock;
+static struct stat_state {
+	uint32_t requests;
+	uint64_t radio_us, radio_max_us;
+	uint64_t wait_us;
+	uint64_t work_us, work_max_us;
+	int64_t begun, ended;         /* ticks: the first piece, the last command done */
+	int64_t piece_first;          /* ticks: the packet being received began */
+	int64_t done_at[STAT_QUEUE];  /* ticks: packets received, not yet started */
+	uint8_t head, count;
+	int64_t recv_at;              /* ticks: the command under way began */
+} st;
+
+static uint64_t us_since(int64_t from, int64_t to)
+{
+	return to > from ? k_ticks_to_us_floor64(to - from) : 0;
+}
+
+void link_stat_piece(bool first, bool last)
+{
+	int64_t now = k_uptime_ticks();
+	k_spinlock_key_t key = k_spin_lock(&stat_lock);
+
+	if (first) {
+		if (!st.begun || k_ticks_to_ms_floor64(now - MAX(st.ended, st.piece_first)) > LINK_AWAKE_MS) {
+			memset(&st, 0, sizeof(st));
+			st.begun = now;
+		}
+		st.piece_first = now;
+	}
+	if (last && st.piece_first) {
+		uint64_t radio = us_since(st.piece_first, now);
+
+		st.radio_us += radio;
+		st.radio_max_us = MAX(st.radio_max_us, radio);
+		if (st.count < STAT_QUEUE) {
+			st.done_at[(st.head + st.count++) % STAT_QUEUE] = now;
+		}
+	}
+	k_spin_unlock(&stat_lock, key);
+}
+
+static void stat_command(bool done)
+{
+	int64_t now = k_uptime_ticks();
+	k_spinlock_key_t key = k_spin_lock(&stat_lock);
+
+	if (!done) {
+		if (st.count) {
+			st.wait_us += us_since(st.done_at[st.head], now);
+			st.head = (st.head + 1) % STAT_QUEUE;
+			st.count--;
+		}
+		st.recv_at = now;
+	} else if (st.recv_at) {
+		uint64_t work = us_since(st.recv_at, now);
+
+		st.requests++;
+		st.work_us += work;
+		st.work_max_us = MAX(st.work_max_us, work);
+		st.recv_at = 0;
+		st.ended = now;
+	}
+	k_spin_unlock(&stat_lock, key);
+}
+
+static enum mgmt_cb_return on_command_done(uint32_t event, enum mgmt_cb_return prev_status,
+					   int32_t *rc, uint16_t *group, bool *abort_more,
+					   void *data, size_t data_size)
+{
+	stat_command(true);
+	return MGMT_CB_OK;
+}
+
+static struct mgmt_callback done_callback = {
+	.callback = on_command_done,
+	.event_id = MGMT_EVT_OP_CMD_DONE,
+};
+
+static void print_ms(const struct shell *sh, const char *what, uint64_t sum_us, uint64_t max_us,
+		     uint32_t n, uint64_t whole_us)
+{
+	char most[24] = "";
+
+	/* No longest for the queue: the waits overlap. */
+	if (max_us) {
+		snprintf(most, sizeof(most), ", at most %u ms", (unsigned int)(max_us / 1000));
+	}
+	shell_print(sh, "%-6s %6u ms  %3u%%  each %u ms%s", what,
+		    (unsigned int)(sum_us / 1000),
+		    whole_us ? (unsigned int)(sum_us * 100 / whole_us) : 0,
+		    n ? (unsigned int)(sum_us / n / 1000) : 0, most);
+}
+
+static int cmd_link_stats(const struct shell *sh, size_t argc, char **argv)
+{
+	k_spinlock_key_t key = k_spin_lock(&stat_lock);
+	struct stat_state copy = st;
+
+	k_spin_unlock(&stat_lock, key);
+	if (!copy.requests) {
+		shell_print(sh, "No transfer since the board started");
+		return 0;
+	}
+	uint64_t whole = us_since(copy.begun, copy.ended);
+
+	shell_print(sh, "%u requests in %u ms", copy.requests, (unsigned int)(whole / 1000));
+	print_ms(sh, "radio", copy.radio_us, copy.radio_max_us, copy.requests, whole);
+	print_ms(sh, "queued", copy.wait_us, 0, copy.requests, whole);
+	print_ms(sh, "work", copy.work_us, copy.work_max_us, copy.requests, whole);
+	return 0;
+}
+
+/* "link info": every link as the radio has it, the Admin Link's marked. */
+static void print_link(struct bt_conn *conn, void *user_data)
+{
+	const struct shell *sh = user_data;
+	struct bt_conn_info info;
+
+	if (bt_conn_get_info(conn, &info) != 0 || info.state != BT_CONN_STATE_CONNECTED) {
+		return;
+	}
+	shell_print(sh, "link: interval %u.%02u ms, latency %u, %s, MTU %u, packets %u out %u in%s",
+		    info.le.interval_us / 1000, (info.le.interval_us % 1000) / 10,
+		    info.le.latency,
+		    info.le.phy->tx_phy == BT_GAP_LE_PHY_2M ? "2M" : "1M",
+		    bt_gatt_get_mtu(conn),
+		    info.le.data_len->tx_max_len, info.le.data_len->rx_max_len,
+		    control_owns(conn) ? "  (Admin Link)" : "");
+}
+
+static int cmd_link_info(const struct shell *sh, size_t argc, char **argv)
+{
+	bt_conn_foreach(BT_CONN_TYPE_LE, print_link, (void *)sh);
+	return 0;
+}
+
+SHELL_STATIC_SUBCMD_SET_CREATE(link_cmds,
+	SHELL_CMD(info, NULL, "Every Bluetooth link: interval, radio mode, MTU, packet sizes", cmd_link_info),
+	SHELL_CMD(stats, NULL, "Where the last transfer's time went on the board", cmd_link_stats),
+	SHELL_SUBCMD_SET_END
+);
+
+SHELL_CMD_REGISTER(link, &link_cmds, "The Bluetooth links during transfers", NULL);
+
 /* A new link in the same place starts with its latency allowed. */
 static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 {
@@ -165,4 +334,5 @@ BT_CONN_CB_DEFINE(link_callbacks) = {
 void link_init(void)
 {
 	mgmt_callback_register(&command_callback);
+	mgmt_callback_register(&done_callback);
 }

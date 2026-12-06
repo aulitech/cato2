@@ -14,6 +14,7 @@
 // be sent from the row under the remote.
 
 import { parseBonds, ShellError } from "./shell.js";
+import { CHANGED } from "./links.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -159,6 +160,10 @@ export function initTv({ shell, onTv }) {
 	let bonds = [];
 	let held = null; // { target, button, timer }
 	let pollTimer = null;
+	// The board says what changed (firmware 0.9.4): no looking now and then,
+	// but while pairing is open. stale: something changed while out of view.
+	let notices = false;
+	let stale = false;
 	let loading = false;
 
 	for (const [value, label] of USAGES) {
@@ -219,6 +224,7 @@ export function initTv({ shell, onTv }) {
 			return;
 		}
 		loading = true;
+		stale = false;
 		try {
 			const lines = await shell.run("tv", { quiet: true });
 
@@ -237,6 +243,10 @@ export function initTv({ shell, onTv }) {
 			loading = false;
 			update();
 			schedulePoll();
+			// Changed again while this read: once more.
+			if (stale && available && visible() && !held) {
+				queueMicrotask(load);
+			}
 		}
 	}
 
@@ -270,7 +280,7 @@ export function initTv({ shell, onTv }) {
 	function schedulePoll() {
 		clearTimeout(pollTimer);
 		pollTimer = null;
-		if (available && supported) {
+		if (available && supported && (!notices || (status && status.pairingLeft))) {
 			pollTimer = setTimeout(() => {
 				if (visible() && !held) {
 					load();
@@ -401,6 +411,11 @@ export function initTv({ shell, onTv }) {
 			load();
 		}
 	});
+	window.addEventListener("tab-shown", () => {
+		if (stale && available && visible()) {
+			load();
+		}
+	});
 
 	function usageTarget() {
 		// A number ("0x0e9", "233"), a name from the list, or both as the list shows them.
@@ -455,6 +470,21 @@ export function initTv({ shell, onTv }) {
 
 	return {
 		refresh: load,
+		/** Whether the board says what changed, so that the tab need not look. */
+		setNotices(on) {
+			notices = on;
+			schedulePoll();
+		},
+		/** The board says these topics changed (a mask of links.CHANGED). */
+		changed(mask) {
+			if (!(mask & (CHANGED.TV | CHANGED.DEVICES | CHANGED.BONDS))) {
+				return;
+			}
+			stale = true;
+			if (available && visible() && !held && !loading) {
+				load();
+			}
+		},
 		/** Whether the link may be used: connected, and not busy with an upgrade. */
 		setAvailable(connected, busy) {
 			const was = available;

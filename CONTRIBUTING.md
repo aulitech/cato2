@@ -1,0 +1,381 @@
+# Contributing to cato2
+
+How to work on cato2: branches and pull requests on GitHub, versions,
+building the firmware and the web app, the Netlify sites, the secrets, and
+releasing. The [README](README.md) explains in depth how the firmware and
+MyCato work. This guide is about how to change them.
+
+Keep this file up to date. A change to how any of this works updates
+CONTRIBUTING.md in the same pull request.
+
+- [Repository map](#repository-map)
+- [GitHub workflow](#github-workflow)
+- [Versions](#versions)
+- [Firmware: building and flashing](#firmware-building-and-flashing)
+- [Web app: running and changing it](#web-app-running-and-changing-it)
+- [Netlify](#netlify)
+- [Secrets](#secrets)
+- [Continuous integration and the firmware catalog](#continuous-integration-and-the-firmware-catalog)
+- [Releasing to main](#releasing-to-main)
+- [Testing](#testing)
+- [Troubleshooting](#troubleshooting)
+
+## Repository map
+
+| Path | What | Versioned by |
+| --- | --- | --- |
+| `src/`, `dts/`, `sysbuild/`, `prj.conf`, `Kconfig*`, `app.overlay`, `CMakeLists.txt`, `sysbuild.*`, `variants/` | the firmware (Zephyr, nRF Connect SDK) | `VERSION` |
+| `mcuboot_hooks/` | code added to MCUboot's build only (by `sysbuild.cmake`): the LED while it swaps images. Reaches a board only through a USB upgrade | `VERSION` |
+| `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
+| `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | `web/version.js` |
+| `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
+| `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
+| `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`) | not versioned |
+| `brand/` | logos for use outside the site (made by `tools/icons`) | not versioned |
+| `docs/` | design notes (`docs/control-channel.md`) | not versioned |
+
+## GitHub workflow
+
+Repository: <https://github.com/aulitech/cato2> (public).
+
+| Branch | Role |
+| --- | --- |
+| `preview` | **the default branch**. Everything is merged here first. It builds the preview firmware and deploys <https://preview.cng.auli.tech>. |
+| `main` | releases only, by pull request from `preview`. It builds the stable firmware and deploys <https://cng.auli.tech>. |
+| `firmware` | written by CI only: the mirror of the firmware catalog. Never commit to it. |
+| topic branches | one per piece of work, off `preview` |
+
+### Doing a piece of work
+
+1. Start from an up-to-date `preview` and branch off it:
+   ```sh
+   git switch preview && git pull
+   git switch -c <short-topic>
+   ```
+2. Make the change, and in each commit raise the patch number of whichever
+   part it changes (see [Versions](#versions)).
+3. Push the branch and open a pull request **into `preview`**:
+   ```sh
+   git push -u origin <short-topic>
+   gh pr create --base preview
+   ```
+4. Netlify adds a deploy preview link to the pull request (see
+   [Netlify](#netlify)). The firmware is not built until the branch is
+   merged into `preview`. Build it locally to check it (see
+   [Firmware](#firmware-building-and-flashing)).
+5. Merge with a merge commit (`gh pr merge --merge`), then delete the topic
+   branch. Never commit to `preview` or `main` directly.
+
+If two branches both raised the same version, the one merged second takes the
+next number: merge `preview` into it, set the version one higher, and commit.
+
+### Commit messages
+
+The subject names the versions the commit sets, then what changed:
+
+```
+Firmware 0.9.1, web app 0.12.1: <what changed, briefly>
+Web app 0.12.2: <what changed>
+Icons tool: sharp 0.35.5, svgo 3.3.5            (neither version changes)
+```
+
+The body says why. Commits written with Claude Code end with its
+`Co-Authored-By:` line.
+
+### Dependabot
+
+GitHub's security updates open pull requests against the default branch,
+`preview`. Check that they don't change what is built (for the icon tool, run
+`npm run make` and compare the images), then merge them like any other
+change. Open alerts: <https://github.com/aulitech/cato2/security/dependabot>.
+
+## Versions
+
+The firmware and MyCato have separate versions. Each changes only when its
+own files change.
+
+| Part | Version in | Changes with |
+| --- | --- | --- |
+| Firmware | `VERSION` (`VERSION_MINOR`, `PATCHLEVEL`) | anything that goes into the firmware build (see the [map](#repository-map)) |
+| MyCato | `web/version.js` (`self.MYCATO_VERSION`) | anything under `web/` or `netlify/`, and `netlify.toml`: they are deployed together, so a report's MyCato version also names the server code that handled it |
+
+- **Patch**: up by one in every commit that changes that part, in the same
+  commit.
+- **Minor**: up by one, with the patch back to 0, in every release to `main`,
+  for each part that changed since the last release.
+- **Major**: only when a release calls for it.
+- Changes only to documents, `tools/`, `brand/` or the workflows change
+  neither version. A tool's output that lands in `web/` (icons,
+  `recovery.uf2`) does change MyCato's.
+
+MyCato's version also names the installed app's cache (`web/sw.js`). Without
+a bump, browsers that installed the app keep the old files.
+
+## Firmware: building and flashing
+
+### Toolchain
+
+- **nRF Connect SDK v3.4.2** and its toolchain. Install both with
+  [nRF Connect for VS Code](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-VS-Code)
+  (Manage toolchains, then Manage SDKs) or with Nordic's `nrfutil`.
+- On macOS they go under `/opt/nordic/ncs/`. To build from a plain
+  terminal, set up the environment by hand. `<id>` is the toolchain's folder
+  name, so check the folder for it:
+  ```sh
+  T=/opt/nordic/ncs/toolchains/<id>
+  export PATH=$T/bin:$T/opt/zephyr-sdk/arm-zephyr-eabi/bin:$PATH
+  export ZEPHYR_BASE=/opt/nordic/ncs/v3.4.2/zephyr
+  export ZEPHYR_TOOLCHAIN_VARIANT=zephyr ZEPHYR_SDK_INSTALL_DIR=$T/opt/zephyr-sdk
+  ```
+- The same build as CI, with Docker and no install:
+  ```sh
+  mkdir -p ../ncs && docker run --rm -v "$PWD/..:/work" -w /work/ncs \
+    ghcr.io/nrfconnect/sdk-nrf-toolchain:v3.4.2 '
+      west init -m https://github.com/nrfconnect/sdk-nrf --mr v3.4.2 . 2>/dev/null || true
+      west update --narrow -o=--depth=1
+      west build -p -b xiao_ble/nrf52840/sense --sysbuild -d /work/cato2/build /work/cato2'
+  ```
+  This assumes the repository is in a folder named `cato2`.
+
+### Build
+
+```sh
+west build -p -b xiao_ble/nrf52840/sense --sysbuild -- -DEXTRA_CONF_FILE=$PWD/variants/standard.conf
+```
+
+- `-p` starts afresh. Use it when switching variant or signing key. Later
+  builds of the same configuration can be `west build -d build`.
+- Variants: `standard`, `remote` and `core`, each a `variants/<id>.conf`
+  listed in `variants/variants.json`. CI builds every variant for `main`, and
+  only `standard` for `preview`. See the README's
+  [Builds](README.md#builds-variants) to add one.
+- Outputs: `build/usb-upgrade.uf2` (MCUboot and the signed firmware, for USB)
+  and `build/cato.zip` (the Bluetooth upgrade package).
+- Build folders (`build*/`) are ignored by git.
+
+### Signing
+
+MCUboot only starts and accepts firmware signed with the key it was built
+with.
+
+- With the project key at `~/.mcuboot/cato2.pem`, every local build is signed
+  with it, and boards take local and published builds alike.
+- Without it, the build uses MCUboot's public development key. A board
+  flashed with that build's `usb-upgrade.uf2` then refuses published builds
+  over Bluetooth until it is flashed over USB with a published `.uf2` again.
+- See [Secrets](#secrets) for where the key is kept.
+
+### Flash a board
+
+1. Put the board in update mode. Double-tap its reset button, or run
+   `bootloader` on its console while it is plugged into USB.
+2. A drive named `AULI-UPDAT` (a Cato) or `XIAO-SENSE` (a bare XIAO) appears.
+3. Copy `build/usb-upgrade.uf2` onto it. The board installs it and restarts.
+
+MyCato installs only published builds. A local build goes onto the board by
+this copy. The README's [First flash](README.md#first-flash-usb) and
+[Flash layout](README.md#flash-layout) sections say more.
+
+### Console
+
+- **Over USB:** a serial terminal on the board's USB port (for example
+  `screen /dev/cu.usbmodem* 115200`).
+- **Over Bluetooth:** MyCato's Console tab, over the Control channel.
+- `tools/console.py` works only with firmware before the Control channel.
+
+## Web app: running and changing it
+
+MyCato is plain HTML, CSS and JavaScript modules in `web/`, with no build
+step, no bundler and no npm packages. Netlify publishes the folder as it is.
+
+- **Run it locally:**
+  ```sh
+  python3 -m http.server 8137 -d web
+  ```
+  Then open <http://localhost:8137>. Bluetooth and USB drive access need Chrome
+  or Edge. `localhost` counts as a secure origin, so both work.
+- **Service worker:** `web/sw.js` caches the app under its version. While
+  developing, tick DevTools › Application › Service workers › *Update on
+  reload*, or you will see old files.
+- **Server functions** (sign-in, Claude, sending reports) need the site's
+  secrets and OAuth callbacks registered for the site's own host, so they
+  don't run locally. Test them on the preview site once merged. Without them,
+  the Help tab says what's missing and the rest of MyCato works.
+- **Third-party code:** `web/vendor/` (xterm.js, with its licence). Update it
+  by replacing the files.
+- **Files made by tools:** `web/icons/` and `web/favicon.ico` come from
+  `tools/icons` (`npm install && npm run make` there; see the README's
+  [Logo and icons](README.md#logo-and-icons)). `web/recovery.uf2` comes from
+  `tools/recovery` (see its README).
+- **User guide:** `web/guide.md` is the user guide. The Help tab's Claude
+  reads it from the site, so keep it accurate when behaviour changes.
+
+## Netlify
+
+One Netlify site serves MyCato: **auli-ng**, team **AuliTech**
+(<https://app.netlify.com/projects/auli-ng>). It is linked to
+`aulitech/cato2` on GitHub and builds on every push. `netlify.toml` sets
+everything: publish `web/`, functions in `netlify/functions`, `/api/*`
+redirected to them, and headers. There is no build command.
+
+| Deploy context | From | Address | Server functions |
+| --- | --- | --- | --- |
+| Production | `main` | <https://cng.auli.tech> | yes |
+| Branch deploy | `preview` | <https://preview.cng.auli.tech> | yes, with their own sign-in apps |
+| Deploy preview | each pull request | `https://deploy-preview-<n>--auli-ng.netlify.app` | **no**: no secrets are set for this context, so sign-in and reports are off |
+
+### The Netlify CLI
+
+It's optional, but it lets you check deploys from a terminal.
+
+```sh
+npm install --prefix ~/.local/netlify-cli netlify-cli
+alias netlify=~/.local/netlify-cli/node_modules/.bin/netlify
+netlify login     # once, in the browser
+netlify link      # once, in the repository: choose auli-ng
+netlify status
+```
+
+Useful commands (site ID `1937c317-5fac-4d04-999a-4db79f2449b0`):
+
+```sh
+# The latest deploys and their state
+netlify api listSiteDeploys --data '{"site_id":"1937c317-5fac-4d04-999a-4db79f2449b0","per_page":5}'
+# A failed deploy's build log
+netlify logs --deploy-id <deploy id>
+# Build the production branch (main) again
+netlify api createSiteBuild --data '{"site_id":"1937c317-5fac-4d04-999a-4db79f2449b0"}'
+```
+
+The CLI keeps its login token in
+`~/Library/Preferences/netlify/config.json` (macOS), in plain text. Never
+copy it into the repository.
+
+## Secrets
+
+**No secret ever goes into the repository.** That covers keys, tokens,
+client secrets, `.env` files and the Netlify CLI's config. The repository
+is public.
+
+### Where each one lives
+
+| Secret | Kept in | Used by |
+| --- | --- | --- |
+| MCUboot signing key (ECDSA P-256 PEM) | the maintainer's `~/.mcuboot/cato2.pem`, with a backup off the computer; the GitHub Actions secret `MCUBOOT_SIGNING_KEY` (the PEM text) | local builds; `firmware.yml` |
+| `SESSION_SECRET` | Netlify environment variables, one value per context (Production, `branch:preview`) | signs sign-ins and account tokens |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Netlify, per context; each from its own GitHub OAuth App (one for each host) | Sign in with GitHub |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Netlify, per context; one Google OAuth client with both redirect URIs | Sign in with Google |
+| `GITHUB_REPORT_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2-reports` (Contents: read and write) | report files and `contact.json` |
+| `GITHUB_ISSUES_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2` (Issues: read and write only) | report issues |
+| `ANTHROPIC_API_KEY` | Netlify, per context | the Help tab's Claude |
+| `REPORT_REPO`, `REPORT_FILES_REPO` | Netlify, all contexts (not secret: `aulitech/cato2`, `aulitech/cato2-reports`) | where reports go |
+
+The README's [Setting it up](README.md#setting-it-up) has every server
+variable, including the optional `CLAUDE_MODEL` and `ACCOUNT_NOT_BEFORE`, and
+how to register the OAuth apps. Their callback URLs are
+`https://<host>/api/auth-callback` (GitHub) and
+`https://<host>/api/auth-google-callback` (Google).
+
+`aulitech/cato2-reports` must stay **private**. It holds reporters' voices,
+device details and email addresses.
+
+### Setting or changing one
+
+- **Netlify:** use the site's Site configuration › Environment variables,
+  choose the variable, then give a value for each context (Production, and
+  Branch deploys › `preview`). Tick "Contains secret values" and choose
+  the Functions scope. Changes take effect at the next deploy, so start one
+  (Deploys › Trigger deploy) for each branch. From a terminal, without
+  showing the value (copy it to the clipboard first):
+  ```sh
+  netlify env:set GITHUB_REPORT_TOKEN "$(pbpaste)" --context production --scope functions --secret > /dev/null
+  pbcopy < /dev/null   # clear the clipboard
+  ```
+- **GitHub Actions:** to set the signing key,
+  ```sh
+  gh secret set MCUBOOT_SIGNING_KEY < ~/.mcuboot/cato2.pem
+  ```
+  `gh secret list` shows names, never values.
+
+### Rotating
+
+- **Fine-grained GitHub tokens expire.** When reports stop sending, check the
+  token's expiry first. Make a new token with the same repository and
+  permissions, set it in both contexts, and redeploy both sites.
+- **`SESSION_SECRET`:** changing it signs everyone out of that site.
+  `ACCOUNT_NOT_BEFORE` does the same without changing the secret.
+- **OAuth client secrets and `ANTHROPIC_API_KEY`:** make the new one, set it,
+  redeploy, then revoke the old one.
+- **The signing key:** changing it changes MCUboot. Every board must then be
+  flashed once over USB with a new `usb-upgrade.uf2` before it takes
+  Bluetooth upgrades again. If the key is lost, boards can only be upgraded
+  over USB. So keep it backed up, and don't rotate it without a reason (see
+  the README's [Signing key](README.md#signing-key)).
+- **If a secret leaks:** revoke it at its source at once (GitHub, Google,
+  Anthropic, Netlify), then set the new one. Removing it from git history is
+  not enough.
+
+## Continuous integration and the firmware catalog
+
+| Workflow | Runs on | Does |
+| --- | --- | --- |
+| `firmware.yml` | a push to `preview` or `main` that changes firmware files (pushes that change only `web/`, `netlify/`, `tools/`, `brand/`, Markdown or `LICENSE` skip it); or by hand | builds the variants in the SDK's Docker image, signs them with `MCUBOOT_SIGNING_KEY`, publishes a release, then runs the catalog workflow |
+| `catalog.yml` | after each firmware build; when a release is published, edited or deleted; or by hand | copies the releases' files onto the `firmware` branch, where MyCato reads them |
+
+| From | Release | Builds |
+| --- | --- | --- |
+| `main` | `firmware-v<version>`, marked Latest | every variant |
+| `preview` | `firmware-preview`, a prerelease replaced on every push | `standard` only |
+
+- Watch a run with `gh run list --workflow firmware.yml` and
+  `gh run watch <id>`.
+- The releases are the catalog. Deleting a release removes it from MyCato,
+  and editing its notes changes what MyCato shows. Keep the
+  `<!-- cato-catalog … -->` comment in the notes.
+- See the README's
+  [Published builds](README.md#published-builds-the-catalog) for the files
+  and the `firmware` branch layout.
+
+## Releasing to main
+
+1. On a branch off `preview`, raise the **minor** version (patch to 0) of each
+   part that changed since the last release (compare with
+   `git diff --stat origin/main origin/preview`). Merge it into `preview` as
+   usual. This also builds a preview firmware with the new version.
+2. Open the release pull request from `preview` into `main`. Its description
+   becomes the summary of the stable firmware release, so write it for users:
+   ```sh
+   gh pr create --base main --head preview --title "Firmware 0.10.0, web app 0.13.0: <summary>"
+   ```
+3. Wait for its checks, then merge with a merge commit.
+4. Check the release went out:
+   - `gh run list --branch main --workflow firmware.yml`: the build passed,
+     if the firmware changed;
+   - `gh release list`: `Firmware <version>` is marked Latest;
+   - <https://cng.auli.tech/version.js> serves the new web app version. If
+     the production deploy failed, see [Troubleshooting](#troubleshooting).
+
+## Testing
+
+There is no automated test suite in the repository.
+
+- **Firmware:** build every variant you touched, flash a board, and exercise
+  the change on its console. Also check the change from MyCato on the
+  preview site.
+- **MyCato:** test against a board in Chrome or Edge, locally or on the
+  deploy preview. Test sign-in and reports on the preview site.
+- What has and hasn't been tried on hardware is listed at the top of the
+  README. Update that list when you test something new.
+- Update the documents a change affects in the same pull request: the
+  README, `web/guide.md`, `docs/control-channel.md` and this file.
+
+## Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| The production site didn't update after a merge to `main` | Check the deploy state with `netlify api listSiteDeploys` (above) or on the dashboard. A deploy that failed with "Timeout" and no log is Netlify's own; build again with `netlify api createSiteBuild` or the dashboard's Trigger deploy. |
+| A firmware build failed | Open it with `gh run view <id> --log-failed`. If the cause was transient, re-run it with `gh run rerun <id>`. `MCUBOOT_SIGNING_KEY secret is not set` means the Actions secret is missing. |
+| A board refuses a Bluetooth upgrade | Its MCUboot has a different key: flash a published `usb-upgrade.uf2` over USB once. |
+| The board's drive refuses a `.uf2` | The UF2 bootloader takes nothing more until it is reset: press reset once and copy the file again. |
+| MyCato shows old files | The service worker cache: was `web/version.js` raised? In development, use *Update on reload*. |
+| Sign-in or reports say they're not set up | On a deploy preview that's expected. On the real sites, a Netlify variable is missing or has expired for that context. |

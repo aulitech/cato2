@@ -6,12 +6,28 @@
  *
  * While a file transfer is under way the LED shows that instead: see
  * blink_transfer().
+ *
+ * The configured pattern shows only while the usual identity is advertising
+ * (blink_advertising(), from main.c), at half brightness. While it is not
+ * (four devices connected), four blue blinks of rising brightness repeat.
+ * Above both come the blink check (blink_code()), an upgrade being uploaded
+ * over Bluetooth (fast red, from MCUmgr's upload events) and a file
+ * transfer, at full brightness. MCUboot pulses it yellow itself while it
+ * swaps images (mcuboot_hooks/swap_led.c).
+ *
+ * Half brightness is the PWM's (PWM1, which nothing else uses): each LED
+ * low for half of a 1 ms period. The PWM keeps the 16 MHz clock running, so
+ * it runs only while a dimmed step is lit; everything else is plain GPIO.
  */
 
 #include <string.h>
 
+#include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/gpio.h>
+#include <zephyr/mgmt/mcumgr/mgmt/callbacks.h>
+#include <hal/nrf_gpio.h>
+#include <hal/nrf_pwm.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/shell/shell.h>
@@ -39,6 +55,28 @@ LOG_MODULE_REGISTER(blink, LOG_LEVEL_INF);
 #define TRANSFER_STEP_BYTES (3 * 1024)
 #define TRANSFER_QUIET_MS   6000
 
+/* The configured pattern while advertising: half brightness (above). */
+#define DIM_PWM   NRF_PWM1
+#define DIM_TOP   1000 /* 1 MHz / 1000: a 1 ms period, no flicker */
+#define DIM_LEVEL 500  /* lit for half of it */
+
+/*
+ * Not advertising (four devices connected, none more can be): four blue
+ * blinks at a quarter, half, three quarters and full brightness, each
+ * FULL_ON_MS with FULL_OFF_MS between, then FULL_REST_MS dark.
+ */
+static const uint16_t full_levels[] = { DIM_TOP / 4, DIM_TOP / 2, DIM_TOP * 3 / 4, DIM_TOP };
+#define FULL_ON_MS   300
+#define FULL_OFF_MS  100
+#define FULL_REST_MS 500
+
+/*
+ * While an upgrade is uploaded: red, UPGRADE_MS on and UPGRADE_MS off. An
+ * upload that says nothing for UPGRADE_QUIET_MS is taken to be over.
+ */
+#define UPGRADE_MS       100
+#define UPGRADE_QUIET_MS 3000
+
 #define RED   BIT(0)
 #define GREEN BIT(1)
 #define BLUE  BIT(2)
@@ -60,6 +98,9 @@ static char code[PATTERN_MAX_LEN + 1]; /* blink_code(): shown instead, while set
 static uint32_t code_on_ms;
 static uint32_t code_off_ms;
 static uint32_t code_pause_ms;
+static bool advertising; /* the usual identity is (main.c) */
+static bool upgrade_on;
+static int64_t upgrade_seen_ms;
 static bool transfer_on;
 static uint32_t transfer_step;
 static int64_t transfer_seen_ms;
@@ -159,6 +200,92 @@ static int blink_settings_set(const char *name, size_t len, settings_read_cb rea
 
 SETTINGS_STATIC_HANDLER_DEFINE(blink, "blink", NULL, blink_settings_set, NULL, NULL);
 
+/* ---------------------------------------------------- half brightness --- */
+
+#define LED_PIN(alias)                                                                  \
+	NRF_GPIO_PIN_MAP(DT_PROP(DT_GPIO_CTLR(DT_ALIAS(alias), gpios), port),          \
+			 DT_GPIO_PIN(DT_ALIAS(alias), gpios))
+
+/* Indexed as leds[]. */
+static const uint32_t led_pins[] = { LED_PIN(led0), LED_PIN(led1), LED_PIN(led2) };
+
+/*
+ * One value per channel, read by the PWM every period, so a change shows at
+ * once. The LEDs light while their pin is low: with the polarity bit clear
+ * the output is low until the counter reaches the value.
+ */
+static uint16_t dim_values[NRF_PWM_CHANNEL_COUNT];
+static bool dim_running; /* the blink thread's */
+
+static void dim_on(int lit, uint16_t level)
+{
+	ARRAY_FOR_EACH(led_pins, i) {
+		dim_values[i] = (lit & BIT(i)) ? level : 0;
+	}
+	if (dim_running) {
+		return;
+	}
+	uint32_t pins[NRF_PWM_CHANNEL_COUNT] = {
+		led_pins[0], led_pins[1], led_pins[2], NRF_PWM_PIN_NOT_CONNECTED,
+	};
+
+	/* The GPIOs dark beneath: what shows once the PWM lets go. */
+	ARRAY_FOR_EACH(leds, i) {
+		gpio_pin_set_dt(&leds[i], 0);
+	}
+	nrf_pwm_pins_set(DIM_PWM, pins);
+	nrf_pwm_enable(DIM_PWM);
+	nrf_pwm_configure(DIM_PWM, NRF_PWM_CLK_1MHz, NRF_PWM_MODE_UP, DIM_TOP);
+	nrf_pwm_decoder_set(DIM_PWM, NRF_PWM_LOAD_INDIVIDUAL, NRF_PWM_STEP_AUTO);
+	for (uint8_t seq = 0; seq < 2; seq++) {
+		nrf_pwm_seq_ptr_set(DIM_PWM, seq, dim_values);
+		nrf_pwm_seq_cnt_set(DIM_PWM, seq, ARRAY_SIZE(dim_values));
+		nrf_pwm_seq_refresh_set(DIM_PWM, seq, 0);
+		nrf_pwm_seq_end_delay_set(DIM_PWM, seq, 0);
+	}
+	/* Both sequences, then again: until stopped. */
+	nrf_pwm_loop_set(DIM_PWM, 1);
+	nrf_pwm_shorts_set(DIM_PWM, NRF_PWM_SHORT_LOOPSDONE_SEQSTART0_MASK);
+	nrf_pwm_task_trigger(DIM_PWM, NRF_PWM_TASK_SEQSTART0);
+	dim_running = true;
+}
+
+/* force: whatever dim_running says (blink_stop(), the thread stopped anywhere). */
+static void dim_off(bool force)
+{
+	uint32_t none[NRF_PWM_CHANNEL_COUNT] = {
+		NRF_PWM_PIN_NOT_CONNECTED, NRF_PWM_PIN_NOT_CONNECTED,
+		NRF_PWM_PIN_NOT_CONNECTED, NRF_PWM_PIN_NOT_CONNECTED,
+	};
+
+	if (!dim_running && !force) {
+		return;
+	}
+	nrf_pwm_shorts_set(DIM_PWM, 0);
+	nrf_pwm_event_clear(DIM_PWM, NRF_PWM_EVENT_STOPPED);
+	nrf_pwm_task_trigger(DIM_PWM, NRF_PWM_TASK_STOP);
+	/* At the end of the current period: a millisecond at most. */
+	for (int i = 0; i < 20 && !nrf_pwm_event_check(DIM_PWM, NRF_PWM_EVENT_STOPPED); i++) {
+		k_busy_wait(100);
+	}
+	nrf_pwm_disable(DIM_PWM);
+	nrf_pwm_pins_set(DIM_PWM, none);
+	dim_running = false;
+}
+
+/* The LEDs in lit, at level out of DIM_TOP (DIM_TOP: full, by GPIO); all dark for 0. */
+static void show(int lit, uint16_t level)
+{
+	if (lit && level < DIM_TOP) {
+		dim_on(lit, level);
+		return;
+	}
+	dim_off(false);
+	ARRAY_FOR_EACH(leds, i) {
+		gpio_pin_set_dt(&leds[i], (lit & BIT(i)) != 0);
+	}
+}
+
 static void blink_thread(void *p1, void *p2, void *p3)
 {
 	size_t step = 0;
@@ -172,9 +299,14 @@ static void blink_thread(void *p1, void *p2, void *p3)
 	while (1) {
 		int64_t quiet_ms;
 		uint32_t ms;
+		uint16_t level = DIM_TOP;
 		int lit;
 
 		k_mutex_lock(&lock, K_FOREVER);
+		if (upgrade_on && k_uptime_get() - upgrade_seen_ms >= UPGRADE_QUIET_MS) {
+			/* Its end was never reported. */
+			upgrade_on = false;
+		}
 		quiet_ms = k_uptime_get() - transfer_seen_ms;
 		if (transfer_on && quiet_ms >= TRANSFER_QUIET_MS) {
 			/* Its end was never reported. */
@@ -194,23 +326,39 @@ static void blink_thread(void *p1, void *p2, void *p3)
 			}
 			lit = step % 2 ? 0 : step_leds(code[step / 2]);
 			ms = step % 2 == 0 ? code_on_ms : step == 2 * n - 1 ? code_pause_ms : code_off_ms;
+		} else if (upgrade_on) {
+			/* Fast red: on at even steps, off at odd. */
+			lit = step % 2 ? 0 : RED;
+			ms = UPGRADE_MS;
 		} else if (transfer_on) {
 			/* Until the transfer moves on, ends or goes quiet. */
 			lit = step_leds(TRANSFER_PATTERN[transfer_step %
 							 (sizeof(TRANSFER_PATTERN) - 1)]);
 			ms = TRANSFER_QUIET_MS - quiet_ms;
-		} else {
+		} else if (advertising) {
 			if (step >= strlen(pattern)) {
 				step = 0;
 			}
 			lit = step_leds(pattern[step]);
 			ms = rate_ms;
+			level = DIM_LEVEL;
+		} else {
+			/*
+			 * Not advertising, so no device can connect (four are):
+			 * four blue blinks, each brighter, then a rest.
+			 */
+			size_t n = ARRAY_SIZE(full_levels);
+
+			if (step >= 2 * n) {
+				step = 0;
+			}
+			lit = step % 2 ? 0 : BLUE;
+			level = step % 2 ? 0 : full_levels[step / 2];
+			ms = step % 2 == 0 ? FULL_ON_MS : step == 2 * n - 1 ? FULL_REST_MS : FULL_OFF_MS;
 		}
 		k_mutex_unlock(&lock);
 
-		ARRAY_FOR_EACH(leds, i) {
-			gpio_pin_set_dt(&leds[i], (lit & BIT(i)) != 0);
-		}
+		show(lit, level);
 
 		step++;
 		if (k_sem_take(&changed, K_MSEC(ms)) == 0) {
@@ -277,9 +425,62 @@ void blink_transfer_done(void)
 	}
 }
 
+void blink_advertising(bool on)
+{
+	bool was;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	was = advertising;
+	advertising = on;
+	k_mutex_unlock(&lock);
+	if (was != on) {
+		k_sem_give(&changed);
+	}
+}
+
+/* MCUmgr's upload of an image (CONFIG_MCUMGR_GRP_IMG_STATUS_HOOKS). */
+static enum mgmt_cb_return on_upgrade(uint32_t event, enum mgmt_cb_return prev_status,
+				      int32_t *rc, uint16_t *group, bool *abort_more,
+				      void *data, size_t data_size)
+{
+	bool on = event == MGMT_EVT_OP_IMG_MGMT_DFU_STARTED ||
+		  event == MGMT_EVT_OP_IMG_MGMT_DFU_CHUNK ||
+		  event == MGMT_EVT_OP_IMG_MGMT_DFU_CHUNK_WRITE_COMPLETE;
+	bool off = event == MGMT_EVT_OP_IMG_MGMT_DFU_STOPPED ||
+		   event == MGMT_EVT_OP_IMG_MGMT_DFU_PENDING;
+	bool was;
+
+	if (!on && !off) {
+		return MGMT_CB_OK;
+	}
+	k_mutex_lock(&lock, K_FOREVER);
+	was = upgrade_on;
+	upgrade_on = on;
+	upgrade_seen_ms = k_uptime_get();
+	k_mutex_unlock(&lock);
+	if (was != on) {
+		k_sem_give(&changed);
+	}
+	return MGMT_CB_OK;
+}
+
+static struct mgmt_callback upgrade_callback = {
+	.callback = on_upgrade,
+	.event_id = MGMT_EVT_OP_IMG_MGMT_ALL,
+};
+
+static int upgrade_init(void)
+{
+	mgmt_callback_register(&upgrade_callback);
+	return 0;
+}
+
+SYS_INIT(upgrade_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
+
 void blink_stop(void)
 {
 	k_thread_suspend(blink_tid);
+	dim_off(true);
 
 	ARRAY_FOR_EACH(leds, i) {
 		gpio_pin_set_dt(&leds[i], 0);
@@ -309,6 +510,7 @@ static int cmd_blink_rate(const struct shell *sh, size_t argc, char **argv)
 	value = ms;
 	apply_rate(value);
 
+	control_changed(CHANGED_BLINK);
 	err = settings_save_one("blink/rate", &value, sizeof(value));
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);
@@ -329,6 +531,7 @@ static int cmd_blink_pattern(const struct shell *sh, size_t argc, char **argv)
 
 	apply_pattern(argv[1]);
 
+	control_changed(CHANGED_BLINK);
 	err = settings_save_one("blink/pattern", argv[1], strlen(argv[1]));
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);

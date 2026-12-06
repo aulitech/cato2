@@ -99,6 +99,8 @@ function initTabs(layout, persist) {
 		}
 		layout.tab = name;
 		persist();
+		// For the tabs that read again what changed while they were not showing.
+		window.dispatchEvent(new CustomEvent("tab-shown", { detail: name }));
 	}
 
 	// With no board connected the tabs are hidden and none of them is chosen

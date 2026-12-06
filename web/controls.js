@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
 // Control cards: a GUI for the board's shell commands (name, blink, imu,
-// bonds, sleep, bootloader). Each control runs the same command a user would
+// bonds, sleep). Each control runs the same command a user would
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
+import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
+import { CHANGED } from "./links.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -147,27 +148,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			act("device", async () => {
 				await shell.fire("factory_reset confirm");
 				await onFactoryReset();
-			});
-		}
-	});
-
-	$("bootloader").addEventListener("click", async () => {
-		if (await ask("Restart into the USB bootloader?\n\nThe board disconnects and stays " +
-			      "in bootloader mode until firmware is copied to its USB drive or it is " +
-			      "reset.", { action: "Restart" })) {
-			act("device", async () => {
-				// Firmware 0.8.1 and later refuse without USB power; otherwise the
-				// board restarts before its prompt comes back.
-				try {
-					await shell.run("bootloader", { timeout: 3000 });
-				} catch (err) {
-					if (err instanceof ShellError) {
-						throw new Error(/plugged into USB/i.test(err.message)
-							? "The Cato is not plugged into USB: plug it into a computer with a " +
-							  "USB cable first."
-							: err.message);
-					}
-				}
 			});
 		}
 	});
@@ -438,6 +418,53 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 		$("bonds-summary").textContent = `${state.used} of ${state.max} used`;
 	}
+
+	// ------------------------------------------------------ broken links ---
+
+	// "12 s ago", "3 min ago", "2 h ago".
+	function ago(seconds) {
+		return seconds < 90 ? `${seconds} s ago`
+			: seconds < 90 * 60 ? `${Math.round(seconds / 60)} min ago`
+			: `${Math.round(seconds / 3600)} h ago`;
+	}
+
+	// Devices that keep trying to connect with a pairing the board no longer
+	// has: shown only when there are any, and only by firmware that lists them.
+	async function loadBroken() {
+		let broken;
+
+		try {
+			broken = parseBroken(await shell.run("bonds broken", { quiet: true }));
+		} catch (err) {
+			if (err instanceof ShellError) {
+				$("broken").hidden = true; // firmware before 0.9.3
+				return;
+			}
+			throw err;
+		}
+		const list = $("broken-list");
+
+		list.replaceChildren();
+		for (const device of broken) {
+			const row = list.insertRow();
+			const name = document.createElement("div");
+			const address = document.createElement("div");
+
+			name.textContent = device.name || "A device that did not say its name";
+			address.className = "note mono";
+			address.textContent = device.address;
+			row.insertCell().append(name, address);
+			row.insertCell().textContent = `${device.tries} ${device.tries === 1 ? "try" : "tries"}, ` +
+				`last ${ago(device.agoSeconds)}`;
+		}
+		$("broken-summary").textContent = broken.length ? String(broken.length) : "";
+		$("broken").hidden = !broken.length;
+	}
+
+	$("broken-clear").addEventListener("click", () => act("bonds", async () => {
+		await shell.run("bonds broken clear", { quiet: true });
+		await loadBroken();
+	}));
 
 	// ------------------------------------------------------- MyCato keys ---
 
@@ -727,14 +754,73 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		await act("blink", loadBlink);
 		await act("imu", loadImu);
 		await act("bonds", loadBonds);
+		await act("bonds", loadBroken);
 		await act("bonds", loadKeys);
 		await act("hid", loadHid);
 	}
 
 	$("refresh-all").addEventListener("click", refresh);
 
+	// --------------------------------------------- what the board says changed ---
+	//
+	// The board says which topics changed (links.CHANGED, firmware 0.9.4), on
+	// its own and in one small frame at most a second. Each is read again
+	// where it shows: now, if its tab is in view, or else when the tab is next
+	// shown (or the window comes back). One read at a time each, and one more
+	// if the board says so again meanwhile. Quietly: a card's message, such as
+	// the "Saved." of a change made here, stays.
+
+	const readers = [
+		// The name also shows at the top: read wherever the tab is.
+		{ topics: CHANGED.NAME, cards: ["device"], load: loadName, always: true },
+		{ topics: CHANGED.BLINK, cards: ["blink"], load: loadBlink },
+		{ topics: CHANGED.IMU, cards: ["imu"], load: loadImu },
+		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
+		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
+		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
+		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
+	].map((reader) => ({ ...reader, stale: false, running: null, again: false }));
+
+	const inView = (reader) => !document.hidden && (reader.always ||
+		reader.cards.some((card) => Boolean([...cards].find((el) => el.dataset.card === card)?.offsetParent)));
+
+	function reread(reader) {
+		if (!reader.stale || !connected || !inView(reader)) {
+			return;
+		}
+		if (reader.running) {
+			reader.again = true;
+			return;
+		}
+		reader.stale = false;
+		reader.running = reader.load().catch(() => {
+			// Said by the next read, or the next action on the tab.
+		}).finally(() => {
+			reader.running = null;
+			if (reader.again) {
+				reader.again = false;
+				reader.stale = true;
+				reread(reader);
+			}
+		});
+	}
+
+	const rereadAll = () => readers.forEach(reread);
+
+	window.addEventListener("tab-shown", rereadAll);
+	document.addEventListener("visibilitychange", rereadAll);
+
 	return {
 		refresh,
+		/** The board says these topics changed (a mask of links.CHANGED). */
+		changed(mask) {
+			for (const reader of readers) {
+				if (mask & reader.topics) {
+					reader.stale = true;
+					reread(reader);
+				}
+			}
+		},
 		/** Sets the board axis that points at the screen, for the pointer. */
 		async setForward(axis) {
 			try {
@@ -756,6 +842,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			connected = value;
 			setEnabled(value);
 			syncLive();
+			// Changes held back while busy (an upgrade), now read.
+			rereadAll();
 		},
 	};
 }

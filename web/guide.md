@@ -16,7 +16,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
+- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
@@ -28,10 +28,10 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
 2. Press the **Bluetooth** button at the top of the page.
-3. Pick the Cato from the browser's list. The list shows only Catos MyCato can connect to, by the name ending in **CC** (for example **Cato_F9A4 CC**); a Mac may show it without the **CC**.
+3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
 4. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**.
 
-When it is connected, the Cato's name shows at the top, with **Connected** beside it, and the Bluetooth button turns blue: press it again to disconnect.
+When it is connected, the Cato's name shows at the top and the Bluetooth button turns blue: press it again to disconnect.
 
 **How MyCato reaches the Cato.** By Bluetooth, through the Cato's Control channel (firmware 0.7.3 or later): MyCato's own connection, to the Cato's second identity, the one ending in **CC**. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade tab).
 
@@ -63,19 +63,23 @@ The basics of the Cato.
 
 - **Name.** The name the Cato shows to computers, phones and TVs. Type a new one (up to 26 characters) and press **Rename**. Computers remember names, so yours may show the old name for a while.
 - **Restart** restarts the Cato. Nothing is lost.
-- **Restart into USB bootloader** puts the Cato into update mode, for installing firmware with a USB cable (see the Upgrade tab), as a double-tap of its white button does. The Cato must be plugged into a computer with a USB cable.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
 - **Refresh** reads everything again from the Cato.
 
 ## Blink tab
 
-The Cato's coloured light (LED) blinks in a pattern you choose.
+The Cato's coloured light (LED) blinks in a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising). When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
 
 - **Pattern** is a row of colours, shown one after the other. Press the colour buttons to add a step (red, green, blue, yellow, cyan, magenta, white, or off), and **Delete last** to take one away. Up to 32 steps.
 - **Step time** is how long each step lasts, in milliseconds (1000 ms is one second), from 20 to 60000.
 - Press **Apply** to send it to the Cato.
 
-While a file is being sent to or from the Cato, the light shows that instead, and goes back to your pattern afterwards.
+At times the light shows something else instead, at full brightness:
+
+- **Four colours, over and over**: the blink check, when a browser sets up its key with the Cato (see Connecting).
+- **Fast red**: an upgrade is being sent to the Cato over Bluetooth.
+- **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
+- **Other colours, changing**: a file is being sent to or from the Cato (Files tab).
 
 ## IMU tab
 
@@ -96,7 +100,9 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 
 Up to four devices can be connected at the same time, and MyCato beside them.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Control identity, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
+**Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
+
+**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
 
 ## Sleep tab
 
@@ -216,7 +222,7 @@ With Developer mode on, **Revert to the legacy firmware over USB**, at the end o
 
 A role decides how much of MyCato a person gets: which tabs they see, whether each tab can be changed or only looked at, which tabs work with no Cato connected, and whether the console is there. This is useful when setting up a Cato for someone else.
 
-The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. **Full access** is always there.
+The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but Blink, IMU, HID, Mic and Roles, and no console; and **Limited**, only the General, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
 
 Roles are kept in this browser and only shape the page. They do not lock the Cato, and anyone can choose another role in Settings.
 
@@ -231,7 +237,7 @@ The buttons in the console's heading put it on the left, at the bottom or on the
 The menu button at the end of the top row opens:
 
 - **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one), and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
-- **User guide**: this guide.
+- **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
 

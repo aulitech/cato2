@@ -23,6 +23,8 @@ target_sources(app PRIVATE
   src/imu.c
   src/link.c
   src/sleep.c
+  src/stale.c
+  src/standby.c
 )
 
 # Optional parts (Kconfig): left out of builds that do without them.

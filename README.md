@@ -176,6 +176,31 @@ failed (`Restarted after a crash: ...`).
 
 ### Blink
 
+From firmware 0.9.6 the configured pattern shows only while the usual
+identity is advertising (`blink_advertising()`, from `main.c`), at half
+brightness: the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
+runs only while a dimmed step is lit, as it keeps the 16 MHz clock running;
+all else is plain GPIO, at full brightness. Not advertising (four devices
+connected), it blinks blue four times at a quarter, half, three quarters and
+full brightness, 300 ms on and 100 ms off, then rests 500 ms. Above both:
+
+| LED | When |
+| --- | --- |
+| four colours, over and over | the blink check, as a browser sets up its key (above all else) |
+| fast red, 100 ms on, 100 ms off | an image being uploaded over Bluetooth (MCUmgr's upload events, or 3 s without one) |
+| colours changing with the bytes (below) | a file transfer |
+| pulsing yellow | MCUboot swapping images after an upgrade's reset, about 40 s (`mcuboot_hooks/swap_led.c`) |
+
+The yellow pulse is MCUboot's: its `mcuboot_status_change()` hook
+(`CONFIG_MCUBOOT_ACTION_HOOKS`, in `sysbuild/mcuboot.conf`) starts the PWM
+peripheral playing a rise and fall of brightness on the red and green LEDs
+from RAM by itself, as MCUboot has no drivers or threads and is busy with
+flash throughout, and stops it, handing the pins back, before the firmware
+starts. `sysbuild.cmake` adds `mcuboot_hooks/` to MCUboot's build only. As
+MCUboot changes only with a USB upgrade, a board pulses yellow once it has
+had one from firmware 0.9.6 on. During a USB upgrade itself the UF2
+bootloader, which is not ours, drives the LED.
+
 The `blink` command shows or changes how the RGB LED blinks. Changes take
 effect immediately and are kept across resets and OTA upgrades.
 
@@ -331,17 +356,47 @@ Cato_1A2B:~$ bonds
   A device with no name is asked for its own when it connects (its Bluetooth
   Device Name), and the first 14 plain characters of that become its name.
 - `bonds remove <number|all>` – forget one device, or all of them
+- `bonds broken [clear]` – the devices whose pairing with the board is gone,
+  though they still have theirs (below), newest first, with their names,
+  tries and when they last tried; or empty the list. A device leaves the list
+  when it encrypts again or has not tried for 10 minutes, and the list starts
+  afresh at each restart. MyCato's
+  Connections tab shows it as **Broken links** (firmware 0.9.3 and later)
 
 New devices may always pair while a slot is free (firmware 0.8.1 and later:
 the `bonds pairing` switch is gone). The board has no display or buttons, so
 pairing only encrypts the link: it cannot check who is pairing. With all five
 slots in use, remove a bond before pairing another device. Up to four devices can be connected at the same time, and
-MyCato beside them on the Control identity, which needs no bond.
+MyCato beside them on the Admin Link, which needs no bond.
 
 If a bond is removed on one side only, the other side's connection attempts
 fail: remove ("forget") the board on the phone or computer too, then pair
 again. The same applies to a device that was bonded to the board under other
 firmware.
+
+Such a device does not give up: it connects, fails to encrypt with its old
+key, is dropped, and connects again, about twice a second for as long as it
+is in range, which ties up a connection and radio time and slows upgrades and
+file transfers. So each failure is logged with the device's address and its
+own name, read from it before it is dropped (`src/stale.c`, firmware 0.9.3):
+
+```
+<wrn> stale: A device at 4F:21:9C:0A:77:E3 (random) could not encrypt (security error 2): its pairing with this board is gone; forget the board on that device and pair again
+<wrn> stale: The device at 4F:21:9C:0A:77:E3 (random) is "Office Mac"
+```
+
+A device that keeps its name to itself (a Mac does, to a board it cannot
+encrypt with) is named from the bonds removed before: the board remembers the
+address and name of the last ten (`app/removed`, kept across restarts but not
+a factory reset). That names computers, which come back from their fixed
+(public) address; a phone comes back from a private address that changes,
+which only the removed bond's keys could match, so it stays unnamed.
+
+Three failures from one device within ten seconds stop the usual identity
+advertising for 30 s, which ends the loop; each further loop doubles the
+pause, up to 5 minutes, and after a quiet spell as long the pauses start
+short again. Devices already connected, and MyCato's Admin Link, which
+advertises on its own, carry on meanwhile.
 
 ### HID: mouse, keyboard, consumer control and sensors
 
@@ -459,16 +514,19 @@ not depend on which HID reports are enabled. The web app's **Orientation**
 panel uses it to draw the board turning in 3D.
 
 **Control channel.** MyCato reaches the board through a second Bluetooth
-identity of the board's own, advertised as its name followed by " CC", that
-nothing ever pairs (Windows can then never leave Chrome with a stale record of
-it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
+identity of the board's own, the Admin Link, advertised under the board's
+name (followed by " CC" up to firmware 0.9.0), that nothing ever pairs
+(Windows can then never leave Chrome with a stale record of it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
 iOS and Android leave it out, while MyCato's chooser finds it by its service. Two of the six connections are kept for it: the MyCato connected, and a
 second taking over from it. Bluetooth does not encrypt an unpaired link, so
 the channel does: a key set up once per browser (ECDH P-256), confirmed by comparing four colours the LED
 blinks with the same four in MyCato; then every frame of each session
 encrypted and checked (AES-128-GCM). It carries the shell, MCUmgr (upgrades,
-files), the orientation stream, the battery level and 6D position, and the
-microphone. `control` shows the identity and what it is doing; `control keys`
+files), the orientation stream, the battery level and 6D position, the
+microphone, and (firmware 0.9.4) a note of what changed on the board (paired
+devices, devices connecting, broken links, MyCato keys, the name, a tab's
+settings), on which MyCato reads again what it shows: at most one small
+frame a second, none during a transfer, and no polling. `control` shows the identity and what it is doing; `control keys`
 lists the MyCato keys and `control keys remove <n|all>` forgets them. The
 design, and why, is in `docs/control-channel.md`; the firmware in
 `src/control.c`. Computers and phones try to pair with the identity anyway
@@ -690,7 +748,7 @@ no Web Bluetooth.
 
 Open <https://cng.auli.tech>, click the Bluetooth button and pick the board.
 
-It reaches the board one way: the board's Control identity over Bluetooth
+It reaches the board one way: the board's Admin Link over Bluetooth
 (`web/links.js`, firmware 0.7.3 and later), which carries the console and the
 tabs' shell commands, MCUmgr (upgrades, files, the image list), the
 orientation stream, the battery, the 6D position and the microphone.
@@ -700,7 +758,7 @@ in update mode (see [Upgrading over USB](#upgrading-over-usb)). It never
 opens the board's USB console, and never connects to a Bluetooth device that
 does not advertise the Control service.
 
-The **Bluetooth** button (an icon; it reads Connect, Disconnect or Stop reconnecting to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
+The **Bluetooth** button (an icon; it reads Connect, Disconnect, Connecting or "Reconnecting: choose a Cato instead" to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
 service, so it lists only boards MyCato can use. The first time with a board,
 the key is set up with the blink check, and kept in IndexedDB as a key the
 page can use but not read (`web/keystore.js`). After that the board's Control
@@ -709,8 +767,15 @@ it goes. A key is only ever set up when the user pressed Connect. Nothing is
 taken up or let go while an upgrade or file transfer runs, except the Control
 link coming back after an upgrade's reset. Disconnecting forgets the board
 for this purpose, so the page then connects only when Connect is pressed.
+Pressed while it reconnects by itself (pulsing green, after a reload or while
+the board is waited for), the button gives that up at once, closing a
+connection half made, and opens the chooser; the board chosen is connected
+once the attempt given up has closed, so that it cannot cut the new
+connection off. Closing the chooser leaves the page disconnected, and not
+reconnecting. A Connect the user pressed runs to its end, and further
+presses are ignored until it is done.
 
-One MyCato at a time has the Control identity. Another that connects is told
+One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when
 Connect was pressed), takes over: the first is told who took over and does
 not take the board back by itself. The Connections tab lists the board's
@@ -748,8 +813,12 @@ orientation only while the panel is showing.
 (the Roles tab among them) whether it is hidden, read only, or read and
 write, and whether it is active only when a board is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
-deletes roles; the role in use is chosen under Settings, and "Full access" is
-always there. On a read-only tab everything still shows and refreshes, and
+deletes roles; the role in use is chosen under Settings. Three are built in,
+always there and not editable: "Full access"; "Standard" (every tab read and
+write but Blink, IMU, HID, Mic and Roles, which are hidden; Help and Upgrade
+also with no board; no console); and "Limited" (General, TV and Help read
+and write, Help also with no board; every other tab hidden, and no
+console). On a read-only tab everything still shows and refreshes, and
 nothing can be changed. Roles are kept in the browser and shape the page
 only: anyone can choose another role in Settings, a role with the console can
 type any command, and the board itself knows nothing of them.
@@ -771,8 +840,11 @@ HTML, as Google's sign-in asks the home page to link its privacy policy.
 
 The **User guide** is `web/guide.md`: plain English, an overview and a section
 for each tab, for the people who use a Cato rather than for developers. The
-page shows it with a list of its sections, and the Help tab opens it at the
-section Claude points to. Keep it true to the app when the app changes; each
+page shows it with its sections in a drawer on the left (`web/guide.js`),
+searchable, resizable and hidden with a button, its width remembered; on a
+window narrower than 700 px there is no drawer and each section folds
+instead, all folded when the guide opens, one opened scrolled to the top.
+The Help tab opens it at the section Claude points to. Keep it true to the app when the app changes; each
 `##` heading is a section that can be linked to, so keep those short and
 unique.
 
@@ -849,6 +921,49 @@ that, a file went to the board at 14 kB/s and came back at 13 kB/s, and a
 350 kB firmware image, which the board also has to write to its own flash
 between radio events, took 35 seconds.
 
+Those figures need radio packets of 251 bytes, which each link agrees with
+the host as it connects. Firmware up to 0.9.1 left the controller at its
+default, which in nRF Connect SDK 3.4.2 is 27 bytes, and asked for nothing more, so a piece of a transfer took
+ten packets instead of one (the `hid` command's link line read `packets 27
+out 27 in`), and an upgrade on a Mac crawled. Firmware 0.9.2 allows 251
+(`CONFIG_BT_CTLR_DATA_LENGTH_MAX`) and asks every host for it on connecting
+(`CONFIG_BT_AUTO_DATA_LEN_UPDATE`), at the cost of about 14 kB of RAM for
+the larger buffers.
+
+Firmware 0.9.5 took a 400 kB upgrade on a Mac from 94 s to 33 s (4.2 to
+12.1 kB/s), each step measured with `link stats`, which the upgrade's log
+shows (below):
+
+| Change | Upload | Then the time went to |
+| --- | --- | --- |
+| 27-byte radio packets (0.9.1) | 94 s | the radio |
+| a stale pairing gone, 251-byte packets (0.9.2) | 45 s | the radio, 90% |
+| frames of 495 bytes, not 244 (`FRAME_MAX`, the MTU asked for less 3): a Mac hands over about one write per connection event | 46 s | radio 55% and flash 55%, one after the other |
+| flash pages erased in 3 ms pieces between radio events (`CONFIG_SOC_FLASH_NRF_PARTIAL_ERASE`), not 85 ms at once, which kept the radio from receiving the next request meanwhile | 34.5 s | the flash, 98% |
+| the standby slot erased beforehand (`src/standby.c`), so that an upload only writes | 33 s | the radio, 77%: the Mac's pace |
+
+The standby slot is erased by the board itself, a page at a time on a
+thread of the lowest priority, once the running image is confirmed (the old
+one is then no longer needed for a revert), nothing waits in the slot to be
+installed and no transfer is under way; it stops when a transfer starts, and
+for good once an upload has begun, until the board restarts. Uploads no
+longer erase as they go (`CONFIG_IMG_ERASE_PROGRESSIVELY` off): MCUmgr finds
+the slot blank and only writes, or, if it is not (an upgrade within 30 s of a
+restart), erases it all before answering the first request, for which MyCato
+waits up to 90 s.
+
+`link info` shows each link's interval, radio mode, MTU and packet sizes,
+the Admin Link marked; `link stats` where the last transfer's time went on
+the board: the requests' radio time, their wait for MCUmgr, and MCUmgr's
+work with them, flash writes included, each against the whole (they overlap,
+so the shares add up to more than 100%). The upgrade's log shows both, and
+the time and speed of the upload, the restart and the whole.
+
+After the reset, MCUboot swaps the images, about 40 s with no Bluetooth.
+MyCato looks for the board only after 25 s, then until it is back, for up to
+five minutes: attempts made during the swap only hang, and Chrome on a Mac
+did not recover from them.
+
 MyCato installs only published builds (the latest, or one chosen under
 Select different version). For your own build, copy `build/usb-upgrade.uf2` onto the
 board's update drive (see [First flash](#first-flash-usb)). (From firmware 0.7.7, MCUmgr runs only over the Control channel and USB,
@@ -898,9 +1013,9 @@ tab reminds the user to double-tap. Nothing is installed without a press of
 the button. On macOS the system also asks once whether the browser may use
 removable volumes.
 
-This needs Chrome or Edge on a computer. The General
-tab's **Restart into USB bootloader** (the `bootloader` command) does what
-the double-tap does, for a connected board.
+This needs Chrome or Edge on a computer. For a connected board, the
+`bootloader` command in the console does what the double-tap does, and
+**Upgrade over USB** uses it.
 
 ### Upgrading a legacy Cato
 
@@ -1098,8 +1213,10 @@ after it changes, run `npm install` and then `npm run make` in `tools/icons`.
 
 ## Branches and versions
 
-Work is committed to `preview`, the repository's default branch, and reaches
-`main` by pull request. Firmware is built and published from both: from
+Work is done on a branch off `preview`, the repository's default branch, and
+merged into `preview` by pull request; `preview` reaches `main` by pull
+request. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole process: branches,
+versions, builds, Netlify, secrets and releases. Firmware is built and published from both: from
 `main` as the catalog's stable releases, from `preview` as its preview
 release. MyCato is deployed from `main` to cng.auli.tech and from `preview`
 to preview.cng.auli.tech.
@@ -1110,10 +1227,9 @@ when its own files do:
 | | Version in | Changes with |
 | --- | --- | --- |
 | Firmware | `VERSION` | everything that goes into the build (`src`, `dts`, `sysbuild`, `Kconfig`, `variants`, the configuration files) |
-| MyCato | `web/version.js` | the files under `web/` |
+| MyCato | `web/version.js` | the files under `web/` and `netlify/`, and `netlify.toml` (deployed together) |
 
-The patch number goes up with every commit to `preview` that changes that
-part, and the minor number with every pull request to `main` (the major
+The patch number goes up with every commit that changes that part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what
 `firmware.json` and the Upgrade tab report; MyCato's is shown under
 **About** and names the cache of the installed app, so a new version replaces

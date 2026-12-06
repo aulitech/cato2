@@ -41,7 +41,7 @@ connection that drops at once, as the test page does.
 
 - **One-time setup:** the Cato makes a second identity once (`bt_id_create`) and keeps it with its Bluetooth settings. A factory reset makes a new one.
 - **Advertising:** the identity advertises in an advertising set of its own, with the Control service in its scan response. MyCato's chooser filters on that service, so it lists only these identities.
-- **Its name:** it advertises as the Cato's name followed by " CC", for example **Cato_F9A4 CC**. It follows the Cato's name when that changes, cut to fit the advertising packet.
+- **Its name:** it advertises the Cato's own name, for example **Cato_F9A4**. It follows the Cato's name when that changes, cut to fit the advertising packet. (Up to firmware 0.9.0 the name ended in " CC", to tell it apart in the systems' pairing lists; since it is not discoverable it is not shown there.)
 - **Its own connection:** there are five connections in all: four for computers, phones and TVs (one more than now), one kept for MyCato. The usual identity stops advertising once four devices are connected. One MyCato at a time; a second one is refused with a "busy" notice.
 - **Never paired:** pairing on it is refused (as the prototype already does), and its connections are never asked to encrypt.
 - **Power:** fast advertising for 30 s after start-up and after each disconnect, then slow (about 1 s). Connecting then takes up to a second longer. The prototype advertises fast all the time.
@@ -106,7 +106,7 @@ One characteristic in the Control service:
 - MyCato writes to it without waiting for a reply (write without response).
 - The Cato sends with notifications.
 
-Each frame fits in one Bluetooth packet: up to the link's ATT MTU minus 3 (244 bytes on a 247-byte MTU). It is laid out as:
+Each frame is one write or notification: up to the link's ATT MTU minus 3, at most 495 bytes on the 498-byte MTU the Cato asks for (firmware 0.9.5; 244 before). A Mac hands over about one write per connection event, so the larger the frame, the faster a transfer. `link info` shows each link's MTU and radio packet sizes, and `link stats` where the last transfer's time went on the board. It is laid out as:
 
 ```
 0       channel; bit 7 set when the sender has more of the same message
@@ -123,11 +123,33 @@ before the session starts, only `hello` and the key setup travel, unencrypted.
 | 3 orientation | quaternion + 6D, while MyCato asks for it | Cato → MyCato |
 | 4 status | battery %, 6D position; when the session opens and on change | Cato → MyCato |
 | 5 audio | the mic's ADPCM frames, while MyCato asks for them | Cato → MyCato |
+| 6 changed | which topics changed, a 32-bit mask; firmware 0.9.4 (below) | Cato → MyCato |
 | 0x7E notice | opened, busy, refused, pairing off, and so on | Cato → MyCato |
 | 0x7F control | orientation on/off, audio on/off, close | MyCato → Cato |
 
 It is the HID channel's protocol with the polling gone: the Cato sends when it
-has something. MCUmgr flow control is as it is over Bluetooth now. MyCato keeps
+has something.
+
+**What changed (channel 6, firmware 0.9.4).** When something MyCato shows
+changes on the Cato, from wherever (the USB console, another MyCato, a device
+pairing or connecting, a broken link appearing), the module calls
+`control_changed()` with its topic: paired devices, devices connected, broken
+links, MyCato keys, the name, Blink, IMU, HID and pointer, TV, Mic. The frame
+says only which topics changed, never what to: four bytes, one radio packet.
+Changes within 250 ms go as one frame, frames at most one a second, and none
+while an upgrade or file transfer runs (`link_transfer_active()`), so it never
+competes with them; it is also the last thing the sender sends. A device
+counts as connected once its link is encrypted, so a device with a stale
+pairing, failing twice a second, changes nothing but the broken links, once.
+
+MyCato reads again only what is in view, with the command the tab already
+uses (`bonds`, `bonds broken`, `blink`…): at once if its tab shows (the name
+wherever the tab is, as it shows at the top too), else when the tab is next
+shown or the window comes back. One read at a time each, and one more if the
+Cato says so again meanwhile. On 0.9.4 the TV tab stops asking every four
+seconds for the TV coming and going, and asks only while pairing is open.
+Nothing is numbered: frames on a session arrive in order, and a new session
+reads everything anyway. MCUmgr flow control is as it is over Bluetooth now. MyCato keeps
 at most "buffers minus one" requests in flight. The mic needs about 8 kB/s
 (16 kHz, 4:1 ADPCM). Notifications alone carry several times that, but it must
 be measured alongside orientation.
@@ -165,7 +187,7 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 
 - **USB:** first whenever the Cato is plugged in. It is also how a Cato on old firmware gets onto new firmware without the paired way, and, with MCUmgr over Bluetooth gone from the usual identity, the way back for a Cato whose Control channel fails: its UF2 bootloader needs no working firmware.
 - **The usual identity:** the mouse, keyboard, battery level and device information for computers, phones and TVs, and its five bonds.
-- **MyCato's Web Bluetooth code:** its reconnecting and choosers, pointed at the Control identity.
+- **MyCato's Web Bluetooth code:** its reconnecting and choosers, pointed at the Admin Link.
 
 ## The migration
 
@@ -199,7 +221,7 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 
 ## Order of work
 
-1. **Firmware:** the identity ("CC"), five connections, advertising and session security, the shell and SMP channels, key setup with the blink check, key storage, `control keys` in the shell.
+1. **Firmware:** the identity (the Admin Link), five connections, advertising and session security, the shell and SMP channels, key setup with the blink check, key storage, `control keys` in the shell.
 2. **MyCato:** `ControlLink`, key storage and setup with the blink check, wired into `linksChanged()` in place of HID. Then remove HID, the Windows workarounds, and the usual identity's console and MCUmgr services (firmware and web).
 3. Orientation, status and audio over the channel, with adapters for the tabs.
 4. The Connections tab's MyCato keys, and **Forget this Cato** in Settings.
@@ -215,7 +237,7 @@ battery shows only through it.
 What the first releases settled, beyond the design above:
 
 - **Six connections, not five.** Four devices, the MyCato connected, and a
-  second MyCato taking over from it. The Control identity keeps advertising
+  second MyCato taking over from it. The Admin Link keeps advertising
   while one MyCato is connected, so that another can reach it. A second
   connection is told "busy", with the first one's name (from its key's
   label); only if its user agrees does it send "take over" with a key the
@@ -249,29 +271,32 @@ What the first releases settled, beyond the design above:
   board refuses `bootloader` without USB power (`bootloader force` overrides),
   since in update mode with no drive it would sit without Bluetooth until its
   button is pressed; MyCato then asks for the cable and tries again.
-- **Operating systems try to pair with the Control identity.** Windows and
+- **Operating systems try to pair with the Admin Link.** Windows and
   macOS ask to pair a few seconds after connecting, most likely because they
   see the mouse service there: the GATT database is one for both identities,
   and Zephyr checks an attribute's encryption before anything a program could
   use to hide it per connection. The pairing is refused, and since 0.7.6 the
   connection is kept, so it does no harm.
-- **Not discoverable** (firmware 0.8.2). The Control identity's advertising
+- **Not discoverable** (firmware 0.8.2). The Admin Link's advertising
   no longer carries the General discoverable flag, so the systems' own
   pairing lists, which look only for discoverable devices, should leave it
   out and show the usual identity alone; Chrome's chooser finds it by its
   service. To check on each system: the Cato listed once in the system's
   "add a Bluetooth device" list, and still in MyCato's chooser.
-- **The name.** Chrome on a Mac shows a device by the name it reads from the
-  device after connecting, which is the same for both identities: so the
-  Control identity may be listed as plain "Cato_F9A4". MyCato asks a chosen
-  device for the Control service rather than going by its name.
+- **The name.** Since firmware 0.9.1 the Admin Link advertises the Cato's
+  own name, as the usual identity does, without " CC": not being
+  discoverable already keeps it out of the systems' pairing lists, and
+  MyCato's chooser lists only Admin Links. Chrome keeps a device's name by
+  its address, so a computer that saw "Cato_F9A4 CC" before may go on
+  showing it. MyCato asks a chosen device for the Control service rather
+  than going by its name.
 - **The USB console's stalls** were the advertising restart loop of 0.7.3 and
   0.7.4 starving the system work queue, from which the USB console also sends;
   fixed in 0.7.5.
 
 ## Decided
 
-1. **Name:** "Cato_xxxx CC", the Cato's name followed by " CC".
+1. **Name:** the Cato's own name, "Cato_xxxx" (firmware 0.9.1; "Cato_xxxx CC" before).
 2. **Blink check at key setup:** yes: four colours from blue, green, red and yellow, each 1 s on and 400 ms off, a 2 s pause, repeating until the setup ends; confirmed by eye in MyCato.
 3. **MyCato keys per Cato:** 8.
 4. **When the paired way goes from MyCato:** at once (web app 0.11.1), with the USB console: Control is MyCato's only connection, USB only the update drive.

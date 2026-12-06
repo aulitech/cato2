@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// The one way MyCato reaches a Cato: ControlLink, the Cato's Control identity
+// The one way MyCato reaches a Cato: ControlLink, the Cato's Admin Link
 // over Bluetooth (firmware 0.7.3 and later, src/control.c). It carries the
 // shell, MCUmgr (upgrades, files), the orientation stream, the battery, the
 // 6D position and the microphone, with a key of its own and every frame
@@ -10,9 +10,9 @@
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // ------------------------------------------------------- Control channel ---
 //
-// The board's Control identity (src/control.c, docs/control-channel.md): a
-// Bluetooth identity no device pairs, advertised as "<name> CC", so Chrome's
-// record of it never goes stale on Windows. Bluetooth does not encrypt it, so
+// The board's Admin Link (src/control.c, docs/control-channel.md): a
+// Bluetooth identity no device pairs, advertised under the board's name, so
+// Chrome's record of it never goes stale on Windows. Bluetooth does not encrypt it, so
 // the channel does: a key set up once per browser (ECDH P-256, confirmed by
 // the user comparing a blink pattern), and every frame of a session sealed
 // with AES-128-GCM, its nonce a counter each side keeps. Frame: the channel
@@ -21,7 +21,16 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const CC_SERVICE = "7c3b0030-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
 const CC_FRAME = "7c3b0031-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
-const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, NOTICE: 0x7e, CONTROL: 0x7f };
+const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, CHANGED: 6, NOTICE: 0x7e, CONTROL: 0x7f };
+
+/**
+ * What a "changed" frame (firmware 0.9.4) says changed on the board: a mask
+ * of these. It never says what to: MyCato reads again what it shows.
+ */
+export const CHANGED = {
+	BONDS: 1 << 0, DEVICES: 1 << 1, BROKEN: 1 << 2, KEYS: 1 << 3, NAME: 1 << 4,
+	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9,
+};
 const CC_OP = {
 	NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3, ORIENTATION_ON: 4, ORIENTATION_OFF: 5, AUDIO_ON: 6, AUDIO_OFF: 7,
 	TAKEOVER: 8,
@@ -39,7 +48,6 @@ const STATUS_WAIT_MS = 3000;
 const CC_VERSION = 1;
 const CC_TAG = 16;
 const CC_FRAME_DEFAULT = 244;
-const CC_SUFFIX = " CC";
 const CC_CONNECT_MS = 15000;
 const CC_ANSWER_MS = 8000;
 const CC_ENROL_MS = 20000; // the board works out its half of the key
@@ -65,12 +73,13 @@ const concat = (...parts) => {
 	return out;
 };
 
-// The name the identity advertises ends in " CC". A computer that saw it
-// before may still show the name the prototype gave it (" Control"): the
-// browser keeps a device's name by its address.
+// The Admin Link advertises the board's own name. Up to firmware 0.9.0 it
+// ended in " CC", and in the prototype in " Control"; the browser keeps a
+// device's name by its address, so a computer that saw it then may still
+// show it so.
 const CC_NAME = /\s+(CC|Control)$/;
 
-/** The name of the board a Control identity belongs to. */
+/** The name of the board an Admin Link belongs to. */
 export function boardNameOf(device) {
 	return (device.name || "").replace(CC_NAME, "");
 }
@@ -146,7 +155,7 @@ class StandIn extends EventTarget {
 const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
 
 /**
- * MyCato's channel to one board's Control identity. open() connects, and
+ * MyCato's channel to one board's Admin Link. open() connects, and
  * sets up a key first if this browser has none for it: keys is keystore.js,
  * confirm(pattern) asks the user whether the board blinks that pattern
  * (resolving true or false), label names this browser to the board. With
@@ -157,7 +166,7 @@ export class ControlLink {
 	constructor(device, { keys, confirm, label, enrol = true, takeover = null }) {
 		this.mayEnrol = enrol;
 		this.takeover = takeover; // (name) => Promise<boolean>: may this take over from that MyCato?
-		this.takenBy = null; // who took the Control identity from this page
+		this.takenBy = null; // who took the Admin Link from this page
 		this.device = device;
 		this.name = boardNameOf(device);
 		this.keys = keys;
@@ -169,6 +178,8 @@ export class ControlLink {
 		this.frameMax = CC_FRAME_DEFAULT;
 		this.rxChain = Promise.resolve();
 		this.txChain = Promise.resolve();
+		// How long sending takes, frame by frame: sealing, and the browser taking the write.
+		this.txStats = { frames: 0, sealMs: 0, writeMs: 0, writeMaxMs: 0 };
 		this.rxCounter = 0;
 		this.txCounter = 0;
 		this.rxKey = null;
@@ -177,6 +188,7 @@ export class ControlLink {
 		this.onshell = null; // (Uint8Array) => void
 		this.onsmp = null; // (Uint8Array) => void, pieces of MCUmgr packets
 		this.onclose = null; // (reason) => void, when it goes by itself: "gone" or "taken"
+		this.onchanged = null; // (mask of CHANGED) => void, the board saying what changed
 		this.onGattGone = () => this.gone("gone");
 		this.status = null; // [battery %, 6D face, 6D bits], once the board has said
 		this.statusWaiters = [];
@@ -221,7 +233,7 @@ export class ControlLink {
 			try {
 				return await this.connectOnce();
 			} catch (err) {
-				// NotFoundError: no Control service, so not a Control identity.
+				// NotFoundError: no Control service, so not an Admin Link.
 				if (attempt >= 1 || this.closed || err instanceof Refused || err.name === "NotFoundError") {
 					throw err;
 				}
@@ -320,13 +332,22 @@ export class ControlLink {
 		return new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.waiter = null;
+				this.abortWait = null;
 				reject(new Error("The Cato did not answer"));
 			}, ms);
 
 			this.waiter = (payload) => {
 				clearTimeout(timer);
 				this.waiter = null;
+				this.abortWait = null;
 				resolve(payload);
+			};
+			// Closed meanwhile: given up at once, not when the time runs out.
+			this.abortWait = () => {
+				clearTimeout(timer);
+				this.waiter = null;
+				this.abortWait = null;
+				reject(new Error("Closed"));
 			};
 		});
 	}
@@ -426,6 +447,13 @@ export class ControlLink {
 		} else if (channel === CC.ORIENTATION && plain.length >= 8) {
 			// The quaternion as the characteristic had it; the 6D position after.
 			this.orientation.push(view(plain.subarray(0, 8)));
+		} else if (channel === CC.CHANGED && plain.length >= 4) {
+			// What the page does about it is no reason to end the session.
+			try {
+				this.onchanged?.(new DataView(plain.buffer, plain.byteOffset, 4).getUint32(0, true));
+			} catch (err) {
+				console.warn("What changed:", err);
+			}
 		} else if (channel === CC.STATUS && plain.length >= 3) {
 			this.onStatus(plain);
 		} else if (channel === CC.AUDIO) {
@@ -489,9 +517,11 @@ export class ControlLink {
 				}
 				const head = Uint8Array.of(channel | (i < pieces.length - 1 ? 0x80 : 0));
 				const counter = this.txCounter++;
+				const sealStarted = performance.now();
 				const sealed = new Uint8Array(await subtle().encrypt({
 					name: "AES-GCM", iv: nonce(TO_BOARD, counter), additionalData: head, tagLength: 128,
 				}, this.txKey, pieces[i]));
+				const writeStarted = performance.now();
 
 				// A write that fails is never sealed again with the same counter:
 				// the session ends instead.
@@ -501,6 +531,13 @@ export class ControlLink {
 					this.gone("gone");
 					throw err;
 				}
+				const stats = this.txStats;
+				const wrote = performance.now() - writeStarted;
+
+				stats.frames++;
+				stats.sealMs += writeStarted - sealStarted;
+				stats.writeMs += wrote;
+				stats.writeMaxMs = Math.max(stats.writeMaxMs, wrote);
 			}
 		});
 
@@ -533,6 +570,7 @@ export class ControlLink {
 		}
 		this.closed = true;
 		this.waiter = null;
+		this.abortWait?.();
 		this.openGate?.();
 		this.device.removeEventListener("gattserverdisconnected", this.onGattGone);
 		if (this.char) {

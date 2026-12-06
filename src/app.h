@@ -5,6 +5,7 @@
 #ifndef APP_H_
 #define APP_H_
 
+#include <zephyr/bluetooth/conn.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -46,6 +47,27 @@ void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
 void control_status_changed(void);
 bool control_audio(const uint8_t *frame, size_t len);
 
+/*
+ * control.c: something MyCato shows changed on the board, from anywhere (the
+ * USB console, another MyCato, a device pairing). The open session's MyCato is
+ * told which topics changed, never what to: one small frame for all changes
+ * made within CHANGED_SETTLE_MS, at most one a second, and none while a
+ * transfer is under way; it reads again what it is showing. Any context.
+ */
+enum changed_topic {
+	CHANGED_BONDS = BIT(0),   /* paired devices: added, removed, renamed */
+	CHANGED_DEVICES = BIT(1), /* a device connected or disconnected */
+	CHANGED_BROKEN = BIT(2),  /* the broken links (stale.c) */
+	CHANGED_KEYS = BIT(3),    /* the MyCato keys */
+	CHANGED_NAME = BIT(4),    /* the board's name */
+	CHANGED_BLINK = BIT(5),
+	CHANGED_IMU = BIT(6),
+	CHANGED_HID = BIT(7),     /* HID and the pointer, per device */
+	CHANGED_TV = BIT(8),
+	CHANGED_MIC = BIT(9),
+};
+void control_changed(uint32_t topics);
+
 /* mic.c: MyCato wants the microphone's audio, or no longer does. */
 #if defined(CONFIG_APP_MIC)
 void mic_set_wanted(bool on);
@@ -64,6 +86,8 @@ int battery_init(void);
 
 /* blink.c: turn the LED off and stop blinking, ahead of power-off. */
 void blink_stop(void);
+/* blink.c: whether the usual identity is advertising (main.c): the pattern shows meanwhile. */
+void blink_advertising(bool on);
 
 /*
  * blink.c: a file transfer is under way and has got to this many bytes. Until
@@ -165,6 +189,12 @@ int files_write(const char *name, const void *data, size_t len);
  */
 void link_init(void);
 void link_keep_awake(void);
+/* link.c: an upgrade or file transfer is under way (MCUmgr in use, as above). */
+bool link_transfer_active(void);
+/* standby.c: the running image is confirmed: the standby slot may be erased, when idle. */
+void standby_erase_soon(void);
+/* link.c: a piece of an MCUmgr packet came in (control.c), for "link stats". */
+void link_stat_piece(bool first, bool last);
 
 /*
  * mic.c: switch the microphone and its power off for good, ahead of
@@ -205,6 +235,25 @@ static inline bool tv_pairing_open(void) { return false; }
 
 /* main.c: advertise again with what is to be advertised now. Any context. */
 void app_advertising_update(void);
+
+/*
+ * stale.c: a device failed to encrypt (its pairing is gone here): logged with
+ * its address and name, and dropped. stale_paused(): whether the usual
+ * identity holds off advertising, as one keeps connecting.
+ */
+void stale_failed(struct bt_conn *conn, enum bt_security_err err);
+bool stale_paused(void);
+/*
+ * stale.c: a bond is being removed: its address and name (or NULL) are kept,
+ * the last ten, to name the device should it keep trying to connect.
+ */
+void stale_remember(const bt_addr_le_t *addr, const char *name);
+/* stale.c: a device encrypted after all, so it is no longer listed as broken. */
+void stale_secured(struct bt_conn *conn);
+/* stale.c: "bonds broken" (bonds.c): the devices that failed, and forgetting them. */
+struct shell;
+void stale_print(const struct shell *sh);
+void stale_clear(void);
 
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);

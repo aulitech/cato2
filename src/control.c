@@ -3,11 +3,12 @@
  *
  * The Control channel: MyCato's own way to the board (docs/control-channel.md).
  *
- * The board has a second Bluetooth identity, advertised as its name followed
- * by " CC", that no device ever pairs, and not discoverable, so that the
- * systems' pairing lists leave it out. Windows therefore never pairs it, and
- * Chrome's record of it never goes stale, as it does for the usual identity
- * once Windows pairs that. One connection of the five is kept for it.
+ * The board has a second Bluetooth identity, the Admin Link, advertised
+ * under the board's own name, that no device ever pairs, and not
+ * discoverable, so that the systems' pairing lists leave it out (up to
+ * firmware 0.9.0 its name ended in " CC", to tell it apart there). Windows
+ * therefore never pairs it, and Chrome's record of it never goes stale, as
+ * it does for the usual identity once Windows pairs that. One connection of the five is kept for it.
  *
  * Bluetooth does not encrypt an identity that is never paired, so the channel
  * does its own security:
@@ -79,7 +80,15 @@ LOG_MODULE_REGISTER(control, LOG_LEVEL_INF);
 #define PUB_LEN       65 /* an uncompressed P-256 point */
 #define LABEL_MAX     40
 #define KEYS_MAX      8
-#define FRAME_MAX     244 /* on a 247-byte ATT MTU */
+/*
+ * The largest frame: as much as one write or notification carries on the
+ * MTU asked for (CONFIG_BT_L2CAP_TX_MTU), so that each carries as much as it
+ * can. A Mac hands over about one write per connection event, so the frame
+ * is what a transfer gets through per event (firmware up to 0.9.4: 244).
+ * A link with a smaller MTU gets frames to fit it (payload_max, hello).
+ */
+#define FRAME_MAX     (CONFIG_BT_L2CAP_TX_MTU - 3)
+BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at least");
 #define MTU_MIN       (PUB_LEN + KEY_ID_LEN + 2 + 3) /* the largest notice in the clear */
 /* The blink check: each colour on, then off, and a pause after the last. */
 #define CHECK_ON_MS    1000
@@ -97,6 +106,7 @@ enum channel {
 	CH_ORIENTATION = 3, /* the quaternion (8 bytes, as hid.c has it), then the 6D position (2) */
 	CH_STATUS = 4,      /* the battery level in percent, then the 6D position (2) */
 	CH_AUDIO = 5,       /* the microphone's frames (mic.c), in pieces while bit 7 is set */
+	CH_CHANGED = 6,     /* what changed, a mask of enum changed_topic (4, LE) */
 	CH_NOTICE = 0x7E,
 	CH_CONTROL = 0x7F,
 };
@@ -181,6 +191,7 @@ static int key_save(int slot)
 	char name[16];
 
 	snprintf(name, sizeof(name), "app/cc/%d", slot);
+	control_changed(CHANGED_KEYS);
 	return key_used[slot] ? settings_save_one(name, &keys[slot], sizeof(keys[slot]))
 			      : settings_delete(name);
 }
@@ -322,13 +333,15 @@ static struct {
 	bool orientation;
 	bool audio;
 	bool status;              /* the status is to be sent */
+	uint32_t changed;         /* topics changed, held back for now (control_changed()) */
+	uint32_t changed_out;     /* topics changed, to be sent */
 	uint8_t orient[10];       /* the latest orientation, and whether it is new */
 	bool orient_fresh;
 	char label[LABEL_MAX + 1]; /* the connected MyCato's, from its key */
 
 	/*
 	 * A second MyCato, connected while the first is (lock): told it is busy,
-	 * and, if it asks, given the Control identity when the first has gone.
+	 * and, if it asks, given the Admin Link when the first has gone.
 	 */
 	struct bt_conn *next;
 	uint8_t next_notice[1 + LABEL_MAX];
@@ -641,6 +654,9 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		cc.orientation = false;
 		cc.audio = false;
 		cc.status = true; /* the battery and 6D position, first thing */
+		/* MyCato reads everything as a session opens. */
+		cc.changed = 0;
+		cc.changed_out = 0;
 		strcpy(cc.label, label);
 		k_spin_unlock(&lock, key);
 		smp_reassembly_drop(&transport);
@@ -680,8 +696,11 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 
 static void on_smp_piece(const uint8_t *data, uint16_t len)
 {
+	/* For "link stats": a packet's first piece, and its last. */
+	bool first = smp_reassembly_expected(&transport) < 0;
 	int ret = smp_reassembly_collect(&transport, data, len);
 
+	link_stat_piece(first, ret == 0);
 	if (ret == 0) {
 		smp_reassembly_complete(&transport, false);
 	} else if (ret < 0 && ret != -ENOMEM) {
@@ -693,7 +712,8 @@ static void on_smp_piece(const uint8_t *data, uint16_t len)
 /* With rx_lock held: a frame of the open session. */
 static void on_sealed(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 {
-	uint8_t plain[FRAME_MAX];
+	/* Not on the Bluetooth thread's small stack: rx_lock keeps it to one frame at a time. */
+	static uint8_t plain[FRAME_MAX];
 	uint8_t nonce[12];
 	size_t plain_len;
 	uint8_t channel = frame[0] & ~MORE;
@@ -767,7 +787,7 @@ static void on_sealed(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
  * A second MyCato may connect while one is connected. Its hello is answered
  * "busy", with the first one's name; if it then asks to take over (its user
  * said so), with a key the board knows, the first is told who took it and
- * disconnected, and the second gets the Control identity: "ready".
+ * disconnected, and the second gets the Admin Link: "ready".
  */
 static void evict(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(evict_work, evict);
@@ -844,7 +864,7 @@ static void on_next(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		k_spin_unlock(&lock, key);
 		wake_tx();
 		k_work_reschedule(&evict_work, K_MSEC(EVICT_MS));
-		LOG_INF("\"%s\" is taking over the Control identity", label);
+		LOG_INF("\"%s\" is taking over the Admin Link", label);
 		return;
 	}
 	/* A hello, or a takeover with a key the board does not know: busy. */
@@ -987,13 +1007,20 @@ static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear,
 		memcpy(out, cc.orient, sizeof(cc.orient));
 		return sizeof(cc.orient);
 	}
+	if (cc.changed_out) {
+		*channel = CH_CHANGED;
+		sys_put_le32(cc.changed_out, out);
+		cc.changed_out = 0;
+		return sizeof(uint32_t);
+	}
 	return 0;
 }
 
 static void control_thread(void *p1, void *p2, void *p3)
 {
-	uint8_t plain[FRAME_MAX];
-	uint8_t frame[FRAME_MAX];
+	/* This thread's alone. */
+	static uint8_t plain[FRAME_MAX];
+	static uint8_t frame[FRAME_MAX];
 
 	while (1) {
 		struct bt_conn *conn = NULL;
@@ -1246,7 +1273,7 @@ static int adv_restart(bool fast)
 		BT_LE_ADV_OPT_CONN,
 		fast ? BT_GAP_ADV_FAST_INT_MIN_2 : ADV_SLOW_INT,
 		fast ? BT_GAP_ADV_FAST_INT_MAX_2 : ADV_SLOW_INT + 160, NULL);
-	char name[CONFIG_BT_DEVICE_NAME_MAX + sizeof(" CC")];
+	char name[CONFIG_BT_DEVICE_NAME_MAX + 1];
 	size_t len;
 	struct bt_data ad[2];
 	const struct bt_data sd[] = {
@@ -1271,7 +1298,7 @@ static int adv_restart(bool fast)
 		return 0;
 	}
 	param.id = id;
-	snprintf(name, sizeof(name), "%s CC", bt_get_name());
+	snprintf(name, sizeof(name), "%s", bt_get_name());
 	/* What fits beside the flags in a legacy advertising packet. */
 	len = MIN(strlen(name), BT_GAP_ADV_MAX_ADV_DATA_LEN - 3 - 2);
 	ad[0] = (struct bt_data)BT_DATA(BT_DATA_FLAGS, ad_flags, sizeof(ad_flags));
@@ -1363,7 +1390,7 @@ void control_connected(struct bt_conn *conn)
 		adv_state = "stopped: two MyCatos connected";
 		k_spin_unlock(&lock, key);
 		k_work_reschedule(&next_work, K_MSEC(NEXT_MS));
-		LOG_INF("A second MyCato connected to the Control identity");
+		LOG_INF("A second MyCato connected to the Admin Link");
 		return;
 	}
 	cc.conn = bt_conn_ref(conn);
@@ -1376,7 +1403,7 @@ void control_connected(struct bt_conn *conn)
 	for (int i = 0; i < 4; i++) {
 		k_sem_give(&tx_credits);
 	}
-	LOG_INF("MyCato connected to the Control identity");
+	LOG_INF("MyCato connected to the Admin Link");
 	/* On advertising, for a second MyCato to take over. */
 	control_advertise();
 }
@@ -1424,13 +1451,15 @@ void control_disconnected(struct bt_conn *conn)
 		cc.orientation = false;
 		cc.audio = false;
 		cc.status = false;
+		cc.changed = 0;
+		cc.changed_out = 0;
 		cc.label[0] = '\0';
 		enrol.asked = false;
 		evicted = cc.evicting;
 		cc.evicting = NULL;
 		flush_locked();
 		if (cc.next) {
-			/* The second MyCato takes the Control identity. */
+			/* The second MyCato takes the Admin Link. */
 			const uint8_t ready[] = { NOTICE_READY };
 			uint16_t mtu = bt_gatt_get_mtu(cc.next);
 
@@ -1452,7 +1481,7 @@ void control_disconnected(struct bt_conn *conn)
 		session_keys_destroy();
 		pending_drop();
 		mic_set_wanted(false);
-		LOG_INF("MyCato disconnected from the Control identity%s",
+		LOG_INF("MyCato disconnected from the Admin Link%s",
 			promoted ? ": the second takes over" : "");
 		if (promoted) {
 			wake_tx();
@@ -1485,6 +1514,57 @@ void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2])
 	k_spin_unlock(&lock, key);
 	if (wanted) {
 		wake_tx();
+	}
+}
+
+/* ----------------------------------------------------- what changed --- */
+
+#define CHANGED_SETTLE_MS 250  /* a burst of changes goes as one */
+#define CHANGED_GAP_MS    1000 /* at most one frame a second */
+#define CHANGED_BUSY_MS   1000 /* looked at again this often while a transfer runs */
+
+static int64_t changed_sent_ms; /* lock */
+
+static void changed_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(changed_work, changed_handler);
+
+/* Releases what changed to the sender: not in the middle of a transfer. */
+static void changed_handler(struct k_work *work)
+{
+	k_spinlock_key_t key;
+	bool send;
+
+	if (link_transfer_active()) {
+		k_work_schedule(&changed_work, K_MSEC(CHANGED_BUSY_MS));
+		return;
+	}
+	key = k_spin_lock(&lock);
+	send = cc.state == ST_OPEN && cc.changed;
+	if (send) {
+		cc.changed_out |= cc.changed;
+		changed_sent_ms = k_uptime_get();
+	}
+	cc.changed = 0;
+	k_spin_unlock(&lock, key);
+	if (send) {
+		wake_tx();
+	}
+}
+
+void control_changed(uint32_t topics)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+	bool open = cc.state == ST_OPEN;
+	int64_t wait = 0;
+
+	if (open) {
+		cc.changed |= topics;
+		wait = MAX(CHANGED_SETTLE_MS, changed_sent_ms + CHANGED_GAP_MS - k_uptime_get());
+	}
+	k_spin_unlock(&lock, key);
+	if (open) {
+		/* Already scheduled: that time stands, and takes these along. */
+		k_work_schedule(&changed_work, K_MSEC(wait));
 	}
 }
 
@@ -1547,7 +1627,7 @@ int control_init(void)
 	if (count < 2) {
 		err = bt_id_create(NULL, NULL);
 		if (err < 0) {
-			LOG_ERR("Control identity not made (err %d)", err);
+			LOG_ERR("Admin Link not made (err %d)", err);
 			return err;
 		}
 		id = err;
@@ -1565,7 +1645,7 @@ int control_init(void)
 		return err;
 	}
 	bt_addr_le_to_str(&addrs[id], addr, sizeof(addr));
-	LOG_INF("Control identity %d at %s, %d of %d MyCato keys", id, addr, keys_count(),
+	LOG_INF("Admin Link %d at %s, %d of %d MyCato keys", id, addr, keys_count(),
 		KEYS_MAX);
 	control_advertise();
 	return shell_init(&shell_cc, NULL, flags, true, LOG_LEVEL_INF);
@@ -1592,7 +1672,7 @@ static int cmd_control(const struct shell *sh, size_t argc, char **argv)
 	strcpy(label, cc.label);
 	next = cc.next != NULL;
 	k_spin_unlock(&lock, key);
-	shell_print(sh, "identity %s \"%s CC\"", addr, bt_get_name());
+	shell_print(sh, "identity %s \"%s\"", addr, bt_get_name());
 	shell_print(sh, "%s", adv_state);
 	if (label[0]) {
 		shell_print(sh, "connected: \"%s\"%s", label, next ? ", and a second MyCato" : "");

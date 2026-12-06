@@ -7,7 +7,7 @@
  * has to pair (bond) with the board before it can use them. Up to
  * CONFIG_BT_MAX_PAIRED bonds are kept across resets. New pairings are always
  * accepted while there is a free slot; four devices at most are connected at
- * once (main.c), besides MyCato on the Control identity.
+ * once (main.c), besides MyCato on the Admin Link.
  *
  * The board has no display or buttons, so pairing is "Just Works": the link is
  * encrypted, but nothing proves who is pairing.
@@ -68,6 +68,7 @@ static int bond_name_store(const struct bond_name *entry)
 	char key[sizeof("app/bond/") + 3];
 
 	snprintf(key, sizeof(key), "app/bond/%u", (unsigned int)(entry - bond_names) & 0xff);
+	control_changed(CHANGED_BONDS);
 
 	return entry->name[0] != '\0' ? settings_save_one(key, entry, sizeof(*entry))
 				      : settings_delete(key);
@@ -101,10 +102,16 @@ static int bond_name_set(const bt_addr_le_t *addr, const char *name)
 	return bond_name_store(entry);
 }
 
-/* A removed bond takes its name with it. */
+/*
+ * A removed bond takes its name with it, but the board remembers it for a
+ * while: a device that still has its side of the bond keeps trying to
+ * connect, and is then named on the broken links (stale.c).
+ */
 static void bond_deleted(uint8_t id, const bt_addr_le_t *peer)
 {
+	stale_remember(peer, bonds_name(peer));
 	(void)bond_name_set(peer, "");
+	control_changed(CHANGED_BONDS);
 }
 
 static void count_bond(const struct bt_bond_info *info, void *user_data)
@@ -232,9 +239,9 @@ BT_CONN_CB_DEFINE(bond_conn_callbacks) = {
 static enum bt_security_err pairing_accept(struct bt_conn *conn,
 					   const struct bt_conn_pairing_feat *const feat)
 {
-	/* The Control identity is never paired (control.c). */
+	/* The Admin Link is never paired (control.c). */
 	if (control_owns(conn)) {
-		LOG_INF("Pairing refused: the Control identity is never paired");
+		LOG_INF("Pairing refused: the Admin Link is never paired");
 		return BT_SECURITY_ERR_PAIR_NOT_ALLOWED;
 	}
 	if (bond_count() >= CONFIG_BT_MAX_PAIRED) {
@@ -251,6 +258,7 @@ static void pairing_complete(struct bt_conn *conn, bool bonded)
 
 	bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 	LOG_INF("Paired with %s (%d of %d bonds)", addr, bond_count(), CONFIG_BT_MAX_PAIRED);
+	control_changed(CHANGED_BONDS);
 
 	/* The bond exists only now, after the link was encrypted. */
 	if (bonded) {
@@ -462,7 +470,26 @@ static int cmd_bonds_name(const struct shell *sh, size_t argc, char **argv)
 	return err;
 }
 
+/* Devices whose pairing with this board is gone, but not theirs (stale.c). */
+static int cmd_bonds_broken(const struct shell *sh, size_t argc, char **argv)
+{
+	if (argc > 1) {
+		if (strcmp(argv[1], "clear") != 0) {
+			shell_error(sh, "Use clear, or nothing");
+			return -EINVAL;
+		}
+		stale_clear();
+		shell_print(sh, "Broken links list cleared");
+		return 0;
+	}
+	stale_print(sh);
+	return 0;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(bonds_cmds,
+	SHELL_CMD_ARG(broken, NULL, "[clear]  Devices whose pairing with this board is gone, "
+		      "which keep trying to connect: forget the board on each",
+		      cmd_bonds_broken, 1, 1),
 	SHELL_CMD_ARG(name, NULL, "<number> [name]  Name a bonded device, or take its name away",
 		      cmd_bonds_name, 2, SHELL_OPT_ARG_CHECK_SKIP),
 	SHELL_CMD_ARG(remove, NULL, "<number|all>  Forget a bonded device, or all of them",
