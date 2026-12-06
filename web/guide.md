@@ -135,6 +135,22 @@ With the Mouse report on (on the HID tab), turning the Cato moves the mouse poin
 
 If the pointer creeps by itself, let the Cato rest still for a second or two: it then corrects itself.
 
+## Tapper tab
+
+Tap the Cato one to four times to make it click, press a key or control media, for each paired device as you choose.
+
+- **Longest wait between taps**: how long the Cato waits for another tap before it counts them, in milliseconds (100 to 1500). Shorter is quicker to act; longer is easier to tap.
+- **How hard a tap must be**: 1 is the lightest touch, 31 the hardest knock.
+- Each paired device has its own settings. Tick **Taps act for this device**, then for **1 tap**, **2 taps**, **3 taps** and **4 taps** choose:
+  - **Left button** or **Right button**: **Click**, **Double-click**, or **Hold until still**, which holds the button down while you move the pointer with the Cato (to drag), and lets go once the pointer has been still for a second.
+  - **Middle button**: **Click**, **Double-click**, or **Wheel until still**: moving the Cato up and down scrolls, until it has been still for a second.
+  - **Keys**: select the box, then press the keys together, as you would to use them, for example Control, Shift and T: they show as keycaps. Up to six keys and any modifiers, left and right ones told apart. Some combinations the computer keeps for itself (such as Command-Tab) cannot be taken this way.
+  - **Media control**: play/pause, volume, next track and more.
+  - **Sleep**: the Cato goes to sleep a second later, **Until moved** or **Until the reset button**.
+- While this tab shows, the Cato listens for taps, and the heading shows the last ones: how many, and the direction of each, such as **−Z** (a knock on the top) or **+X**. Use it to find a tap that counts reliably.
+
+The Cato listens for taps only while a device with Taps on is connected, or while this tab shows: listening runs its motion sensor faster, which uses a little more battery.
+
 ## Files tab
 
 The Cato has 2 MB of storage of its own. This tab shows the files on it.

@@ -65,8 +65,10 @@ enum changed_topic {
 	CHANGED_HID = BIT(7),     /* HID and the pointer, per device */
 	CHANGED_TV = BIT(8),
 	CHANGED_MIC = BIT(9),
+	CHANGED_TAP = BIT(10),
 };
 void control_changed(uint32_t topics);
+/* (CHANGED_TAP: a tap gesture detected, or the Tapper settings changed.) */
 
 /* mic.c: MyCato wants the microphone's audio, or no longer does. */
 #if defined(CONFIG_APP_MIC)
@@ -215,6 +217,22 @@ static inline void mic_off(void) {}
  */
 int hid_tv_reports_on(const bt_addr_le_t *addr);
 int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
+/*
+ * hid.c: Tapper's actions (tap.c) on one host, whatever the HID tab has
+ * switched on for it. hid_tap_buttons(): mouse buttons down (bit 0 left, 1
+ * right, 2 middle; 0 lets go), held through the air mouse's movement until
+ * let go. hid_tap_wheel(): the air mouse's up and down turn the wheel
+ * instead. hid_tap_still_ms(): how long the pointer has not moved (since
+ * hid_tap_moved_now() at the latest). hid_tap_keys(): a keyboard report,
+ * modifiers and up to six keys (all 0 lets go). hid_tap_consumer(): a
+ * consumer control usage (0 lets go).
+ */
+int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons);
+void hid_tap_wheel(struct bt_conn *conn, bool on);
+void hid_tap_moved_now(struct bt_conn *conn);
+uint32_t hid_tap_still_ms(struct bt_conn *conn);
+int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6]);
+int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
 int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage);
 /* Whether the peer has subscribed to the consumer report. */
 bool hid_consumer_listening(struct bt_conn *conn);
@@ -254,6 +272,24 @@ void stale_secured(struct bt_conn *conn);
 struct shell;
 void stale_print(const struct shell *sh);
 void stale_clear(void);
+
+/*
+ * sleep.c: deep sleep until the reset button (no return), or until motion
+ * above *threshold_mg, rounded to what the IMU takes (returns only on failure).
+ */
+void sleep_until_reset(void);
+int sleep_until_motion(uint32_t *threshold_mg);
+
+/* bonds.c: the address of bond <number>, as "bonds" numbers them. */
+bool bonds_address(int number, bt_addr_le_t *addr);
+
+/*
+ * imu.c: single-tap detection on or off, with its threshold (1-31, in 1/32 of
+ * the accelerometer's range). Each tap is passed to tap_detected() (tap.c),
+ * from the system work queue, with its axis ('x', 'y', 'z') and sign.
+ */
+int imu_tap_set(bool on, uint8_t threshold);
+void tap_detected(char axis, bool negative);
 
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);

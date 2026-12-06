@@ -213,6 +213,52 @@ export function parseBonds(lines) {
 }
 
 /**
+ * The reply to "tap" (firmware 0.10.1): the gesture settings, the last
+ * gesture, and each bond's Tapper settings:
+ *   gap 400 ms, threshold 9
+ *   last 2 taps -z +x, 5 s ago          (or: last none)
+ *   1  80:A9:97:09:B1:31 (public)  on  1=click:left  2=key:enter  3=none  4=consumer:playpause
+ */
+export function parseTap(lines) {
+	const head = /^gap (\d+) ms, threshold (\d+)$/.exec(lines[0] || "");
+	const lastLine = /^last (?:none|(\d) taps? ((?:[+-][xyz?] ?)+), (\d+) s ago)$/.exec(lines[1] || "");
+
+	if (!head || !lastLine) {
+		throw new Error("Unexpected reply to tap");
+	}
+	const devices = lines.slice(2).map((line) => {
+		const match = /^(\d+)\s+(\S+ \(\w+\))\s+(on|off)\s+1=(\S+)\s+2=(\S+)\s+3=(\S+)\s+4=(\S+)$/.exec(line);
+
+		if (!match) {
+			throw new Error("Unexpected reply to tap");
+		}
+		const action = (text) => {
+			const [kind, ...rest] = text.split(":");
+
+			return { kind, value: rest.join(":") };
+		};
+
+		return {
+			index: Number(match[1]),
+			address: match[2],
+			on: match[3] === "on",
+			actions: match.slice(4, 8).map(action),
+		};
+	});
+
+	return {
+		gapMs: Number(head[1]),
+		threshold: Number(head[2]),
+		last: lastLine[1] ? {
+			count: Number(lastLine[1]),
+			directions: lastLine[2].trim().split(/\s+/),
+			agoSeconds: Number(lastLine[3]),
+		} : null,
+		devices,
+	};
+}
+
+/**
  * The reply to "bonds broken" (firmware 0.9.3): devices whose pairing with
  * the board is gone though they still have theirs, so they keep trying to
  * connect, newest first, then the count:

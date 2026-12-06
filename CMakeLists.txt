@@ -25,6 +25,7 @@ target_sources(app PRIVATE
   src/sleep.c
   src/stale.c
   src/standby.c
+  src/tap.c
 )
 
 # Optional parts (Kconfig): left out of builds that do without them.

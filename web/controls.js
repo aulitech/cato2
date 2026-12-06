@@ -5,7 +5,7 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
+import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +42,167 @@ const LIVE_INTERVAL_MS = 400;
  *                Control key for the board connected, or null
  */
 const BOND_NAME_MAX = 14; // as on the board
+
+// Tapper (firmware 0.10.1): what each number of taps can do.
+// What each number of taps can do (firmware 0.10.2): what the first list says, then how.
+const TAP_KINDS = [
+	["none", "Nothing"], ["left", "Left button"], ["right", "Right button"], ["middle", "Middle button"],
+	["keys", "Keys"], ["consumer", "Media control"], ["sleep", "Sleep"],
+];
+const TAP_MODES = {
+	left: [["click", "Click"], ["double", "Double-click"], ["hold", "Hold until still"]],
+	right: [["click", "Click"], ["double", "Double-click"], ["hold", "Hold until still"]],
+	middle: [["click", "Click"], ["double", "Double-click"], ["wheel", "Wheel until still"]],
+	sleep: [["motion", "Until moved"], ["reset", "Until the reset button"]],
+};
+// Media controls: the name the firmware takes, its usage (as "tap" lists it), and a label.
+const TAP_CONTROLS = [
+	["playpause", 0x0cd, "Play/pause"], ["next", 0x0b5, "Next track"], ["prev", 0x0b6, "Previous track"],
+	["stop", 0x0b7, "Stop"], ["volup", 0x0e9, "Volume up"], ["voldown", 0x0ea, "Volume down"],
+	["mute", 0x0e2, "Mute"], ["home", 0x223, "Home"], ["back", 0x224, "Back"], ["menu", 0x040, "Menu"],
+	["select", 0x041, "Select"], ["up", 0x042, "Up"], ["down", 0x043, "Down"], ["left", 0x044, "Left"],
+	["right", 0x045, "Right"], ["chup", 0x09c, "Channel up"], ["chdown", 0x09d, "Channel down"],
+	["power", 0x030, "Power"],
+];
+
+/*
+ * Keys as a HID keyboard report has them: from the browser's KeyboardEvent.code
+ * to the usage (HID Usage Tables, Keyboard/Keypad page), and the modifier
+ * byte's bits. Labels for the keycaps.
+ */
+const KEY_USAGES = (() => {
+	const map = {};
+	"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((c, i) => { map[`Key${c}`] = [0x04 + i, c]; });
+	"1234567890".split("").forEach((c, i) => { map[`Digit${c}`] = [0x1e + i, c]; });
+	for (let i = 1; i <= 12; i++) {
+		map[`F${i}`] = [0x39 + i, `F${i}`];
+	}
+	for (let i = 13; i <= 24; i++) {
+		map[`F${i}`] = [0x68 + i - 13, `F${i}`];
+	}
+	"1234567890".split("").forEach((c, i) => { map[`Numpad${c}`] = [0x59 + i, `Num ${c}`]; });
+	Object.assign(map, {
+		Enter: [0x28, "Enter"], Escape: [0x29, "Esc"], Backspace: [0x2a, "Backspace"], Tab: [0x2b, "Tab"],
+		Space: [0x2c, "Space"], Minus: [0x2d, "-"], Equal: [0x2e, "="], BracketLeft: [0x2f, "["],
+		BracketRight: [0x30, "]"], Backslash: [0x31, "\\"], IntlHash: [0x32, "#"], Semicolon: [0x33, ";"],
+		Quote: [0x34, "'"], Backquote: [0x35, "`"], Comma: [0x36, ","], Period: [0x37, "."], Slash: [0x38, "/"],
+		CapsLock: [0x39, "Caps Lock"], PrintScreen: [0x46, "Print Screen"], ScrollLock: [0x47, "Scroll Lock"],
+		Pause: [0x48, "Pause"], Insert: [0x49, "Insert"], Home: [0x4a, "Home"], PageUp: [0x4b, "Page Up"],
+		Delete: [0x4c, "Delete"], End: [0x4d, "End"], PageDown: [0x4e, "Page Down"], ArrowRight: [0x4f, "→"],
+		ArrowLeft: [0x50, "←"], ArrowDown: [0x51, "↓"], ArrowUp: [0x52, "↑"], NumLock: [0x53, "Num Lock"],
+		NumpadDivide: [0x54, "Num /"], NumpadMultiply: [0x55, "Num *"], NumpadSubtract: [0x56, "Num -"],
+		NumpadAdd: [0x57, "Num +"], NumpadEnter: [0x58, "Num Enter"], NumpadDecimal: [0x63, "Num ."],
+		IntlBackslash: [0x64, "\\"], ContextMenu: [0x65, "Menu"], NumpadEqual: [0x67, "Num ="],
+		AudioVolumeMute: [0x7f, "Mute"], AudioVolumeUp: [0x80, "Volume Up"], AudioVolumeDown: [0x81, "Volume Down"],
+	});
+	return map;
+})();
+const KEY_LABELS = new Map(Object.values(KEY_USAGES).map(([usage, label]) => [usage, label]));
+const MODIFIER_BITS = {
+	ControlLeft: 0, ShiftLeft: 1, AltLeft: 2, MetaLeft: 3, ControlRight: 4, ShiftRight: 5, AltRight: 6, MetaRight: 7,
+};
+const IS_MAC = /mac/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+const MODIFIER_NAMES = IS_MAC ? ["Control", "Shift", "Option", "Command"] : ["Ctrl", "Shift", "Alt", "Win"];
+const modifierLabel = (bit) => `${bit >= 4 ? "Right " : ""}${MODIFIER_NAMES[bit % 4]}`;
+const hex2 = (n) => n.toString(16).padStart(2, "0");
+
+/** A keyboard report ({ modifiers, keys }) as keycaps. */
+function keycaps({ modifiers, keys }) {
+	const caps = [];
+
+	for (let bit = 0; bit < 8; bit++) {
+		if (modifiers & (1 << bit)) {
+			caps.push(modifierLabel(bit));
+		}
+	}
+	for (const key of keys) {
+		caps.push(KEY_LABELS.get(key) || `Key ${hex2(key)}`);
+	}
+	return caps.map((text) => Object.assign(document.createElement("kbd"), { className: "keycap", textContent: text }));
+}
+
+/**
+ * A box that takes a key combination as it is pressed: the modifiers held
+ * (left and right told apart) and up to six other keys, a keyboard report's
+ * worth, taken once the keys are let go. On a Mac a key let go with Command
+ * held says nothing, so letting go of the modifiers ends it too.
+ */
+function keyCapture(initial, label, onDone) {
+	const box = document.createElement("div");
+	let chord = null; // being pressed
+	const held = new Set(); // modifier codes down
+
+	box.className = "keycaps";
+	box.tabIndex = 0;
+	box.setAttribute("role", "button");
+	box.setAttribute("aria-label", `${label}: press the keys`);
+	const show = (report, placeholder) => {
+		const caps = report && (report.modifiers || report.keys.length) ? keycaps(report) : [];
+
+		box.replaceChildren(...(caps.length ? caps : [Object.assign(document.createElement("span"), {
+			className: "note", textContent: placeholder,
+		})]));
+	};
+	const finish = () => {
+		if (chord && (chord.modifiers || chord.keys.length)) {
+			const done = chord;
+
+			chord = null;
+			show(done, "");
+			onDone(done);
+		}
+		chord = null;
+	};
+
+	show(initial, "Select, then press the keys");
+	box.addEventListener("focus", () => {
+		box.classList.add("capturing");
+		show(initial, "Press the keys…");
+	});
+	box.addEventListener("blur", () => {
+		box.classList.remove("capturing");
+		held.clear();
+		finish();
+		show(initial, "Select, then press the keys");
+	});
+	box.addEventListener("keydown", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		chord ||= { modifiers: 0, keys: [] };
+		if (event.code in MODIFIER_BITS) {
+			held.add(event.code);
+			chord.modifiers |= 1 << MODIFIER_BITS[event.code];
+		} else if (KEY_USAGES[event.code]) {
+			const usage = KEY_USAGES[event.code][0];
+
+			// Modifiers an on-screen keyboard holds without saying so: the left
+			// one, unless either side is down already.
+			[event.ctrlKey, event.shiftKey, event.altKey, event.metaKey].forEach((on, bit) => {
+				if (on && !(chord.modifiers & ((1 << bit) | (1 << (bit + 4))))) {
+					chord.modifiers |= 1 << bit;
+				}
+			});
+			if (!chord.keys.includes(usage) && chord.keys.length < 6) {
+				chord.keys.push(usage);
+			}
+		}
+		show(chord, "Press the keys…");
+	});
+	box.addEventListener("keyup", (event) => {
+		event.preventDefault();
+		held.delete(event.code);
+		if (!held.size) {
+			finish();
+		}
+	});
+	return box;
+}
+
+// The direction of a tap, as the IMU gives it: the axis it came along, and its sign.
+const tapDirection = (dir) => `${dir[0] === "-" ? "−" : "+"}${dir.slice(1).toUpperCase()}`;
+// MyCato asks the Cato to listen for taps this long while the tab shows, renewed before it ends.
+const TAP_WATCH_S = 60;
+const TAP_WATCH_RENEW_MS = 45000;
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive, controlKeyId = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'])");
@@ -757,9 +918,230 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		await act("bonds", loadBroken);
 		await act("bonds", loadKeys);
 		await act("hid", loadHid);
+		await act("tapper", loadTapper);
+		tapWatching();
 	}
 
 	$("refresh-all").addEventListener("click", refresh);
+
+	// ----------------------------------------------------------- tapper ---
+
+	let tapSupported = true;
+
+	/** What "tap" lists for an action, as this tab shows it: the kind, how, and its keys or control. */
+	function tapChoice(action) {
+		const [how = "", ...rest] = action.value.split(":");
+
+		switch (action.kind) {
+		case "click":
+		case "double":
+		case "hold":
+			return { kind: action.value || "left", mode: action.kind };
+		case "wheel":
+			return { kind: "middle", mode: "wheel" };
+		case "keys":
+		case "key": {
+			const keys = (rest.join(":") || "").split(",").filter(Boolean).map((k) => parseInt(k, 16));
+
+			return { kind: "keys", report: { modifiers: parseInt(how, 16) || 0, keys } };
+		}
+		case "consumer": {
+			const usage = parseInt(action.value, 16);
+
+			return { kind: "consumer", control: TAP_CONTROLS.find(([, u]) => u === usage)?.[0] || action.value };
+		}
+		case "sleep":
+			return { kind: "sleep", mode: action.value };
+		default:
+			return { kind: "none" };
+		}
+	}
+
+	function tapActionControls(bond, taps, action) {
+		const row = document.createElement("div");
+		const name = `${taps} tap${taps > 1 ? "s" : ""}`;
+		const label = Object.assign(document.createElement("label"), {
+			textContent: name, htmlFor: `tap-kind-${bond.index}-${taps}`,
+		});
+		const kind = document.createElement("select");
+		const detail = document.createElement("span");
+		const chosen = tapChoice(action);
+		const send = (args) => act("tapper", async () => {
+			try {
+				await shell.run(`tap set ${bond.index} ${taps} ${args}`);
+			} finally {
+				await loadTapper().catch(() => {});
+			}
+		}, "Saved.");
+		const select = (list, value, aria) => {
+			const el = document.createElement("select");
+
+			el.append(...list.map(([v, , text]) => new Option(text ?? list.find(([x]) => x === v)[1], v)));
+			el.value = list.some(([v]) => v === value) ? value : list[0][0];
+			el.setAttribute("aria-label", `${name}: ${aria}`);
+			return el;
+		};
+		// The command for a kind and its detail control's value.
+		const command = (k, value) => {
+			if (k === "left" || k === "right" || k === "middle") {
+				return value === "wheel" ? "wheel" : `${value} ${k}`;
+			}
+			return k === "sleep" ? `sleep ${value}` : k === "consumer" ? `consumer ${value}` : null;
+		};
+		const showDetail = (k, current) => {
+			let el = null;
+
+			if (TAP_MODES[k]) {
+				el = select(TAP_MODES[k], current, k === "sleep" ? "sleep until" : "how");
+			} else if (k === "consumer") {
+				el = select(TAP_CONTROLS.map(([v, , text]) => [v, text]), current, "control");
+			} else if (k === "keys") {
+				el = keyCapture(current, name, (report) => {
+					send(`keys ${hex2(report.modifiers)} ${report.keys.map(hex2).join(" ")}`.trim());
+				});
+			}
+			detail.replaceChildren(...(el ? [el] : []));
+			if (el && el.tagName === "SELECT") {
+				el.addEventListener("change", () => send(command(kind.value, el.value)));
+			}
+			return el;
+		};
+
+		row.className = "row tap-action";
+		kind.id = `tap-kind-${bond.index}-${taps}`;
+		kind.append(...TAP_KINDS.map(([v, text]) => new Option(text, v)));
+		kind.value = chosen.kind;
+		showDetail(chosen.kind, chosen.kind === "keys" ? chosen.report : chosen.kind === "consumer"
+			? chosen.control : chosen.mode);
+		kind.addEventListener("change", () => {
+			const el = showDetail(kind.value, kind.value === "keys" ? null : "");
+
+			if (kind.value === "none") {
+				send("none");
+			} else if (kind.value === "keys") {
+				// Taken once pressed.
+				el.focus();
+			} else {
+				// A list: its first choice applies at once.
+				send(command(kind.value, el.value));
+			}
+		});
+		row.append(label, kind, detail);
+		return row;
+	}
+
+	async function loadTapper() {
+		let tap;
+
+		try {
+			tap = parseTap(await shell.run("tap", { quiet: true }));
+		} catch (err) {
+			if (err instanceof ShellError) {
+				tapSupported = false;
+				$("tap-settings").hidden = true;
+				$("tap-none").hidden = false;
+				$("tap-none").textContent = "This Cato's firmware has no Tapper. Upgrade it (Upgrade tab) to use this tab.";
+				$("tap-last").textContent = "";
+				return;
+			}
+			throw err;
+		}
+		tapSupported = true;
+		$("tap-settings").hidden = false;
+		$("tap-none").hidden = true;
+		$("tap-last").textContent = tap.last
+			? `Last: ${tap.last.count} tap${tap.last.count > 1 ? "s" : ""}, ` +
+			  `${tap.last.directions.map(tapDirection).join(" ")}, ${tap.last.agoSeconds} s ago`
+			: "No taps yet";
+		if (document.activeElement !== $("tap-gap")) {
+			$("tap-gap").value = tap.gapMs;
+		}
+		if (document.activeElement !== $("tap-threshold")) {
+			$("tap-threshold").value = tap.threshold;
+		}
+
+		// Each paired device, by the name it has on the Connections tab.
+		const names = new Map(parseBonds(await shell.run("bonds", { quiet: true })).bonds
+			.map((bond) => [bond.address, bond.name]));
+		const list = $("tap-devices");
+		const focused = document.activeElement?.closest?.("#tap-devices") ? document.activeElement.id : null;
+
+		list.replaceChildren(...tap.devices.map((bond) => {
+			const box = document.createElement("div");
+			const head = document.createElement("div");
+			const on = Object.assign(document.createElement("input"), { type: "checkbox", checked: bond.on });
+			const onLabel = document.createElement("label");
+			const title = document.createElement("h3");
+
+			box.className = "tap-device";
+			head.className = "row";
+			title.className = "card-subhead";
+			title.textContent = names.get(bond.address) || bond.address;
+			on.id = `tap-on-${bond.index}`;
+			onLabel.htmlFor = on.id;
+			onLabel.textContent = "Taps act for this device";
+			on.addEventListener("change", () => act("tapper", async () => {
+				try {
+					await shell.run(`tap ${on.checked ? "on" : "off"} ${bond.index}`);
+				} finally {
+					await loadTapper().catch(() => {});
+				}
+			}, "Saved."));
+			head.append(on, onLabel);
+			box.append(title, head, ...bond.actions.map((action, i) => tapActionControls(bond, i + 1, action)));
+			return box;
+		}));
+		if (!tap.devices.length) {
+			list.replaceChildren(Object.assign(document.createElement("p"), {
+				className: "note", textContent: "No paired devices yet: pair one (Connections tab) to give taps something to do.",
+			}));
+		}
+		// Built afresh: the same control keeps the focus.
+		if (focused) {
+			$(focused)?.focus();
+		}
+		setEnabled(connected);
+	}
+
+	const tapSetting = (id, command, min, max) => $(id).addEventListener("change", () => act("tapper", async () => {
+		const value = Math.round(Number($(id).value));
+
+		if (!(value >= min && value <= max)) {
+			throw new Error(`Give a number from ${min} to ${max}.`);
+		}
+		try {
+			await shell.run(`${command} ${value}`);
+		} finally {
+			await loadTapper().catch(() => {});
+		}
+	}, "Saved."));
+
+	tapSetting("tap-gap", "tap gap", 100, 1500);
+	tapSetting("tap-threshold", "tap threshold", 1, 31);
+
+	// While the tab shows, the Cato listens for taps, so that they can be tried.
+	let tapWatch = null;
+
+	function tapWatching() {
+		const card = [...cards].find((el) => el.dataset.card === "tapper");
+		const showing = connected && tapSupported && !document.hidden && Boolean(card?.offsetParent);
+
+		if (showing && !tapWatch) {
+			const renew = () => shell.run(`tap watch ${TAP_WATCH_S}`, { quiet: true }).catch(() => {});
+
+			renew();
+			tapWatch = setInterval(renew, TAP_WATCH_RENEW_MS);
+		} else if (!showing && tapWatch) {
+			clearInterval(tapWatch);
+			tapWatch = null;
+			if (connected) {
+				shell.run("tap watch 0", { quiet: true }).catch(() => {});
+			}
+		}
+	}
+
+	window.addEventListener("tab-shown", tapWatching);
+	document.addEventListener("visibilitychange", tapWatching);
 
 	// --------------------------------------------- what the board says changed ---
 	//
@@ -779,6 +1161,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
 		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
 		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
+		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },
 	].map((reader) => ({ ...reader, stale: false, running: null, again: false }));
 
 	const inView = (reader) => !document.hidden && (reader.always ||
@@ -844,6 +1227,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			syncLive();
 			// Changes held back while busy (an upgrade), now read.
 			rereadAll();
+			tapWatching();
 		},
 	};
 }
