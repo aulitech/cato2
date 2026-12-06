@@ -1,0 +1,10 @@
+{
+  "version": "0.11.0",
+  "commit": "8e72063581e72fb1c6d476e4950bc503a10c1d94",
+  "built": "2026-12-06T09:39:17Z",
+  "dfu": "cato.zip",
+  "usb": "usb-upgrade.uf2",
+  "release": "firmware-v0.11.0",
+  "variant": "standard",
+  "usbAsset": "standard-usb-upgrade.uf2"
+}
