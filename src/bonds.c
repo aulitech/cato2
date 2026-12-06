@@ -371,6 +371,20 @@ static void walk_bond(const struct bt_bond_info *info, void *user_data)
 		    named ? "  \"" : "", named ? named->name : "", named ? "\"" : "");
 }
 
+bool bonds_address(int number, bt_addr_le_t *addr)
+{
+	struct bond_walk walk = { .wanted = number };
+
+	if (number < 1) {
+		return false;
+	}
+	bt_foreach_bond(BT_ID_DEFAULT, walk_bond, &walk);
+	if (walk.have_found) {
+		bt_addr_le_copy(addr, &walk.found);
+	}
+	return walk.have_found;
+}
+
 static int cmd_bonds(const struct shell *sh, size_t argc, char **argv)
 {
 	struct bond_walk walk = { .sh = sh };

@@ -135,6 +135,17 @@ With the Mouse report on (on the HID tab), turning the Cato moves the mouse poin
 
 If the pointer creeps by itself, let the Cato rest still for a second or two: it then corrects itself.
 
+## Tapper tab
+
+Tap the Cato one to four times to make it click, press a key or control media, for each paired device as you choose.
+
+- **Longest wait between taps**: how long the Cato waits for another tap before it counts them, in milliseconds (100 to 1500). Shorter is quicker to act; longer is easier to tap.
+- **How hard a tap must be**: 1 is the lightest touch, 31 the hardest knock.
+- Each paired device has its own settings. Tick **Taps act for this device**, then for **1 tap**, **2 taps**, **3 taps** and **4 taps** choose: **Nothing**, a **Mouse click** (left, right or middle button), a **Key** (type it: enter, space, a, ctrl+c, cmd+tab), or a **Media control** (play/pause, volume, next track and more).
+- While this tab shows, the Cato listens for taps, and the heading shows the last ones: how many, and the direction of each, such as **−Z** (a knock on the top) or **+X**. Use it to find a tap that counts reliably.
+
+The Cato listens for taps only while a device with Taps on is connected, or while this tab shows: listening runs its motion sensor faster, which uses a little more battery.
+
 ## Files tab
 
 The Cato has 2 MB of storage of its own. This tab shows the files on it.

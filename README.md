@@ -566,6 +566,41 @@ The Device Information Service carries the chip's unique ID as the serial
 number, and the pid.codes test IDs (`1209:0001`) as vendor and product:
 replace those in `prj.conf` with your own.
 
+### Taps
+
+One to four taps on the board click, press a key or send a consumer
+control, for each paired device as chosen (`src/tap.c`, firmware 0.10.1).
+The IMU detects single taps itself, on INT1 with the 6D position, and gives
+each one's direction: the axis the knock came along and its sign. Taps are
+counted: each restarts a wait of `gap`; when it runs out, or at the fourth,
+the count is one gesture, logged with each tap's direction and kept as the
+last ("tap"), and MyCato's Tapper tab is told (the change notices). Each
+connected, paired device with Tapper on then gets its action for that count,
+pressed for 30 ms, whatever the HID tab has switched on for it.
+
+```
+Cato_1A2B:~$ tap
+gap 400 ms, threshold 9
+last 2 taps -z -z, 12 s ago
+1  80:A9:97:09:B1:31 (public)  on  1=click:left  2=key:enter  3=none  4=consumer:playpause
+Cato_1A2B:~$ tap set 1 3 key ctrl+c
+```
+
+- `tap gap <ms>` – the longest wait between taps of one gesture, 100 to 1500
+- `tap threshold <1-31>` – how hard a tap must be, in 32nds of the
+  accelerometer's range (9: about 560 mg at +-2 g)
+- `tap on <bond>`, `tap off <bond>` – taps act for that paired device, or not
+- `tap set <bond> <1-4> none | click <left|right|middle> | key <key> |
+  consumer <control>` – keys and controls as `hid key` and `hid consumer`
+  name them
+- `tap watch <s>` – look for taps this long whatever is connected (0 stops):
+  MyCato's Tapper tab keeps it going while it shows, so taps can be tried
+
+Detection runs only while a device with Tapper on is connected, or while
+watched: it raises the accelerometer to 416 Hz, as the chip's tap detection
+is made for, and puts it back afterwards (SHOCK 38 ms, QUIET 10 ms, single
+taps only). Settings are kept under `tap/` and a device's go with its bond.
+
 ### Files
 
 The board's 2 MB QSPI flash holds a LittleFS file system, mounted at `/lfs`.

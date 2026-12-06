@@ -850,6 +850,10 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .page-body ul { padding-left: 18px; }
 .page-body li { margin-bottom: 4px; }
 .page-body a { color: var(--accent); }
+/* Tapper: each paired device's actions, one row per number of taps. */
+.tap-device + .tap-device { margin-top: 14px; }
+.tap-action label { min-width: 4.5em; }
+
 /* The user guide: the contents in a drawer on the left, the guide beside it. */
 dialog.page.guide-page { width: min(1100px, calc(100vw - 32px)); height: calc(100dvh - 48px); }
 dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: hidden; }
@@ -1277,6 +1281,31 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</p>
 				</div>
 				<p id="pointer-none" class="note">Connect to a board to see its pointer settings.</p>
+				<p class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="tapper">
+			<div class="card-head">
+				<h2>Tapper</h2>
+				<span id="tap-last" class="note" role="status"></span>
+			</div>
+			<div class="card-body">
+				<p id="tap-none" class="note" hidden></p>
+				<div id="tap-settings">
+					<p class="note">Tap the Cato one to four times. For each paired device, choose what each number of taps does. While this tab shows, the Cato listens for taps, and the last ones show above, with the direction of each.</p>
+					<div class="row">
+						<label for="tap-gap">Longest wait between taps</label>
+						<input id="tap-gap" type="number" min="100" max="1500" step="50" disabled>
+						<span class="note">ms</span>
+					</div>
+					<div class="row">
+						<label for="tap-threshold">How hard a tap must be</label>
+						<input id="tap-threshold" type="number" min="1" max="31" disabled>
+						<span class="note">1 (lightest) to 31 (hardest)</span>
+					</div>
+					<div id="tap-devices"></div>
+				</div>
 				<p class="message"></p>
 			</div>
 		</section>

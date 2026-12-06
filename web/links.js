@@ -29,7 +29,7 @@ const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, CHANGED: 6, 
  */
 export const CHANGED = {
 	BONDS: 1 << 0, DEVICES: 1 << 1, BROKEN: 1 << 2, KEYS: 1 << 3, NAME: 1 << 4,
-	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9,
+	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9, TAP: 1 << 10,
 };
 const CC_OP = {
 	NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3, ORIENTATION_ON: 4, ORIENTATION_OFF: 5, AUDIO_ON: 6, AUDIO_OFF: 7,
