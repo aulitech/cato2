@@ -119,6 +119,7 @@ static void adv_work_handler(struct k_work *work)
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
 	if (hosts >= HOSTS_MAX || stale_paused()) {
 		(void)bt_le_adv_stop();
+		blink_advertising(false);
 		return;
 	}
 
@@ -126,6 +127,8 @@ static void adv_work_handler(struct k_work *work)
 	if (err == -EALREADY) {
 		err = bt_le_adv_update_data(ad, n, sd, ARRAY_SIZE(sd));
 	}
+	/* The LED shows the pattern while devices can find the board (blink.c). */
+	blink_advertising(!err || err == -EALREADY);
 	if (err && err != -EALREADY && err != -ENOMEM && err != -ECONNREFUSED) {
 		LOG_ERR("Advertising failed to start (err %d)", err);
 	}
@@ -187,6 +190,11 @@ static void connected(struct bt_conn *conn, uint8_t err)
 
 		bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
 		LOG_INF("Connected: %s%s", addr, control_owns(conn) ? " (Admin Link)" : "");
+	}
+
+	/* A connection to the usual identity ends its advertising; adv_work starts it again. */
+	if (!control_owns(conn)) {
+		blink_advertising(false);
 	}
 
 	/* MyCato's Admin Link: never encrypted by Bluetooth, no HID (control.c). */

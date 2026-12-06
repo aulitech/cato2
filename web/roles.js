@@ -24,6 +24,8 @@ const STORE_KEY = "cato-roles";
 // Cato that cannot connect (firmware from before the Control channel).
 const FULL_OFFLINE = ["roles", "help", "firmware"];
 const FULL = "full"; // the built-in role's id
+// Tabs hidden whatever the role (none for now).
+const SWITCHED_OFF = [];
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
 const CONTROLS = "button, input, select, textarea";
 const NAME_MAX = 30;
@@ -147,7 +149,7 @@ export function initRoles() {
 			const tab = $(`tab-${name}`);
 
 			card.dataset.access = access;
-			tab.hidden = access === "none" ||
+			tab.hidden = access === "none" || SWITCHED_OFF.includes(name) ||
 				(name === "roles" && !document.body.classList.contains("developer"));
 			// For layout.js, which dims the tab and keeps it shut with no board.
 			tab.dataset.offline = connectedOnly(role, name) ? "off" : "on";

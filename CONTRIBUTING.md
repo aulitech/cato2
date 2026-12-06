@@ -25,6 +25,7 @@ CONTRIBUTING.md in the same pull request.
 | Path | What | Versioned by |
 | --- | --- | --- |
 | `src/`, `dts/`, `sysbuild/`, `prj.conf`, `Kconfig*`, `app.overlay`, `CMakeLists.txt`, `sysbuild.*`, `variants/` | the firmware (Zephyr, nRF Connect SDK) | `VERSION` |
+| `mcuboot_hooks/` | code added to MCUboot's build only (by `sysbuild.cmake`): the LED while it swaps images. Reaches a board only through a USB upgrade | `VERSION` |
 | `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
 | `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | `web/version.js` |
 | `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |

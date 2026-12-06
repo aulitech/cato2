@@ -176,6 +176,31 @@ failed (`Restarted after a crash: ...`).
 
 ### Blink
 
+From firmware 0.9.6 the configured pattern shows only while the usual
+identity is advertising (`blink_advertising()`, from `main.c`), at half
+brightness: the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
+runs only while a dimmed step is lit, as it keeps the 16 MHz clock running;
+all else is plain GPIO, at full brightness. Not advertising (four devices
+connected), it blinks blue four times at a quarter, half, three quarters and
+full brightness, 300 ms on and 100 ms off, then rests 500 ms. Above both:
+
+| LED | When |
+| --- | --- |
+| four colours, over and over | the blink check, as a browser sets up its key (above all else) |
+| fast red, 100 ms on, 100 ms off | an image being uploaded over Bluetooth (MCUmgr's upload events, or 3 s without one) |
+| colours changing with the bytes (below) | a file transfer |
+| pulsing yellow | MCUboot swapping images after an upgrade's reset, about 40 s (`mcuboot_hooks/swap_led.c`) |
+
+The yellow pulse is MCUboot's: its `mcuboot_status_change()` hook
+(`CONFIG_MCUBOOT_ACTION_HOOKS`, in `sysbuild/mcuboot.conf`) starts the PWM
+peripheral playing a rise and fall of brightness on the red and green LEDs
+from RAM by itself, as MCUboot has no drivers or threads and is busy with
+flash throughout, and stops it, handing the pins back, before the firmware
+starts. `sysbuild.cmake` adds `mcuboot_hooks/` to MCUboot's build only. As
+MCUboot changes only with a USB upgrade, a board pulses yellow once it has
+had one from firmware 0.9.6 on. During a USB upgrade itself the UF2
+bootloader, which is not ours, drives the LED.
+
 The `blink` command shows or changes how the RGB LED blinks. Changes take
 effect immediately and are kept across resets and OTA upgrades.
 
