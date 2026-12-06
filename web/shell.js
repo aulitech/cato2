@@ -342,9 +342,10 @@ export function parseHid(lines) {
 	// set of settings for every device.
 	const peer = find(/^peer (\d+)\s+(\S+ \(\w+\))(?:\s+"(.*)")?, (own|default) settings$/);
 
-	// Absent on firmware from before the air mouse.
+	// Absent on firmware from before the air mouse. Fields newer firmware adds
+	// at the end of the line are let be, so that the Pointer tab still shows.
 	const air = find(
-		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward ([+-][xyz])(?:, floor (\d+) counts\/s, ceiling (\d+) counts\/s)?$/);
+		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward ([+-][xyz])(?:, floor (\d+) counts\/s, ceiling (\d+) counts\/s)?(?:, .*)?$/);
 
 	// The bond whose air mouse settings these follow (firmware 0.11.1), or off.
 	const sync = find(/^air sync (off|\d+)$/);
