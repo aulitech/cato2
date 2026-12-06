@@ -8,7 +8,7 @@
 
 ## Overview
 
-MyCato is the app for your Cato. It runs in your web browser and talks to the Cato directly, over Bluetooth; a USB cable is for installing firmware. With it you can name the Cato, choose what it does for each computer, phone or TV it is paired with, change how it moves the mouse pointer, record from its microphone, keep files on it, use it as a TV remote, and install new firmware (the Cato's own software).
+MyCato is the app for your Cato. It runs in your web browser and talks to the Cato directly, over Bluetooth; a USB cable is for installing firmware. With it you can name the Cato, choose what it does for each computer, phone or TV it is paired with, change how it moves the mouse pointer, click and drag without a mouse button, choose what tapping it does, record from its microphone, keep files on it, use it as a TV remote, and install new firmware (the Cato's own software).
 
 You need **Chrome or Edge** on a computer or an Android phone or tablet. Safari, Firefox and iPhones and iPads cannot use Bluetooth from a web page, so MyCato does not work in them.
 
@@ -33,13 +33,13 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 When it is connected, the Cato's name shows at the top and the Bluetooth button turns blue: press it again to disconnect.
 
-**How MyCato reaches the Cato.** By Bluetooth, through the Cato's Control channel (firmware 0.7.3 or later): MyCato's own connection, to the Cato's second identity, the one ending in **CC**. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade tab).
+**How MyCato reaches the Cato.** By Bluetooth, through the Cato's Admin Link (firmware 0.7.3 or later): MyCato's own connection, to a second Bluetooth identity of the Cato's, which shows under the Cato's own name. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade tab).
 
 **A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB on the Upgrade tab, then press the Bluetooth button.
 
 **One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
-If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, an amber dot shows beside the Cato's name. Press the Bluetooth button to stop it trying.
+If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, the Bluetooth button pulses green. Press it to stop trying and choose a Cato from the list instead.
 
 After you reload the page, MyCato connects to the Cato it used last by itself, if it is nearby; otherwise press the Bluetooth button again. After you disconnect, it waits for the Bluetooth button.
 
@@ -49,7 +49,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (Upgrade tab).
 - Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (Upgrade tab).
 - The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
-- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button to set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
+- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery and orientation
 
@@ -65,6 +65,7 @@ The basics of the Cato.
 - **Restart** restarts the Cato. Nothing is lost.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
 - **Refresh** reads everything again from the Cato.
+- **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one. **Refresh** reads it again and **Clear** empties it. The Cato always restarts by itself after a crash, so you only need this when reporting a problem.
 
 ## Blink tab
 
@@ -116,7 +117,7 @@ Sleep saves the battery. Sleeping disconnects the Cato, and it starts up again w
 HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone or TV. Each paired device has its own settings, so one computer can use the Cato as a mouse while another only gets its motion.
 
 - **Settings for** chooses which paired device you are setting up.
-- **Reports the board sends**: tick what the Cato is to that device: **Mouse**, **Keyboard**, **Accelerometer**, **Gyroscope**, **Orientation** (motion data for apps that use it), and **Consumer control** (media keys such as volume and play). Everything is off until you tick it.
+- **Reports the Cato sends**: tick what the Cato is to that device: **Mouse**, **Keyboard**, **Accelerometer**, **Gyroscope**, **Orientation** (motion data for apps that use it), and **Consumer control** (media keys such as volume and play). Everything is off until you tick it.
 - **Mouse**: **Move**, **Left click**, **Right click**, **Scroll up** and **Scroll down** send those to the chosen device, to try it out.
 - **Key**: type a key (such as `a`, `enter` or `ctrl+c`) and press **Tap** to press it on the chosen device.
 - **Text**: type some text and press **Type** to have the Cato type it. It assumes a US keyboard layout on the device.
@@ -133,7 +134,7 @@ With the pointer enabled, turning the Cato moves the mouse pointer, like a prese
 
 **How the pointer and its buttons work**, at the top of the tab, explains it all. Select it to close or open it; MyCato remembers which. When the window is wide enough, the buttons sit to the right of the settings.
 
-- **Enable pointer** / **Disable pointer**, at the top, turns it on and off; its light is lit while it is on. Enabling it also switches on the Mouse report (HID tab), which carries its movement. Ticking **Mouse** on the HID tab does not enable the pointer, and unticking it disables the pointer.
+- **Enable pointer** / **Disable pointer**, under Device and Sync, turns it on and off; its light is lit while it is on. Enabling it also switches on the Mouse report (HID tab), which carries its movement. Ticking **Mouse** on the HID tab does not enable the pointer, and unticking it disables the pointer.
 
 - **Speed X** and **Y**: how far the pointer moves for each degree you turn the Cato, sideways (X) and up and down (Y).
 - **Acceleration**: with it, slow turns move the pointer a little, for precise work, and fast turns move it a lot, to cross the screen. The number is the turning speed at which the pointer moves at the set speed. 0 turns acceleration off.
@@ -141,18 +142,9 @@ With the pointer enabled, turning the Cato moves the mouse pointer, like a prese
 - **Floor** and **Ceiling**, in counts a second: once you turn faster than the dead zone, the pointer moves at least as fast as the floor, so slow turns are not too slow; and never faster than the ceiling, however fast you turn. 0 means none. The floor stays below the ceiling.
 - **Directions**: **Automatic, from gravity** works however the Cato is held or worn, as long as it knows where your screen is. Show it in the **Orientation** panel: a screen is drawn beside the Cato, and pressing the dot on another side moves it there. **Fixed gyroscope axes** lets you choose by hand which turn moves the pointer which way.
 
-**Speed and acceleration** is a graph of how fast the pointer moves (counts a second, up the side) for how fast you turn the Cato (degrees a second, along the bottom), worked out the way the Cato does it: a solid line for sideways (X) and a dashed one for up and down (Y). Nothing moves inside the shaded dead zone. With acceleration the lines curve upwards: slow turns move the pointer less, fast ones more. The lines level off at the floor and the ceiling (dotted), and where they do, a faint line shows how they would go without them. The graph's scales fit the lines. You can set everything on the graph:
-
-- Drag the handle on the floor sideways for the **Dead zone**.
-- Drag each line's handle up or down for that direction's **Speed**, and sideways for the **Acceleration**, which both lines share. The X handle sits where acceleration gives exactly the set speed (the dotted line); the Y handle sits further along its line.
-- Drag the square handles on the right edge up or down for the **Floor** and the **Ceiling**. Drag the floor to the bottom, or the ceiling to the top, for none.
-- With the keyboard, select a handle and use the arrow keys; hold Shift for ten steps at a time.
-
-The boxes above change as you drag, and the Cato takes the new settings when you let go.
-
 If the pointer creeps by itself, let the Cato rest still for a second or two: it then corrects itself.
 
-**Buttons.** Beside or below the settings is a mouse with a button for each mouse action. Each button's icon is a small mouse with the button it uses filled in (left, right, or the wheel in the middle) and a mark for the action: one dot a click, two dots a double-click, an arrow down a hold, arrows up and down the wheel. Point at one to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand**: set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one. They act for the device chosen on the HID tab, but not straight away, so that you can point at what you want first:
+**Buttons.** Beside or below the settings is a mouse with a button for each mouse action. Each button's icon is a small mouse with the button it uses filled in (left, right, or the wheel in the middle) and a mark for the action: one dot a click, two dots a double-click, an arrow down a hold, arrows up and down the wheel. Point at one to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand**: set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one. They act for the device chosen under **Device**, but not straight away, so that you can point at what you want first:
 
 1. To hold modifier keys through the action, for example Shift for a Shift-click, first press their keycaps above the mouse (Control, Shift, Alt or Option, and the Windows key or Command). Each keycap's left half is the left-hand key and its right half the right-hand one: point at a half to see which. The half you choose lights up and stays down until you press a mouse button; it is for that one action only.
 2. Press a button. It lights up, and the text under the mouse says what to do.
@@ -161,7 +153,7 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 
 **Hold** then keeps the button down while you move (a drag) and lets go once you keep still for a second. **Wheel** scrolls as you move up and down, and stops once you keep still for a second. To cancel, press the lit button again before the guard time is over; press another to change your mind. After that the buttons ignore clicks until the action is done, since its own click may land on them.
 
-- **Guard** and **Idle**, on one row with **Focus**, are in milliseconds, up to 9999. Point at each of the three to see what it does.
+- **Guard** and **Idle**, on one row with **Focus**, are in milliseconds, up to 9999 (Idle up to 5000). **Hand** and **Dwell** are on the row below. Point at each to see what it does.
 - **Focus**: for acting in another window. When ticked there is no guard time: after you press a button, it waits for the pointer to leave the MyCato window, then for the pointer to keep still for the Idle time. The Cato then clicks the primary button once where the pointer stopped, to bring that window forward, and does the action 0.7 seconds later.
 - **Dwell**: when ticked, resting the pointer on any control of the Pointer tab for the Idle time works it, so you need not click. Buttons and keycaps are pressed (they fill up as you rest on them), tick boxes ticked, number boxes take your typing, and lists open as a menu: rest on one of its items to choose it. A control worked this way is not worked again until the pointer leaves it, and only moving the pointer onto a control starts a dwell. This is kept for this browser.
 - **Locking a button**: choose a mouse button near its bottom edge (the bottom fifth) to lock it. It stays lit in a paler green. Its action then happens once the pointer leaves the MyCato window and rests, and again each time the pointer moves and rests outside the window, so you can click, double-click or drag again and again. When the pointer comes back into MyCato, the next one is called off until it leaves again. Press any mouse button to unlock it.
@@ -244,7 +236,7 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
 
-**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes about a minute, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one.
+**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one.
 
 **Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware).
 
@@ -261,7 +253,7 @@ MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pic
 **Select different version**, beside the line naming the latest firmware, lists every published version, newest first:
 
 - Each version has its **release notes**. Press the arrows on the notes to read them larger.
-- Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the board**.
+- Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the Cato**.
 - **Choose** makes a build the one the Upgrade buttons install, also an older version. The list then folds away, and the line above it says what you chose. **Use the latest instead** goes back to the newest standard firmware.
 - **Show preview builds** also lists work in progress, for testing, in the Standard build only. Preview builds may have problems.
 
@@ -273,7 +265,7 @@ With Developer mode on, **Revert to the legacy firmware over USB**, at the end o
 
 A role decides how much of MyCato a person gets: which tabs they see, whether each tab can be changed or only looked at, which tabs work with no Cato connected, and whether the console is there. This is useful when setting up a Cato for someone else.
 
-The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but Blink, IMU, HID, Mic and Roles, and no console; and **Limited**, only the General, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
+The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but Blink, IMU, HID, Mic and Roles, and no console; and **Limited**, only the General, Pointer, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
 
 Roles are kept in this browser and only shape the page. They do not lock the Cato, and anyone can choose another role in Settings.
 
@@ -294,7 +286,7 @@ The menu button at the end of the top row opens:
 
 ## Common questions
 
-**The pointer does not move when I turn the Cato.** On the HID tab, choose your computer under **Settings for** and tick **Mouse**. Then check the Pointer tab's settings, and in the Orientation panel that the screen is on the side you face.
+**The pointer does not move when I turn the Cato.** On the Pointer tab, choose your computer under **Device** and press **Enable pointer**; its light comes on. Then check the Pointer tab's settings, and in the Orientation panel that the screen is on the side you face.
 
 **The pointer drifts or jitters.** Let the Cato rest still for a second so it can correct itself. If it still drifts, raise the **Dead zone** on the Pointer tab.
 

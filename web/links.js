@@ -155,7 +155,7 @@ class StandIn extends EventTarget {
 const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
 
 /**
- * MyCato's channel to one board's Admin Link. open() connects, and
+ * MyCato's channel to one Cato's Admin Link. open() connects, and
  * sets up a key first if this browser has none for it: keys is keystore.js,
  * confirm(pattern) asks the user whether the board blinks that pattern
  * (resolving true or false), label names this browser to the board. With

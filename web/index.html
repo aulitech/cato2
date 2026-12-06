@@ -896,6 +896,16 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	background: var(--inset);
 	cursor: pointer;
 }
+.crash-log {
+	margin: 0;
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--inset);
+	font: 12px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
 .keycaps.capturing { outline: 2px solid var(--accent); outline-offset: 1px; }
 .keycap {
 	padding: 1px 7px;
@@ -977,38 +987,6 @@ select.device-select option { padding: 5px 8px; border-radius: 4px; }
 select.device-select option:hover, select.device-select option:focus-visible { background: var(--inset); }
 select.device-select option:checked { font-weight: 600; }
 .this-device { flex: none; width: 16px; height: 16px; color: var(--brand-muted); vertical-align: middle; }
-
-/* Pointer: speed and acceleration, as a graph with handles (curve.js). */
-.air-curve { display: block; width: 100%; max-width: 620px; height: auto; margin: 0 auto; touch-action: none; }
-.air-curve text { fill: var(--muted); font-size: 11px; }
-.air-curve .curve-title { font-size: 11px; }
-.curve-grid line { stroke: var(--border); stroke-width: 1; }
-.curve-deadzone { fill: color-mix(in srgb, var(--muted) 14%, transparent); }
-.curve-x, .curve-y { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
-.curve-x { stroke: var(--accent); }
-.curve-y { stroke: var(--info); stroke-dasharray: 7 4; }
-.curve-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-/* The lines without floor and ceiling, faintly, where those change them; the limits themselves. */
-.curve-plain { fill: none; stroke-width: 1.5; opacity: 0.35; }
-.curve-plain-x { stroke: var(--accent); }
-.curve-plain-y { stroke: var(--info); stroke-dasharray: 5 4; }
-.curve-limit { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
-.curve-handle-floor .curve-dot, .curve-handle-ceiling .curve-dot { stroke: var(--text); }
-.curve-handle.curve-none .curve-dot { stroke-dasharray: 3 2; opacity: 0.7; }
-.curve-handle { cursor: grab; outline: none; }
-.curve-handle.dragging { cursor: grabbing; }
-.curve-hit { fill: transparent; }
-.curve-dot { fill: var(--panel); stroke-width: 2.5; }
-.curve-handle-x .curve-dot { stroke: var(--accent); }
-.curve-handle-y .curve-dot { stroke: var(--info); }
-.curve-handle-dz .curve-dot { stroke: var(--muted); }
-.curve-handle:hover .curve-dot, .curve-handle:focus-visible .curve-dot, .curve-handle.dragging .curve-dot { r: 9; stroke-width: 3; }
-.curve-handle:hover rect.curve-dot, .curve-handle:focus-visible rect.curve-dot, .curve-handle.dragging rect.curve-dot { transform: scale(1.3); }
-.curve-handle:focus-visible .curve-hit { stroke: var(--accent); stroke-width: 2; }
-.air-curve[data-disabled="true"] .curve-handle { cursor: default; opacity: 0.5; }
-.curve-key { display: inline-block; width: 18px; height: 0; margin: 0 2px 3px 8px; border-top: 3px solid var(--accent); vertical-align: middle; }
-.curve-key:first-child { margin-left: 0; }
-.curve-key-y { border-top: 3px dashed var(--info); }
 
 /* Pointer: Tapper's mouse actions as the buttons of a mouse, seen from above. */
 .mouse {
@@ -1314,7 +1292,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<span id="battery-body"><span id="battery-fill"></span></span>
 		<span id="battery-percent"></span>
 	</button>
-	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the board's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
+	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the Cato's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
 	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>
 	<button id="connect" class="icon-button" data-state="idle" aria-label="Connect" data-tip="Connect to a Cato over Bluetooth"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg></button>
 	<button id="menu-button" class="icon-button" aria-label="Menu" data-tip="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
@@ -1354,6 +1332,18 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div class="row">
 					<button id="factory-reset" class="danger" disabled>Reset to factory defaults</button>
+				</div>
+				<div id="crash-section" class="developer-hidden">
+					<h3 class="card-subhead">Crash log</h3>
+					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
+					<div class="row">
+						<button id="crash-refresh" class="small" disabled>Refresh</button>
+						<button id="crash-clear" class="small" disabled>Clear</button>
+					</div>
+					<p class="note">
+						Why the Cato last restarted by itself, after a crash or because it
+						stopped responding (the watchdog): the latest one only.
+					</p>
 				</div>
 				<p class="message"></p>
 			</div>
@@ -1522,7 +1512,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<div class="row">
 					<button id="sleep-off" disabled>Sleep until reset button</button>
 				</div>
-				<p class="note">Sleeping disconnects the board. It restarts when it wakes.</p>
+				<p class="note">Sleeping disconnects the Cato. It restarts when it wakes.</p>
 				<p class="message"></p>
 			</div>
 		</section>
@@ -1539,7 +1529,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div>
 					<div class="row" id="hid-reports"></div>
-					<p class="note">Reports the board sends. All are off until switched on.</p>
+					<p class="note">Reports the Cato sends. All are off until switched on.</p>
 				</div>
 				<div class="row">
 					<label for="hid-dx">Mouse</label>
@@ -1728,21 +1718,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						</div>
 					</div>
 				</div>
-				<div id="air-curve-box" class="card-body-group" hidden>
-					<h3 class="card-subhead">Speed and acceleration</h3>
-					<svg id="air-curve" class="air-curve" role="group"
-					     aria-label="Pointer speed for how fast the Cato turns, with handles for the dead zone, speeds and acceleration"></svg>
-					<p class="note curve-legend">
-						<span class="curve-key curve-key-x"></span> X, sideways
-						<span class="curve-key curve-key-y"></span> Y, up and down.
-						Drag the round handle on the bottom for the dead zone, and each line's
-						handle up or down for its speed, sideways for the acceleration
-						(both lines). The square handles on the right edge are the floor and
-						the ceiling: drag them up and down, to the bottom or the top for none.
-						With the keyboard: the arrow keys, Shift for ten steps.
-					</p>
-				</div>
-				<p id="pointer-none" class="note">Connect to a board to see its pointer settings.</p>
+				<p id="pointer-none" class="note">Connect to a Cato to see its pointer settings.</p>
 				<p class="message"></p>
 			</div>
 		</section>
@@ -1792,7 +1768,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<div id="files-progress-text" class="note"></div>
 				</div>
 				<p class="note">
-					Files kept on the board's own 2 MB of storage, for the firmware
+					Files kept on the Cato's own 2 MB of storage, for the firmware
 					and for you. A file is checked when it arrives and only then put
 					in place, so one that is cut short never replaces what was there.
 				</p>
@@ -1826,8 +1802,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<input id="mic-file" type="file" accept="audio/*,.wav" hidden>
 				</div>
 				<p class="note">
-					Records the board's microphone over Bluetooth, 16 kHz mono. Gain is the
-					microphone's own and is kept on the board. Recordings are saved to this
+					Records the Cato's microphone over Bluetooth, 16 kHz mono. Gain is the
+					microphone's own and is kept on the Cato. Recordings are saved to this
 					computer as WAV files; any audio file the browser can read can be
 					loaded, and plays at the same 16 kHz.
 				</p>
@@ -1910,9 +1886,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<p id="tv-pair-help" class="note"></p>
 				<p class="note">
-					The board is the TV's Bluetooth keyboard and remote, on a connection of its
+					The Cato is the TV's Bluetooth keyboard and remote, on a connection of its
 					own, and presses what you press here, for as long as you hold it. To pair,
-					press Pair a TV, then look for the board in the TV's Bluetooth menu: the first
+					press Pair a TV, then look for the Cato in the TV's Bluetooth menu: the first
 					device to pair becomes the TV. What each button sends depends on the brand;
 					any other consumer control (HID usage page 0x0C) or key can be sent below the
 					remote. With a keyboard paired, some TVs hide their on-screen keyboard.
@@ -1985,7 +1961,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<h3><span class="help-num">3</span> What to send</h3>
 					<label><input id="help-inc-audio" type="checkbox" disabled> The recording</label>
 					<div class="row">
-						<label><input id="help-inc-config" type="checkbox" checked> Configuration of MyCato and the board</label>
+						<label><input id="help-inc-config" type="checkbox" checked> Configuration of MyCato and the Cato</label>
 						<button id="help-view-config" class="small" type="button">View</button>
 					</div>
 					<div class="row">
@@ -2070,7 +2046,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<section class="card" data-card="roles">
 			<div class="card-head"><h2>Roles</h2></div>
 			<div class="card-body">
-				<p class="note">A role is what of this app a person gets to use: which tabs, whether each can be changed or only read and whether it needs a board connected, and whether the console is there. Choose the role in use under Settings. Roles are kept in this browser and shape the page only: they do not lock the board.</p>
+				<p class="note">A role is what of this app a person gets to use: which tabs, whether each can be changed or only read and whether it needs a Cato connected, and whether the console is there. Choose the role in use under Settings. Roles are kept in this browser and shape the page only: they do not lock the Cato.</p>
 				<table>
 					<thead><tr><th>Role</th><th>Can use</th><th></th></tr></thead>
 					<tbody id="roles-list"></tbody>
@@ -2091,7 +2067,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<label for="role-console">Console</label>
 						<input id="role-console" type="checkbox">
 					</div>
-					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is hidden while no board is connected: untick that for Upgrade to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the board.</p>
+					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is hidden while no Cato is connected: untick that for Upgrade to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the Cato.</p>
 					<div class="row">
 						<button id="role-save" class="primary" type="submit">Add role</button>
 						<button id="role-cancel" type="button" hidden>Cancel</button>
@@ -2162,9 +2138,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<span title="Which axis points up, from the IMU's 6D detection">Up <strong id="orientation-face">–</strong></span>
 		</div>
 		<p id="orientation-screen-note" class="note" hidden>
-			Point the board at the screen as you will use it. If the screen drawn
+			Point the Cato at the screen as you will use it. If the screen drawn
 			here is not where the real one is, click the dot that is: the pointer
-			then moves the right way however the board is held.
+			then moves the right way however the Cato is held.
 		</p>
 		<p id="orientation-note" class="note"></p>
 	</div>
@@ -2184,7 +2160,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 <dialog id="page-settings" class="page" aria-labelledby="settings-title">
 	<div class="page-head"><h2 id="settings-title">Settings</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
-		<p class="note">These are the app's own settings, kept in this browser. The board's settings are on the cards.</p>
+		<p class="note">These are the app's own settings, kept in this browser. The Cato's settings are on its tabs.</p>
 		<div class="setting">
 			<label for="setting-theme">Appearance</label>
 			<select id="setting-theme">
@@ -2219,14 +2195,14 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="setting">
 			<div>
 				Tab and console arrangement
-				<p class="note">Puts the tabs and the console back where they started. Reloads the page, which disconnects the board.</p>
+				<p class="note">Puts the tabs and the console back where they started. Reloads the page, which disconnects the Cato.</p>
 			</div>
 			<button id="setting-reset-layout">Reset</button>
 		</div>
 		<div class="setting">
 			<div>
 				Remembered USB drives
-				<p class="note">The board drives chosen for upgrades over USB.</p>
+				<p class="note">The Cato update drives chosen for upgrades over USB.</p>
 			</div>
 			<button id="setting-forget-drives">Forget</button>
 		</div>
@@ -2271,7 +2247,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<button id="battery-export">Export CSV…</button>
 			<span id="battery-export-note" class="note" role="status"></span>
 		</div>
-		<p class="note">These are the levels this browser read while it was connected to this board, kept here for 30 days. The line breaks where it was not connected. The level reads high while the board is charging over USB.</p>
+		<p class="note">These are the levels this browser read while it was connected to this Cato, kept here for 30 days. The line breaks where it was not connected. The level reads high while the Cato is charging over USB.</p>
 	</div>
 </dialog>
 
@@ -2312,7 +2288,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<div class="page-head"><h2 id="about-title">About MyCato</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
 		<span class="logo logo-large" role="img" aria-label="AULI"></span>
-		<p>MyCato sets up, controls and upgrades a Cato: a Seeed Studio XIAO nRF52840 Sense Plus running the Cato firmware. It talks to the board directly from this browser, over Bluetooth or USB.</p>
+		<p>MyCato sets up, controls and upgrades a Cato: a Seeed Studio XIAO nRF52840 Sense Plus running the Cato firmware. It talks to the Cato directly from this browser, over Bluetooth or USB.</p>
 		<dl id="about-facts"></dl>
 		<p>
 			<a href="https://github.com/aulitech/cato2" target="_blank" rel="noopener">Source code</a>,

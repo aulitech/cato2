@@ -2612,7 +2612,7 @@ static int cmd_air_forward(const struct shell *sh, size_t argc, char **argv)
 	int8_t forward = parse_axis(argv[1]);
 
 	if (forward == 0) {
-		shell_error(sh, "Give the board axis that points at the screen, one of: "
+		shell_error(sh, "Give the Cato's axis that points at the screen, one of: "
 				"+x -x +y -y +z -z");
 		return -EINVAL;
 	}
@@ -2687,7 +2687,7 @@ static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
 }
 
 SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
-	SHELL_CMD(on, NULL, "Move the pointer by turning the board", cmd_air_on),
+	SHELL_CMD(on, NULL, "Move the pointer by turning the Cato", cmd_air_on),
 	SHELL_CMD_ARG(sync, NULL, "<bond> [always] | off  Take that device's settings (all but on), "
 		      "now, and with always whenever they change", cmd_air_sync, 2, 1),
 	SHELL_CMD(off, NULL, "Stop moving the pointer", cmd_air_off),
@@ -2704,7 +2704,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 		      cmd_air_deadzone, 2, 0),
 	SHELL_CMD_ARG(axes, NULL, "auto | <x> <y>  Work the axes out from gravity, or name the "
 		      "gyroscope axis for pointer X and Y (+x -x +y -y +z -z)", cmd_air_axes, 2, 1),
-	SHELL_CMD_ARG(forward, NULL, "<axis>  Board axis that points at the screen, for "
+	SHELL_CMD_ARG(forward, NULL, "<axis>  The Cato's axis that points at the screen, for "
 		      "automatic axes (+x -x +y -y +z -z)", cmd_air_forward, 2, 0),
 	SHELL_SUBCMD_SET_END
 );

@@ -52,8 +52,8 @@ const BUILT_IN = [
 	{
 		id: "limited",
 		name: "Limited",
-		// General, TV and Help, all read and write; Help also with no board.
-		tabs: { device: "write", tv: "write", help: "write", roles: "none" },
+		// General, Pointer, TV and Help, all read and write; Help also with no Cato.
+		tabs: { device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
 		connectedOnly: { help: false },
 		console: false,
 	},
@@ -198,7 +198,7 @@ export function initRoles() {
 	function describe(role) {
 		const shown = [...names].filter(([tab]) => level(role, tab) !== "none").map(([tab, title]) => {
 			const notes = [level(role, tab) === "read" ? "read only" : "",
-				       connectedOnly(role, tab) ? "" : "also with no board"].filter(Boolean);
+				       connectedOnly(role, tab) ? "" : "also with no Cato"].filter(Boolean);
 
 			return notes.length ? `${title} (${notes.join(", ")})` : title;
 		});

@@ -501,8 +501,8 @@ static int cmd_bonds_broken(const struct shell *sh, size_t argc, char **argv)
 }
 
 SHELL_STATIC_SUBCMD_SET_CREATE(bonds_cmds,
-	SHELL_CMD_ARG(broken, NULL, "[clear]  Devices whose pairing with this board is gone, "
-		      "which keep trying to connect: forget the board on each",
+	SHELL_CMD_ARG(broken, NULL, "[clear]  Devices whose pairing with this Cato is gone, "
+		      "which keep trying to connect: forget the Cato on each",
 		      cmd_bonds_broken, 1, 1),
 	SHELL_CMD_ARG(name, NULL, "<number> [name]  Name a bonded device, or take its name away",
 		      cmd_bonds_name, 2, SHELL_OPT_ARG_CHECK_SKIP),

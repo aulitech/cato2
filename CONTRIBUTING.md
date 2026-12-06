@@ -25,7 +25,7 @@ CONTRIBUTING.md in the same pull request.
 | Path | What | Versioned by |
 | --- | --- | --- |
 | `src/`, `dts/`, `sysbuild/`, `prj.conf`, `Kconfig*`, `app.overlay`, `CMakeLists.txt`, `sysbuild.*`, `variants/` | the firmware (Zephyr, nRF Connect SDK) | `VERSION` |
-| `mcuboot_hooks/` | code added to MCUboot's build only (by `sysbuild.cmake`): the LED while it swaps images. Reaches a board only through a USB upgrade | `VERSION` |
+| `mcuboot_hooks/` | code added to MCUboot's build only (by `sysbuild.cmake`): the LED while it swaps images. Reaches a Cato only through a USB upgrade | `VERSION` |
 | `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
 | `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | `web/version.js` |
 | `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
@@ -105,7 +105,11 @@ own files change.
   for each part that changed since the last release.
 - **Major**: only when a release calls for it.
 - Changes only to documents, `tools/`, `brand/` or the workflows change
-  neither version. A tool's output that lands in `web/` (icons,
+  neither version.
+- **Settings formats:** until firmware 2.0.0, the firmware's stored settings
+  need not stay readable by older firmware (after a downgrade from Select
+  different version). Settings saved by released versions must still carry
+  over when a Cato is upgraded: convert them as they are read. A tool's output that lands in `web/` (icons,
   `recovery.uf2`) does change MyCato's.
 
 MyCato's version also names the installed app's cache (`web/sw.js`). Without
@@ -120,7 +124,9 @@ a bump, browsers that installed the app keep the old files.
   (Manage toolchains, then Manage SDKs) or with Nordic's `nrfutil`.
 - On macOS they go under `/opt/nordic/ncs/`. To build from a plain
   terminal, set up the environment by hand. `<id>` is the toolchain's folder
-  name, so check the folder for it:
+  name. There may be more than one: v3.4.2 needs the one with Python 3.12
+  (`ls -d /opt/nordic/ncs/toolchains/*/opt/python@3.12`); an older one fails
+  to configure with "Could NOT find Python3":
   ```sh
   T=/opt/nordic/ncs/toolchains/<id>
   export PATH=$T/bin:$T/opt/zephyr-sdk/arm-zephyr-eabi/bin:$PATH
@@ -159,28 +165,29 @@ MCUboot only starts and accepts firmware signed with the key it was built
 with.
 
 - With the project key at `~/.mcuboot/cato2.pem`, every local build is signed
-  with it, and boards take local and published builds alike.
-- Without it, the build uses MCUboot's public development key. A board
+  with it, and Catos take local and published builds alike.
+- Without it, the build uses MCUboot's public development key. A Cato
   flashed with that build's `usb-upgrade.uf2` then refuses published builds
   over Bluetooth until it is flashed over USB with a published `.uf2` again.
 - See [Secrets](#secrets) for where the key is kept.
 
-### Flash a board
+### Flash a Cato
 
-1. Put the board in update mode. Double-tap its reset button, or run
+1. Put the Cato in update mode. Double-tap its reset button, or run
    `bootloader` on its console while it is plugged into USB.
 2. A drive named `AULI-UPDAT` (a Cato) or `XIAO-SENSE` (a bare XIAO) appears.
-3. Copy `build/usb-upgrade.uf2` onto it. The board installs it and restarts.
+3. Copy `build/usb-upgrade.uf2` onto it. The Cato installs it and restarts.
 
-MyCato installs only published builds. A local build goes onto the board by
+MyCato installs only published builds. A local build goes onto the Cato by
 this copy. The README's [First flash](README.md#first-flash-usb) and
 [Flash layout](README.md#flash-layout) sections say more.
 
 ### Console
 
-- **Over USB:** a serial terminal on the board's USB port (for example
+- **Over USB:** a serial terminal on the Cato's USB port (for example
   `screen /dev/cu.usbmodem* 115200`).
-- **Over Bluetooth:** MyCato's Console tab, over the Control channel.
+- **Over Bluetooth:** MyCato's console drawer (the **Console** button in the
+  top row), over the Control channel.
 - `tools/console.py` works only with firmware before the Control channel.
 
 ## Web app: running and changing it
@@ -306,9 +313,9 @@ device details and email addresses.
   `ACCOUNT_NOT_BEFORE` does the same without changing the secret.
 - **OAuth client secrets and `ANTHROPIC_API_KEY`:** make the new one, set it,
   redeploy, then revoke the old one.
-- **The signing key:** changing it changes MCUboot. Every board must then be
+- **The signing key:** changing it changes MCUboot. Every Cato must then be
   flashed once over USB with a new `usb-upgrade.uf2` before it takes
-  Bluetooth upgrades again. If the key is lost, boards can only be upgraded
+  Bluetooth upgrades again. If the key is lost, Catos can only be upgraded
   over USB. So keep it backed up, and don't rotate it without a reason (see
   the README's [Signing key](README.md#signing-key)).
 - **If a secret leaks:** revoke it at its source at once (GitHub, Google,
@@ -359,15 +366,17 @@ device details and email addresses.
 
 There is no automated test suite in the repository.
 
-- **Firmware:** build every variant you touched, flash a board, and exercise
+- **Firmware:** build every variant you touched, flash a Cato, and exercise
   the change on its console. Also check the change from MyCato on the
   preview site.
-- **MyCato:** test against a board in Chrome or Edge, locally or on the
+- **MyCato:** test against a Cato in Chrome or Edge, locally or on the
   deploy preview. Test sign-in and reports on the preview site.
 - What has and hasn't been tried on hardware is listed at the top of the
   README. Update that list when you test something new.
 - Update the documents a change affects in the same pull request: the
   README, `web/guide.md`, `docs/control-channel.md` and this file.
+- **Words:** call the device **the Cato** (or its name, `Cato_1A2B`), never
+  "the board", in the documents, MyCato's text and the firmware's messages.
 
 ## Troubleshooting
 
@@ -375,7 +384,7 @@ There is no automated test suite in the repository.
 | --- | --- |
 | The production site didn't update after a merge to `main` | Check the deploy state with `netlify api listSiteDeploys` (above) or on the dashboard. A deploy that failed with "Timeout" and no log is Netlify's own; build again with `netlify api createSiteBuild` or the dashboard's Trigger deploy. |
 | A firmware build failed | Open it with `gh run view <id> --log-failed`. If the cause was transient, re-run it with `gh run rerun <id>`. `MCUBOOT_SIGNING_KEY secret is not set` means the Actions secret is missing. |
-| A board refuses a Bluetooth upgrade | Its MCUboot has a different key: flash a published `usb-upgrade.uf2` over USB once. |
-| The board's drive refuses a `.uf2` | The UF2 bootloader takes nothing more until it is reset: press reset once and copy the file again. |
+| A Cato refuses a Bluetooth upgrade | Its MCUboot has a different key: flash a published `usb-upgrade.uf2` over USB once. |
+| The Cato's drive refuses a `.uf2` | The UF2 bootloader takes nothing more until it is reset: press reset once and copy the file again. |
 | MyCato shows old files | The service worker cache: was `web/version.js` raised? In development, use *Update on reload*. |
 | Sign-in or reports say they're not set up | On a deploy preview that's expected. On the real sites, a Netlify variable is missing or has expired for that context. |

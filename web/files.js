@@ -150,13 +150,13 @@ export function initFiles({ shell, exclusive, pipeline }) {
 	/** What went wrong, in the user's terms. */
 	function explain(err) {
 		if (/\(rc 10\)/.test(err.message)) {
-			return "The board is busy with another file transfer. Try again in a moment.";
+			return "The Cato is busy with another file transfer. Try again in a moment.";
 		}
 		if (/\(rc 11\)/.test(err.message)) {
-			return "The board does not allow that file to be transferred.";
+			return "The Cato does not allow that file to be transferred.";
 		}
 		if (err instanceof ShellError && /not found/i.test(err.message)) {
-			return "This board's firmware has no file storage. Upgrade it to use Files.";
+			return "This Cato's firmware has no file storage. Upgrade it to use Files.";
 		}
 		return err.message;
 	}
@@ -171,7 +171,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 			const cell = list.insertRow().insertCell();
 
 			cell.colSpan = 3;
-			cell.textContent = !connected ? "Connect to see the board's files."
+			cell.textContent = !connected ? "Connect to see the Cato's files."
 				: listing ? "No files yet." : "";
 			return;
 		}
@@ -222,7 +222,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 			} else if (connected) {
 				say(explain(err), true);
 			} else {
-				say("The connection was lost. Nothing is left half done on the board: " +
+				say("The connection was lost. Nothing is left half done on the Cato: " +
 				    "check the list after reconnecting.", true);
 			}
 		}
@@ -301,9 +301,9 @@ export function initFiles({ shell, exclusive, pipeline }) {
 					const rc = smp.responseError(reply);
 
 					// The file commands' own codes are not the general ones.
-					throw new Error(reply.err ? `The board could not store the upload (file error ${rc}).`
-						: rc ? `Board refused the request: ${smp.describeError(rc)}`
-						: "The board sent an unexpected reply to the upload");
+					throw new Error(reply.err ? `The Cato could not store the upload (file error ${rc}).`
+						: rc ? `The Cato refused the request: ${smp.describeError(rc)}`
+						: "The Cato sent an unexpected reply to the upload");
 				}
 				if (!reply || smp.responseError(reply) || position !== end) {
 					// Out of step. The answers still to come say where the
@@ -314,7 +314,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 						position = (after && uploadPosition(after)) ?? position;
 					}
 					if (position === null) {
-						throw new Error("No response from the board");
+						throw new Error("No response from the Cato");
 					}
 					// Anywhere but between two pieces sent here means this is
 					// not the only transfer writing the file: stop, rather
@@ -382,13 +382,13 @@ export function initFiles({ shell, exclusive, pipeline }) {
 
 			if (file.size + HEADROOM > listing.free) {
 				throw new Error(`Not enough room: ${file.name} is ${formatSize(file.size)} and ` +
-						`the board has ${formatSize(listing.free)} free.`);
+						`the Cato has ${formatSize(listing.free)} free.`);
 			}
 			if (existing || name !== file.name) {
-				const question = existing ? `Replace ${name} on the board?` : `Send ${file.name}?`;
+				const question = existing ? `Replace ${name} on the Cato?` : `Send ${file.name}?`;
 				const details = [
 					name !== file.name
-						? `The board's file names are plain: it will be stored as ${name}.` : "",
+						? `The Cato's file names are plain: it will be stored as ${name}.` : "",
 					existing ? `The file there now (${formatSize(existing.size)}) will be lost.` : "",
 				].filter(Boolean).join(" ");
 
@@ -410,7 +410,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 				await discard(name);
 				throw err;
 			}
-		}, `${name} is on the board.`);
+		}, `${name} is on the Cato.`);
 	}
 
 	// ------------------------------------------------------------ fetch ---
@@ -464,7 +464,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 				const rc = smp.responseError(piece);
 
 				if (rc) {
-					throw new Error(`Board refused the request: ${smp.describeError(rc)}`);
+					throw new Error(`The Cato refused the request: ${smp.describeError(rc)}`);
 				}
 				if (!(piece.data instanceof Uint8Array) || piece.off !== off || !piece.data.length) {
 					return false;
@@ -500,7 +500,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 			const bytes = await fetchOnce(name) || await fetchOnce(name);
 
 			if (!bytes) {
-				throw new Error(`${name} kept changing on the board while it was being ` +
+				throw new Error(`${name} kept changing on the Cato while it was being ` +
 						"fetched, so it was not saved. Try again.");
 			}
 
@@ -516,7 +516,7 @@ export function initFiles({ shell, exclusive, pipeline }) {
 	// ----------------------------------------------------------- remove ---
 
 	async function removeFile(name) {
-		if (!await ask(`Delete ${name} from the board?\n\nIt cannot be brought back.`,
+		if (!await ask(`Delete ${name} from the Cato?\n\nIt cannot be brought back.`,
 			       { action: "Delete", danger: true })) {
 			return;
 		}

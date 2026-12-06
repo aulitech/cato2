@@ -702,7 +702,7 @@ export function initMic({ shell, enqueue }) {
 			const token = server ? {} : null;
 
 			if (recording) {
-				stopRecording(server ? "" : "Stopped: the board disconnected.", !server);
+				stopRecording(server ? "" : "Stopped: the Cato disconnected.", !server);
 			}
 			if (stream) {
 				stream.removeEventListener("characteristicvaluechanged", onFrame);
@@ -731,9 +731,9 @@ export function initMic({ shell, enqueue }) {
 					return;
 				}
 				message(err.name === "SecurityError"
-					? "To record, press the Bluetooth button to disconnect, then again to connect, and choose the board again: " +
+					? "To record, press the Bluetooth button to disconnect, then again to connect, and choose the Cato again: " +
 					  "the browser has to be allowed to use its microphone service."
-					: "This board's firmware has no microphone stream. Install a build with the " +
+					: "This Cato's firmware has no microphone stream. Install a build with the " +
 					  "microphone (Upgrade tab, Select different version) to record.");
 			}
 		},

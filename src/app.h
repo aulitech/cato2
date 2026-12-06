@@ -295,7 +295,10 @@ bool bonds_address(int number, bt_addr_le_t *addr);
 int imu_tap_set(bool on, uint8_t threshold);
 void tap_detected(char axis, bool negative);
 
-/* crash.c: log the crash that caused the previous restart, if any. */
+/*
+ * crash.c: log the crash that caused the previous restart, if any, and keep
+ * it as the crash log ("crash"). The watchdog starts by itself (SYS_INIT).
+ */
 void crash_report(void);
 
 #endif /* APP_H_ */
