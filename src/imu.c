@@ -40,12 +40,14 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define REG_CTRL6_C     0x15
 #define REG_CTRL7_G     0x16
 #define REG_WAKE_UP_SRC 0x1b
+#define REG_TAP_SRC     0x1c
 #define REG_D6D_SRC     0x1d
 #define REG_OUT_TEMP_L  0x20
 #define REG_OUTX_L_G    0x22
 #define REG_OUTX_L_XL   0x28
 #define REG_TAP_CFG     0x58
 #define REG_TAP_THS_6D  0x59
+#define REG_INT_DUR2    0x5a
 #define REG_WAKE_UP_THS 0x5b
 #define REG_WAKE_UP_DUR 0x5c
 #define REG_MD1_CFG     0x5e
@@ -69,6 +71,23 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define TAP_CFG_INT_EN    BIT(7)
 #define TAP_CFG_LATCH     BIT(0)
 #define MD1_CFG_INT1_WU   BIT(5)
+#define MD1_CFG_INT1_SINGLE_TAP BIT(6)
+
+/* Taps (tap.c): on every axis, single taps only, on INT1 with the 6D position. */
+#define TAP_CFG_XYZ_EN       (BIT(3) | BIT(2) | BIT(1))
+#define TAP_THS_MASK         0x1f
+#define WAKE_UP_THS_DOUBLE   BIT(7) /* single and double tap; clear: single only */
+#define TAP_SRC_SINGLE       BIT(5)
+#define TAP_SRC_NEGATIVE     BIT(3)
+#define TAP_SRC_X            BIT(2)
+#define TAP_SRC_Y            BIT(1)
+#define TAP_SRC_Z            BIT(0)
+/*
+ * At 416 Hz, as tap detection is made for: SHOCK 2 (16/ODR, 38 ms) for the
+ * tap to rise and fall, QUIET 1 (4/ODR, 10 ms) of stillness after it.
+ */
+#define TAP_ODR              6 /* the ODR field for 416 Hz */
+#define TAP_INT_DUR2         ((1 << 2) | 2)
 #define MD1_CFG_INT1_6D   BIT(2)
 
 /* 6D: an axis counts as pointing up within 30 degrees of vertical. */
@@ -214,6 +233,11 @@ static int software_reset(void)
  */
 
 static atomic_t d6d_running;
+
+/* Taps: wanted (tap.c), and the accelerometer rate they replaced, if they raised it. */
+static atomic_t tap_wanted;
+static atomic_t tap_threshold = ATOMIC_INIT(9);
+static int tap_raised_from = -1; /* d6d_lock */
 static atomic_t d6d_bits; /* D6D_SRC position bits; 0 if none or not known */
 static struct gpio_callback int1_callback;
 static bool int1_callback_added;
@@ -227,8 +251,14 @@ static void d6d_read(struct k_work *work)
 	bool changed = false;
 	uint8_t source;
 
+	uint8_t tap = 0;
+
 	k_mutex_lock(&d6d_lock, K_FOREVER);
 	if (atomic_get(&d6d_running)) {
+		/* A tap's source first: reading it clears its part of the latch. */
+		if (atomic_get(&tap_wanted) && reg_read(REG_TAP_SRC, &tap) != 0) {
+			tap = 0;
+		}
 		if (reg_read(REG_D6D_SRC, &source) == 0) {
 			uint8_t bits = source & D6D_SRC_POSITION;
 
@@ -245,6 +275,80 @@ static void d6d_read(struct k_work *work)
 		LOG_DBG("6D position %s", imu_face_name(imu_6d_face()));
 		hid_6d_changed();
 	}
+	if (tap & TAP_SRC_SINGLE) {
+		char axis = (tap & TAP_SRC_X) ? 'x' : (tap & TAP_SRC_Y) ? 'y' : (tap & TAP_SRC_Z) ? 'z' : '?';
+
+		tap_detected(axis, (tap & TAP_SRC_NEGATIVE) != 0);
+	}
+}
+
+/*
+ * With d6d_lock held: tap detection set as wanted, over whatever the
+ * configuration is. The accelerometer is raised to 416 Hz while it is on, if
+ * slower, and put back when it is off, if nothing has changed the rate since.
+ */
+static int tap_apply_locked(void)
+{
+	uint8_t ctrl1;
+	int err = reg_read(REG_CTRL1_XL, &ctrl1);
+	int odr = ctrl1 >> CTRL_ODR_SHIFT;
+
+	if (err) {
+		return err;
+	}
+	if (atomic_get(&tap_wanted)) {
+		if (odr < TAP_ODR) {
+			err = reg_update(REG_CTRL1_XL, 0xf0, TAP_ODR << CTRL_ODR_SHIFT);
+			if (!err && tap_raised_from < 0) {
+				tap_raised_from = odr;
+			}
+		}
+		if (!err) {
+			err = reg_update(REG_TAP_THS_6D, TAP_THS_MASK, atomic_get(&tap_threshold));
+		}
+		if (!err) {
+			err = reg_write(REG_INT_DUR2, TAP_INT_DUR2);
+		}
+		if (!err) {
+			err = reg_update(REG_WAKE_UP_THS, WAKE_UP_THS_DOUBLE, 0);
+		}
+		if (!err) {
+			err = reg_update(REG_TAP_CFG, TAP_CFG_XYZ_EN, TAP_CFG_XYZ_EN);
+		}
+		if (!err) {
+			err = reg_update(REG_MD1_CFG, MD1_CFG_INT1_SINGLE_TAP, MD1_CFG_INT1_SINGLE_TAP);
+		}
+		return err;
+	}
+	err = reg_update(REG_MD1_CFG, MD1_CFG_INT1_SINGLE_TAP, 0);
+	if (!err) {
+		err = reg_update(REG_TAP_CFG, TAP_CFG_XYZ_EN, 0);
+	}
+	if (!err && tap_raised_from >= 0 && odr == TAP_ODR) {
+		err = reg_update(REG_CTRL1_XL, 0xf0, tap_raised_from << CTRL_ODR_SHIFT);
+	}
+	if (!err) {
+		tap_raised_from = -1;
+	}
+	return err;
+}
+
+int imu_tap_set(bool on, uint8_t threshold)
+{
+	int err = 0;
+
+	atomic_set(&tap_wanted, on);
+	atomic_set(&tap_threshold, MIN(MAX(threshold, 1), TAP_THS_MASK));
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	/* Not before the IMU is up, nor while it sleeps: d6d_start() applies it then. */
+	if (ready && atomic_get(&d6d_running)) {
+		err = tap_apply_locked();
+	}
+	k_mutex_unlock(&d6d_lock);
+	if (err) {
+		LOG_WRN("Tap detection not %s (err %d)", on ? "started" : "stopped", err);
+	}
+	return err;
 }
 
 static void on_int1(const struct device *port, struct gpio_callback *callback, uint32_t pins)
@@ -287,6 +391,10 @@ static int d6d_start(void)
 
 	k_mutex_lock(&d6d_lock, K_FOREVER);
 	atomic_set(&d6d_running, 1);
+	/* Taps too, if wanted: on INT1 with the position, over the configuration. */
+	if (tap_apply_locked() != 0) {
+		LOG_WRN("Tap detection not started");
+	}
 	k_mutex_unlock(&d6d_lock);
 	/* The position once found, which also clears the latch and turns INT1 on. */
 	k_work_reschedule(&d6d_work, K_MSEC(D6D_SETTLE_MS));

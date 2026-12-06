@@ -65,8 +65,10 @@ enum changed_topic {
 	CHANGED_HID = BIT(7),     /* HID and the pointer, per device */
 	CHANGED_TV = BIT(8),
 	CHANGED_MIC = BIT(9),
+	CHANGED_TAP = BIT(10),
 };
 void control_changed(uint32_t topics);
+/* (CHANGED_TAP: a tap gesture detected, or the Tapper settings changed.) */
 
 /* mic.c: MyCato wants the microphone's audio, or no longer does. */
 #if defined(CONFIG_APP_MIC)
@@ -215,6 +217,14 @@ static inline void mic_off(void) {}
  */
 int hid_tv_reports_on(const bt_addr_le_t *addr);
 int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
+/*
+ * hid.c: a Tapper action pressed (press) or let go on one host, whatever the
+ * HID tab has switched on for it: a mouse button (code: bit 0 left, 1 right,
+ * 2 middle), a key with modifiers, or a consumer control usage.
+ */
+enum hid_tap_kind { HID_TAP_NONE, HID_TAP_CLICK, HID_TAP_KEY, HID_TAP_CONSUMER };
+int hid_tap_send(struct bt_conn *conn, enum hid_tap_kind kind, uint8_t modifiers, uint16_t code,
+		 bool press);
 int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage);
 /* Whether the peer has subscribed to the consumer report. */
 bool hid_consumer_listening(struct bt_conn *conn);
@@ -254,6 +264,17 @@ void stale_secured(struct bt_conn *conn);
 struct shell;
 void stale_print(const struct shell *sh);
 void stale_clear(void);
+
+/* bonds.c: the address of bond <number>, as "bonds" numbers them. */
+bool bonds_address(int number, bt_addr_le_t *addr);
+
+/*
+ * imu.c: single-tap detection on or off, with its threshold (1-31, in 1/32 of
+ * the accelerometer's range). Each tap is passed to tap_detected() (tap.c),
+ * from the system work queue, with its axis ('x', 'y', 'z') and sign.
+ */
+int imu_tap_set(bool on, uint8_t threshold);
+void tap_detected(char axis, bool negative);
 
 /* crash.c: log the crash that caused the previous restart, if any. */
 void crash_report(void);

@@ -5,7 +5,7 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, ShellError } from "./shell.js";
+import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +42,22 @@ const LIVE_INTERVAL_MS = 400;
  *                Control key for the board connected, or null
  */
 const BOND_NAME_MAX = 14; // as on the board
+
+// Tapper (firmware 0.10.1): what each number of taps can do.
+const TAP_KINDS = [["none", "Nothing"], ["click", "Mouse click"], ["key", "Key"], ["consumer", "Media control"]];
+const TAP_BUTTONS = [["left", "Left button"], ["right", "Right button"], ["middle", "Middle button"]];
+const TAP_CONTROLS = [
+	["playpause", "Play/pause"], ["next", "Next track"], ["prev", "Previous track"], ["stop", "Stop"],
+	["volup", "Volume up"], ["voldown", "Volume down"], ["mute", "Mute"],
+	["home", "Home"], ["back", "Back"], ["menu", "Menu"], ["select", "Select"],
+	["up", "Up"], ["down", "Down"], ["left", "Left"], ["right", "Right"],
+	["chup", "Channel up"], ["chdown", "Channel down"], ["power", "Power"],
+];
+// The direction of a tap, as the IMU gives it: the axis it came along, and its sign.
+const tapDirection = (dir) => `${dir[0] === "-" ? "−" : "+"}${dir.slice(1).toUpperCase()}`;
+// MyCato asks the Cato to listen for taps this long while the tab shows, renewed before it ends.
+const TAP_WATCH_S = 60;
+const TAP_WATCH_RENEW_MS = 45000;
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive, controlKeyId = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'])");
@@ -757,9 +773,197 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		await act("bonds", loadBroken);
 		await act("bonds", loadKeys);
 		await act("hid", loadHid);
+		await act("tapper", loadTapper);
+		tapWatching();
 	}
 
 	$("refresh-all").addEventListener("click", refresh);
+
+	// ----------------------------------------------------------- tapper ---
+
+	let tapSupported = true;
+
+	function tapActionControls(bond, taps, action) {
+		const row = document.createElement("div");
+		const label = Object.assign(document.createElement("label"), {
+			textContent: `${taps} tap${taps > 1 ? "s" : ""}`, htmlFor: `tap-kind-${bond.index}-${taps}`,
+		});
+		const kind = document.createElement("select");
+		const value = document.createElement("span");
+		const send = (command) => act("tapper", async () => {
+			try {
+				await shell.run(command);
+			} finally {
+				await loadTapper().catch(() => {});
+			}
+		}, "Saved.");
+		let input = null;
+
+		row.className = "row tap-action";
+		kind.id = `tap-kind-${bond.index}-${taps}`;
+		kind.append(...TAP_KINDS.map(([v, text]) => new Option(text, v)));
+		kind.value = action.kind;
+
+		const valueFor = (chosen, current) => {
+			if (chosen === "click" || chosen === "consumer") {
+				const choice = document.createElement("select");
+				const list = chosen === "click" ? TAP_BUTTONS : TAP_CONTROLS;
+
+				choice.append(...list.map(([v, text]) => new Option(text, v)));
+				choice.value = list.some(([v]) => v === current) ? current : list[0][0];
+				choice.setAttribute("aria-label", `${label.textContent}: ${chosen === "click" ? "button" : "control"}`);
+				return choice;
+			}
+			if (chosen === "key") {
+				const text = Object.assign(document.createElement("input"), {
+					type: "text", value: current, placeholder: "enter, space, a, ctrl+c", maxLength: 15,
+				});
+
+				text.setAttribute("aria-label", `${label.textContent}: key`);
+				return text;
+			}
+			return null;
+		};
+		const showValue = (chosen, current) => {
+			input = valueFor(chosen, current);
+			value.replaceChildren(...(input ? [input] : []));
+			input?.addEventListener("change", () => {
+				const v = input.value.trim();
+
+				if (v) {
+					send(`tap set ${bond.index} ${taps} ${kind.value} ${v}`);
+				}
+			});
+		};
+
+		showValue(action.kind, action.value);
+		kind.addEventListener("change", () => {
+			showValue(kind.value, "");
+			if (kind.value === "none") {
+				send(`tap set ${bond.index} ${taps} none`);
+			} else if (kind.value !== "key") {
+				// A list: its first choice applies at once. A key waits to be typed.
+				send(`tap set ${bond.index} ${taps} ${kind.value} ${input.value}`);
+			} else {
+				input.focus();
+			}
+		});
+		row.append(label, kind, value);
+		return row;
+	}
+
+	async function loadTapper() {
+		let tap;
+
+		try {
+			tap = parseTap(await shell.run("tap", { quiet: true }));
+		} catch (err) {
+			if (err instanceof ShellError) {
+				tapSupported = false;
+				$("tap-settings").hidden = true;
+				$("tap-none").hidden = false;
+				$("tap-none").textContent = "This Cato's firmware has no Tapper. Upgrade it (Upgrade tab) to use this tab.";
+				$("tap-last").textContent = "";
+				return;
+			}
+			throw err;
+		}
+		tapSupported = true;
+		$("tap-settings").hidden = false;
+		$("tap-none").hidden = true;
+		$("tap-last").textContent = tap.last
+			? `Last: ${tap.last.count} tap${tap.last.count > 1 ? "s" : ""}, ` +
+			  `${tap.last.directions.map(tapDirection).join(" ")}, ${tap.last.agoSeconds} s ago`
+			: "No taps yet";
+		if (document.activeElement !== $("tap-gap")) {
+			$("tap-gap").value = tap.gapMs;
+		}
+		if (document.activeElement !== $("tap-threshold")) {
+			$("tap-threshold").value = tap.threshold;
+		}
+
+		// Each paired device, by the name it has on the Connections tab.
+		const names = new Map(parseBonds(await shell.run("bonds", { quiet: true })).bonds
+			.map((bond) => [bond.address, bond.name]));
+		const list = $("tap-devices");
+		const focused = document.activeElement?.closest?.("#tap-devices") ? document.activeElement.id : null;
+
+		list.replaceChildren(...tap.devices.map((bond) => {
+			const box = document.createElement("div");
+			const head = document.createElement("div");
+			const on = Object.assign(document.createElement("input"), { type: "checkbox", checked: bond.on });
+			const onLabel = document.createElement("label");
+			const title = document.createElement("h3");
+
+			box.className = "tap-device";
+			head.className = "row";
+			title.className = "card-subhead";
+			title.textContent = names.get(bond.address) || bond.address;
+			on.id = `tap-on-${bond.index}`;
+			onLabel.htmlFor = on.id;
+			onLabel.textContent = "Taps act for this device";
+			on.addEventListener("change", () => act("tapper", async () => {
+				try {
+					await shell.run(`tap ${on.checked ? "on" : "off"} ${bond.index}`);
+				} finally {
+					await loadTapper().catch(() => {});
+				}
+			}, "Saved."));
+			head.append(on, onLabel);
+			box.append(title, head, ...bond.actions.map((action, i) => tapActionControls(bond, i + 1, action)));
+			return box;
+		}));
+		if (!tap.devices.length) {
+			list.replaceChildren(Object.assign(document.createElement("p"), {
+				className: "note", textContent: "No paired devices yet: pair one (Connections tab) to give taps something to do.",
+			}));
+		}
+		// Built afresh: the same control keeps the focus.
+		if (focused) {
+			$(focused)?.focus();
+		}
+		setEnabled(connected);
+	}
+
+	const tapSetting = (id, command, min, max) => $(id).addEventListener("change", () => act("tapper", async () => {
+		const value = Math.round(Number($(id).value));
+
+		if (!(value >= min && value <= max)) {
+			throw new Error(`Give a number from ${min} to ${max}.`);
+		}
+		try {
+			await shell.run(`${command} ${value}`);
+		} finally {
+			await loadTapper().catch(() => {});
+		}
+	}, "Saved."));
+
+	tapSetting("tap-gap", "tap gap", 100, 1500);
+	tapSetting("tap-threshold", "tap threshold", 1, 31);
+
+	// While the tab shows, the Cato listens for taps, so that they can be tried.
+	let tapWatch = null;
+
+	function tapWatching() {
+		const card = [...cards].find((el) => el.dataset.card === "tapper");
+		const showing = connected && tapSupported && !document.hidden && Boolean(card?.offsetParent);
+
+		if (showing && !tapWatch) {
+			const renew = () => shell.run(`tap watch ${TAP_WATCH_S}`, { quiet: true }).catch(() => {});
+
+			renew();
+			tapWatch = setInterval(renew, TAP_WATCH_RENEW_MS);
+		} else if (!showing && tapWatch) {
+			clearInterval(tapWatch);
+			tapWatch = null;
+			if (connected) {
+				shell.run("tap watch 0", { quiet: true }).catch(() => {});
+			}
+		}
+	}
+
+	window.addEventListener("tab-shown", tapWatching);
+	document.addEventListener("visibilitychange", tapWatching);
 
 	// --------------------------------------------- what the board says changed ---
 	//
@@ -779,6 +983,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
 		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
 		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
+		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },
 	].map((reader) => ({ ...reader, stale: false, running: null, again: false }));
 
 	const inView = (reader) => !document.hidden && (reader.always ||
@@ -844,6 +1049,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			syncLive();
 			// Changes held back while busy (an upgrade), now read.
 			rereadAll();
+			tapWatching();
 		},
 	};
 }

@@ -1748,6 +1748,32 @@ int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage)
 	return send_enabled(conn, INPUT_KEYBOARD, report, sizeof(report));
 }
 
+int hid_tap_send(struct bt_conn *conn, enum hid_tap_kind kind, uint8_t modifiers, uint16_t code,
+		 bool press)
+{
+	/* Whatever the HID tab has on for this host: the Tapper tab chose it. */
+	switch (kind) {
+	case HID_TAP_CLICK: {
+		uint8_t report[MOUSE_REPORT_LEN] = { press ? (uint8_t)code : 0 };
+
+		return send_to(conn, INPUT_MOUSE, report, sizeof(report));
+	}
+	case HID_TAP_KEY: {
+		uint8_t report[KEYBOARD_REPORT_LEN] = { press ? modifiers : 0, 0, press ? (uint8_t)code : 0 };
+
+		return send_to(conn, INPUT_KEYBOARD, report, sizeof(report));
+	}
+	case HID_TAP_CONSUMER: {
+		uint8_t report[CONSUMER_REPORT_LEN];
+
+		sys_put_le16(press ? code : 0, report);
+		return send_to(conn, INPUT_CONSUMER, report, sizeof(report));
+	}
+	default:
+		return -EINVAL;
+	}
+}
+
 bool hid_consumer_listening(struct bt_conn *conn)
 {
 	const struct bt_hids_inp_rep *rep =
