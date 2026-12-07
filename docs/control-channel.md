@@ -94,6 +94,7 @@ sit in between, as with Just Works pairing.
 2. Both derive two session keys from the long-term key and both numbers (HKDF), one for each direction.
 3. From then on, every frame is encrypted and checked with AES-128-GCM, with a 16-byte tag. Its nonce is a counter that only ever goes up, kept on both sides and never sent. Bluetooth delivers frames in order, so both sides always know the next one.
 4. Any frame that fails its check, or comes out of order, ends the connection. That covers someone reading the traffic, changing it, replaying it, or taking over the connection, which on an unencrypted Bluetooth link is otherwise possible after a one-off password check.
+5. A connection that opens no session within 20 seconds is let go (firmware 0.13.2): 75 seconds while a new key waits for the Cato to be shaken, and 20 again once it is shaken. Otherwise a page that went away mid-handshake, or a link left over from an upgrade's restart, would hold the Admin Link from every other MyCato until the Cato restarted. MyCato connects again by itself.
 
 **Forgetting**
 
