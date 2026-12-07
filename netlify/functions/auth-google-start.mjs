@@ -16,7 +16,7 @@ export default handle(async (req) => {
 	url.searchParams.set("redirect_uri", `${origin}/api/auth-google-callback`);
 	url.searchParams.set("response_type", "code");
 	url.searchParams.set("scope", "openid email profile");
-	url.searchParams.set("state", sign({ kind: "state", provider: "google", nonce: nonce() }, 600));
+	url.searchParams.set("state", sign({ kind: "state", provider: "google", nonce: nonce(), app: new URL(req.url).searchParams.get("app") === "1" }, 600));
 	url.searchParams.set("prompt", "select_account");
 	url.searchParams.set("access_type", "online");
 

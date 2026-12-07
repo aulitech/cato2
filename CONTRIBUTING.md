@@ -29,6 +29,7 @@ CONTRIBUTING.md in the same pull request.
 | `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
 | `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | `web/version.js` |
 | `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
+| `mobile/` | MyCato as an iOS app (Capacitor): `web/` plus native Bluetooth and sign-in. See [`mobile/README.md`](mobile/README.md) | `web/version.js` (the app's version is MyCato's) |
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
 | `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`) | not versioned |
 | `brand/` | logos for use outside the site (made by `tools/icons`) | not versioned |
@@ -97,7 +98,8 @@ own files change.
 | Part | Version in | Changes with |
 | --- | --- | --- |
 | Firmware | `VERSION` (`VERSION_MINOR`, `PATCHLEVEL`) | anything that goes into the firmware build (see the [map](#repository-map)) |
-| MyCato | `web/version.js` (`self.MYCATO_VERSION`) | anything under `web/` or `netlify/`, and `netlify.toml`: they are deployed together, so a report's MyCato version also names the server code that handled it |
+| MyCato | `web/version.js` (`self.MYCATO_VERSION`) | anything under `web/`, `netlify/` or `mobile/`, and `netlify.toml`: they are deployed together, so a report's MyCato version also names the server code that handled it |
+| iOS app | `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj` | set to MyCato's version when the app is built for release; the build number (`CURRENT_PROJECT_VERSION`) goes up with each upload to Apple |
 
 - **Patch**: up by one in every commit that changes that part, in the same
   commit.
@@ -208,12 +210,19 @@ step, no bundler and no npm packages. Netlify publishes the folder as it is.
   secrets and OAuth callbacks registered for the site's own host, so they
   don't run locally. Test them on the preview site once merged. Without them,
   the Help tab says what's missing and the rest of MyCato works.
-- **Third-party code:** `web/vendor/` (xterm.js, with its licence). Update it
-  by replacing the files.
+- **Third-party code:** `web/vendor/` (xterm.js, with its licence; and
+  `capacitor.js`, MIT, from `mobile/node_modules/@capacitor/core/dist/`, loaded only
+  in the iOS app). Update it by replacing the files.
 - **Files made by tools:** `web/icons/` and `web/favicon.ico` come from
   `tools/icons` (`npm install && npm run make` there; see the README's
   [Logo and icons](README.md#logo-and-icons)). `web/recovery.uf2` comes from
   `tools/recovery` (see its README).
+- **The iOS app:** `web/native.js` stands in for Web Bluetooth there, and does
+  nothing in a browser. A change to how MyCato uses Bluetooth (a new GATT
+  call in `web/links.js`, say) needs the same in `native.js` and
+  `mobile/ios/App/App/CatoBle.swift`. To try the app, see
+  [`mobile/README.md`](mobile/README.md) (`npx cap sync ios` copies `web/`
+  in).
 - **User guide:** `web/guide.md` is the user guide. The Help tab's Claude
   reads it from the site, so keep it accurate when behaviour changes.
 

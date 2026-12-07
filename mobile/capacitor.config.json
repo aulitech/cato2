@@ -1,0 +1,8 @@
+{
+  "appId": "tech.auli.mycato",
+  "appName": "MyCato",
+  "webDir": "../web",
+  "ios": {
+    "contentInset": "always"
+  }
+}

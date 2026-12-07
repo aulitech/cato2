@@ -924,7 +924,8 @@ live 3D view of the Cato's orientation, a battery gauge, the firmware
 catalog and upgrades, and problem reports. The
 controls run the same shell commands you would type, visibly in the console.
 It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
-no Web Bluetooth.
+no Web Bluetooth. For iPhone and iPad there's an app in the making, the same
+pages with native Bluetooth: see [`mobile/README.md`](mobile/README.md).
 
 Open <https://cng.auli.tech>, click the Bluetooth button and pick the Cato.
 
@@ -1385,6 +1386,7 @@ after it changes, run `npm install` and then `npm run make` in `tools/icons`.
 | `web/icons/icon-192.png`, `icon-512.png` | corners | the installed app (manifest) |
 | `web/icons/maskable-192.png`, `maskable-512.png` | no | the installed app on Android, which crops it to its own shape |
 | `web/icons/apple-touch-icon.png` (180 px) | no | the home screen on iPhone and iPad, which rounds the corners itself |
+| `mobile/ios/.../AppIcon.appiconset/AppIcon-512@2x.png` (1024 px) | no | the iOS app's icon (`mobile/`) |
 | `brand/sign-in-logo-120.png`, `sign-in-logo-512.png` | no | uploads to Google and GitHub (see [Setting it up](#setting-it-up)) |
 | `brand/aulitech-logo*.svg`, `aulitech-logo*-1024.png` | yes | anywhere else: yellow for dark backgrounds, `-navy` for light ones |
 | `brand/aulitech-tile.*`, `aulitech-square.*` | corners, no | anywhere else that wants the mark on its own navy |

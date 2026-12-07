@@ -26,12 +26,13 @@
 // addresses verified ones.
 
 import { showGuide } from "./guide.js";
+import { SITE } from "./native.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_RECORDING_S = 5 * 60;
 const MAX_SHOTS = 5;
 const SHOT_MAX_SIDE = 1600;
-const API = "/api";
+const API = `${SITE}/api`; // SITE: this site, but in the iOS app (native.js)
 
 const KINDS = [["bug", "Problem"], ["idea", "Idea"], ["question", "Question"]];
 
