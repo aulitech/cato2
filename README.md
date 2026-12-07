@@ -721,7 +721,7 @@ burst; `hold` (ms, 200 to 3000, 700) for look-hold; `circle` (deg/s, 15 to
 and the chip's `doubletap` (ms, 80 to 1100, 460), `fall` (mg, 156 to 500,
 the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
 
-- The IMU chip's own (`imu.c`, `imu_gestures_set()`): `double-tap` (a second
+- Detected by the IMU chip (`imu.c`, `imu_gestures_set()`): `double-tap` (a second
   tap within `doubletap`), `free-fall` (below `fall` for `falltime`), `tilt` (35
   degrees from where it was), `significant-motion`, and `step` (the chip's
   step counter, from when the watch began). Taps are on meanwhile, at 416 Hz,
