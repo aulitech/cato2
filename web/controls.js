@@ -1146,8 +1146,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	}
 
 	panelNames();
-	// Modifier keys for the next action only: held through it, then let go.
-	// Each keycap's left half is the left-hand key (bits 0-3), its right half
+	// Modifier keys for the next action: each toggles on and off, and the ones
+	// on are held through the action and turned off when it is done (a locked
+	// button's: when it is unlocked). Each keycap's left half is the left-hand key (bits 0-3), its right half
 	// the right-hand one (bits 4-7).
 	const panelMods = [...document.querySelectorAll("#mouse-panel .mod-half")];
 	const modName = (bit) => `${bit >= 4 ? "Right" : "Left"} ${MODIFIER_NAMES[bit % 4]}`;
@@ -1270,6 +1271,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 		panelShow();
 		panelPolling();
+		if (done && !panelLock) {
+			modsOff();
+		}
 		if (done) {
 			// A locked button's next turn: after the pointer next moves and rests.
 			lockNext(true);
@@ -1287,10 +1291,30 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			Boolean(panelSent && now >= panelSent.guardEnds);
 	};
 
+	const modsOff = () => panelMods.forEach((half) => half.setAttribute("aria-pressed", "false"));
+
 	for (const cap of panelMods) {
 		cap.addEventListener("click", () => {
-			if (!panelIgnoring()) {
-				cap.setAttribute("aria-pressed", String(cap.getAttribute("aria-pressed") !== "true"));
+			if (panelIgnoring()) {
+				return;
+			}
+			cap.setAttribute("aria-pressed", String(cap.getAttribute("aria-pressed") !== "true"));
+			// Changed while an action waits: for that action.
+			const modifiers = chosenMods();
+
+			if (panelLock) {
+				panelLock.modifiers = modifiers;
+				panelShow();
+			} else if (panelAwait) {
+				panelAwait.modifiers = modifiers;
+				panelShow();
+			} else if (panelSent && panel?.pending?.phase === "waiting") {
+				const key = panelKeys.find((k) => panelAction(k) === panelSent.action);
+
+				if (key) {
+					// Sent again, so its guard starts again: the pointer is still here.
+					panelSend(key.dataset.action, panelSent.action, modifiers);
+				}
 			}
 		});
 	}
@@ -1356,6 +1380,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 					panelSend("none", null, 0);
 				}
 				if (was.action === action) {
+					modsOff();
 					panelShow();
 					return;
 				}
@@ -1370,10 +1395,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 				panelSend("none", null, 0);
 				return;
 			}
+			// The ones on now: they stay lit until the action is done.
 			const modifiers = chosenMods();
 
-			// For this action only (a locked one: each time).
-			panelMods.forEach((cap) => cap.setAttribute("aria-pressed", "false"));
 			if (lockZone) {
 				panelAwait = null;
 				panelLock = { action, command: key.dataset.action, modifiers };
