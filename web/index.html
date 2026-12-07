@@ -2237,6 +2237,28 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<div class="page-head"><h2 id="settings-title">Settings</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
 		<p class="note">These are the app's own settings, kept in this browser. The Cato's settings are on its tabs.</p>
+		<h3 class="settings-section">Account</h3>
+		<div class="setting">
+			<div>
+				<span id="account-status">Not signed in</span>
+				<p class="note">For sending reports from the Help tab. Sign in with GitHub or Google, and MyCato reads your name (or GitHub login) and your verified email addresses, nothing else. You stay signed in on this browser until you sign out. To bring in a changed name or email address, sign out and in again.</p>
+				<ul id="account-emails" hidden></ul>
+				<p id="account-note" class="note"></p>
+			</div>
+			<div class="account-buttons">
+				<button id="account-github" type="button">Sign in with GitHub</button>
+				<button id="account-google" type="button">Sign in with Google</button>
+				<button id="account-signout" type="button" hidden>Sign out</button>
+			</div>
+		</div>
+		<h3 class="settings-section">App</h3>
+		<div class="setting">
+			<div>
+				<label for="setting-role">Role</label>
+				<p class="note">Which tabs show, and whether they can be changed. Roles are made on the Roles tab, which shows with Developer mode on.</p>
+			</div>
+			<select id="setting-role"></select>
+		</div>
 		<div class="setting">
 			<label for="setting-theme">Appearance</label>
 			<select id="setting-theme">
@@ -2253,20 +2275,6 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<option value="15">Large</option>
 				<option value="18">Extra large</option>
 			</select>
-		</div>
-		<div class="setting">
-			<div>
-				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB on the Upgrade tab, and adds the Roles tab.</p>
-			</div>
-			<input id="setting-developer" type="checkbox">
-		</div>
-		<div class="setting">
-			<div>
-				<label for="setting-role">Role</label>
-				<p class="note">Which tabs show, and whether they can be changed. Roles are made on the Roles tab, which shows with Developer mode on.</p>
-			</div>
-			<select id="setting-role"></select>
 		</div>
 		<div class="setting">
 			<div>
@@ -2289,19 +2297,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			</div>
 			<button id="setting-forget-cato">Forget this Cato</button>
 		</div>
-		<h3 class="settings-section">Account</h3>
 		<div class="setting">
 			<div>
-				<span id="account-status">Not signed in</span>
-				<p class="note">For sending reports from the Help tab. Sign in with GitHub or Google, and MyCato reads your name (or GitHub login) and your verified email addresses, nothing else. You stay signed in on this browser until you sign out. To bring in a changed name or email address, sign out and in again.</p>
-				<ul id="account-emails" hidden></ul>
-				<p id="account-note" class="note"></p>
+				<label for="setting-developer">Developer mode</label>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, and adds the Roles tab.</p>
 			</div>
-			<div class="account-buttons">
-				<button id="account-github" type="button">Sign in with GitHub</button>
-				<button id="account-google" type="button">Sign in with Google</button>
-				<button id="account-signout" type="button" hidden>Sign out</button>
-			</div>
+			<input id="setting-developer" type="checkbox">
 		</div>
 		<p id="settings-note" class="note"></p>
 	</div>

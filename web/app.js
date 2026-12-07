@@ -1694,7 +1694,7 @@ async function waitForReboot(link) {
 	while (state.cc === link && Date.now() < deadline) {
 		await sleep(250);
 	}
-	log(state.cc === link ? `The link was still up after ${at()}.` : `The link closed after ${at()}.`);
+	log(state.cc === link ? `The link was still up after ${at()}.` : `The link closed after ${at()}.`, "detail");
 	setProgress(1, "The Cato installs the new firmware…");
 	// Back before then only if the user brings it back (the Bluetooth button).
 	const firstLook = Date.now() + REBOOT_FIRST_LOOK_MS;
@@ -1719,13 +1719,13 @@ async function waitForReboot(link) {
 				    "the upgrade then finishes as usual.", "warn");
 			}
 			said.add(lastLookFailed);
-			log(`Reconnecting, at ${at()}: ${lastLookFailed}`);
+			log(`Reconnecting, at ${at()}: ${lastLookFailed}`, "detail");
 		}
 	}
 	if (!smpLinked()) {
 		throw new Error("The Cato did not come back after the reset. Reconnect to check its state.");
 	}
-	log(`Back after ${at()}.`);
+	log(`Back after ${at()}.`, "detail");
 }
 
 /** The board's own view of each link ("hid"), for the upgrade's log. */
@@ -1737,14 +1737,14 @@ async function logLinks() {
 		const links = lines.filter((text) => /^link:/.test(text.trim()));
 
 		for (const line of links) {
-			log(`The Cato's ${line.trim()}`);
+			log(`The Cato's ${line.trim()}`, "detail");
 		}
 		if (!links.length) {
-			log("The Cato listed no links (hid).");
+			log("The Cato listed no links (hid).", "detail");
 		}
 	} catch (err) {
 		// The upgrade goes on.
-		log(`Could not read the Cato's links: ${err.message}`);
+		log(`Could not read the Cato's links: ${err.message}`, "detail");
 	}
 }
 
@@ -1754,7 +1754,7 @@ async function logLinkStats() {
 		const lines = await shell.run("link stats", { quiet: true, timeout: 3000 });
 
 		for (const line of lines.map((text) => text.trim()).filter(Boolean)) {
-			log(`Cato: ${line}`);
+			log(`Cato: ${line}`, "detail");
 		}
 	} catch {
 		// Earlier firmware: nothing to say.
@@ -1791,14 +1791,14 @@ async function upgrade(firmware) {
 
 			log(`${frames} frames, each ${each(tx.sealMs - txBefore.sealMs)} ms sealing and ` +
 			    `${each(tx.writeMs - txBefore.writeMs)} ms for the browser to take the write ` +
-			    `(at most ${tx.writeMaxMs.toFixed(0)} ms).`);
+			    `(at most ${tx.writeMaxMs.toFixed(0)} ms).`, "detail");
 		}
 		log(`Sent as requests of ${state.packetSize ?? "?"} bytes, ${state.depth} at a time, ` +
-		    `in frames of up to ${state.cc?.frameMax ?? "?"} bytes.`);
+		    `in frames of up to ${state.cc?.frameMax ?? "?"} bytes.`, "detail");
 		const uploadSeconds = secondsSince(uploadStarted);
 
 		log(`Upload complete: ${(firmware.image.length / 1024).toFixed(0)} kB in ` +
-		    `${uploadSeconds.toFixed(1)} s (${(firmware.image.length / 1024 / Math.max(uploadSeconds, 0.1)).toFixed(1)} kB/s).`);
+		    `${uploadSeconds.toFixed(1)} s (${(firmware.image.length / 1024 / Math.max(uploadSeconds, 0.1)).toFixed(1)} kB/s).`, "detail");
 		await logLinkStats();
 
 		const uploaded = (await refreshSlots()).find((image) => image.slot === 1);
@@ -1852,12 +1852,17 @@ async function upgrade(firmware) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * A line in the Upgrade tab's log. kind "detail" is how the transfer went
+ * (frames, request sizes, speed, the link's timing): shown only with Developer
+ * mode on, and always in a report's upgrade log.
+ */
 function log(text, kind = "") {
 	const line = document.createElement("li");
 
 	line.textContent = text;
 	if (kind) {
-		line.className = kind;
+		line.className = kind === "detail" ? "detail developer-hidden" : kind;
 	}
 	ui.log.append(line);
 	line.scrollIntoView({ block: "nearest" });
