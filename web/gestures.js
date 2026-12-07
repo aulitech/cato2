@@ -17,12 +17,12 @@ const FLASH_MS = 1500;
 
 /** The gestures, as the firmware names them, in the order of the tiles. */
 export const GESTURES = [
-	{ id: "double-tap", name: "Double tap", how: "Two quick taps on the Cato.", chip: true, tunes: ["doubletap"] },
-	{ id: "free-fall", name: "Free fall", how: "Drop it a short way onto something soft.", chip: true,
+	{ id: "double-tap", name: "Double tap", how: "Two quick taps on the Cato.", tunes: ["doubletap"] },
+	{ id: "free-fall", name: "Free fall", how: "Drop it a short way onto something soft.",
 		tunes: ["fall", "falltime"] },
-	{ id: "tilt", name: "Tilt", how: "Lean it about 35° and keep it there for a moment.", chip: true, tunes: [] },
-	{ id: "significant-motion", name: "Significant motion", how: "Pick it up and carry it about.", chip: true, tunes: [] },
-	{ id: "step", name: "Steps", how: "Walk while wearing or carrying it.", chip: true, tunes: [] },
+	{ id: "tilt", name: "Tilt", how: "Lean it about 35° and keep it there for a moment.", tunes: [] },
+	{ id: "significant-motion", name: "Significant motion", how: "Pick it up and carry it about.", tunes: [] },
+	{ id: "step", name: "Steps", how: "Walk while wearing or carrying it.", tunes: [] },
 	{ id: "nod", name: "Nod", how: "Down and back up, like yes.", tunes: ["speed", "size", "pause"] },
 	{ id: "shake", name: "Shake", how: "Side to side, past the middle, like no.", tunes: ["speed", "size", "pause"] },
 	{ id: "head-tilt", name: "Head tilt", how: "Ear towards a shoulder, then back.", tunes: ["tilt", "roll"] },
@@ -163,7 +163,7 @@ export function initGestures({ shell }) {
 		count.textContent = "0";
 		title.append(count);
 		how.className = "note";
-		how.textContent = gesture.how + (gesture.chip ? " (The IMU chip's own.)" : "");
+		how.textContent = gesture.how;
 		last.className = "gesture-last";
 		el.append(title, how, last);
 		if (gesture.tunes.length) {
