@@ -29,7 +29,7 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
 2. Press the **Bluetooth** button at the top of the page.
 3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
-4. The first time with a Cato, MyCato sets up a key with it. The Cato's light blinks four colours, each for about a second with a short gap between, then goes dark for two seconds and starts again. MyCato shows the same colours as dots. If they match, press **Yes, they match**.
+4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to shake the Cato. Its light flashes white. Turn the Cato quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up has the Cato with them. Press **Cancel** to stop; nothing is kept then, or if a minute goes by.
 
 When it is connected, the Cato's name shows at the top and the Bluetooth button turns blue: press it again to disconnect.
 
@@ -77,7 +77,7 @@ The Cato's coloured light (LED) blinks in a pattern you choose, at half brightne
 
 At times the light shows something else instead, at full brightness:
 
-- **Four colours, over and over**: the blink check, when a browser sets up its key with the Cato (see Connecting).
+- **White, two quick flashes, over and over**: a browser is setting up its key with the Cato, and the Cato is waiting to be shaken (see Connecting). It turns **green** once it has been.
 - **Fast red**: an upgrade is being sent to the Cato over Bluetooth.
 - **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
 - **Other colours, changing**: a file is being sent to or from the Cato (Files tab).
@@ -103,7 +103,7 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 
 **Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, with the blink check, the next time it connects. The Cato keeps up to eight.
+**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by shaking the Cato, the next time it connects. If no browser is left, the next one to connect is let in without a shake. The Cato keeps up to eight.
 
 ## Sleep tab
 
@@ -177,6 +177,24 @@ Tap the Cato one to four times to make it click, press a key or control media, f
 - While this tab shows, the Cato listens for taps, and the heading shows the last ones: how many, and the direction of each, such as **−Z** (a knock on the top) or **+X**. Use it to find a tap that counts reliably.
 
 The Cato listens for taps only while a device with Taps on is connected, or while this tab shows: listening runs its motion sensor faster, which uses a little more battery.
+
+## Gestures tab
+
+Try the gestures the Cato can recognise, to find out which work well for you. Nothing happens on a gesture yet. While this tab shows, the Cato looks for them; when it sees one, that gesture's box lights up for a moment, with how many times it has been seen and the details of the last one, and the list underneath, newest first, says what was seen. **Clear** starts the counts and the list afresh.
+
+- **The motion chip's own**: **Double tap** (two quick taps), **Free fall** (dropped a short way: onto something soft), **Tilt** (leaned about 35° and kept there), **Significant motion** (picked up and carried) and **Steps** (counted while you walk).
+- **From the Cato's movement**, made for wearing it on your head: **Nod** (down and up), **Shake** (side to side, past the middle), **Head tilt** (ear towards a shoulder and back), **Flick** (a quick turn and straight back: up, down, left or right), **Look and hold** (a turn, then stay still), **Double nod**, **Double flick**, **Circle** (draw one with your nose, either way round), and **Roll and hold** (ear towards a shoulder, staying there a second or more).
+- Up and down, left and right, go by the pointer's forward direction: set it in the Orientation panel first.
+- Pointing somewhere and stopping is the same movement as **Look and hold**, so that one also shows when you just point.
+
+**Sensitivity**, underneath, tunes how the gestures are recognised. If one is missed, make it easier (a lower speed, angle or size); if one shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once.
+
+- **Turns** (nod, shake, flick, look and hold, circle): **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, **Flick speed**, **Pause that ends a gesture** (turns closer together than this make one gesture), **Hold still for** (look and hold), **Circle speed**.
+- **Roll** (head tilt, roll and hold): **Head tilt angle**, and **Roll and hold after** (a tilt kept longer is roll and hold).
+- **The motion chip's own**: **Second tap within** (double tap; how hard a tap must be is on the Tapper tab), **Free fall below** and **Free fall for**.
+- **Defaults** puts them all back.
+
+Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. This tab shows with Full access.
 
 ## Files tab
 

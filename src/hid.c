@@ -1262,6 +1262,22 @@ static void check_wanted(struct bt_conn *conn, void *user_data)
  */
 #define STILL_FLOOR_DPS 4.0f
 
+/* The forward axis the gestures go by (gesture.c): the selected device's pointer's. */
+static int8_t gesture_forward(void)
+{
+	const struct hid_profile *profile = have_selected ? profile_of(&selected) : &defaults;
+
+	return profile->air.forward;
+}
+
+const char *hid_gesture_forward_name(void)
+{
+	static const char *const names[] = { "-z", "-y", "-x", "none", "+x", "+y", "+z" };
+	int8_t forward = gesture_forward();
+
+	return forward >= -3 && forward <= 3 ? names[forward + 3] : "none";
+}
+
 /* Tapper and the panel waiting for stillness: see hid_tap_motion_watch(). */
 static atomic_t motion_watchers;
 
@@ -1271,6 +1287,98 @@ void hid_tap_motion_watch(bool on)
 		atomic_inc(&motion_watchers);
 	} else {
 		atomic_dec(&motion_watchers);
+	}
+}
+
+/*
+ * Key setup's shake check (control.c): a swing is a turn that goes faster
+ * than SHAKE_START_DPS, ends when it slows below SHAKE_END_DPS or turns back,
+ * and counts if it went at least SHAKE_MIN_DEG. SHAKE_SWINGS swings, each
+ * the opposite way to the last and within SHAKE_GAP_MS of it, are a shake.
+ * Pointing turns slowly and mostly one way at a time, so it does not shake.
+ */
+#define SHAKE_START_DPS 45.0f
+#define SHAKE_END_DPS   20.0f
+#define SHAKE_MIN_DEG   15.0f
+#define SHAKE_SWINGS    4
+#define SHAKE_GAP_MS    1500
+
+static atomic_t shake_watching;
+static atomic_t shake_generation; /* one more for each watch begun */
+
+/* Sensor thread only. */
+static struct {
+	atomic_val_t generation; /* the watch this state is for */
+	bool in_swing;
+	float angle[3];    /* the swing so far, deg about each axis */
+	float last_dir[3]; /* the last swing's direction, unit length */
+	int swings;
+	uint32_t last_end_ms;
+} shake;
+
+void hid_shake_watch(bool on)
+{
+	if (on) {
+		atomic_inc(&shake_generation);
+	}
+	atomic_set(&shake_watching, on);
+}
+
+static float dot3(const float a[3], const float b[3])
+{
+	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+static void shake_swing_end(uint32_t now)
+{
+	float len = sqrtf(dot3(shake.angle, shake.angle));
+	float dir[3];
+
+	if (len < SHAKE_MIN_DEG) {
+		return; /* too small to count, and not enough to break a shake */
+	}
+	for (int i = 0; i < 3; i++) {
+		dir[i] = shake.angle[i] / len;
+	}
+	if (shake.swings > 0 &&
+	    (now - shake.last_end_ms > SHAKE_GAP_MS || dot3(dir, shake.last_dir) > -0.5f)) {
+		shake.swings = 0; /* too late, or not back the other way: start again */
+	}
+	shake.swings++;
+	memcpy(shake.last_dir, dir, sizeof(dir));
+	shake.last_end_ms = now;
+	if (shake.swings >= SHAKE_SWINGS) {
+		shake.swings = 0;
+		atomic_set(&shake_watching, false);
+		control_shaken();
+	}
+}
+
+static void shake_update(const float turn_dps[3], float dt, uint32_t now)
+{
+	const float start2 = SHAKE_START_DPS * SHAKE_START_DPS;
+	const float speed2 = dot3(turn_dps, turn_dps);
+
+	if (shake.in_swing) {
+		bool reversed = speed2 > start2 && dot3(turn_dps, shake.angle) < 0.0f;
+
+		if (!reversed && speed2 > SHAKE_END_DPS * SHAKE_END_DPS) {
+			for (int i = 0; i < 3; i++) {
+				shake.angle[i] += turn_dps[i] * dt;
+			}
+			return;
+		}
+		shake.in_swing = false;
+		shake_swing_end(now);
+		if (!atomic_get(&shake_watching)) {
+			return;
+		}
+	}
+	if (speed2 > start2) {
+		shake.in_swing = true;
+		for (int i = 0; i < 3; i++) {
+			shake.angle[i] = turn_dps[i] * dt;
+		}
 	}
 }
 
@@ -1321,7 +1429,8 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 	while (1) {
 		float accel_g[3];
 		float gyro_dps[3];
-		bool wanted = control_orientation_wanted() || atomic_get(&motion_watchers) != 0;
+		bool wanted = control_orientation_wanted() || atomic_get(&motion_watchers) != 0 ||
+			      atomic_get(&shake_watching) || gesture_watching();
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
 			bt_conn_foreach(BT_CONN_TYPE_LE, check_wanted, &wanted);
@@ -1378,6 +1487,20 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 			}
 
 			up_update(turn_dps, accel_g, dt);
+
+			if (atomic_get(&shake_watching)) {
+				atomic_val_t generation = atomic_get(&shake_generation);
+
+				/* A new watch starts afresh. */
+				if (shake.generation != generation) {
+					memset(&shake, 0, sizeof(shake));
+					shake.generation = generation;
+				}
+				shake_update(turn_dps, dt, (uint32_t)now);
+			}
+			if (up_known && gesture_watching()) {
+				gesture_sample(turn_dps, up, gesture_forward(), dt, (uint32_t)now);
+			}
 
 			struct sample sample = {
 				.accel_g = accel_g, .gyro_dps = gyro_dps, .turn_dps = turn_dps, .dt = dt,

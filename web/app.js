@@ -20,6 +20,7 @@ import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
+import { initGestures } from "./gestures.js";
 import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
@@ -393,6 +394,7 @@ const REPO = "aulitech/cato2";
 const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
+const gestures = initGestures({ shell });
 // ------------------------------------------------------- Help: reports ---
 
 /** The board's console as the page shows it, the upgrade log and the page's own log. */
@@ -774,6 +776,7 @@ function adoptCc(link) {
 		if (state.cc === link) {
 			controls.changed(mask);
 			tv.changed(mask);
+			gestures.changed(mask);
 			if (mask & links.CHANGED.MIC) {
 				mic.refreshGain();
 			}
@@ -832,32 +835,18 @@ function controlLabel() {
 	return `MyCato on ${system || "a computer"}, ${brand}`.slice(0, 40);
 }
 
-const BLINK_COLOURS = {
-	r: ["red", "#e5484d"], g: ["green", "#30a46c"], b: ["blue", "#3e82f7"], y: ["yellow", "#f5d90a"],
-	c: ["cyan", "#22c3d6"], m: ["magenta", "#d24bd0"], w: ["white", "#ffffff"],
-};
-
-/** Asks the user whether the board blinks this pattern; resolves true if it does. */
-function confirmPattern(pattern) {
-	const colours = [...pattern];
-	const row = document.createElement("p");
-
-	row.className = "blink-check";
-	row.setAttribute("aria-hidden", "true");
-	for (const c of colours) {
-		const dot = document.createElement("span");
-
-		dot.style.background = BLINK_COLOURS[c][1];
-		row.append(dot);
-	}
-	row.append(Object.assign(document.createElement("span"), { className: "gap" }));
-	const names = colours.map((c) => BLINK_COLOURS[c][0]).join(", ");
-
-	return ask(`Does the Cato blink ${names}, then pause?\n\n` +
-		"Look at the Cato's light: it shows four colours, each for a second with a short gap between, then goes " +
-		"dark for two seconds and starts again. If it shows these four, in this order, press Yes, they match. " +
-		"If not, press No: someone nearby may be interfering, and MyCato keeps nothing.",
-	{ action: "Yes, they match", cancel: "No", nodes: [row] })
+/**
+ * Asks the user to shake the Cato, while the key setup waits for it:
+ * resolves true once the Cato says it was shaken, false if the user cancels
+ * or a minute goes by.
+ */
+function confirmShake(shaken) {
+	return ask("Shake the Cato to finish setting up\n\n" +
+		"Its light is flashing white. Turn the Cato quickly one way and back, twice, as if shaking your head " +
+		"(if you wear it, shake or nod your head). Its light turns green, and MyCato connects.\n\n" +
+		"This shows that whoever is setting up has the Cato with them. Nothing is kept if you cancel, " +
+		"or if a minute goes by.",
+	{ action: null, until: shaken })
 		.then((answer) => answer === true);
 }
 
@@ -879,7 +868,7 @@ let autoAttempt = null;
 
 async function openControl(device, enrol = true) {
 	const link = new links.ControlLink(device, {
-		keys: keystore, confirm: confirmPattern, label: controlLabel(), enrol, takeover: confirmTakeover,
+		keys: keystore, confirm: confirmShake, label: controlLabel(), enrol, takeover: confirmTakeover,
 	});
 
 	if (!enrol) {
@@ -894,14 +883,15 @@ async function openControl(device, enrol = true) {
 					"Upgrade it over USB (Upgrade tab), then press the Bluetooth button: firmware 0.8.1 and later always accept them.",
 				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
 					"in the console), then press the Bluetooth button.",
-				"not-confirmed": "Nothing was kept: the patterns did not match, or no answer came.",
+				"not-confirmed": "Nothing was kept: the Cato was not shaken.",
+				"not-shaken": "Nothing was kept: the Cato was not shaken.",
 				"busy": `${err.detail} is connected to the Cato, so this MyCato was not.`,
 				"busy-new": `${err.detail} is connected to the Cato. To set up this browser, close MyCato ` +
 					"there first, then press the Bluetooth button.",
 				"link-small": "This Bluetooth link is too small for the Control channel.",
 			}[err.reason] || err.message;
 
-			log(why, err.reason === "not-confirmed" ? "warn" : "error");
+			log(why, err.reason === "not-confirmed" || err.reason === "not-shaken" ? "warn" : "error");
 		}
 		throw err;
 	} finally {
@@ -1019,8 +1009,8 @@ async function findControl(asked = false) {
 // Settings: this browser's key for the board, thrown away on both sides.
 $("setting-forget-cato").addEventListener("click", async () => {
 	if (!await ask("Forget the Cato in this browser?\n\nMyCato throws away its key for the Cato, and, if the " +
-		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, with the " +
-		"blink check.", { action: "Forget", danger: true })) {
+		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, by " +
+		"shaking the Cato.", { action: "Forget", danger: true })) {
 		return;
 	}
 	const cc = state.cc;
@@ -1960,6 +1950,7 @@ function updateControls() {
 	files.setConnected(smpConnected);
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
+	gestures.setAvailable(connected, state.busy);
 }
 
 // A Connect pressed and not yet done, the browser's list among it: one at a

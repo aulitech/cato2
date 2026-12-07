@@ -13,8 +13,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // The board's Admin Link (src/control.c, docs/control-channel.md): a
 // Bluetooth identity no device pairs, advertised under the board's name, so
 // Chrome's record of it never goes stale on Windows. Bluetooth does not encrypt it, so
-// the channel does: a key set up once per browser (ECDH P-256, confirmed by
-// the user comparing a blink pattern), and every frame of a session sealed
+// the channel does: a key set up once per browser (ECDH P-256, which the
+// Cato keeps only once it has been shaken), and every frame of a session sealed
 // with AES-128-GCM, its nonce a counter each side keeps. Frame: the channel
 // byte, then the payload (sealed once the session is open, with its 16-byte
 // tag, the channel byte as associated data).
@@ -30,12 +30,15 @@ const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, CHANGED: 6, 
 export const CHANGED = {
 	BONDS: 1 << 0, DEVICES: 1 << 1, BROKEN: 1 << 2, KEYS: 1 << 3, NAME: 1 << 4,
 	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9, TAP: 1 << 10,
+	GESTURE: 1 << 11, // firmware 0.12.2: a gesture seen while the Gestures tab watches
 };
 const CC_OP = {
 	NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3, ORIENTATION_ON: 4, ORIENTATION_OFF: 5, AUDIO_ON: 6, AUDIO_OFF: 7,
 	TAKEOVER: 8,
 };
-const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4, BUSY: 5, TAKEN: 6, READY: 7 };
+const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4, BUSY: 5, TAKEN: 6, READY: 7, SHAKEN: 8 };
+// In the key setup's answer (firmware 0.12.2): the key is kept only once the Cato is shaken.
+const ENROLLED_SHAKE = 1;
 // The services the tabs know from a Bluetooth connection, and what of them
 // the Control channel stands in for (ControlLink.server).
 const BATTERY_SERVICE = "battery_service";
@@ -51,15 +54,15 @@ const CC_FRAME_DEFAULT = 244;
 const CC_CONNECT_MS = 15000;
 const CC_ANSWER_MS = 8000;
 const CC_ENROL_MS = 20000; // the board works out its half of the key
+const CC_SHAKE_MS = 60000; // for the user to shake the Cato
 const CC_RETRY_MS = 4000; // Windows keeps an old link up for a few seconds
 const INFO_KEY = "cato cc key v1";
 const INFO_SESSION = "cato cc session v1";
 const TO_BOARD = [0x48, 0x32, 0x43, 0]; // "H2C"
 const TO_HOST = [0x43, 0x32, 0x48, 0]; // "C2H"
-const COLOURS = "bgry";
 
 /** Why the board would not go on: refused.reason is one of these. */
-export const CC_REFUSED = { 1: "pairing-off", 2: "full", 3: "bad", 4: "failed", 5: "link-small" };
+export const CC_REFUSED = { 1: "pairing-off", 2: "full", 3: "bad", 4: "failed", 5: "link-small", 6: "not-shaken" };
 
 const subtle = () => crypto.subtle;
 const concat = (...parts) => {
@@ -82,15 +85,6 @@ const CC_NAME = /\s+(CC|Control)$/;
 /** The name of the board an Admin Link belongs to. */
 export function boardNameOf(device) {
 	return (device.name || "").replace(CC_NAME, "");
-}
-
-/**
- * The colours both sides work out from the key setup, as control.c does:
- * four, each blue, green, red or yellow, two bits of the byte apiece, the
- * first from the lowest.
- */
-export function checkPattern(byte) {
-	return [0, 1, 2, 3].map((i) => COLOURS[(byte >> (2 * i)) & 3]).join("");
 }
 
 async function hkdf(salt, ikm, info, bytes) {
@@ -157,8 +151,9 @@ const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
 /**
  * MyCato's channel to one Cato's Admin Link. open() connects, and
  * sets up a key first if this browser has none for it: keys is keystore.js,
- * confirm(pattern) asks the user whether the board blinks that pattern
- * (resolving true or false), label names this browser to the board. With
+ * confirm(shaken) asks the user to shake the Cato until the promise shaken
+ * settles (resolving true once it has been, false if the user gives up),
+ * label names this browser to the board. With
  * enrol false (reconnecting by itself, not asked to by the user) no key is
  * set up: open() rejects with Refused("unknown") instead.
  */
@@ -384,15 +379,19 @@ export class ControlLink {
 		const keyId = answer.slice(66, 82);
 		const peer = await subtle().importKey("raw", theirs, { name: "ECDH", namedCurve: "P-256" }, false, []);
 		const secret = new Uint8Array(await subtle().deriveBits({ name: "ECDH", public: peer }, pair.privateKey, 256));
-		const derived = await hkdf(concat(mine, theirs), secret, INFO_KEY, 34);
-		const pattern = checkPattern(derived[32]);
+		const derived = await hkdf(concat(mine, theirs), secret, INFO_KEY, 32);
 
 		secret.fill(0);
-		if (!await this.confirm(pattern)) {
-			derived.fill(0);
-			throw new Refused("not-confirmed");
+		// Firmware before 0.12.2 does not ask to be shaken: its key is kept at once.
+		if (answer.length > 82 && (answer[82] & ENROLLED_SHAKE)) {
+			const shaken = this.answer(CC_SHAKE_MS).then((notice) => notice[0] === CC_NOTICE.SHAKEN, () => false);
+
+			if (!await this.confirm(shaken)) {
+				derived.fill(0);
+				throw new Refused("not-confirmed");
+			}
 		}
-		const ltk = await subtle().importKey("raw", derived.subarray(0, 32), "HKDF", false, ["deriveBits"]);
+		const ltk = await subtle().importKey("raw", derived, "HKDF", false, ["deriveBits"]);
 		const record = { deviceId: this.device.id, keyId, ltk, name: this.name, created: new Date().toISOString() };
 
 		derived.fill(0);

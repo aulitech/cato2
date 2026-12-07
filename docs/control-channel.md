@@ -60,30 +60,33 @@ devices. The Control channel keeps exactly that level, and adds nothing weaker.
 4. The Cato keeps up to 8 such keys, each with the browser's label (for example "MyCato on Windows, Chrome"), in its settings. These are separate from the five Bluetooth bonds. A phone that only runs MyCato no longer uses one of those.
 5. MyCato keeps the key in the browser (IndexedDB) as a key the page can use but can never read out (a non-extractable WebCrypto key), under the Cato's serial number.
 
-As with Just Works pairing, someone actively attacking at that exact moment
-could slip in between. So the user confirms the key by eye, without touching
-the Cato:
+The Cato keeps the key only once it has been shaken (firmware 0.12.2; up to
+0.12.1 the user compared four colours blinked by the LED with four shown in
+MyCato, which proved little, as a Yes was always the answer):
 
-6. Both sides turn the shared secret into the same four colours, each blue,
-   green, red or yellow (`b g r y`, in the Blink tab's notation), for
-   example `bgry` or `rrby`. That gives 256 patterns, so an attacker in
-   between would have about a 1 in 256 chance of going unnoticed, at that
-   one moment.
-7. The Cato blinks them, each colour 1 s on and 400 ms off, then 2 s dark
-   before starting again, over and over until the setup ends. The gaps keep
-   a colour that comes twice in a row apart. MyCato shows the same colours
-   as dots,
-   asking "Does the Cato blink this?" with **Yes, they match** and **No**.
-   MyCato keeps the key only after **Yes**. The Cato keeps it only once
-   MyCato has opened a session with it, which it does only after **Yes**;
-   after **No** MyCato disconnects, and the Cato throws it away too.
+6. The `enrolled` notice ends with a flags byte; bit 0 says the Cato waits to
+   be shaken. It is clear for the first browser, on a Cato with no MyCato
+   key (new, or reset to factory defaults): that key needs no shake, and is
+   kept with MyCato's first sealed frame. Otherwise, the Cato waits. Its light flashes white, twice quickly then a pause, and MyCato
+   asks the user to shake it, with only **Cancel**.
+7. A shake is four swings, each turning faster than 45 deg/s and at least
+   15 degrees in all, each the opposite way to the last and within 1.5 s of
+   it (hid.c, from the gyroscope, about any axis): a head shake or a nod when
+   the Cato is worn. Pointing turns slowly and mostly one way at a time.
+8. Once shaken, the Cato sends a `shaken` notice (8) and turns green.
+   MyCato then keeps the key and opens a session with it; the Cato keeps it
+   with MyCato's first sealed frame. A `hello` with the new key before the
+   shake is refused (`refused`, reason 6), and the key goes if the
+   connection does. MyCato gives up after a minute, or on **Cancel**, and
+   disconnects.
 
-What the check protects, and what it cannot: it stops MyCato from trusting
-something that only pretends to be the Cato, or that sits in between and
-could read the traffic. It cannot stop someone nearby from setting up a key
-of their own on the Cato, since the Cato has no way to ask the user anything.
-That stays gated by **Allow new devices to pair** and the key limit, exactly as
-pairing is today.
+What the shake protects, and what it cannot: whoever sets up a key has to
+have the Cato with them, not merely be in Bluetooth range, so a stranger
+nearby cannot let themselves in, once the Cato has its first key. Until
+then (new, reset, or every key removed) the first browser to connect is
+let in. It does not check that MyCato is talking to
+the real Cato: someone actively attacking at that exact moment could still
+sit in between, as with Just Works pairing.
 
 **Each connection**
 
@@ -136,7 +139,8 @@ pairing or connecting, a broken link appearing), the module calls
 `control_changed()` with its topic: paired devices, devices connected, broken
 links, MyCato keys, the name, Blink, IMU, HID and pointer, TV, Mic, and
 (firmware 0.10.1) Tapper, which also covers taps and the Pointer tab's mouse
-buttons (`tap panel`, firmware 0.11.1) as they wait and act. The frame
+buttons (`tap panel`, firmware 0.11.1) as they wait and act, and (firmware
+0.12.2, bit 11) a gesture seen while the Gestures tab watches. The frame
 says only which topics changed, never what to: four bytes, one radio packet.
 Changes within 250 ms go as one frame, frames at most one a second, and none
 while an upgrade or file transfer runs (`link_transfer_active()`), so it never
@@ -206,13 +210,13 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 | Power | One more advertising set; slow after 30 s, so small. To be measured. |
 | Platforms | Windows tested. To test: Mac, Android, ChromeOS. Linux needs Chrome's experimental Web Bluetooth flag, as today. |
 | One MyCato at a time | A second gets "busy". Same as the HID channel. |
-| Security | At setup, the blink check protects MyCato from a fake or in-between Cato; who may set up a key at all is gated by the pairing switch, as today. Every frame is checked afterwards. |
+| Security | At setup, the Cato must be shaken, so only someone with it in hand (or on their head) can set up a key. Every frame is checked afterwards. |
 | Other apps | nRF Connect Device Manager and Bluetooth terminal apps no longer reach a Cato with Control firmware. USB remains for terminals. |
 | Mic over the channel | About 8 kB/s needed; to be measured with orientation running. |
 
 ## Testing
 
-1. **Key setup:** works with pairing on; is refused with pairing off and when 8 keys are used. A key from another Cato is refused. The blink pattern matches on both sides; **No**, or a minute without an answer, keeps no key.
+1. **Key setup:** works with pairing on; is refused with pairing off and when 8 keys are used. A key from another Cato is refused. The first key is kept at once; any other only once the Cato is shaken; **Cancel**, or a minute without a shake, keeps none.
 2. **Tampering:** a page that alters one byte, replays a frame or skips a counter is disconnected. The Cato logs why.
 3. **Windows:** the bletest scenario (re-pairing the usual identity while MyCato is open), and reconnecting after sleep, restart and out of range.
 4. **Mac and Android:** the same.
@@ -223,8 +227,8 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 
 ## Order of work
 
-1. **Firmware:** the identity (the Admin Link), five connections, advertising and session security, the shell and SMP channels, key setup with the blink check, key storage, `control keys` in the shell.
-2. **MyCato:** `ControlLink`, key storage and setup with the blink check, wired into `linksChanged()` in place of HID. Then remove HID, the Windows workarounds, and the usual identity's console and MCUmgr services (firmware and web).
+1. **Firmware:** the identity (the Admin Link), five connections, advertising and session security, the shell and SMP channels, key setup confirmed by a shake, key storage, `control keys` in the shell.
+2. **MyCato:** `ControlLink`, key storage and setup confirmed by a shake, wired into `linksChanged()` in place of HID. Then remove HID, the Windows workarounds, and the usual identity's console and MCUmgr services (firmware and web).
 3. Orientation, status and audio over the channel, with adapters for the tabs.
 4. The Connections tab's MyCato keys, and **Forget this Cato** in Settings.
 5. Guide, README, tests on Windows, Mac and Android.
@@ -264,8 +268,8 @@ What the first releases settled, beyond the design above:
   link was then let go as another Cato's.
 - **No pairing switch** (firmware 0.8.1, web app 0.11.2). "Allow new devices
   to pair" is gone: new devices may always pair while a bond is free, four
-  at most connected at once, and a new browser may always set up a key (the
-  blink check, up to 8). The Cato ignores the old `app/pairing` setting, and
+  at most connected at once, and a new browser may always set up a key (up
+  to 8, confirmed by shaking the Cato since 0.12.2). The Cato ignores the old `app/pairing` setting, and
   still says "pairing on" in `bonds` for older MyCatos.
 - **MyCato puts the Cato into update mode itself** (firmware 0.8.1, web app
   0.11.2). Upgrade or Revert over USB, with the Cato connected, sends
@@ -299,7 +303,7 @@ What the first releases settled, beyond the design above:
 ## Decided
 
 1. **Name:** the Cato's own name, "Cato_xxxx" (firmware 0.9.1; "Cato_xxxx CC" before).
-2. **Blink check at key setup:** yes: four colours from blue, green, red and yellow, each 1 s on and 400 ms off, a 2 s pause, repeating until the setup ends; confirmed by eye in MyCato.
+2. **Confirming a key setup:** by shaking the Cato (firmware 0.12.2). Up to 0.12.1: four colours blinked by the LED, compared by eye in MyCato.
 3. **MyCato keys per Cato:** 8.
 4. **When the paired way goes from MyCato:** at once (web app 0.11.1), with the USB console: Control is MyCato's only connection, USB only the update drive.
 5. **The usual identity's console, MCUmgr, orientation, audio and 6D services:** dropped (firmware 0.7.7).

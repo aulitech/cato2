@@ -216,7 +216,8 @@ full brightness, 300 ms on and 100 ms off, then rests 500 ms. Above both:
 
 | LED | When |
 | --- | --- |
-| four colours, over and over | the blink check, as a browser sets up its key (above all else) |
+| white, two quick flashes, over and over | a browser setting up its key: waiting for the Cato to be shaken (above all else) |
+| green, nearly steady | shaken: the key is kept as MyCato connects |
 | fast red, 100 ms on, 100 ms off | an image being uploaded over Bluetooth (MCUmgr's upload events, or 3 s without one) |
 | colours changing with the bytes (below) | a file transfer |
 | pulsing yellow | MCUboot swapping images after an upgrade's reset, about 40 s (`mcuboot_hooks/swap_led.c`) |
@@ -571,8 +572,10 @@ name (followed by " CC" up to firmware 0.9.0), that nothing ever pairs
 (Windows can then never leave Chrome with a stale record of it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
 iOS and Android leave it out, while MyCato's chooser finds it by its service. Two of the six connections are kept for it: the MyCato connected, and a
 second taking over from it. Bluetooth does not encrypt an unpaired link, so
-the channel does: a key set up once per browser (ECDH P-256), confirmed by comparing four colours the LED
-blinks with the same four in MyCato; then every frame of each session
+the channel does: a key set up once per browser (ECDH P-256). The first
+browser's is kept at once; the Cato keeps any other only once it has been
+shaken (turned quickly one way and back, twice), so that whoever sets it up
+has the Cato with them; then every frame of each session
 encrypted and checked (AES-128-GCM). It carries the shell, MCUmgr (upgrades,
 files), the orientation stream, the battery level and 6D position, the
 microphone, and (firmware 0.9.4) a note of what changed on the Cato (paired
@@ -699,6 +702,41 @@ Detection runs only while a device with Tapper on is connected, or while
 watched: it raises the accelerometer to 416 Hz, as the chip's tap detection
 is made for, and puts it back afterwards (SHOCK 38 ms, QUIET 10 ms, single
 taps only). Settings are kept under `tap/` and a device's go with its bond.
+
+### Gestures
+
+`gesture.c` recognises gestures while MyCato's Gestures tab tries them out;
+nothing acts on them yet. `gesture watch <s>` (0 stops, up to 600) looks for
+them that long; `gesture` shows the watch, the pointer's forward axis the
+gestures go by, the steps counted, and the last 16 seen, oldest first, each
+as `<number> <ms ago> <name> <detail>`; `gesture clear` forgets them. Each
+one seen is logged and MyCato told (changed topic bit 11).
+
+The thresholds can be tuned, and are kept under `gesture/tune`: `gesture set
+<name> <value>`, `gesture defaults`, and a `tune ...` line in `gesture`.
+`speed` (deg/s, 20 to 200, default 50) and `size` (deg, 3 to 45, 8) make a
+swing; `flick` (deg/s, 60 to 500, 150); `pause` (ms, 150 to 1500, 400) ends a
+burst; `hold` (ms, 200 to 3000, 700) for look-hold; `circle` (deg/s, 15 to
+200, 40); `tilt` (deg, 5 to 60, 15) and `roll` (ms, 300 to 5000, 1000);
+and the chip's `doubletap` (ms, 80 to 1100, 460), `fall` (mg, 156 to 500,
+the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
+
+- The IMU chip's own (`imu.c`, `imu_gestures_set()`): `double-tap` (a second
+  tap within `doubletap`), `free-fall` (below `fall` for `falltime`), `tilt` (35
+  degrees from where it was), `significant-motion`, and `step` (the chip's
+  step counter, from when the watch began). Taps are on meanwhile, at 416 Hz,
+  and `imu save` is refused, as these settings sit in the registers it keeps.
+- From the motion stream, in the air mouse's frame (up from gravity, forward
+  from `hid air forward` of the selected device): swings in yaw or pitch
+  (faster than `speed`, at least `size`) are gathered into bursts and named
+  once `pause` goes by without one: `nod` and `double-nod` (pitch), `shake`
+  (yaw, to both sides), `flick` and `double-flick` (one quick turn and back,
+  faster than `flick`), `look-hold` (one turn, then `hold` still). The roll
+  angle, against the level found while still, gives `head-tilt` (past
+  `tilt` and back within `roll`) and `roll-hold` (longer, said as it starts
+  and ends). `circle` is the direction of turning, faster than `circle`,
+  going once round within 3 s.
+  Anything else in a burst is `other`, with its swings.
 
 ### Files
 
@@ -890,7 +928,7 @@ does not advertise the Control service.
 
 The **Bluetooth** button (an icon; it reads Connect, Disconnect, Connecting or "Reconnecting: choose a Cato instead" to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
 service, so it lists only Catos MyCato can use. The first time with a Cato,
-the key is set up with the blink check, and kept in IndexedDB as a key the
+the key is set up (confirmed by shaking the Cato, unless it is the Cato's first), and kept in IndexedDB as a key the
 page can use but not read (`web/keystore.js`). After that the Cato's Control
 link is taken up by itself: after a reload, and while it is waited for after
 it goes. A key is only ever set up when the user pressed Connect. Nothing is

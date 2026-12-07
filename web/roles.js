@@ -44,7 +44,7 @@ const BUILT_IN = [
 		tabs: {
 			device: "write", bonds: "write", sleep: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", firmware: "write",
-			blink: "none", imu: "none", hid: "none", mic: "none", roles: "none",
+			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
 		connectedOnly: { help: false, firmware: false },
 		console: false,

@@ -700,8 +700,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		const mine = key.id === controlKeyId();
 		const warning = mine
 			? "\n\nThat is this browser's key. MyCato stays connected for now; the next time it " +
-			  "connects, it sets up a new key, with the blink check."
-			: "\n\nThat browser sets up a new key the next time it connects, with the blink check.";
+			  "connects, it sets up a new key, by shaking the Cato."
+			: "\n\nThat browser sets up a new key the next time it connects, by shaking the Cato.";
 
 		if (!(await ask(`Remove the key of ${key.label || "a MyCato"}?${warning}`,
 				{ action: "Remove", danger: true }))) {
