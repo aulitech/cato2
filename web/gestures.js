@@ -74,8 +74,6 @@ function sharedBy(id) {
 	return GESTURES.filter((gesture) => gesture.tunes.includes(id)).map((gesture) => gesture.name);
 }
 
-const OPEN_KEY = "cato-gesture-tune-open"; // which boxes' Tune is open
-
 /**
  * "gesture": the watch, the forward axis, the step count, the tuned values
  * ("tune speed 50 size 8 ..."), then the events oldest first:
@@ -169,7 +167,13 @@ export function initGestures({ shell }) {
 		last.className = "gesture-last";
 		el.append(title, how, last);
 		if (gesture.tunes.length) {
-			el.append(tuneBox(gesture));
+			const open = Object.assign(document.createElement("button"), {
+				className: "small gesture-tune-open", textContent: "Tune…",
+				title: `Make ${gesture.name} easier or harder to set off`,
+			});
+
+			open.addEventListener("click", () => openTune(gesture));
+			el.append(open);
 		} else {
 			el.append(Object.assign(document.createElement("p"), {
 				className: "note gesture-fixed", textContent: "Set by the chip: nothing to tune.",
@@ -179,40 +183,26 @@ export function initGestures({ shell }) {
 		tiles.set(gesture.id, { el, count, last });
 	}
 
-	// Which boxes' Tune is open, kept in this browser.
-	function openTunes() {
-		try {
-			return new Set(JSON.parse(localStorage.getItem(OPEN_KEY)) || []);
-		} catch {
-			return new Set();
-		}
+	// The Tune dialog: one gesture's values, large, with what is seen of it meanwhile.
+	const dialog = {
+		el: $("gesture-tune-dialog"),
+		title: $("gesture-tune-title"),
+		how: $("gesture-tune-how"),
+		seen: $("gesture-tune-seen"),
+		fields: $("gesture-tune-fields"),
+		note: $("gesture-tune-note"),
+		done: $("gesture-tune-done"),
+	};
+	let tuning = null; // the gesture in the dialog
+
+	function say(text, isError = false) {
+		dialog.note.textContent = text;
+		dialog.note.classList.toggle("error", isError);
 	}
 
-	function rememberOpen(id, open) {
-		const set = openTunes();
-
-		if (open) {
-			set.add(id);
-		} else {
-			set.delete(id);
-		}
-		try {
-			localStorage.setItem(OPEN_KEY, JSON.stringify([...set]));
-		} catch {
-			// Not remembered, then.
-		}
-	}
-
-	/** A gesture's Tune: a collapsible with the values that change it. */
-	function tuneBox(gesture) {
-		const box = document.createElement("details");
-		const summary = Object.assign(document.createElement("summary"), { textContent: "Tune" });
-		const note = Object.assign(document.createElement("p"), { className: "message gesture-tune-message", role: "status" });
-
-		box.className = "gesture-tune";
-		box.open = openTunes().has(gesture.id);
-		box.addEventListener("toggle", () => rememberOpen(gesture.id, box.open));
-		box.append(summary);
+	/** The fields for a gesture's values. */
+	function tuneFields(gesture) {
+		const fields = [];
 
 		for (const id of gesture.tunes) {
 			const tune = TUNES[id];
@@ -246,7 +236,7 @@ export function initGestures({ shell }) {
 			line.append(input, unit);
 			field.className = "gesture-tune-field";
 			field.append(label, line, hint);
-			box.append(field);
+			fields.push(field);
 			if (!inputs.has(id)) {
 				inputs.set(id, []);
 			}
@@ -257,11 +247,6 @@ export function initGestures({ shell }) {
 
 			input.addEventListener("change", async () => {
 				const value = Math.round(Number(input.value));
-				const say = (text, isError = false) => {
-					note.textContent = text;
-					note.classList.toggle("error", isError);
-				};
-
 				say("");
 				if (!tune.levels && !(value >= tune.min && value <= tune.max)) {
 					say(`Give a number from ${tune.min} to ${tune.max}.`, true);
@@ -281,9 +266,58 @@ export function initGestures({ shell }) {
 				}
 			});
 		}
-		box.append(note);
-		return box;
+		return fields;
 	}
+
+	function showSeen(flashIt = false) {
+		if (!tuning) {
+			return;
+		}
+		const tile = tiles.get(tuning.id);
+		const times = counts.get(tuning.id) || 0;
+		const last = tile?.last.textContent;
+
+		dialog.seen.textContent = times
+			? `Seen ${times} time${times === 1 ? "" : "s"}${last ? `. Last: ${last}` : ""}.`
+			: `Not seen yet. Try a ${tuning.name.toLowerCase()} while this is open.`;
+		if (flashIt) {
+			dialog.seen.classList.remove("seen");
+			void dialog.seen.offsetWidth;
+			dialog.seen.classList.add("seen");
+			clearTimeout(dialog.timer);
+			dialog.timer = setTimeout(() => dialog.seen.classList.remove("seen"), FLASH_MS);
+		}
+	}
+
+	function openTune(gesture) {
+		tuning = gesture;
+		inputs.clear();
+		dialog.title.textContent = `Tune: ${gesture.name}`;
+		dialog.how.textContent = gesture.how;
+		dialog.fields.replaceChildren(...tuneFields(gesture));
+		say("");
+		showSeen();
+		dialog.el.showModal();
+		dialog.done.focus();
+	}
+
+	dialog.done.addEventListener("click", () => dialog.el.close());
+	// A click on the backdrop, outside the box, closes it too.
+	dialog.el.addEventListener("click", (event) => {
+		if (event.target === dialog.el) {
+			const box = dialog.el.getBoundingClientRect();
+
+			if (event.clientX < box.left || event.clientX > box.right ||
+			    event.clientY < box.top || event.clientY > box.bottom) {
+				dialog.el.close();
+			}
+		}
+	});
+	dialog.el.addEventListener("close", () => {
+		tuning = null;
+		inputs.clear();
+		dialog.fields.replaceChildren();
+	});
 
 	function showTune(tune) {
 		if (!tune) {
@@ -355,6 +389,9 @@ export function initGestures({ shell }) {
 					tile.count.textContent = String(counts.get(event.name));
 					tile.last.textContent = event.detail;
 					flash(tile);
+				}
+				if (tuning?.id === event.name) {
+					showSeen(true);
 				}
 			}
 		}

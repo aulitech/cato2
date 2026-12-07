@@ -671,15 +671,8 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .gesture-tile.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
 .gesture-log { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .gesture-log li { margin: 2px 0; }
-.gesture-tune { margin-top: 6px; }
-.gesture-tune summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--accent); }
-.gesture-tune-field { margin-top: 6px; }
-.gesture-tune-field label { display: block; font-size: 12px; }
-.gesture-tune-line { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-.gesture-tune-line input { width: 6em; }
-.gesture-tune-message { min-height: 0; }
+.gesture-tune-open { margin-top: 8px; }
 .gesture-tile .gesture-fixed { margin: 6px 0 0; font-size: 11px; }
-.gesture-tile .gesture-hint { margin: 2px 0 0; font-size: 11px; }
 
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
 #tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
@@ -868,7 +861,30 @@ dialog.page, dialog.ask {
 	background: var(--panel);
 	color: var(--text);
 }
-dialog.page::backdrop, dialog.ask::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop { background: rgb(0 0 0 / 0.45); }
+/* A gesture's Tune (gestures.js): large, in the middle of the window. */
+dialog.tune {
+	width: min(720px, calc(100vw - 32px));
+	max-height: calc(100dvh - 48px);
+	padding: 24px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--panel);
+	color: var(--text);
+}
+dialog.tune h2 { margin: 0 0 6px; font-size: 22px; }
+dialog.tune .tune-how { margin: 0 0 12px; font-size: 15px; color: var(--muted); }
+dialog.tune .tune-seen { margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; transition: background-color 0.6s, border-color 0.6s; }
+dialog.tune .tune-seen.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
+dialog.tune .gesture-tune-field { margin: 0 0 16px; }
+dialog.tune .gesture-tune-field label { display: block; font-size: 16px; font-weight: 600; }
+dialog.tune .gesture-tune-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+dialog.tune .gesture-tune-line input, dialog.tune .gesture-tune-line select { width: 8em; height: 44px; font-size: 20px; padding: 4px 10px; }
+dialog.tune .gesture-tune-line .note { font-size: 16px; }
+dialog.tune .gesture-hint { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+dialog.tune .tune-note { min-height: 1.4em; font-size: 14px; }
+dialog.tune .row { justify-content: flex-end; margin-top: 8px; }
+dialog.tune .row button { min-width: 8em; height: 44px; font-size: 16px; }
 dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
@@ -1776,7 +1792,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<div id="gesture-body">
 					<p class="note">Try the gestures the Cato can recognise. While this tab shows, the Cato looks for them: a box lights up when its gesture is seen, with how many times, and the list underneath says what was seen. Nothing happens on a gesture yet; this is for finding out which ones work for you. Up and down, left and right, go by the pointer's forward direction (set it in the Orientation panel).</p>
 					<div class="row">
-						<span class="note">To make a gesture easier or harder to set off, open <b>Tune</b> in its box. Changes are saved on the Cato and work at once.</span>
+						<span class="note">To make a gesture easier or harder to set off, press <b>Tune…</b> in its box. Changes are saved on the Cato and work at once.</span>
 						<button id="gesture-defaults" class="small" disabled>Defaults</button>
 						<span id="gesture-tune-message" class="message" role="status"></span>
 					</div>
@@ -2185,6 +2201,17 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<p id="orientation-note" class="note"></p>
 	</div>
 </aside>
+
+<dialog id="gesture-tune-dialog" class="tune" aria-labelledby="gesture-tune-title" aria-describedby="gesture-tune-how">
+	<h2 id="gesture-tune-title"></h2>
+	<p id="gesture-tune-how" class="tune-how"></p>
+	<p id="gesture-tune-seen" class="tune-seen" role="status"></p>
+	<div id="gesture-tune-fields"></div>
+	<p id="gesture-tune-note" class="message tune-note" role="status"></p>
+	<div class="row">
+		<button id="gesture-tune-done" class="primary">Done</button>
+	</div>
+</dialog>
 
 <dialog id="ask" class="ask" aria-labelledby="ask-question" aria-describedby="ask-details">
 	<h2 id="ask-question"></h2>
