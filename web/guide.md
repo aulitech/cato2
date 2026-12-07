@@ -189,7 +189,7 @@ Try the gestures the Cato can recognise, to find out which work well for you. No
 - Up and down, left and right, go by the pointer's forward direction: set it in the Orientation panel first.
 - Pointing somewhere and stopping is the same movement as **Look and hold**, so that one also shows when you just point.
 
-**Tune**, in each gesture's box, makes that gesture easier or harder to set off. Select it to open it; MyCato remembers which are open. If a gesture is missed, make it easier (a lower speed, angle or size); if it shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once.
+**Tune…**, in each gesture's box, opens a large window with that gesture's settings, to make it easier or harder to set off. While it is open it says how many times the gesture has been seen and what the last one was, so you can try it as you go; **Done** (or Escape, or a click outside it) closes it. If a gesture is missed, make it easier (a lower speed, angle or size); if it shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once.
 
 - Nod, shake, flick, look and hold, double nod and double flick share **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, and, all but look and hold, **Pause that ends it** (turns closer together than this make one gesture). Each box says which others a value also changes. Flicks have **Flick speed**, look and hold **Hold still for**, and circle **Circle speed**.
 - Head tilt and roll and hold share **Tilt angle** and **Roll and hold after** (a tilt kept longer is roll and hold).
