@@ -16,6 +16,7 @@ target_sources(app PRIVATE
   src/battery.c
   src/blink.c
   src/bonds.c
+  src/button.c
   src/crash.c
   src/files.c
   src/gesture.c

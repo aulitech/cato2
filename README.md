@@ -892,8 +892,20 @@ stop, and waking restarts the firmware.
   accelerometer stays on at 26 Hz in low-power mode and wakes the Cato when
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
+- `sleep button` – sleep until the holster button is pressed, or reset.
 
-After a motion wake-up the log shows `Woken from sleep by motion`.
+After a wake-up by motion or the holster button the log shows `Woken from
+sleep by motion or the holster button`.
+
+**Holster button** (`src/button.c`). A button wired across D5 and D6, as on
+the legacy Cato's holster: D6 (P1.11) reads it with its pull-up, and D5
+(P0.05) is held low as its ground (`app.overlay`; the header's serial port
+and I2C bus, which would use those pins, are switched off). A double press,
+two presses each under 500 ms with the second within 500 ms of the first,
+puts the Cato to sleep: the light blinks magenta for 6 s first, and any
+press meanwhile calls it off. It then sleeps until the button is pressed
+again, or the reset button. `button` shows whether it is pressed and how
+many double presses there have been.
 
 ### Connecting
 
