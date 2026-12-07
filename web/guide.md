@@ -243,7 +243,9 @@ If the tab says the Cato has no TV remote, its firmware was built without one: i
 
 Something not working, or an idea or a question? Tell the team here, in your own words. Claude, an AI assistant, helps turn it into a clear report, and you check everything before it is sent.
 
-You need to be signed in: under **Settings**, in **Account**, sign in with GitHub or Google.
+Looking for how to do something? At the top, **Open the user guide** opens this guide. It works without signing in, and with a role that makes the Help tab read only.
+
+To send a report you need to be signed in: under **Settings**, in **Account**, sign in with GitHub or Google.
 
 1. **Describe it.** Press **Record** and say what happened; your words are written into the box as you speak. Or type in the box. Or both: speech goes in where the cursor is. While recording, the box does not take typing. **Delete recording** throws the recording away.
 2. **Review with Claude.** Claude reads what you said, checks it against this user guide and against reports already sent, and writes a draft: a title, a summary, the steps, what you expected and what happened. If the guide already answers your question, or someone has already reported the same thing, Claude says so, with a link. Claude may ask a few questions: answer them and press **Update with my answers**. Change anything you like in the draft; Claude keeps your changes.

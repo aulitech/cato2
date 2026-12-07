@@ -84,11 +84,13 @@ export function initReport({ account, collect }) {
 		"review", "reviewNote", "draft", "kind", "title", "summary", "steps", "bugFields", "expected", "actual",
 		"description", "questions", "update", "incAudio", "incConfig", "viewConfig", "incLog", "viewLog",
 		"incShots", "shot", "shotAdd", "shotFile", "shots", "emails", "where", "send", "progress", "result",
-		"message", "preview", "previewTitle", "previewBody", "checks",
+		"message", "preview", "previewTitle", "previewBody", "checks", "guide",
 	].map((name) => [name, $(`help-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)]));
 
 	// The layout gives the card an id of its own (layout.js).
 	ui.card = document.querySelector('[data-card="help"]');
+
+	ui.guide.addEventListener("click", () => showGuide());
 
 	let config = null; // report-config: what this site can do
 	let recording = null; // { recorder, stream, chunks, started, context, recognition, timer }
