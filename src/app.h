@@ -290,10 +290,12 @@ void stale_clear(void);
 
 /*
  * sleep.c: deep sleep until the reset button (no return), or until motion
- * above *threshold_mg, rounded to what the IMU takes (returns only on failure).
+ * above *threshold_mg, rounded to what the IMU takes (returns only on failure),
+ * or until the holster button (button.c) is pressed (returns only on failure).
  */
 void sleep_until_reset(void);
 int sleep_until_motion(uint32_t *threshold_mg);
+int sleep_until_button(void);
 
 /* bonds.c: the address of bond <number>, as "bonds" numbers them. */
 bool bonds_address(int number, bt_addr_le_t *addr);
