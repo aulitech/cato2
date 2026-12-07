@@ -66,9 +66,13 @@ enum changed_topic {
 	CHANGED_TV = BIT(8),
 	CHANGED_MIC = BIT(9),
 	CHANGED_TAP = BIT(10),
+	CHANGED_GESTURE = BIT(11), /* a gesture seen while watching (gesture.c) */
 };
 void control_changed(uint32_t topics);
 /* (CHANGED_TAP: a tap gesture detected, or the Tapper settings changed.) */
+
+/* control.c: the Cato was shaken during a key setup (hid_shake_watch()). */
+void control_shaken(void);
 
 /* mic.c: MyCato wants the microphone's audio, or no longer does. */
 #if defined(CONFIG_APP_MIC)
@@ -104,7 +108,7 @@ void blink_transfer_done(void);
  * blink.c: show these colours (the "blink pattern" notation, no "-"), each
  * on_ms lit then off_ms dark, with pause_ms dark after the last, over and
  * over, instead of anything else, until blink_code_done(). For the Control
- * channel's key check (control.c).
+ * channel's key setup (control.c).
  */
 void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms);
 void blink_code_done(void);
@@ -237,6 +241,13 @@ uint32_t hid_tap_still_ms(struct bt_conn *conn);
 void hid_tap_motion_watch(bool on);
 int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6]);
 int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
+
+/*
+ * hid.c: while hid_shake_watch(true), the Cato being shaken (turned quickly
+ * one way and back, twice: a head shake or nod when it is worn) calls
+ * control_shaken() once, from the sensor thread, and the watch ends.
+ */
+void hid_shake_watch(bool on);
 int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage);
 /* Whether the peer has subscribed to the consumer report. */
 bool hid_consumer_listening(struct bt_conn *conn);
@@ -294,6 +305,33 @@ bool bonds_address(int number, bt_addr_le_t *addr);
  */
 int imu_tap_set(bool on, uint8_t threshold);
 void tap_detected(char axis, bool negative);
+
+/*
+ * imu.c: the chip's own gestures, for the Gestures tab while it watches:
+ * double tap, free fall, tilt, significant motion and the step counter,
+ * each passed to gesture_chip_event(). Taps are on meanwhile too, and the
+ * configuration cannot be saved ("imu save") while these are on.
+ * imu_step_count(): the steps counted since they were switched on.
+ */
+int imu_gestures_set(bool on);
+int imu_step_count(uint16_t *steps);
+/* Their tuning: the second tap within double_tap ms; free fall below fall mg for fall_time ms. */
+int imu_gestures_tune(uint32_t double_tap, uint32_t fall, uint32_t fall_time);
+
+/*
+ * gesture.c: gestures recognised while watched ("gesture watch"), logged and
+ * told to MyCato (CHANGED_GESTURE). gesture_sample(): from the sensor thread
+ * (hid.c), each sample's turn rates without their zero offset, which way is
+ * up (unit, in the Cato's axes) and the pointer's forward axis (1 to 3 for
+ * x to z, negative for minus). gesture_chip_event(): from imu.c.
+ */
+bool gesture_watching(void);
+void gesture_sample(const float turn_dps[3], const float up[3], int8_t forward, float dt,
+		    uint32_t now);
+void gesture_chip_event(const char *name, const char *detail);
+
+/* hid.c: the forward axis the gestures go by (the selected device's pointer), named. */
+const char *hid_gesture_forward_name(void);
 
 /*
  * crash.c: log the crash that caused the previous restart, if any, and keep
