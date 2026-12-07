@@ -158,6 +158,24 @@ function initTabs(layout, persist) {
 		settle();
 	}
 
+	/**
+	 * The first tab in the user's order that the role in use shows: chosen
+	 * now if a Cato is connected, else the one that comes back with it.
+	 */
+	function home() {
+		const first = [...tablist.children].find((tab) => !tab.hidden);
+
+		if (!first) {
+			return;
+		}
+		if (live) {
+			select(first.dataset.tab);
+		} else {
+			layout.tab = first.dataset.tab;
+			persist();
+		}
+	}
+
 	// A wheel that only turns up and down moves the row sideways.
 	tablist.addEventListener("wheel", (event) => {
 		if (tablist.scrollWidth > tablist.clientWidth && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
@@ -295,7 +313,7 @@ function initTabs(layout, persist) {
 		}
 	}).observe(badge, { childList: true, characterData: true, subtree: true });
 
-	return { setLive };
+	return { setLive, home };
 }
 
 // ---------------------------------------------------------------- Console ---
@@ -521,5 +539,7 @@ export function initLayout({ term, sendInput }) {
 		clear,
 		/** Whether a board is connected: without one no tab is chosen. */
 		setConnected: tabs.setLive,
+		/** Back to the first tab: a different Cato has connected. */
+		home: tabs.home,
 	};
 }

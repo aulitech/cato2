@@ -766,6 +766,11 @@ function adoptCc(link) {
 	state.linkWait = false;
 	state.controlBusyUntil = 0;
 	rememberControl(link.device.id);
+	// A different Cato from the last one: start it on the first tab.
+	if (link.device.id !== lastCato()) {
+		rememberLastCato(link.device.id);
+		layout.home();
+	}
 	link.onshell = (bytes) => {
 		if (state.cc === link && carriers.console === link) {
 			shell.feed(bytes);
@@ -814,6 +819,27 @@ function rememberControl(id) {
 		}
 	} catch {
 		// Not remembered, then.
+	}
+}
+
+// The browser's id for the Cato connected last, kept apart from the one
+// above, which is cleared when key setup fails: only a different Cato goes
+// back to the first tab.
+const LAST_CATO_KEY = "cato-last-connected";
+
+function lastCato() {
+	try {
+		return localStorage.getItem(LAST_CATO_KEY);
+	} catch {
+		return null;
+	}
+}
+
+function rememberLastCato(id) {
+	try {
+		localStorage.setItem(LAST_CATO_KEY, id);
+	} catch {
+		// Not remembered: the next Cato counts as a different one.
 	}
 }
 
