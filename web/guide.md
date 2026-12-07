@@ -189,12 +189,12 @@ Try the gestures the Cato can recognise, to find out which work well for you. No
 - Up and down, left and right, go by the pointer's forward direction: set it in the Orientation panel first.
 - Pointing somewhere and stopping is the same movement as **Look and hold**, so that one also shows when you just point.
 
-**Sensitivity**, underneath, tunes how the gestures are recognised. If one is missed, make it easier (a lower speed, angle or size); if one shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once.
+**Tune**, in each gesture's box, makes that gesture easier or harder to set off. Select it to open it; MyCato remembers which are open. If a gesture is missed, make it easier (a lower speed, angle or size); if it shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once.
 
-- **Turns** (nod, shake, flick, look and hold, circle): **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, **Flick speed**, **Pause that ends a gesture** (turns closer together than this make one gesture), **Hold still for** (look and hold), **Circle speed**.
-- **Roll** (head tilt, roll and hold): **Head tilt angle**, and **Roll and hold after** (a tilt kept longer is roll and hold).
-- **The motion chip's own**: **Second tap within** (double tap; how hard a tap must be is on the Tapper tab), **Free fall below** and **Free fall for**.
-- **Defaults** puts them all back.
+- Nod, shake, flick, look and hold, double nod and double flick share **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, and, all but look and hold, **Pause that ends it** (turns closer together than this make one gesture). Each box says which others a value also changes. Flicks have **Flick speed**, look and hold **Hold still for**, and circle **Circle speed**.
+- Head tilt and roll and hold share **Tilt angle** and **Roll and hold after** (a tilt kept longer is roll and hold).
+- Double tap has **Second tap within** (how hard a tap must be is on the Tapper tab); free fall has **Free fall below** and **Free fall for**. Tilt, significant motion and steps are set by the chip.
+- **Defaults**, above the boxes, puts every value back.
 
 Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. This tab shows with Full access.
 
