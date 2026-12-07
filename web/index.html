@@ -582,6 +582,9 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 /* Help tab (report.js): reporting, step by step. */
 .help { gap: 16px; }
 .help-lead { margin: 0; font-size: 14px; }
+.help-guide { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--inset); }
+.help-guide svg { flex: none; width: 22px; height: 22px; color: var(--accent); }
+.help-guide p { flex: 1; min-width: 200px; margin: 0; font-size: 14px; }
 .help-step { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; }
 .help-step h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font-size: 14px; }
 .help-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 700; }
@@ -1959,6 +1962,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<span id="help-state" class="note"></span>
 			</div>
 			<div class="card-body help">
+				<div class="help-guide" data-read>
+					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5C6.5 2.3 4.5 2 2 2.2v10.5c2.5-.2 4.5.1 6 1.3 1.5-1.2 3.5-1.5 6-1.3V2.2C11.5 2 9.5 2.3 8 3.5zM8 3.5V14"/></svg>
+					<p><strong>How do I…?</strong> The user guide explains each tab, step by step, and has a search.</p>
+					<button id="help-guide" class="primary" type="button">Open the user guide</button>
+				</div>
+
 				<p class="help-lead">Something not working, or an idea? Tell us in your own words, by voice or in
 					writing. Claude helps turn it into a clear report for the team, and you check it before
 					it goes.</p>
