@@ -10,7 +10,8 @@
  * The configured pattern shows only while the usual identity is advertising
  * (blink_advertising(), from main.c), at half brightness. While it is not
  * (four devices connected), four blue blinks of rising brightness repeat.
- * Above both come the blink check (blink_code()), an upgrade being uploaded
+ * Above both come key setup (blink_code(): flashing white until the Cato is
+ * shaken, then green), an upgrade being uploaded
  * over Bluetooth (fast red, from MCUmgr's upload events) and a file
  * transfer, at full brightness. MCUboot pulses it yellow itself while it
  * swaps images (mcuboot_hooks/swap_led.c).

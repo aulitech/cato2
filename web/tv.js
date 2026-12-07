@@ -73,7 +73,7 @@ const BRANDS = {
 		name: "Hisense (VIDAA)",
 		keys: { ...KEYBOARD_NAV, input: null, settings: null, voice: null },
 		pair: "On the TV: Settings › System › Bluetooth (or Network › Bluetooth) › " +
-			"Equipment Management, and pair the board there. Only models with Bluetooth.",
+			"Equipment Management, and pair the Cato there. Only models with Bluetooth.",
 	},
 	android: {
 		name: "Other Google TV / Android TV",
@@ -234,7 +234,7 @@ export function initTv({ shell, onTv }) {
 		} catch (err) {
 			if (err instanceof ShellError && /not found|unknown/i.test(err.message)) {
 				supported = false;
-				message("This board's firmware has no TV remote. Install a build with it (Upgrade tab, Select different version) " +
+				message("This Cato's firmware has no TV remote. Install a build with it (Upgrade tab, Select different version) " +
 					"to use this tab.", true);
 			} else if (available) {
 				message(err.message, true);
@@ -269,7 +269,7 @@ export function initTv({ shell, onTv }) {
 			onTv(status.tv ? status.tv.address : null);
 		}
 		if (status.tv && status.tv.connected && !status.tv.listening) {
-			message("The TV is connected but has not started listening to the board yet. " +
+			message("The TV is connected but has not started listening to the Cato yet. " +
 				"If this lasts, pair it again.");
 		}
 		update();

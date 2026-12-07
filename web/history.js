@@ -210,7 +210,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		}
 		const parts = board.build.features.map((f) => FEATURES[f] || f);
 
-		ui.board.textContent = `On the board: ${board.build.name}` +
+		ui.board.textContent = `On the Cato: ${board.build.name}` +
 			(board.version ? ` ${board.version}` : "") +
 			(parts.length ? ` (${parts.join(", ")})` : " (core only)");
 	}
@@ -352,7 +352,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 			const here = document.createElement("span");
 
 			here.className = "note build-here";
-			here.textContent = "On the board";
+			here.textContent = "On the Cato";
 			action.append(here);
 		}
 		if (release.mirrored) {
@@ -426,7 +426,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 			const lost = board.build.features.filter((f) => !features.includes(f));
 
 			if (lost.length) {
-				out.push(`It leaves out what the board has now: ${lost.map((f) => FEATURES[f] || f).join(", ")}.`);
+				out.push(`It leaves out what the Cato has now: ${lost.map((f) => FEATURES[f] || f).join(", ")}.`);
 			}
 		}
 		return out;

@@ -16,6 +16,7 @@
  * passed on at once with hid_6d_changed().
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -51,6 +52,11 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define REG_WAKE_UP_THS 0x5b
 #define REG_WAKE_UP_DUR 0x5c
 #define REG_MD1_CFG     0x5e
+#define REG_INT1_CTRL   0x0d
+#define REG_CTRL10_C    0x19
+#define REG_STEP_COUNTER_L 0x4b
+#define REG_FUNC_SRC1   0x53
+#define REG_FREE_FALL   0x5d
 #define REG_LAST        0x7f
 
 #define WHO_AM_I_VALUE 0x6a
@@ -89,6 +95,38 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define TAP_ODR              6 /* the ODR field for 416 Hz */
 #define TAP_INT_DUR2         ((1 << 2) | 2)
 #define MD1_CFG_INT1_6D   BIT(2)
+
+/*
+ * The chip's own gestures, for the Gestures tab (imu_gestures_set()): double
+ * taps (a second tap within the time tuned, in steps of 32/ODR, 77 ms at
+ * 416 Hz), free fall (below the level tuned, for the time tuned, in steps of
+ * 1/ODR), and the embedded functions: tilt (35 degrees from where it was),
+ * significant motion, and the step counter. See imu_gestures_tune().
+ */
+#define TAP_SRC_DOUBLE        BIT(4)
+#define INT_DUR2_DUR_SHIFT    4
+#define INT_DUR2_DUR_MAX      15
+#define WAKE_UP_SRC_FF        BIT(5)
+#define FREE_FALL_DUR_SHIFT   3
+#define FREE_FALL_DUR_MAX     63
+#define WAKE_UP_DUR_FF_DUR5   BIT(7)
+#define MD1_CFG_INT1_TILT     BIT(1)
+#define MD1_CFG_INT1_DOUBLE_TAP BIT(3)
+#define MD1_CFG_INT1_FF       BIT(4)
+#define MD1_CFG_GESTURES      (MD1_CFG_INT1_TILT | MD1_CFG_INT1_DOUBLE_TAP | MD1_CFG_INT1_FF)
+#define INT1_CTRL_SIGN_MOT    BIT(6)
+#define INT1_CTRL_STEP        BIT(7)
+#define INT1_CTRL_GESTURES    (INT1_CTRL_SIGN_MOT | INT1_CTRL_STEP)
+#define CTRL10_SIGN_MOTION_EN BIT(0)
+#define CTRL10_PEDO_RST_STEP  BIT(1)
+#define CTRL10_FUNC_EN        BIT(2)
+#define CTRL10_TILT_EN        BIT(3)
+#define CTRL10_PEDO_EN        BIT(4)
+#define CTRL10_GESTURES       (CTRL10_SIGN_MOTION_EN | CTRL10_FUNC_EN | CTRL10_TILT_EN | \
+			       CTRL10_PEDO_EN)
+#define FUNC_SRC1_STEP        BIT(4)
+#define FUNC_SRC1_TILT        BIT(5)
+#define FUNC_SRC1_SIGN_MOTION BIT(6)
 
 /* 6D: an axis counts as pointing up within 30 degrees of vertical. */
 #define TAP_THS_6D_SIXD_MASK (0x3 << 5)
@@ -236,6 +274,36 @@ static atomic_t d6d_running;
 
 /* Taps: wanted (tap.c), and the accelerometer rate they replaced, if they raised it. */
 static atomic_t tap_wanted;
+/* The chip's own gestures (imu_gestures_set()), which want taps too, and their tuning. */
+static atomic_t chip_gestures;
+static atomic_t double_tap_ms = ATOMIC_INIT(460);
+static atomic_t fall_mg = ATOMIC_INIT(312);
+static atomic_t fall_ms = ATOMIC_INIT(120);
+
+/* The free fall levels the chip has (FF_THS 0 to 7), in mg. */
+static const uint16_t fall_levels_mg[] = { 156, 219, 250, 312, 344, 406, 469, 500 };
+/* Output data rates in Hz, rounded, by the ODR field. */
+static const uint16_t odr_hz[] = { 0, 13, 26, 52, 104, 208, 416, 833, 1660, 3330, 6660 };
+
+static uint8_t fall_level(uint32_t mg)
+{
+	uint8_t best = 0;
+
+	for (uint8_t i = 1; i < ARRAY_SIZE(fall_levels_mg); i++) {
+		if (abs((int)fall_levels_mg[i] - (int)mg) < abs((int)fall_levels_mg[best] - (int)mg)) {
+			best = i;
+		}
+	}
+	return best;
+}
+
+/* ms in steps of unit_x1000 / hz ms, rounded, from 1 to max. */
+static uint32_t in_steps(uint32_t ms, uint32_t hz, uint32_t per_step, uint32_t max)
+{
+	uint32_t steps = hz ? (ms * hz + per_step * 500) / (per_step * 1000) : 1;
+
+	return CLAMP(steps, 1, max);
+}
 static atomic_t tap_threshold = ATOMIC_INIT(9);
 static int tap_raised_from = -1; /* d6d_lock */
 static atomic_t d6d_bits; /* D6D_SRC position bits; 0 if none or not known */
@@ -252,12 +320,34 @@ static void d6d_read(struct k_work *work)
 	uint8_t source;
 
 	uint8_t tap = 0;
+	uint8_t wake = 0;
+	uint8_t func = 0;
+	uint16_t steps = 0;
+	bool gestures = atomic_get(&chip_gestures);
 
 	k_mutex_lock(&d6d_lock, K_FOREVER);
 	if (atomic_get(&d6d_running)) {
 		/* A tap's source first: reading it clears its part of the latch. */
-		if (atomic_get(&tap_wanted) && reg_read(REG_TAP_SRC, &tap) != 0) {
+		if ((atomic_get(&tap_wanted) || gestures) && reg_read(REG_TAP_SRC, &tap) != 0) {
 			tap = 0;
+		}
+		/* The chip's gestures' sources, which clear theirs. */
+		if (gestures) {
+			if (reg_read(REG_WAKE_UP_SRC, &wake) != 0) {
+				wake = 0;
+			}
+			if (reg_read(REG_FUNC_SRC1, &func) != 0) {
+				func = 0;
+			}
+			if ((func & FUNC_SRC1_STEP) && imu_step_count(&steps) != 0) {
+				func &= ~FUNC_SRC1_STEP;
+			}
+			if (func & FUNC_SRC1_SIGN_MOTION) {
+				/* Once, until switched on again. */
+				(void)reg_update(REG_CTRL10_C, CTRL10_SIGN_MOTION_EN, 0);
+				(void)reg_update(REG_CTRL10_C, CTRL10_SIGN_MOTION_EN,
+						 CTRL10_SIGN_MOTION_EN);
+			}
 		}
 		if (reg_read(REG_D6D_SRC, &source) == 0) {
 			uint8_t bits = source & D6D_SRC_POSITION;
@@ -275,10 +365,31 @@ static void d6d_read(struct k_work *work)
 		LOG_DBG("6D position %s", imu_face_name(imu_6d_face()));
 		hid_6d_changed();
 	}
-	if (tap & TAP_SRC_SINGLE) {
-		char axis = (tap & TAP_SRC_X) ? 'x' : (tap & TAP_SRC_Y) ? 'y' : (tap & TAP_SRC_Z) ? 'z' : '?';
+	char axis = (tap & TAP_SRC_X) ? 'x' : (tap & TAP_SRC_Y) ? 'y' : (tap & TAP_SRC_Z) ? 'z' : '?';
+	char detail[16];
 
+	if ((tap & TAP_SRC_SINGLE) && atomic_get(&tap_wanted)) {
 		tap_detected(axis, (tap & TAP_SRC_NEGATIVE) != 0);
+	}
+	if (!gestures) {
+		return;
+	}
+	if (tap & TAP_SRC_DOUBLE) {
+		snprintf(detail, sizeof(detail), "%c%c", (tap & TAP_SRC_NEGATIVE) ? '-' : '+', axis);
+		gesture_chip_event("double-tap", detail);
+	}
+	if (wake & WAKE_UP_SRC_FF) {
+		gesture_chip_event("free-fall", NULL);
+	}
+	if (func & FUNC_SRC1_TILT) {
+		gesture_chip_event("tilt", NULL);
+	}
+	if (func & FUNC_SRC1_SIGN_MOTION) {
+		gesture_chip_event("significant-motion", NULL);
+	}
+	if (func & FUNC_SRC1_STEP) {
+		snprintf(detail, sizeof(detail), "%u", steps);
+		gesture_chip_event("step", detail);
 	}
 }
 
@@ -293,10 +404,35 @@ static int tap_apply_locked(void)
 	int err = reg_read(REG_CTRL1_XL, &ctrl1);
 	int odr = ctrl1 >> CTRL_ODR_SHIFT;
 
+	bool gestures = atomic_get(&chip_gestures);
+	/* The rate taps run at: raised to TAP_ODR below if slower. */
+	uint32_t hz = odr_hz[MIN(MAX(odr, TAP_ODR), ARRAY_SIZE(odr_hz) - 1)];
+	uint32_t fall_dur = in_steps(atomic_get(&fall_ms), hz, 1, FREE_FALL_DUR_MAX);
+	uint32_t tap_dur = in_steps(atomic_get(&double_tap_ms), hz, 32, INT_DUR2_DUR_MAX);
+
 	if (err) {
 		return err;
 	}
-	if (atomic_get(&tap_wanted)) {
+	/* The chip's gestures, on or off as wanted. */
+	err = reg_update(REG_MD1_CFG, MD1_CFG_GESTURES, gestures ? MD1_CFG_GESTURES : 0);
+	if (!err) {
+		err = reg_update(REG_INT1_CTRL, INT1_CTRL_GESTURES, gestures ? INT1_CTRL_GESTURES : 0);
+	}
+	if (!err && gestures) {
+		err = reg_write(REG_FREE_FALL, ((fall_dur & 0x1f) << FREE_FALL_DUR_SHIFT) |
+					       fall_level(atomic_get(&fall_mg)));
+	}
+	if (!err && gestures) {
+		err = reg_update(REG_WAKE_UP_DUR, WAKE_UP_DUR_FF_DUR5,
+				 (fall_dur >> 5) ? WAKE_UP_DUR_FF_DUR5 : 0);
+	}
+	if (!err) {
+		err = reg_update(REG_CTRL10_C, CTRL10_GESTURES, gestures ? CTRL10_GESTURES : 0);
+	}
+	if (err) {
+		return err;
+	}
+	if (atomic_get(&tap_wanted) || gestures) {
 		if (odr < TAP_ODR) {
 			err = reg_update(REG_CTRL1_XL, 0xf0, TAP_ODR << CTRL_ODR_SHIFT);
 			if (!err && tap_raised_from < 0) {
@@ -307,10 +443,12 @@ static int tap_apply_locked(void)
 			err = reg_update(REG_TAP_THS_6D, TAP_THS_MASK, atomic_get(&tap_threshold));
 		}
 		if (!err) {
-			err = reg_write(REG_INT_DUR2, TAP_INT_DUR2);
+			err = reg_write(REG_INT_DUR2,
+					TAP_INT_DUR2 | (gestures ? tap_dur << INT_DUR2_DUR_SHIFT : 0));
 		}
 		if (!err) {
-			err = reg_update(REG_WAKE_UP_THS, WAKE_UP_THS_DOUBLE, 0);
+			err = reg_update(REG_WAKE_UP_THS, WAKE_UP_THS_DOUBLE,
+					 gestures ? WAKE_UP_THS_DOUBLE : 0);
 		}
 		if (!err) {
 			err = reg_update(REG_TAP_CFG, TAP_CFG_XYZ_EN, TAP_CFG_XYZ_EN);
@@ -347,6 +485,62 @@ int imu_tap_set(bool on, uint8_t threshold)
 	k_mutex_unlock(&d6d_lock);
 	if (err) {
 		LOG_WRN("Tap detection not %s (err %d)", on ? "started" : "stopped", err);
+	}
+	return err;
+}
+
+int imu_gestures_set(bool on)
+{
+	int err = 0;
+
+	atomic_set(&chip_gestures, on);
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	/* Not before the IMU is up, nor while it sleeps: d6d_start() applies it then. */
+	if (ready && atomic_get(&d6d_running)) {
+		if (on) {
+			/* The steps counted from now. */
+			err = reg_update(REG_CTRL10_C, CTRL10_PEDO_RST_STEP, CTRL10_PEDO_RST_STEP);
+			if (!err) {
+				err = reg_update(REG_CTRL10_C, CTRL10_PEDO_RST_STEP, 0);
+			}
+		}
+		if (!err) {
+			err = tap_apply_locked();
+		}
+	}
+	k_mutex_unlock(&d6d_lock);
+	if (err) {
+		LOG_WRN("The chip's gestures not %s (err %d)", on ? "started" : "stopped", err);
+	}
+	return err;
+}
+
+int imu_gestures_tune(uint32_t double_tap, uint32_t fall, uint32_t fall_time)
+{
+	int err = 0;
+
+	atomic_set(&double_tap_ms, double_tap);
+	atomic_set(&fall_mg, fall);
+	atomic_set(&fall_ms, fall_time);
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	if (ready && atomic_get(&d6d_running) && atomic_get(&chip_gestures)) {
+		err = tap_apply_locked();
+	}
+	k_mutex_unlock(&d6d_lock);
+	return err;
+}
+
+int imu_step_count(uint16_t *steps)
+{
+	uint8_t raw[2];
+	int err;
+
+	if (!ready) {
+		return -ENODEV;
+	}
+	err = i2c_burst_read_dt(&bus, REG_STEP_COUNTER_L, raw, sizeof(raw));
+	if (!err) {
+		*steps = sys_get_le16(raw);
 	}
 	return err;
 }
@@ -666,7 +860,7 @@ static int cmd_accel(const struct shell *sh, size_t argc, char **argv)
 	return check_ready(sh) ? report(sh, print_accel(sh)) : -ENODEV;
 }
 
-SHELL_CMD_REGISTER(accel, NULL, "Read the on-board accelerometer", cmd_accel);
+SHELL_CMD_REGISTER(accel, NULL, "Read the built-in accelerometer", cmd_accel);
 
 static int cmd_read(const struct shell *sh, size_t argc, char **argv)
 {
@@ -917,6 +1111,11 @@ static int cmd_save(const struct shell *sh, size_t argc, char **argv)
 
 	if (!check_ready(sh)) {
 		return -ENODEV;
+	}
+	if (atomic_get(&chip_gestures)) {
+		/* Their settings are in the registers kept, and are not the configuration. */
+		shell_error(sh, "Not while the Gestures tab is watching: leave it first");
+		return -EBUSY;
 	}
 
 	ARRAY_FOR_EACH(saved_ranges, i) {

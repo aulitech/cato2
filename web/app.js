@@ -20,6 +20,7 @@ import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
+import { initGestures } from "./gestures.js";
 import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
@@ -200,17 +201,17 @@ function bleUpgradeBlocker() {
 		return state.latestFailed ? "The latest firmware could not be downloaded." : "Checking for the latest firmware…";
 	}
 	if (!runningImage()) {
-		return "Reading the board's firmware…";
+		return "Reading the Cato's firmware…";
 	}
 	if (boardIsAhead()) {
-		return `The board's flash layout is newer than ${buildCalled()}'s.`;
+		return `The Cato's flash layout is newer than ${buildCalled()}'s.`;
 	}
 	if (!fitsBoard(state.latest.firmware)) {
 		return `${buildCalled()} changes the flash layout: it cannot go over Bluetooth.`
 			.replace(/^t/, "T");
 	}
 	if (boardUpToDate()) {
-		return state.latest.chosen ? "The board already runs the chosen build." : "The board has the latest firmware.";
+		return state.latest.chosen ? "The Cato already runs the chosen build." : "The Cato has the latest firmware.";
 	}
 	return "";
 }
@@ -393,6 +394,7 @@ const REPO = "aulitech/cato2";
 const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
+const gestures = initGestures({ shell });
 // ------------------------------------------------------- Help: reports ---
 
 /** The board's console as the page shows it, the upgrade log and the page's own log. */
@@ -411,7 +413,7 @@ function consoleText() {
 	return [
 		`MyCato ${self.MYCATO_VERSION}, ${new Date().toISOString()}`,
 		"",
-		"== Board console ==",
+		"== Cato console ==",
 		...(lines.length ? lines : ["(empty)"]),
 		"",
 		"== Upgrade log ==",
@@ -764,6 +766,11 @@ function adoptCc(link) {
 	state.linkWait = false;
 	state.controlBusyUntil = 0;
 	rememberControl(link.device.id);
+	// A different Cato from the last one: start it on the first tab.
+	if (link.device.id !== lastCato()) {
+		rememberLastCato(link.device.id);
+		layout.home();
+	}
 	link.onshell = (bytes) => {
 		if (state.cc === link && carriers.console === link) {
 			shell.feed(bytes);
@@ -774,6 +781,7 @@ function adoptCc(link) {
 		if (state.cc === link) {
 			controls.changed(mask);
 			tv.changed(mask);
+			gestures.changed(mask);
 			if (mask & links.CHANGED.MIC) {
 				mic.refreshGain();
 			}
@@ -797,7 +805,7 @@ function adoptCc(link) {
 	return true;
 }
 
-// The browser's id for the board's Admin Link, to find it again after
+// The browser's id for the Cato's Admin Link, to find it again after
 // a reload or when it comes back. Forgotten on Disconnect: the page then
 // connects only when Connect is pressed.
 const CONTROL_KEY = "cato-control";
@@ -811,6 +819,27 @@ function rememberControl(id) {
 		}
 	} catch {
 		// Not remembered, then.
+	}
+}
+
+// The browser's id for the Cato connected last, kept apart from the one
+// above, which is cleared when key setup fails: only a different Cato goes
+// back to the first tab.
+const LAST_CATO_KEY = "cato-last-connected";
+
+function lastCato() {
+	try {
+		return localStorage.getItem(LAST_CATO_KEY);
+	} catch {
+		return null;
+	}
+}
+
+function rememberLastCato(id) {
+	try {
+		localStorage.setItem(LAST_CATO_KEY, id);
+	} catch {
+		// Not remembered: the next Cato counts as a different one.
 	}
 }
 
@@ -832,32 +861,18 @@ function controlLabel() {
 	return `MyCato on ${system || "a computer"}, ${brand}`.slice(0, 40);
 }
 
-const BLINK_COLOURS = {
-	r: ["red", "#e5484d"], g: ["green", "#30a46c"], b: ["blue", "#3e82f7"], y: ["yellow", "#f5d90a"],
-	c: ["cyan", "#22c3d6"], m: ["magenta", "#d24bd0"], w: ["white", "#ffffff"],
-};
-
-/** Asks the user whether the board blinks this pattern; resolves true if it does. */
-function confirmPattern(pattern) {
-	const colours = [...pattern];
-	const row = document.createElement("p");
-
-	row.className = "blink-check";
-	row.setAttribute("aria-hidden", "true");
-	for (const c of colours) {
-		const dot = document.createElement("span");
-
-		dot.style.background = BLINK_COLOURS[c][1];
-		row.append(dot);
-	}
-	row.append(Object.assign(document.createElement("span"), { className: "gap" }));
-	const names = colours.map((c) => BLINK_COLOURS[c][0]).join(", ");
-
-	return ask(`Does the Cato blink ${names}, then pause?\n\n` +
-		"Look at the Cato's light: it shows four colours, each for a second with a short gap between, then goes " +
-		"dark for two seconds and starts again. If it shows these four, in this order, press Yes, they match. " +
-		"If not, press No: someone nearby may be interfering, and MyCato keeps nothing.",
-	{ action: "Yes, they match", cancel: "No", nodes: [row] })
+/**
+ * Asks the user to shake the Cato, while the key setup waits for it:
+ * resolves true once the Cato says it was shaken, false if the user cancels
+ * or a minute goes by.
+ */
+function confirmShake(shaken) {
+	return ask("Shake the Cato to finish setting up\n\n" +
+		"Its light is flashing white. Turn the Cato quickly one way and back, twice, as if shaking your head " +
+		"(if you wear it, shake or nod your head). Its light turns green, and MyCato connects.\n\n" +
+		"This shows that whoever is setting up has the Cato with them. Nothing is kept if you cancel, " +
+		"or if a minute goes by.",
+	{ action: null, until: shaken })
 		.then((answer) => answer === true);
 }
 
@@ -879,7 +894,7 @@ let autoAttempt = null;
 
 async function openControl(device, enrol = true) {
 	const link = new links.ControlLink(device, {
-		keys: keystore, confirm: confirmPattern, label: controlLabel(), enrol, takeover: confirmTakeover,
+		keys: keystore, confirm: confirmShake, label: controlLabel(), enrol, takeover: confirmTakeover,
 	});
 
 	if (!enrol) {
@@ -894,14 +909,15 @@ async function openControl(device, enrol = true) {
 					"Upgrade it over USB (Upgrade tab), then press the Bluetooth button: firmware 0.8.1 and later always accept them.",
 				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
 					"in the console), then press the Bluetooth button.",
-				"not-confirmed": "Nothing was kept: the patterns did not match, or no answer came.",
+				"not-confirmed": "Nothing was kept: the Cato was not shaken.",
+				"not-shaken": "Nothing was kept: the Cato was not shaken.",
 				"busy": `${err.detail} is connected to the Cato, so this MyCato was not.`,
 				"busy-new": `${err.detail} is connected to the Cato. To set up this browser, close MyCato ` +
 					"there first, then press the Bluetooth button.",
 				"link-small": "This Bluetooth link is too small for the Control channel.",
 			}[err.reason] || err.message;
 
-			log(why, err.reason === "not-confirmed" ? "warn" : "error");
+			log(why, err.reason === "not-confirmed" || err.reason === "not-shaken" ? "warn" : "error");
 		}
 		throw err;
 	} finally {
@@ -1019,8 +1035,8 @@ async function findControl(asked = false) {
 // Settings: this browser's key for the board, thrown away on both sides.
 $("setting-forget-cato").addEventListener("click", async () => {
 	if (!await ask("Forget the Cato in this browser?\n\nMyCato throws away its key for the Cato, and, if the " +
-		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, with the " +
-		"blink check.", { action: "Forget", danger: true })) {
+		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, by " +
+		"shaking the Cato.", { action: "Forget", danger: true })) {
 		return;
 	}
 	const cc = state.cc;
@@ -1210,7 +1226,7 @@ function onSmpBytes(bytes) {
 				}
 				clearTimeout(earlier.timer);
 				state.flight.delete(seq);
-				earlier.reject(Object.assign(new Error("No response from the board"), { lost: true }));
+				earlier.reject(Object.assign(new Error("No response from the Cato"), { lost: true }));
 			}
 			clearTimeout(flown.timer);
 			state.flight.delete(packet.seq);
@@ -1240,7 +1256,7 @@ function flyAny(seq, packet, timeout = SMP_TIMEOUT_MS) {
 	const response = new Promise((resolve, reject) => {
 		const timer = setTimeout(() => {
 			state.flight.delete(seq);
-			reject(new Error("No response from the board"));
+			reject(new Error("No response from the Cato"));
 		}, timeout);
 
 		state.flight.set(seq, { resolve, reject, timer });
@@ -1266,7 +1282,7 @@ function fly(seq, packet, timeout) {
 		const rc = smp.responseError(payload);
 
 		if (rc) {
-			throw new Error(`Board refused the request: ${smp.describeError(rc)}`);
+			throw new Error(`The Cato refused the request: ${smp.describeError(rc)}`);
 		}
 		return payload;
 	});
@@ -1326,7 +1342,7 @@ function sendPacket(seq, packet, timeout = SMP_TIMEOUT_MS) {
 		const response = new Promise((resolve, reject) => {
 			const timer = setTimeout(() => {
 				state.pending = null;
-				reject(new Error("No response from the board"));
+				reject(new Error("No response from the Cato"));
 			}, timeout);
 
 			state.pending = { seq, resolve, reject, timer };
@@ -1351,7 +1367,7 @@ function sendPacket(seq, packet, timeout = SMP_TIMEOUT_MS) {
 		const rc = smp.responseError(payload);
 
 		if (rc) {
-			throw new Error(`Board refused the request: ${smp.describeError(rc)}`);
+			throw new Error(`The Cato refused the request: ${smp.describeError(rc)}`);
 		}
 		return payload;
 	};
@@ -1523,21 +1539,21 @@ function showFirmwareStatus() {
 			: "Checking for the latest firmware…";
 	} else if (!BLUETOOTH) {
 		text = usb.DRIVE_SUPPORTED
-			? "To upgrade the board, " + toUsb
-			: "This browser has no Bluetooth: open the page in Chrome or Edge to upgrade the board.";
+			? "To upgrade the Cato, " + toUsb
+			: "This browser has no Bluetooth: open the page in Chrome or Edge to upgrade the Cato.";
 	} else if (!running) {
 		text = "If the Cato won't connect over Bluetooth, its firmware may be older: " +
 			(usb.DRIVE_SUPPORTED ? "press Upgrade over USB." : toUsb);
 	} else if (boardUpToDate()) {
-		text = latest.chosen ? "The board runs the chosen build." : "The board has the latest firmware.";
+		text = latest.chosen ? "The Cato runs the chosen build." : "The Cato has the latest firmware.";
 		kind = "ok";
 		badge = latest.chosen ? "Installed" : "Up to date";
 	} else if (boardIsAhead()) {
-		text = `This board's flash layout is newer than ${buildCalled()}'s, which was made for ` +
+		text = `This Cato's flash layout is newer than ${buildCalled()}'s, which was made for ` +
 			"an earlier flash layout and cannot be installed on it.";
 	} else if (!fitsBoard(latest.firmware)) {
 		text = (latest.chosen ? `${buildCalled()} is ready to install`.replace(/^t/, "T")
-			: "A newer firmware is available") + ". It changes the board's flash layout, so this " +
+			: "A newer firmware is available") + ". It changes the Cato's flash layout, so this " +
 			"once it has to be installed over USB: " + toUsb +
 			" Settings and paired devices are kept.";
 		kind = "update";
@@ -1565,7 +1581,7 @@ function showFirmwareStatus() {
 		ui.firmwareLatest.textContent = (latest.chosen
 			? `Chosen: ${latest.chosen.label}${when}`
 			: `Latest: version ${latest.info.version}${when}`) +
-			(running ? ` · On the board: version ${running.version}` : "");
+			(running ? ` · On the Cato: version ${running.version}` : "");
 	}
 }
 
@@ -1627,7 +1643,7 @@ async function uploadImage(image) {
 				let { off } = await response;
 
 				if (typeof off !== "number") {
-					throw new Error("Board sent an unexpected upload response");
+					throw new Error("The Cato sent an unexpected upload response");
 				}
 				if (off !== end) {
 					// Out of step. The answers still to come say where the
@@ -1707,7 +1723,7 @@ async function waitForReboot(link) {
 		}
 	}
 	if (!smpLinked()) {
-		throw new Error("The board did not come back after the reset. Reconnect to check its state.");
+		throw new Error("The Cato did not come back after the reset. Reconnect to check its state.");
 	}
 	log(`Back after ${at()}.`);
 }
@@ -1721,14 +1737,14 @@ async function logLinks() {
 		const links = lines.filter((text) => /^link:/.test(text.trim()));
 
 		for (const line of links) {
-			log(`Board's ${line.trim()}`);
+			log(`The Cato's ${line.trim()}`);
 		}
 		if (!links.length) {
-			log("The board listed no links (hid).");
+			log("The Cato listed no links (hid).");
 		}
 	} catch (err) {
 		// The upgrade goes on.
-		log(`Could not read the board's links: ${err.message}`);
+		log(`Could not read the Cato's links: ${err.message}`);
 	}
 }
 
@@ -1738,7 +1754,7 @@ async function logLinkStats() {
 		const lines = await shell.run("link stats", { quiet: true, timeout: 3000 });
 
 		for (const line of lines.map((text) => text.trim()).filter(Boolean)) {
-			log(`Board: ${line}`);
+			log(`Cato: ${line}`);
 		}
 	} catch {
 		// Earlier firmware: nothing to say.
@@ -1748,7 +1764,7 @@ async function logLinkStats() {
 async function upgrade(firmware) {
 	ui.log.replaceChildren();
 	if (!fitsBoard(firmware)) {
-		log("This firmware is built for another flash layout than the board has, and cannot " +
+		log("This firmware is built for another flash layout than the Cato has, and cannot " +
 		    "be installed over Bluetooth. Upgrade over USB instead.", "error");
 		return;
 	}
@@ -1793,7 +1809,7 @@ async function upgrade(firmware) {
 
 		await request(smp.OP_WRITE, smp.GROUP_IMAGE, smp.IMAGE_STATE,
 			      { hash: uploaded.hash, confirm: false });
-		log("Image marked for a test boot. Resetting the board…");
+		log("Image marked for a test boot. Resetting the Cato…");
 
 		const link = state.cc;
 
@@ -1811,14 +1827,14 @@ async function upgrade(firmware) {
 
 		if (sameImage && running.confirmed) {
 			log(`Done in ${secondsSince(started).toFixed(0)} s, with the restart. ` +
-			    `The board is running version ${running.version}.`, "ok");
+			    `The Cato is running version ${running.version}.`, "ok");
 			setProgress(1, "Done");
 		} else if (sameImage) {
 			log(`Version ${running.version} is running but has not confirmed itself yet. ` +
-			    "If it does not, the board reverts on its next reset.", "warn");
+			    "If it does not, the Cato reverts on its next reset.", "warn");
 			setProgress(1, "Running, not confirmed");
 		} else {
-			throw new Error("The board is still on its previous firmware: it did not accept " +
+			throw new Error("The Cato is still on its previous firmware: it did not accept " +
 					"the new one. Upgrading over USB will get it there.");
 		}
 	} catch (err) {
@@ -1960,6 +1976,7 @@ function updateControls() {
 	files.setConnected(smpConnected);
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
+	gestures.setAvailable(connected, state.busy);
 }
 
 // A Connect pressed and not yet done, the browser's list among it: one at a
@@ -2414,7 +2431,7 @@ async function revertOnDrive(drive) {
 		throw new Error(`${RECOVERY_FILE} is not a firmware file`);
 	}
 
-	showUsbResult("Reverting. Leave the board plugged in.");
+	showUsbResult("Reverting. Leave the Cato plugged in.");
 	ui.upgradeProgress.hidden = false;
 	try {
 		const taken = await usb.installOnDrive(drive, RECOVERY_FILE, bytes,
@@ -2422,20 +2439,20 @@ async function revertOnDrive(drive) {
 
 		if (!taken) {
 			ui.usbDrive.hidden = false;
-			showUsbResult("The board did not take the file. Press Choose the drive to try again.", "error");
+			showUsbResult("The Cato did not take the file. Press Choose the drive to try again.", "error");
 			return;
 		}
 		setProgress(1, "Written");
-		showUsbResult("Written. The board is wiping itself, its red LED lit, and restarting…");
+		showUsbResult("Written. The Cato is wiping itself, its red LED lit, and restarting…");
 		if (!await usb.driveStaysGone(drive, STARTED_CHECK_MS)) {
 			ui.usbDrive.hidden = false;
-			showUsbResult("The board went back to update mode instead of starting the legacy " +
+			showUsbResult("The Cato went back to update mode instead of starting the legacy " +
 				      "firmware. Press Choose the drive to try again.", "error");
 			return;
 		}
 		// It no longer has the Control channel: nothing to reconnect to.
 		await forgetDevice();
-		showUsbResult(`Reverted: the board runs the legacy Cato firmware ${RECOVERY_VERSION} ` +
+		showUsbResult(`Reverted: the Cato runs the legacy Cato firmware ${RECOVERY_VERSION} ` +
 			      "with nothing kept from before, and its drive is AULI_CATO again. Remove it " +
 			      "in this computer's Bluetooth settings, then pair again.", "ok");
 	} finally {
@@ -2452,7 +2469,7 @@ async function revertOverUsb() {
 		updateControls();
 		return;
 	}
-	if (!await ask(`Revert the board to the legacy Cato firmware ${RECOVERY_VERSION}?\n\n` +
+	if (!await ask(`Revert the Cato to the legacy Cato firmware ${RECOVERY_VERSION}?\n\n` +
 		       "Everything on it is erased: settings, paired devices and files. It then " +
 		       "starts as a legacy Cato on its first day, and can be upgraded again over USB.",
 		       { action: "Revert", danger: true })) {
@@ -2497,8 +2514,8 @@ async function revertOverUsb() {
 		await revertOnDrive(drive);
 	} catch (err) {
 		showUsbResult(err.name === "AbortError"
-			? "Nothing was chosen: the board was not changed."
-			: `Could not revert (${err.message}). The board was not changed if it is still ` +
+			? "Nothing was chosen: the Cato was not changed."
+			: `Could not revert (${err.message}). The Cato was not changed if it is still ` +
 			  "in update mode.", "error");
 	} finally {
 		usbRelease(mine);

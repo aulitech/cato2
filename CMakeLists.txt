@@ -18,6 +18,7 @@ target_sources(app PRIVATE
   src/bonds.c
   src/crash.c
   src/files.c
+  src/gesture.c
   src/hid.c
   src/control.c
   src/imu.c

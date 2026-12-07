@@ -92,7 +92,7 @@ static int cmd_sleep_motion(const struct shell *sh, size_t argc, char **argv)
 SHELL_STATIC_SUBCMD_SET_CREATE(sleep_cmds,
 	SHELL_CMD(off, NULL, "Deep sleep until the reset button is pressed", cmd_sleep_off),
 	SHELL_CMD_ARG(motion, NULL,
-		      "[mg]  Sleep until the board is moved (default 125 mg) or reset",
+		      "[mg]  Sleep until the Cato is moved (default 125 mg) or reset",
 		      cmd_sleep_motion, 1, 1),
 	SHELL_SUBCMD_SET_END
 );

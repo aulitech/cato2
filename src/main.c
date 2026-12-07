@@ -449,7 +449,7 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-SHELL_CMD_ARG_REGISTER(name, NULL, "[new name]  Show or change the board's Bluetooth name",
+SHELL_CMD_ARG_REGISTER(name, NULL, "[new name]  Show or change the Cato's Bluetooth name",
 		       cmd_name, 1, SHELL_OPT_ARG_CHECK_SKIP);
 
 /*
@@ -464,7 +464,7 @@ static int cmd_bootloader(const struct shell *sh, size_t argc, char **argv)
 		return -EINVAL;
 	}
 	if (argc == 1 && !nrf_power_usbregstatus_vbusdet_get(NRF_POWER)) {
-		shell_error(sh, "Not plugged into USB: plug the board into a computer first "
+		shell_error(sh, "Not plugged into USB: plug the Cato into a computer first "
 			    "(or \"bootloader force\")");
 		return -ENODEV;
 	}
@@ -612,7 +612,7 @@ static int cmd_reboot(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-SHELL_CMD_REGISTER(reboot, NULL, "Restart the board", cmd_reboot);
+SHELL_CMD_REGISTER(reboot, NULL, "Restart the Cato", cmd_reboot);
 
 static int cmd_version(const struct shell *sh, size_t argc, char **argv)
 {
@@ -680,7 +680,6 @@ int main(void)
 	int err;
 
 	LOG_INF("XIAO nRF52840 Sense Plus, firmware %s", APP_VERSION_STRING);
-	crash_report();
 
 	storage_follow_layout();
 
@@ -726,6 +725,9 @@ int main(void)
 	if (err) {
 		LOG_ERR("Could not load settings, using defaults (err %d)", err);
 	}
+
+	/* Why the last restart, if a crash: logged and kept (before the cause is cleared below). */
+	crash_report();
 
 	/* The only pin armed to wake the SoC from sleep is the IMU's interrupt. */
 	if (hwinfo_get_reset_cause(&reset_cause) == 0) {

@@ -234,7 +234,7 @@ export function initBattery() {
 		$("battery-percent").textContent = `${percent}%`;
 		gauge.dataset.level = percent <= 10 ? "empty" : percent <= 20 ? "low" : "ok";
 		gauge.setAttribute("aria-label", `Battery ${percent}%: show its history`);
-		gauge.title = `The board's battery: ${percent}%. Press for its history.`;
+		gauge.title = `The Cato's battery: ${percent}%. Press for its history.`;
 		record();
 	}
 

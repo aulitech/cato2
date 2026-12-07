@@ -14,12 +14,12 @@
  * does its own security:
  *
  * - Key setup, once per browser: an ECDH (P-256) exchange, for at most
- *   KEYS_MAX browsers. Both sides derive the same long-term key, and from it
- *   a pattern of four colours, which the LED blinks (each colour 1 s on,
- *   400 ms off, a 2 s pause after the four, over and over) and MyCato shows
- *   too, for the user to see that they match. The key is kept only once MyCato has opened a
- *   session with it, which it does once the user has said they match. (The
- *   board itself cannot ask the user anything: the check is MyCato's.)
+ *   KEYS_MAX browsers. Both sides derive the same long-term key. Unless it
+ *   is the first (the Cato has no key yet), the Cato then waits to be
+ *   shaken (turned quickly one way and back, twice: see hid_shake_watch()),
+ *   its light flashing white, and tells MyCato when it has been. The key is kept only if it was shaken before MyCato opened a
+ *   session with it: whoever sets up a key has to have the Cato in hand (or
+ *   on their head), not merely be in Bluetooth range.
  * - Each connection: a session, its keys derived from the long-term key and a
  *   fresh random number from each side. Every frame is then encrypted and
  *   checked (AES-128-GCM, 16-byte tag), with a counter for its nonce that each
@@ -89,12 +89,12 @@ LOG_MODULE_REGISTER(control, LOG_LEVEL_INF);
  */
 #define FRAME_MAX     (CONFIG_BT_L2CAP_TX_MTU - 3)
 BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at least");
-#define MTU_MIN       (PUB_LEN + KEY_ID_LEN + 2 + 3) /* the largest notice in the clear */
-/* The blink check: each colour on, then off, and a pause after the last. */
-#define CHECK_ON_MS    1000
-#define CHECK_OFF_MS   400
-#define CHECK_PAUSE_MS 2000
-#define CHECK_COLOURS  4
+#define MTU_MIN       (PUB_LEN + KEY_ID_LEN + 3 + 3) /* the largest notice in the clear */
+/* While a key setup waits to be shaken: white, flashing twice, then a pause. */
+#define SHAKE_COLOURS  "ww"
+#define SHAKE_ON_MS    150
+#define SHAKE_OFF_MS   150
+#define SHAKE_PAUSE_MS 700
 
 #define ADV_FAST_MS   30000
 #define ADV_SLOW_INT  800 /* 0.5 s, in 0.625 ms units */
@@ -128,12 +128,17 @@ enum notice {
 			      * frame it takes on this link (LE): encrypted from now */
 	NOTICE_UNKNOWN = 2,  /* [1] key setup allowed (always 1 now), [2] keys used,
 			      * [3] keys kept at most */
-	NOTICE_ENROLLED = 3, /* [1..65] the board's public key, [66..81] the key's id */
+	NOTICE_ENROLLED = 3, /* [1..65] the board's public key, [66..81] the key's id,
+			      * [82] ENROLLED_SHAKE: the key is kept only once shaken */
 	NOTICE_REFUSED = 4,  /* [1] why: REFUSED_* */
 	NOTICE_BUSY = 5,     /* to a second MyCato: [1...] the label of the one connected */
 	NOTICE_TAKEN = 6,    /* sealed, to the one connected: [1...] the label of the one taking over */
 	NOTICE_READY = 7,    /* to the second MyCato, once the first has gone: say hello */
+	NOTICE_SHAKEN = 8,   /* the Cato was shaken: the key set up may now be used
+			      * (never sent for the first key, which needs no shake) */
 };
+
+#define ENROLLED_SHAKE BIT(0)
 
 enum refused {
 	REFUSED_PAIRING_OFF = 1, /* no longer sent: key setup is always allowed */
@@ -141,6 +146,7 @@ enum refused {
 	REFUSED_BAD = 3,
 	REFUSED_FAILED = 4,
 	REFUSED_LINK_SMALL = 5,
+	REFUSED_NOT_SHAKEN = 6, /* a session with the key set up, before the Cato was shaken */
 };
 
 static const char INFO_KEY[] = "cato cc key v1";
@@ -322,10 +328,11 @@ static struct {
 
 	/* A key set up on this connection and not confirmed yet (control thread, lock). */
 	bool pending;
+	bool shaken; /* lock: the Cato was shaken since the key was set up */
 	struct stored_key pending_key;
 
 	/* Notices to send, in the clear before the session (lock). */
-	uint8_t notice[1 + PUB_LEN + KEY_ID_LEN];
+	uint8_t notice[1 + PUB_LEN + KEY_ID_LEN + 1];
 	uint8_t notice_len;
 	bool notice_clear;
 
@@ -450,24 +457,9 @@ static void session_keys_destroy(void)
 	k_mutex_unlock(&tx_lock);
 }
 
-/* ------------------------------------------------------- the blink check --- */
+/* ------------------------------------------------------- the shake check --- */
 
-/*
- * Four colours, each blue, green, red or yellow, two bits of the check byte
- * apiece, the first from the lowest: 4^4 = 256 patterns. A colour may come
- * twice in a row: the gap after each keeps them apart. MyCato works out the
- * same from the same byte.
- */
-static void check_pattern(uint8_t check, char out[CHECK_COLOURS + 1])
-{
-	static const char colours[] = "bgry";
-
-	for (int i = 0; i < CHECK_COLOURS; i++) {
-		out[i] = colours[(check >> (2 * i)) & 3];
-	}
-	out[CHECK_COLOURS] = '\0';
-}
-
+/* The key set up is not kept: the connection went, or a session was tried too soon. */
 static void pending_drop(void)
 {
 	bool was;
@@ -475,12 +467,44 @@ static void pending_drop(void)
 
 	was = cc.pending;
 	cc.pending = false;
+	cc.shaken = false;
 	k_spin_unlock(&lock, key);
 	if (was) {
+		hid_shake_watch(false);
 		memset(&cc.pending_key, 0, sizeof(cc.pending_key));
 		blink_code_done();
 		LOG_INF("Key setup not confirmed: nothing kept");
 	}
+}
+
+/* From the sensor thread (hid.c): the Cato was shaken. */
+void control_shaken(void)
+{
+	static const uint8_t msg[] = { NOTICE_SHAKEN };
+	bool first;
+	bool still;
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	first = cc.pending && !cc.shaken;
+	if (first) {
+		cc.shaken = true;
+		notice_locked(msg, sizeof(msg), true);
+	}
+	k_spin_unlock(&lock, key);
+	if (!first) {
+		return;
+	}
+	wake_tx();
+	/* Green, nearly steady, until MyCato opens its session. */
+	blink_code("g", 900, 100, 100);
+	key = k_spin_lock(&lock);
+	still = cc.pending;
+	k_spin_unlock(&lock, key);
+	if (!still) {
+		/* Dropped meanwhile, perhaps before the light changed: it must not stay green. */
+		blink_code_done();
+	}
+	LOG_INF("Shaken: the key set up can be used");
 }
 
 /* ---------------------------------------------------------- the key setup --- */
@@ -493,12 +517,12 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	uint8_t my_pub[PUB_LEN];
 	uint8_t secret[32];
 	uint8_t salt[2 * PUB_LEN];
-	uint8_t derived[LTK_LEN + 2];
-	uint8_t msg[1 + PUB_LEN + KEY_ID_LEN];
+	uint8_t msg[1 + PUB_LEN + KEY_ID_LEN + 1];
 	size_t len;
-	char pattern[CHECK_COLOURS + 1];
 	psa_status_t status;
 	k_spinlock_key_t key;
+	bool pending;
+	bool first;
 
 	psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
 	psa_set_key_bits(&attr, 256);
@@ -524,54 +548,86 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	/* Both public keys, MyCato's first, bind the key to this exchange. */
 	memcpy(salt, peer_pub, PUB_LEN);
 	memcpy(&salt[PUB_LEN], my_pub, PUB_LEN);
-	if (hkdf(salt, sizeof(salt), secret, sizeof(secret), INFO_KEY, derived, sizeof(derived)) ||
+	if (hkdf(salt, sizeof(salt), secret, sizeof(secret), INFO_KEY,
+		 cc.pending_key.ltk, LTK_LEN) ||
 	    psa_generate_random(cc.pending_key.id, KEY_ID_LEN) != PSA_SUCCESS) {
 		memset(secret, 0, sizeof(secret));
+		memset(&cc.pending_key, 0, sizeof(cc.pending_key));
 		refuse(REFUSED_FAILED);
 		return;
 	}
 	memset(secret, 0, sizeof(secret));
 
-	memcpy(cc.pending_key.ltk, derived, LTK_LEN);
 	strncpy(cc.pending_key.label, label, LABEL_MAX);
 	cc.pending_key.label[LABEL_MAX] = '\0';
-	check_pattern(derived[LTK_LEN], pattern);
-	memset(derived, 0, sizeof(derived));
 
 	msg[0] = NOTICE_ENROLLED;
 	memcpy(&msg[1], my_pub, PUB_LEN);
 	memcpy(&msg[1 + PUB_LEN], cc.pending_key.id, KEY_ID_LEN);
+	/*
+	 * The first browser, on a Cato with no MyCato key (new, or reset to
+	 * factory defaults), needs no shake: it is kept at once. Keys are only
+	 * added by a setup like this one, one at a time, so none can be added
+	 * meanwhile.
+	 */
+	first = keys_count() == 0;
+	msg[1 + PUB_LEN + KEY_ID_LEN] = first ? 0 : ENROLLED_SHAKE;
 
+	/*
+	 * The light and the watch first: a connection that goes from here on
+	 * finds the setup pending and stops both (pending_drop()); one gone
+	 * already leaves it not pending, and they are stopped below.
+	 */
+	if (!first) {
+		blink_code(SHAKE_COLOURS, SHAKE_ON_MS, SHAKE_OFF_MS, SHAKE_PAUSE_MS);
+		hid_shake_watch(true);
+	}
 	key = k_spin_lock(&lock);
-	cc.pending = cc.conn != NULL;
-	if (cc.pending) {
+	pending = cc.conn != NULL;
+	cc.pending = pending;
+	cc.shaken = first;
+	if (pending) {
 		notice_locked(msg, sizeof(msg), true);
 	}
 	k_spin_unlock(&lock, key);
-	if (cc.pending) {
-		/* Until MyCato confirms, declines (disconnecting) or goes. */
-		blink_code(pattern, CHECK_ON_MS, CHECK_OFF_MS, CHECK_PAUSE_MS);
-		LOG_INF("Key set up for \"%s\": waiting for MyCato to confirm", cc.pending_key.label);
+	if (!pending) {
+		hid_shake_watch(false);
+		blink_code_done();
+		memset(&cc.pending_key, 0, sizeof(cc.pending_key));
+		return;
+	}
+	if (first) {
+		LOG_INF("Key set up for \"%s\", the first: no shake needed", cc.pending_key.label);
+	} else {
+		LOG_INF("Key set up for \"%s\": waiting for the Cato to be shaken",
+			cc.pending_key.label);
 	}
 }
 
-/* The session opened with the pending key: MyCato has it, and the user said the patterns match. */
+/* The session opened with the pending key, after the Cato was shaken: it is kept. */
 static void pending_confirm(void)
 {
 	struct stored_key key;
 	bool was;
+	bool shaken;
 	k_spinlock_key_t spin = k_spin_lock(&lock);
 
 	was = cc.pending;
+	shaken = cc.shaken;
 	cc.pending = false;
+	cc.shaken = false;
 	k_spin_unlock(&lock, spin);
 	if (!was) {
 		return;
 	}
+	hid_shake_watch(false);
 	key = cc.pending_key;
 	memset(&cc.pending_key, 0, sizeof(cc.pending_key));
 	blink_code_done();
-	if (key_add(&key)) {
+	if (!shaken) {
+		/* The hello is refused before this; never kept unshaken all the same. */
+		LOG_WRN("Key for \"%s\" not kept: the Cato was not shaken", key.label);
+	} else if (key_add(&key)) {
 		LOG_WRN("Key for \"%s\" not kept: no room", key.label);
 	} else {
 		LOG_INF("Key for \"%s\" kept", key.label);
@@ -598,13 +654,20 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		uint8_t msg[2 + NONCE_LEN + 2];
 		char label[LABEL_MAX + 1] = "";
 		bool pending_match;
+		bool shaken;
 		int err;
 		k_spinlock_key_t key;
 
 		key = k_spin_lock(&lock);
 		pending_match = cc.pending && memcmp(cc.pending_key.id, &p[2], KEY_ID_LEN) == 0;
+		shaken = cc.shaken;
 		k_spin_unlock(&lock, key);
 
+		if (pending_match && !shaken) {
+			/* The key set up is of no use until the Cato has been shaken. */
+			refuse(REFUSED_NOT_SHAKEN);
+			return;
+		}
 		if (pending_match) {
 			memcpy(ltk, cc.pending_key.ltk, LTK_LEN);
 			strcpy(label, cc.pending_key.label);
