@@ -19,6 +19,8 @@
 // signed, so a sign-in outlasts months away. Tabs share a renewed token
 // through the browser's storage.
 
+import { NATIVE, SITE, signInNative } from "./native.js";
+
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = "cato-account";
 const RENEW_AFTER_S = 24 * 3600; // a token older than this is renewed
@@ -118,6 +120,23 @@ export function initAccount() {
 
 	function signIn(provider = "github") {
 		ui.note.textContent = "";
+		if (NATIVE) {
+			// In the iOS app: Apple's sign-in sheet, which answers here.
+			const started = {};
+
+			popup = started;
+			signInNative(PROVIDERS[provider].start).then((data) => {
+				if (popup !== started) {
+					return; // another sign-in since
+				}
+				if (data.cancelled) {
+					popup = null;
+					return;
+				}
+				answer(data);
+			});
+			return true;
+		}
 		popup = window.open(PROVIDERS[provider].start, "cato-signin", "popup,width=560,height=720");
 		if (!popup) {
 			ui.note.textContent = "The browser blocked the sign-in window: allow pop-ups for this page.";
@@ -147,7 +166,7 @@ export function initAccount() {
 			const sent = token;
 
 			try {
-				const response = await fetch("/api/auth-refresh", {
+				const response = await fetch(`${SITE}/api/auth-refresh`, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ account: sent }),

@@ -5,6 +5,8 @@
 // and linksChanged(). Over USB, MyCato only writes firmware onto the drive of
 // a Cato in update mode (usb.js).
 
+// First: in the iOS app, it gives the page Bluetooth (native.js).
+import "./native.js";
 import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";

@@ -8,12 +8,15 @@
 // site (30 days), as Sign in with GitHub does (auth-callback). A Google
 // account has no GitHub login: it is known as "g-<its id>".
 
-import { accountToken, env, handle, need, signInPage, verify } from "../lib/common.mjs";
+import { accountToken, appSignInPage, env, handle, need, signInPage, verify } from "../lib/common.mjs";
 
 export default handle(async (req) => {
 	const url = new URL(req.url);
 	const origin = url.origin;
-	const fail = (error) => signInPage(origin, { type: "cato-account", error }, false);
+	// Started by the iOS app (auth-start ?app=1): the answer goes back to it.
+	let app = false;
+	const fail = (error) => (app ? appSignInPage({ error }, false)
+		: signInPage(origin, { type: "cato-account", error }, false));
 
 	need("SESSION_SECRET", "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET");
 	const state = verify(url.searchParams.get("state"));
@@ -21,6 +24,7 @@ export default handle(async (req) => {
 	if (!state || state.kind !== "state" || state.provider !== "google") {
 		return fail("the sign-in took too long or did not start here. Try again.");
 	}
+	app = state.app === true;
 	if (url.searchParams.get("error")) {
 		return fail(url.searchParams.get("error") === "access_denied" ? "Google was not allowed to." : "Google refused.");
 	}
@@ -52,5 +56,8 @@ export default handle(async (req) => {
 		: [];
 	const account = accountToken({ provider: "google", login: `g-${user.sub}`, name: user.name, emails: verified });
 
+	if (app) {
+		return appSignInPage({ account, who: user.name || verified[0]?.email || "your Google account" }, true);
+	}
 	return signInPage(origin, { type: "cato-account", account }, true);
 });

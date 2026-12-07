@@ -168,3 +168,7 @@ write(join(BRAND, "aulitech-logo-1024.png"), await png(squareSvg(ALONE), 1024));
 write(join(BRAND, "aulitech-logo-navy-1024.png"), await png(squareSvg({ ...ALONE, fill: NAVY }), 1024));
 write(join(BRAND, "aulitech-tile-1024.png"), await png(tile, 1024));
 write(join(BRAND, "aulitech-square-1024.png"), await png(square, 1024, OPAQUE));
+
+// The iOS app's icon (mobile/): one opaque 1024 px square, as the Apple touch icon; iOS rounds it.
+write(join(ROOT, "mobile", "ios", "App", "App", "Assets.xcassets", "AppIcon.appiconset", "AppIcon-512@2x.png"),
+	await png(square, 1024, OPAQUE));

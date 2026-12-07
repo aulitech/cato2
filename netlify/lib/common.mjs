@@ -56,18 +56,48 @@ export class HttpError extends Error {
 	}
 }
 
+/*
+ * The iOS app (mobile/) serves its pages from capacitor://localhost and calls
+ * this site from there, so the browser engine in it asks first (CORS). Only
+ * that origin is let in: no web page can have it. The calls carry the account
+ * token in their body, never a cookie, so letting it in gives it nothing a
+ * page of this site would not have.
+ */
+const APP_ORIGINS = new Set(["capacitor://localhost"]);
+
 /** Runs a handler, turning an HttpError (or anything else) into a JSON reply. */
 export function handle(fn) {
 	return async (req, context) => {
+		const origin = req.headers.get("origin");
+		const cors = APP_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : null;
+
+		if (req.method === "OPTIONS" && cors) {
+			return new Response(null, { status: 204, headers: { ...cors,
+				"Access-Control-Allow-Methods": "GET, POST",
+				"Access-Control-Allow-Headers": "Content-Type",
+				"Access-Control-Max-Age": "600" } });
+		}
+		let response;
+
 		try {
-			return await fn(req, context);
+			response = await fn(req, context);
 		} catch (err) {
 			if (err instanceof HttpError) {
-				return json({ error: err.message }, err.status);
+				response = json({ error: err.message }, err.status);
+			} else {
+				console.error(err);
+				response = json({ error: "Something went wrong on the server." }, 500);
 			}
-			console.error(err);
-			return json({ error: "Something went wrong on the server." }, 500);
 		}
+		if (!cors) {
+			return response;
+		}
+		const headers = new Headers(response.headers);
+
+		for (const [name, value] of Object.entries(cors)) {
+			headers.set(name, value);
+		}
+		return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 	};
 }
 
@@ -226,6 +256,34 @@ export function signInPage(origin, message, ok) {
 		status: ok ? 200 : 400,
 		headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
 			   "Content-Security-Policy": "default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'" },
+	});
+}
+
+/**
+ * The end of a sign-in started by the iOS app (?app=1): Apple's sign-in
+ * sheet hands a mycato: address back to the app that opened it, and to no
+ * other. A token goes only on a tap: a web page could start the sign-in
+ * itself, outside the app, and the address would then go to whichever app
+ * claims mycato:, so the user sees who is signed in and chooses to go on.
+ */
+export function appSignInPage(message, ok) {
+	const target = `mycato://signin#${new URLSearchParams(message.account ? { account: message.account } : { error: message.error })}`;
+
+	if (!ok) {
+		return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "no-store" } });
+	}
+	const who = message.who.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+	return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyCato sign-in</title>
+<body style="font:17px system-ui,sans-serif;padding:24px;max-width:32em;margin:auto">
+<img src="/icons/favicon.svg" alt="AULI" width="48" height="48" style="display:block;margin-bottom:16px">
+<p>Signed in as <strong>${who}</strong>.</p>
+<p><a href="${target.replace(/&/g, "&amp;")}" style="display:inline-block;padding:14px 28px;border-radius:10px;background:#1f9d55;color:#fff;font-weight:600;text-decoration:none">Back to MyCato</a></p>
+<p style="color:#666;font-size:14px">Only if you started signing in from the MyCato app. If not, close this page.</p>`, {
+		status: 200,
+		headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+			   "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" },
 	});
 }
 

@@ -10,7 +10,7 @@ import { env, handle, need, nonce, sign } from "../lib/common.mjs";
 export default handle(async (req) => {
 	need("SESSION_SECRET", "GITHUB_OAUTH_CLIENT_ID");
 	const origin = new URL(req.url).origin;
-	const state = sign({ kind: "state", provider: "github", nonce: nonce() }, 600);
+	const state = sign({ kind: "state", provider: "github", nonce: nonce(), app: new URL(req.url).searchParams.get("app") === "1" }, 600);
 	const url = new URL("https://github.com/login/oauth/authorize");
 
 	url.searchParams.set("client_id", env("GITHUB_OAUTH_CLIENT_ID"));
