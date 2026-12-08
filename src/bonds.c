@@ -208,10 +208,13 @@ static uint8_t peer_name_read(struct bt_conn *conn, uint8_t err,
 }
 
 /*
- * Asks a device what it calls itself. A bonded one without a name takes it as
- * its name; any other keeps it for as long as it is connected. Asked when a
- * device connects, and again when a bond's link is encrypted, in case a
- * device answers only then.
+ * Asks a device what it calls itself, once its link is encrypted. A bonded
+ * one without a name takes it as its name; any other keeps it for as long as
+ * it is connected. Never on a link that isn't encrypted: a host may answer
+ * that it needs encryption, and the stack would then ask the host to pair
+ * (BT_ATT_RETRY_ON_SEC_ERR), which on the Admin Link, never paired, broke the
+ * connection (firmware 0.14.1). Such a link is named after a bond at the same
+ * address, if any (bonds_link_name()).
  */
 static void peer_name_request(struct bt_conn *conn)
 {
@@ -219,7 +222,7 @@ static void peer_name_request(struct bt_conn *conn)
 	struct bt_gatt_read_params *params = &name_reads[index];
 	const bt_addr_le_t *addr = bt_conn_get_dst(conn);
 
-	if (name_read_busy[index] ||
+	if (name_read_busy[index] || bt_conn_get_security(conn) < BT_SECURITY_L2 ||
 	    (link_names[index][0] != '\0' && (!is_bonded(addr) || bond_name_find(addr) != NULL))) {
 		return;
 	}
@@ -263,7 +266,6 @@ static void connected(struct bt_conn *conn, uint8_t err)
 		return;
 	}
 	forget_link_name(conn);
-	peer_name_request(conn);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
