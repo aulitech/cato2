@@ -203,6 +203,22 @@ void standby_erase_soon(void);
 void link_stat_piece(bool first, bool last);
 
 /*
+ * link.c, for "link buffers": a send found no buffer free. Mouse reports doing
+ * so are logged too, as pointer movement lost.
+ */
+enum link_sender { LINK_MOUSE, LINK_KEYBOARD, LINK_CONSUMER, LINK_SENSOR, LINK_6D, LINK_SENDERS };
+void link_no_buffer(enum link_sender who);
+/* The Admin Link's frames in flight at most (control.c's tx_credits). */
+#define CONTROL_TX_SLOTS 4
+/*
+ * An Admin Link frame went (or, dropped, was given up on) after waiting
+ * waited_ms: for one of its CONTROL_TX_SLOTS (slot_wait), or for the stack
+ * to have a buffer (no_buffer); in_flight counts it.
+ */
+void link_cc_frame(uint32_t waited_ms, bool slot_wait, bool no_buffer, bool dropped,
+		   unsigned int in_flight);
+
+/*
  * mic.c: switch the microphone and its power off for good, ahead of
  * power-off. It streams only while a connected device asks (see there).
  * Nothing to do in a build without it.

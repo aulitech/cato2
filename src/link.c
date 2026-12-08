@@ -17,6 +17,8 @@
  * So for as long as MCUmgr commands keep arriving, and LINK_AWAKE_MS after
  * the last, the radio is told to attend every connection event on every
  * link. After that the links are allowed their latency again.
+ *
+ * Also here: how often a send found no buffer free ("link buffers", below).
  */
 
 #include <stdio.h>
@@ -33,8 +35,11 @@
 #include <zephyr/shell/shell.h>
 
 #include <zephyr/sys/byteorder.h>
+#include <zephyr/sys/iterable_sections.h>
+#include <zephyr/net_buf.h>
 
 #include <sdc_hci_vs.h>
+#include <bluetooth/hci_vs_sdc.h>
 
 #include "app.h"
 
@@ -311,20 +316,378 @@ static int cmd_link_info(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+/* ------------------------------------------------- send buffers --- */
+/*
+ * Every link draws on the same few send buffers (CONFIG_BT_ATT_TX_COUNT,
+ * README's "Bluetooth: what goes out first"), and a send that finds none free
+ * fails at once. "link buffers" counts that for each sender since the Cato
+ * started or "link buffers clear": HID reports (hid.c's send_to(), the TV's
+ * too), 6D changes tried again, and the Admin Link's frames (control.c),
+ * which wait instead. It shows the stack's own pools too, free now and at
+ * most in use (CONFIG_NET_BUF_POOL_USAGE).
+ *
+ * Mouse reports finding no buffer lose pointer movement: that is logged when
+ * it starts, and then at most every MOUSE_LOG_MS with the count.
+ */
+#define MOUSE_LOG_MS 10000
+
+static const char *const sender_names[LINK_SENDERS] = {
+	[LINK_MOUSE] = "mouse", [LINK_KEYBOARD] = "keyboard", [LINK_CONSUMER] = "consumer",
+	[LINK_SENSOR] = "sensor", [LINK_6D] = "6D",
+};
+
+static struct k_spinlock full_lock;
+static struct {
+	int64_t since;                   /* ms: started counting */
+	uint32_t no_buffer[LINK_SENDERS];
+	uint32_t cc_frames;              /* Admin Link frames sent */
+	uint32_t cc_no_buffer;           /* found no buffer at least once */
+	uint32_t cc_slot_waits;          /* found its own frames all in flight */
+	uint32_t cc_dropped;             /* given up on */
+	uint32_t cc_wait_ms, cc_wait_max_ms;
+	uint8_t cc_in_flight_max;
+	uint32_t mouse_unlogged;         /* mouse reports dropped since the last log */
+	int64_t mouse_logged;            /* ms: that log; 0: none yet in this spell */
+} full;
+
+void link_no_buffer(enum link_sender who)
+{
+	k_spinlock_key_t key = k_spin_lock(&full_lock);
+	int64_t now = k_uptime_get();
+	uint32_t lost = 0;
+	uint32_t over_s = 0;
+
+	full.no_buffer[who]++;
+	if (who == LINK_MOUSE) {
+		full.mouse_unlogged++;
+		if (!full.mouse_logged || now - full.mouse_logged >= MOUSE_LOG_MS) {
+			lost = full.mouse_unlogged;
+			over_s = full.mouse_logged ? (uint32_t)((now - full.mouse_logged) / 1000) : 0;
+			full.mouse_unlogged = 0;
+			full.mouse_logged = now;
+		}
+	}
+	k_spin_unlock(&full_lock, key);
+	if (lost && !over_s) {
+		LOG_INF("Mouse reports find no send buffer: pointer movement is being lost");
+	} else if (lost) {
+		LOG_INF("%u mouse reports found no send buffer in %u s: pointer movement lost",
+			lost, over_s);
+	}
+}
+
+void link_cc_frame(uint32_t waited_ms, bool slot_wait, bool no_buffer, bool dropped,
+		   unsigned int in_flight)
+{
+	k_spinlock_key_t key = k_spin_lock(&full_lock);
+
+	if (dropped) {
+		full.cc_dropped++;
+	} else {
+		full.cc_frames++;
+	}
+	full.cc_slot_waits += slot_wait;
+	full.cc_no_buffer += no_buffer;
+	full.cc_wait_ms += waited_ms;
+	full.cc_wait_max_ms = MAX(full.cc_wait_max_ms, waited_ms);
+	full.cc_in_flight_max = MAX(full.cc_in_flight_max, MIN(in_flight, UINT8_MAX));
+	k_spin_unlock(&full_lock, key);
+}
+
+/* A quiet spell for the mouse log: its next drop is told as a start again. */
+static void mouse_log_rest(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&full_lock);
+
+	if (full.mouse_logged && k_uptime_get() - full.mouse_logged >= 6 * MOUSE_LOG_MS &&
+	    !full.mouse_unlogged) {
+		full.mouse_logged = 0;
+	}
+	k_spin_unlock(&full_lock, key);
+}
+
+/* ------------------------------------------------------ link quality --- */
+/*
+ * Each link's signal and packet loss, for "link buffers": the RSSI read when
+ * asked (HCI Read RSSI, the last packet's), and the controller's report of
+ * each connection event (QoS connection event reports): packets received with
+ * a good CRC and a bad one, NAKs from the peer (it missed one of ours), and
+ * events closed because nothing came. A report comes every connection event
+ * on every link, so they are on only while "link buffers" is being read: until
+ * the next read is due (its seconds, QUALITY_DEFAULT_S if not given) and
+ * QUALITY_GRACE_MS more, and off then unless read again.
+ */
+#define QUALITY_MIN_S     10
+#define QUALITY_MAX_S     60
+#define QUALITY_DEFAULT_S QUALITY_MAX_S
+#define QUALITY_GRACE_MS  2000
+
+static struct quality {
+	uint16_t handle;  /* QUALITY_FREE: no link */
+	uint32_t events, rx_ok, rx_bad, naks, timeouts;
+} quality[CONFIG_BT_MAX_CONN];
+#define QUALITY_FREE 0xFFFF
+
+static struct k_spinlock quality_lock;
+static bool quality_on;   /* the shell thread and quality_work's */
+
+static void quality_clear_locked(void)
+{
+	for (int i = 0; i < ARRAY_SIZE(quality); i++) {
+		quality[i] = (struct quality){ .handle = QUALITY_FREE };
+	}
+}
+
+/* The Bluetooth thread: a connection event's report. */
+static bool on_vendor_event(struct net_buf_simple *buf)
+{
+	const sdc_hci_subevent_vs_qos_conn_event_report_t *report;
+	struct quality *slot = NULL;
+	k_spinlock_key_t key;
+
+	if (buf->len < 1 + sizeof(*report) ||
+	    buf->data[0] != SDC_HCI_SUBEVENT_VS_QOS_CONN_EVENT_REPORT) {
+		return false;
+	}
+	report = (const void *)&buf->data[1];
+	key = k_spin_lock(&quality_lock);
+	for (int i = 0; i < ARRAY_SIZE(quality) && !slot; i++) {
+		if (quality[i].handle == report->conn_handle) {
+			slot = &quality[i];
+		}
+	}
+	for (int i = 0; i < ARRAY_SIZE(quality) && !slot; i++) {
+		if (quality[i].handle == QUALITY_FREE) {
+			slot = &quality[i];
+			*slot = (struct quality){ .handle = report->conn_handle };
+		}
+	}
+	if (slot) {
+		slot->events++;
+		slot->rx_ok += report->crc_ok_count;
+		slot->rx_bad += report->crc_error_count;
+		slot->naks += report->nak_count;
+		slot->timeouts += report->rx_timeout;
+	}
+	k_spin_unlock(&quality_lock, key);
+	return true;
+}
+
+static int quality_enable(bool on)
+{
+	sdc_hci_cmd_vs_qos_conn_event_report_enable_t params = { .enable = on };
+
+	return hci_vs_sdc_qos_conn_event_report_enable(&params);
+}
+
+static void quality_idle(struct k_work *work)
+{
+	if (quality_on && quality_enable(false) == 0) {
+		quality_on = false;
+		LOG_INF("Link quality reports off: link buffers not read again in time");
+	}
+}
+
+static K_WORK_DELAYABLE_DEFINE(quality_work, quality_idle);
+
+/* "link buffers" was read, the next due in seconds: the reports on (from now) till then, and a little more. */
+static bool quality_wanted(unsigned int seconds)
+{
+	bool was = quality_on;
+
+	if (!quality_on && quality_enable(true) == 0) {
+		quality_on = true;
+	}
+	k_work_reschedule(&quality_work, K_MSEC(seconds * 1000 + QUALITY_GRACE_MS));
+	return was;
+}
+
+static int read_rssi(struct bt_conn *conn, int8_t *rssi)
+{
+	struct bt_hci_cp_read_rssi *params;
+	struct bt_hci_rp_read_rssi *answer;
+	struct net_buf *buf;
+	struct net_buf *rsp = NULL;
+	uint16_t handle;
+	int err = bt_hci_get_conn_handle(conn, &handle);
+
+	if (err) {
+		return err;
+	}
+	buf = bt_hci_cmd_alloc(K_MSEC(100));
+	if (buf == NULL) {
+		return -ENOBUFS;
+	}
+	params = net_buf_add(buf, sizeof(*params));
+	params->handle = sys_cpu_to_le16(handle);
+	err = bt_hci_cmd_send_sync(BT_HCI_OP_READ_RSSI, buf, &rsp);
+	if (err) {
+		return err;
+	}
+	answer = (void *)rsp->data;
+	*rssi = answer->rssi;
+	net_buf_unref(rsp);
+	return 0;
+}
+
+struct quality_print {
+	const struct shell *sh;
+	bool clear;
+};
+
+/* One line a link: its number (as "link info" lists them, from 1), RSSI and loss. */
+static void print_quality(struct bt_conn *conn, void *user_data)
+{
+	const struct quality_print *how = user_data;
+	struct bt_conn_info info;
+	struct quality q = { 0 };
+	char signal[12] = "?";
+	uint16_t handle;
+	int8_t rssi;
+
+	if (bt_conn_get_info(conn, &info) != 0 || info.state != BT_CONN_STATE_CONNECTED ||
+	    bt_hci_get_conn_handle(conn, &handle) != 0) {
+		return;
+	}
+	if (read_rssi(conn, &rssi) == 0 && rssi != 127) {
+		snprintf(signal, sizeof(signal), "%d", rssi);
+	}
+
+	k_spinlock_key_t key = k_spin_lock(&quality_lock);
+
+	for (int i = 0; i < ARRAY_SIZE(quality); i++) {
+		if (quality[i].handle == handle) {
+			q = quality[i];
+			if (how->clear) {
+				quality[i] = (struct quality){ .handle = handle };
+			}
+		}
+	}
+	k_spin_unlock(&quality_lock, key);
+
+	uint32_t got = q.rx_ok + q.rx_bad;
+
+	shell_print(how->sh, "link %u: rssi %s dBm, %u events, rx %u ok %u bad (%u.%u%%), %u nak, %u timeouts%s",
+		    bt_conn_index(conn) + 1, signal, q.events, q.rx_ok, q.rx_bad,
+		    got ? q.rx_bad * 100 / got : 0, got ? (q.rx_bad * 1000 / got) % 10 : 0,
+		    q.naks, q.timeouts, control_owns(conn) ? " (Admin Link)" : "");
+}
+
+static void print_pool(const struct shell *sh, const char *name, const char *what)
+{
+	STRUCT_SECTION_FOREACH(net_buf_pool, pool) {
+		if (pool->name && strcmp(pool->name, name) == 0) {
+			shell_print(sh, "%s: %d free of %u now, at most %u in use", what,
+				    (int)atomic_get(&pool->avail_count), pool->buf_count,
+				    pool->max_used);
+			return;
+		}
+	}
+}
+
+static void reset_pool(const char *name)
+{
+	STRUCT_SECTION_FOREACH(net_buf_pool, pool) {
+		if (pool->name && strcmp(pool->name, name) == 0) {
+			k_spinlock_key_t key = k_spin_lock(&pool->lock);
+
+			pool->max_used = pool->buf_count - atomic_get(&pool->avail_count);
+			k_spin_unlock(&pool->lock, key);
+		}
+	}
+}
+
+static int cmd_link_buffers(const struct shell *sh, size_t argc, char **argv)
+{
+	/*
+	 * With clear: the counts as they were, then afresh, at one go: none lost
+	 * between. seconds: when the next read is due, for the link quality reports.
+	 */
+	bool clear = argc > 1 && strcmp(argv[1], "clear") == 0;
+	unsigned int seconds = QUALITY_DEFAULT_S;
+	int64_t now = k_uptime_get();
+	k_spinlock_key_t key;
+
+	if (argc > 1 + clear) {
+		int err = 0;
+		unsigned long value = shell_strtoul(argv[1 + clear], 10, &err);
+
+		if (err || value < QUALITY_MIN_S || value > QUALITY_MAX_S || argc > 2 + clear) {
+			shell_error(sh, "link buffers [clear] [%d to %d s till the next read]",
+				    QUALITY_MIN_S, QUALITY_MAX_S);
+			return -EINVAL;
+		}
+		seconds = value;
+	}
+	if (!clear) {
+		mouse_log_rest();
+	}
+	key = k_spin_lock(&full_lock);
+	__typeof__(full) copy = full;
+
+	if (clear) {
+		memset(&full, 0, sizeof(full));
+		full.since = now;
+	}
+	k_spin_unlock(&full_lock, key);
+
+	shell_print(sh, "In the last %u s:", (unsigned int)((now - copy.since) / 1000));
+	shell_fprintf(sh, SHELL_NORMAL, "no send buffer:");
+	for (int i = 0; i < LINK_SENDERS; i++) {
+		shell_fprintf(sh, SHELL_NORMAL, "%s %s %u", i ? "," : "", sender_names[i], copy.no_buffer[i]);
+	}
+	shell_fprintf(sh, SHELL_NORMAL, "\n");
+	shell_print(sh, "Admin Link: %u frames, %u found no buffer, %u waited for a slot, %u dropped",
+		    copy.cc_frames, copy.cc_no_buffer, copy.cc_slot_waits, copy.cc_dropped);
+	shell_print(sh, "Admin Link: at most %u in flight of %u, waited %u ms in all, at most %u ms",
+		    copy.cc_in_flight_max, CONTROL_TX_SLOTS, copy.cc_wait_ms, copy.cc_wait_max_ms);
+	print_pool(sh, "att_pool", "ATT send buffers");
+	print_pool(sh, "acl_tx_pool", "L2CAP send buffers");
+	if (quality_wanted(seconds)) {
+		struct quality_print how = { .sh = sh, .clear = clear };
+
+		bt_conn_foreach(BT_CONN_TYPE_LE, print_quality, &how);
+	} else {
+		shell_print(sh, "link quality: counting from now");
+	}
+	if (clear) {
+		reset_pool("att_pool");
+		reset_pool("acl_tx_pool");
+		shell_print(sh, "Counting afresh");
+	}
+	return 0;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(link_cmds,
 	SHELL_CMD(info, NULL, "Every Bluetooth link: interval, radio mode, MTU, packet sizes", cmd_link_info),
 	SHELL_CMD(stats, NULL, "Where the last transfer's time went on the Cato", cmd_link_stats),
+	SHELL_CMD_ARG(buffers, NULL, "[clear] [seconds]  How often a send found no buffer free, the buffers in use, "
+		      "each link's signal and loss; clear: then count afresh; seconds (10 to 60, 60 if not "
+		      "given): till the next read, when the link reports stop unless read again",
+		      cmd_link_buffers, 1, 2),
 	SHELL_SUBCMD_SET_END
 );
 
 SHELL_CMD_REGISTER(link, &link_cmds, "The Bluetooth links during transfers", NULL);
 
-/* A new link in the same place starts with its latency allowed. */
+/* A new link in the same place starts with its latency allowed, and its quality afresh. */
 static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 {
+	uint16_t handle;
+
 	k_mutex_lock(&lock, K_FOREVER);
 	WRITE_BIT(links_awake, bt_conn_index(conn), 0);
 	k_mutex_unlock(&lock);
+	if (bt_hci_get_conn_handle(conn, &handle) == 0) {
+		k_spinlock_key_t key = k_spin_lock(&quality_lock);
+
+		for (int i = 0; i < ARRAY_SIZE(quality); i++) {
+			if (quality[i].handle == handle) {
+				quality[i].handle = QUALITY_FREE;
+			}
+		}
+		k_spin_unlock(&quality_lock, key);
+	}
 }
 
 BT_CONN_CB_DEFINE(link_callbacks) = {
@@ -333,6 +696,13 @@ BT_CONN_CB_DEFINE(link_callbacks) = {
 
 void link_init(void)
 {
+	k_spinlock_key_t key = k_spin_lock(&quality_lock);
+
+	quality_clear_locked();
+	k_spin_unlock(&quality_lock, key);
+	if (bt_hci_register_vnd_evt_cb(on_vendor_event) != 0) {
+		LOG_WRN("Link quality reports unavailable");
+	}
 	mgmt_callback_register(&command_callback);
 	mgmt_callback_register(&done_callback);
 }

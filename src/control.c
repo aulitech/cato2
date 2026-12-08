@@ -388,7 +388,9 @@ static shell_transport_handler_t shell_handler;
 static void *shell_context;
 
 static K_SEM_DEFINE(tx_wake, 0, 1);
-static K_SEM_DEFINE(tx_credits, 4, 4); /* notifications sent and not yet done */
+static K_SEM_DEFINE(tx_credits, CONTROL_TX_SLOTS, CONTROL_TX_SLOTS); /* notifications sent and not yet done */
+/* A frame waiting this long for one of them is given up on (control_thread()). */
+#define SLOT_WAIT_MS 2000
 
 /* Bluetooth thread: the reassembly of MCUmgr packets, and the session's rx side. */
 static K_MUTEX_DEFINE(rx_lock);
@@ -1217,7 +1219,18 @@ static void control_thread(void *p1, void *p2, void *p3)
 			frame_len = 1 + out_len;
 		}
 
-		/* In order, never dropped: the counters on both sides depend on it. */
+		/*
+		 * In order, never dropped for want of a buffer: the counters on both
+		 * sides depend on it. Only a link whose frames have all been in
+		 * flight for SLOT_WAIT_MS is given up on. "link buffers" (link.c)
+		 * counts the waits, and the log says when one runs long.
+		 */
+		int64_t started = k_uptime_get();
+		bool slot_wait = false;
+		bool no_buffer = false;
+		bool told = false;
+		enum { SENT, STUCK, GONE } outcome = GONE;
+
 		while (1) {
 			struct bt_gatt_notify_params params = {
 				.attr = FRAME_ATTR,
@@ -1227,18 +1240,39 @@ static void control_thread(void *p1, void *p2, void *p3)
 			};
 			int err;
 
-			if (k_sem_take(&tx_credits, K_MSEC(2000)) != 0) {
-				break; /* the link is stuck or gone */
+			if (k_sem_take(&tx_credits, K_NO_WAIT) != 0) {
+				slot_wait = true;
+				if (k_sem_take(&tx_credits, K_MSEC(SLOT_WAIT_MS)) != 0) {
+					outcome = STUCK; /* the link is stuck or gone */
+					break;
+				}
 			}
 			err = bt_gatt_notify_cb(conn, &params);
 			if (err == 0) {
+				outcome = SENT;
 				break;
 			}
 			k_sem_give(&tx_credits);
 			if (err != -ENOMEM && err != -ENOBUFS && err != -EAGAIN) {
 				break; /* gone, or not subscribed */
 			}
+			no_buffer = true;
+			if (!told && k_uptime_get() - started >= SLOT_WAIT_MS) {
+				told = true;
+				LOG_WRN("Admin Link: no send buffer free for %d ms; still trying",
+					SLOT_WAIT_MS);
+			}
 			k_msleep(5);
+		}
+		if (outcome != GONE) {
+			link_cc_frame((uint32_t)(k_uptime_get() - started), slot_wait, no_buffer,
+				      outcome == STUCK,
+				      outcome == SENT ? CONTROL_TX_SLOTS - k_sem_count_get(&tx_credits) : 0);
+		}
+		if (outcome == STUCK) {
+			LOG_WRN("Admin Link: its %d frames in flight for %d ms: a frame is lost%s",
+				CONTROL_TX_SLOTS, SLOT_WAIT_MS,
+				clear ? "" : ", and with it the session");
 		}
 		bt_conn_unref(conn);
 	}
@@ -1517,7 +1551,7 @@ void control_connected(struct bt_conn *conn)
 	k_spin_unlock(&lock, key);
 	/* Any notification of the last connection that never said it was done. */
 	k_sem_reset(&tx_credits);
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < CONTROL_TX_SLOTS; i++) {
 		k_sem_give(&tx_credits);
 	}
 	LOG_INF("MyCato connected to the Admin Link");
