@@ -1,9 +1,11 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * The holster's button, as the legacy firmware (z_cato) had it: wired across
- * D6 (P1.11), which reads it with its pull-up, and D5 (P0.05), held low here
- * as its ground (app.overlay). Without a button nothing is pressed.
+ * Button 1: normally the blue button, subject to customization (a Cato may
+ * have another button wired here). As the legacy firmware (z_cato) had it,
+ * it is wired across D6 (P1.11), which reads it with its pull-up, and D5
+ * (P0.05), held low here as its ground (app.overlay). Without a button
+ * nothing is pressed.
  *
  * A double press, two short presses close together, puts the Cato to sleep:
  * the light blinks magenta for WARN_MS first, and a press meanwhile calls it
@@ -35,8 +37,8 @@ LOG_MODULE_REGISTER(button, LOG_LEVEL_INF);
 #define WARN_OFF_MS   400
 #define WARN_PAUSE_MS 20
 
-static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), holster_button_gpios);
-static const struct gpio_dt_spec ground = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), holster_ground_gpios);
+static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), button1_gpios);
+static const struct gpio_dt_spec ground = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), button1_ground_gpios);
 
 static struct gpio_callback callback;
 static bool ready;
@@ -61,10 +63,10 @@ static void warn_end(struct k_work *work)
 		return;
 	}
 	warning = false;
-	LOG_INF("Holster button: sleeping until it is pressed again");
+	LOG_INF("Button 1: sleeping until it is pressed again");
 	err = sleep_until_button();
 	blink_code_done();
-	LOG_ERR("Holster button: could not sleep (err %d)", err);
+	LOG_ERR("Button 1: could not sleep (err %d)", err);
 }
 
 static void pressed(uint32_t now)
@@ -78,7 +80,7 @@ static void pressed(uint32_t now)
 		first = false;
 		k_work_cancel_delayable(&warn_work);
 		blink_code_done();
-		LOG_INF("Holster button: sleep called off");
+		LOG_INF("Button 1: sleep called off");
 	}
 }
 
@@ -97,7 +99,7 @@ static void released(uint32_t now)
 		warning = true;
 		blink_code(WARN_COLOURS, WARN_ON_MS, WARN_OFF_MS, WARN_PAUSE_MS);
 		k_work_reschedule(&warn_work, K_MSEC(WARN_MS));
-		LOG_INF("Holster button: double press, sleeping in %d s unless pressed",
+		LOG_INF("Button 1: double press, sleeping in %d s unless pressed",
 			WARN_MS / 1000);
 		return;
 	}
@@ -132,7 +134,7 @@ static int button_init(void)
 	int err;
 
 	if (!gpio_is_ready_dt(&button) || !gpio_is_ready_dt(&ground)) {
-		LOG_ERR("Holster button pins not ready");
+		LOG_ERR("Button 1 pins not ready");
 		return 0;
 	}
 	err = gpio_pin_configure_dt(&ground, GPIO_OUTPUT_INACTIVE);
@@ -147,7 +149,7 @@ static int button_init(void)
 		err = gpio_pin_interrupt_configure_dt(&button, GPIO_INT_EDGE_BOTH);
 	}
 	if (err) {
-		LOG_ERR("Holster button not set up (err %d)", err);
+		LOG_ERR("Button 1 not set up (err %d)", err);
 		return 0;
 	}
 	ready = true;
@@ -167,7 +169,7 @@ static int cmd_button(const struct shell *sh, size_t argc, char **argv)
 	int level = ready ? gpio_pin_get_dt(&button) : -ENODEV;
 
 	if (level < 0) {
-		shell_error(sh, "The holster button cannot be read (err %d)", level);
+		shell_error(sh, "Button 1 cannot be read (err %d)", level);
 		return level;
 	}
 	shell_print(sh, "button %s, %u double presses%s", level ? "pressed" : "released", doubles,
@@ -176,4 +178,4 @@ static int cmd_button(const struct shell *sh, size_t argc, char **argv)
 }
 
 SHELL_CMD_REGISTER(button, NULL,
-		   "The holster button (D5, D6): a double press puts the Cato to sleep", cmd_button);
+		   "Button 1 (normally the blue button; D5, D6): a double press puts the Cato to sleep", cmd_button);

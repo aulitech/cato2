@@ -892,13 +892,14 @@ stop, and waking restarts the firmware.
   accelerometer stays on at 26 Hz in low-power mode and wakes the Cato when
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
-- `sleep button` – sleep until the holster button is pressed, or reset.
+- `sleep button` – sleep until button 1 is pressed, or reset.
 
-After a wake-up by motion or the holster button the log shows `Woken from
-sleep by motion or the holster button`.
+After a wake-up by motion or button 1 the log shows `Woken from
+sleep by motion or button 1`.
 
-**Holster button** (`src/button.c`). A button wired across D5 and D6, as on
-the legacy Cato's holster: D6 (P1.11) reads it with its pull-up, and D5
+**Button 1** (`src/button.c`). Button 1 is normally the blue button, subject
+to customization: it is whichever button is wired across D5 and D6, so a Cato
+built otherwise may have a different one there. D6 (P1.11) reads it with its pull-up, and D5
 (P0.05) is held low as its ground (`app.overlay`; the header's serial port
 and I2C bus, which would use those pins, are switched off). A double press,
 two presses each under 500 ms with the second within 500 ms of the first,
@@ -1078,7 +1079,7 @@ thread is cooperative and outranks them all):
 | `tap` (`tap.c`) | 7 | clicks and keys |
 | `hid_sensor` (`hid.c`), 100 Hz | 8 | pointer movement, sensor reports, the orientation for MyCato |
 | `control` (`control.c`) | 8 | everything to MyCato |
-| system work queue | – | 6D position changes, battery, the holster button |
+| system work queue | – | 6D position changes, battery, button 1 |
 
 **Reports to computers, phones and the TV** go straight into the stack as
 they are made, with no queue of the firmware's own. With no buffer free:
