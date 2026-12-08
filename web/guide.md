@@ -112,7 +112,7 @@ Sleep saves the battery. Sleeping disconnects the Cato, and it starts up again w
 - **Sleep until moved**: the Cato wakes when it is moved. **Threshold** is how hard a movement wakes it, in mg (thousandths of the pull of gravity): smaller numbers wake it more easily. The usual is 125.
 - **Sleep until reset button**: the Cato sleeps until you press its reset button. This uses the least power.
 
-**Holster button.** If your Cato's holster has a button (wired to the Cato's D5 and D6 pins, as on earlier Catos), press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
+**Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
 
 ## HID tab
 

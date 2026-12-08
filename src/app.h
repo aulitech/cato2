@@ -291,7 +291,7 @@ void stale_clear(void);
 /*
  * sleep.c: deep sleep until the reset button (no return), or until motion
  * above *threshold_mg, rounded to what the IMU takes (returns only on failure),
- * or until the holster button (button.c) is pressed (returns only on failure).
+ * or until button 1 (button.c) is pressed (returns only on failure).
  */
 void sleep_until_reset(void);
 int sleep_until_motion(uint32_t *threshold_mg);

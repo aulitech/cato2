@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: MIT
  *
  * "sleep" shell command: power the SoC off (System OFF) until the reset
- * button is pressed, until the IMU detects motion, or until the holster
- * button (button.c) is pressed. Waking is a reset, so the firmware starts
+ * button is pressed, until the IMU detects motion, or until button 1
+ * (button.c, normally the blue button) is pressed. Waking is a reset, so the firmware starts
  * from the beginning.
  */
 
@@ -20,8 +20,8 @@
 
 static const struct gpio_dt_spec imu_int1 =
 	GPIO_DT_SPEC_GET(DT_NODELABEL(lsm6ds3tr_c), irq_gpios);
-static const struct gpio_dt_spec holster_button =
-	GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), holster_button_gpios);
+static const struct gpio_dt_spec button1 =
+	GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), button1_gpios);
 
 static void power_off(void)
 {
@@ -43,21 +43,21 @@ void sleep_until_reset(void)
 	power_off();
 }
 
-/* Sleep until the holster button is pressed (its ground stays low through System OFF). */
+/* Sleep until button 1 is pressed (its ground stays low through System OFF). */
 int sleep_until_button(void)
 {
 	int err;
 
-	if (!gpio_is_ready_dt(&holster_button)) {
+	if (!gpio_is_ready_dt(&button1)) {
 		return -ENODEV;
 	}
 	(void)imu_power_down();
 	gpio_pin_interrupt_configure_dt(&imu_int1, GPIO_INT_DISABLE);
 	gpio_pin_configure_dt(&imu_int1, GPIO_DISCONNECTED);
 	/* A press (low) wakes the SoC from System OFF. */
-	err = gpio_pin_configure_dt(&holster_button, GPIO_INPUT);
+	err = gpio_pin_configure_dt(&button1, GPIO_INPUT);
 	if (!err) {
-		err = gpio_pin_interrupt_configure_dt(&holster_button, GPIO_INT_LEVEL_ACTIVE);
+		err = gpio_pin_interrupt_configure_dt(&button1, GPIO_INT_LEVEL_ACTIVE);
 	}
 	if (!err) {
 		power_off();
@@ -98,7 +98,7 @@ static int cmd_sleep_button(const struct shell *sh, size_t argc, char **argv)
 {
 	int err;
 
-	shell_print(sh, "Sleeping until the holster button (D5, D6) or the reset button...");
+	shell_print(sh, "Sleeping until button 1 (D5, D6) or the reset button...");
 	err = sleep_until_button();
 	shell_error(sh, "Could not sleep (err %d)", err);
 	return err;
@@ -129,7 +129,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(sleep_cmds,
 	SHELL_CMD_ARG(motion, NULL,
 		      "[mg]  Sleep until the Cato is moved (default 125 mg) or reset",
 		      cmd_sleep_motion, 1, 1),
-	SHELL_CMD(button, NULL, "Deep sleep until the holster button (D5, D6) or reset",
+	SHELL_CMD(button, NULL, "Deep sleep until button 1 (D5, D6) or reset",
 		  cmd_sleep_button),
 	SHELL_SUBCMD_SET_END
 );
