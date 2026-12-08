@@ -3,9 +3,9 @@
 The web app in `web/`, packaged as an iOS app with [Capacitor](https://capacitorjs.com).
 Web pages on iOS have no Web Bluetooth, so the app brings its own.
 
-**Status:** it builds and runs in the iOS Simulator. Nothing has been tried on
-an iPhone with a Cato yet (the Simulator has no Bluetooth). It isn't in the
-App Store.
+**Status:** it runs on an iPad with a Cato: it connects over Bluetooth and
+the Link buffers panel reads. In the iOS Simulator it runs but finds no Catos
+(the Simulator has no Bluetooth). It isn't in the App Store.
 
 ## How it fits together
 
