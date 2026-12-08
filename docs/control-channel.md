@@ -155,7 +155,10 @@ the Admin Link holds at most half of the Cato's 8 shared send buffers, and
 reports to computers always find one free (see the README's [Bluetooth: what
 goes out first](../README.md#bluetooth-what-goes-out-first)). A frame is never
 dropped, since both sides count frames for the nonces: with no buffer free it
-is tried again every 5 ms, and a link with no room for 2 s is given up on.
+is tried again every 5 ms, for as long as it takes (with a warning in the log
+after 2 s). Only a frame that waits 2 s for one of the 4 slots is given up on,
+which ends the session, as the frames after it cannot be read; that is
+logged too. `link buffers` counts all of it.
 
 **What changed (channel 6, firmware 0.9.4).** When something MyCato shows
 changes on the Cato, from wherever (the USB console, another MyCato, a device

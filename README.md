@@ -1100,6 +1100,58 @@ keyboard: it can hold at most half the buffers.
 So reports to a computer come first: no queue, a thread at least as urgent as
 MyCato's, and buffers MyCato cannot take.
 
+**Seeing it: `link buffers`** (firmware 0.13.5). Since the Cato started, or
+the last `link buffers clear`, which prints the counts and then starts them
+afresh at one go, so nothing is lost between; for example:
+
+```
+In the last 95 s:
+no send buffer: mouse 0, keyboard 0, consumer 0, sensor 0, 6D 0
+Admin Link: 2210 frames, 0 found no buffer, 312 waited for a slot, 0 dropped
+Admin Link: at most 4 in flight of 4, waited 1840 ms in all, at most 31 ms
+ATT send buffers: 8 free of 8 now, at most 5 in use
+L2CAP send buffers: 8 free of 8 now, at most 0 in use
+link 1: rssi -58 dBm, 812 events, rx 1210 ok 10 bad (0.8%), 3 nak, 2 timeouts
+link 3: rssi -61 dBm, 840 events, rx 900 ok 0 bad (0.0%), 0 nak, 0 timeouts (Admin Link)
+```
+
+- **no send buffer**: reports to computers, phones and the TV that found every
+  buffer taken: mouse (movement lost), keyboard and consumer (the TV's too),
+  sensor reports, and 6D changes tried again. Anything but 0 means the buffers
+  ran out.
+- **Admin Link**: frames sent; those that found no buffer and waited for one;
+  those that waited for one of the Admin Link's own 4 slots (normal in a
+  transfer: that is the cap working); and frames given up on. With the most
+  in flight at once, and the time spent waiting.
+- **ATT send buffers**: the pool notifications come from, free now, and the
+  most ever in use at once. At most 8 in use means it ran dry.
+- **link N** (numbered as `link info` lists them; the Admin Link marked): its
+  signal (RSSI of the last packet, HCI Read RSSI) and packet loss from the
+  controller's report of each connection event: events, packets received
+  with a good CRC and a bad one (the share lost), NAKs from the peer (it
+  missed one of the Cato's), and events closed because nothing came. These
+  reports come every connection event on every link, so they are on only
+  while `link buffers` is being read: the first read turns them on ("link
+  quality: counting from now"), and they go off 2 s after the next read was
+  due. `link buffers [clear] [seconds]` says when that is, 10 to 60 s (60 if
+  not given).
+
+The log says it too: a line when mouse reports start finding no buffer, then
+the count at most every 10 s while they go on; a warning when an Admin Link
+frame has waited 2 s for a buffer, and when one is given up on. A Help tab
+report includes `link buffers`.
+
+**In MyCato** (Developer mode): the button with three bars, next to the
+Orientation button, opens the **Link buffers** panel. It reads
+`link buffers clear <seconds>` every 10 s (set in the panel, 10 to 60 s) and shows each
+reading in a few lines that never wrap: `no buf` by sender, `admin` (frames,
+slot waits, buffer waits, dropped, most in flight, wait time), `pools` (most
+in use), and a line a link (RSSI, loss, NAKs, timeouts, events; `*` the Admin
+Link). Below, a history of one line a reading, in red when something ran out. It
+stays open through a disconnection and carries on when the Cato is back,
+keeps reading during an upgrade, and opens again as it was left
+(`web/buffers.js`).
+
 Known limits:
 
 - Movement dropped for want of a buffer (during an upgrade, say) is lost, not
@@ -1188,7 +1240,8 @@ restart), erases it all before answering the first request, for which MyCato
 waits up to 90 s.
 
 `link info` shows each link's interval, radio mode, MTU and packet sizes,
-the Admin Link marked; `link stats` where the last transfer's time went on
+the Admin Link marked; `link buffers` whether sends found no buffer free (see
+[Bluetooth: what goes out first](#bluetooth-what-goes-out-first)); `link stats` where the last transfer's time went on
 the Cato: the requests' radio time, their wait for MCUmgr, and MCUmgr's
 work with them, flash writes included, each against the whole (they overlap,
 so the shares add up to more than 100%). The upgrade's log shows both, and

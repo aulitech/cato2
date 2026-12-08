@@ -10,6 +10,7 @@ import "./native.js";
 import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
+import { initBuffers } from "./buffers.js";
 import { initBattery } from "./battery.js";
 import { initFace } from "./face.js";
 import { parseControlKeys, ShellError, ShellRunner } from "./shell.js";
@@ -343,6 +344,8 @@ const shell = new ShellRunner({
 
 const battery = initBattery();
 const face = initFace();
+// Developer mode: the Link buffers panel, next to the Orientation button.
+const buffers = initBuffers({ shell });
 const orientation = initOrientation({
 	setForward: (axis) => controls.setForward(axis),
 });
@@ -427,7 +430,7 @@ function consoleText() {
 }
 
 // Board commands whose answers describe its configuration.
-const DIAGNOSTIC_COMMANDS = ["version", "name", "bonds", "hid", "imu", "blink", "mic", "tv"];
+const DIAGNOSTIC_COMMANDS = ["version", "name", "bonds", "hid", "imu", "blink", "mic", "tv", "link buffers"];
 
 /** What MyCato, this browser and the connected board are and say, for a report. */
 async function gatherDiagnostics() {
@@ -1984,6 +1987,7 @@ function updateControls() {
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
 	gestures.setAvailable(connected, state.busy);
+	buffers.setConnected(connected);
 }
 
 // A Connect pressed and not yet done, the browser's list among it: one at a

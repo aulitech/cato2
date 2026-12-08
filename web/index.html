@@ -360,12 +360,12 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .dock-buttons button:hover, #console-close:hover { color: var(--text); }
 .dock-buttons button[aria-pressed="true"] { color: var(--accent); }
 .dock-buttons svg, #console-close svg { width: 16px; height: 16px; }
-#console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"], #buffers-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
 /* The orientation viewer: a translucent panel floating over the page, in the
    browser's top layer (see orientation.js), moved by its heading and sized by
    its corner. */
-#orientation-panel {
+#orientation-panel, #buffers-panel {
 	position: fixed;
 	inset: auto;
 	z-index: 1000;
@@ -389,8 +389,8 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	overflow: hidden;
 	resize: both;
 }
-#orientation-panel.open { display: flex; }
-#orientation-head {
+#orientation-panel.open, #buffers-panel.open { display: flex; }
+#orientation-head, #buffers-head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -400,18 +400,32 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	touch-action: none;
 	user-select: none;
 }
-#orientation-head h2 { margin-right: auto; }
+#orientation-head h2, #buffers-head h2 { margin-right: auto; }
 #orientation-zero { padding: 2px 8px; font-size: 12px; background: none; }
-#orientation-close {
+#orientation-close, #buffers-close {
 	display: inline-flex;
 	padding: 3px;
 	border-color: transparent;
 	background: none;
 	color: var(--muted);
 }
-#orientation-close:hover { color: var(--text); }
-#orientation-close svg { width: 16px; height: 16px; }
-#orientation-body {
+#orientation-close:hover, #buffers-close:hover { color: var(--text); }
+#orientation-close svg, #buffers-close svg { width: 16px; height: 16px; }
+/* The link buffers panel (buffers.js), on the orientation's model. */
+#buffers-panel { width: 480px; height: 360px; min-width: 240px; min-height: 180px; }
+#buffers-body { gap: 8px; padding: 8px 10px; }
+.buffers-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; font-size: 13px; }
+.buffers-controls input { height: 28px; }
+#buffers-head h2 { font-size: 15px; }
+#buffers-state { min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#buffers-state.error { color: var(--error); }
+#buffers-every { width: 4.5em; }
+.buffers-out { flex: none; margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--inset) 60%, transparent); font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; overflow-x: auto; }
+.buffers-out.trouble { border-color: var(--error); }
+.buffers-history { flex: 1; min-height: 0; margin: 0; padding-left: 0; list-style: none; overflow: auto; font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; }
+.buffers-history li.trouble { color: var(--error); font-weight: 600; }
+#buffers-body > .note { margin: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#orientation-body, #buffers-body {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
@@ -1352,6 +1366,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<span id="battery-percent"></span>
 	</button>
 	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the Cato's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
+	<button id="buffers-toggle" class="icon-button developer-hidden" aria-pressed="false" aria-label="Link buffers" data-tip="Watch the Bluetooth send buffers (link buffers)"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.2" y="2.5" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="7.4" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="12.3" width="13.6" height="3.2" rx="1"/><path d="M4.5 4.1h3M4.5 9h6M4.5 13.9h8.5" stroke-linecap="round"/></svg></button>
 	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>
 	<button id="connect" class="icon-button" data-state="idle" aria-label="Connect" data-tip="Connect to a Cato over Bluetooth"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg></button>
 	<button id="menu-button" class="icon-button" aria-label="Menu" data-tip="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
@@ -2241,6 +2256,27 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </aside>
 
+<aside id="buffers-panel" popover="manual" aria-labelledby="buffers-title">
+	<div id="buffers-head">
+		<h2 id="buffers-title">Link buffers</h2>
+		<span id="buffers-state" class="note" role="status"></span>
+		<button id="buffers-close" title="Close" aria-label="Close">
+			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+		</button>
+	</div>
+	<div id="buffers-body">
+		<div class="buffers-controls">
+			<label for="buffers-every">Every</label>
+			<input id="buffers-every" type="number" min="10" max="60" step="1" aria-describedby="buffers-every-unit">
+			<span id="buffers-every-unit" class="note">s</span>
+			<button id="buffers-now" class="small" type="button">Read now</button>
+		</div>
+		<pre id="buffers-out" class="buffers-out">Reads when a Cato is connected.</pre>
+		<ol id="buffers-history" class="buffers-history"></ol>
+		<p class="note buffers-key">≤ most in use · ms: admin waits · * Admin Link · red: ran out</p>
+	</div>
+</aside>
+
 <dialog id="gesture-tune-dialog" class="tune" aria-labelledby="gesture-tune-title" aria-describedby="gesture-tune-how">
 	<h2 id="gesture-tune-title"></h2>
 	<p id="gesture-tune-how" class="tune-how"></p>
@@ -2349,7 +2385,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, shows Remembered USB drives and This browser's key for the Cato here, and adds the Roles tab.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, adds the Link buffers panel (beside the Orientation button), shows Remembered USB drives and This browser's key for the Cato here, and adds the Roles tab.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>
