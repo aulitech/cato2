@@ -390,10 +390,12 @@ Cato_1A2B:~$ bonds
   name is kept on the Cato and goes when the bond is removed.
   A device with no name is asked for its own when it connects (its Bluetooth
   Device Name), and the first 14 plain characters of that become its name.
-  Every device is asked when it connects, paired or not, so that `link info`
-  and `link buffers` can name each link (firmware 0.14.1); an unpaired
-  device's name is forgotten when it disconnects. iPhones and iPads may give
-  only "iPhone" or "iPad": name them with `bonds name`.
+  Every device whose link is encrypted is asked, so that `link info` and
+  `link buffers` can name each link (firmware 0.14.1); a link that isn't
+  encrypted, such as MyCato's Admin Link, is never asked (asking made the Cato
+  ask to pair, which broke the Admin Link in 0.14.1), and takes the name of a
+  paired device at the same address, if there is one. iPhones and iPads may
+  give only "iPhone" or "iPad": name them with `bonds name`.
 - `bonds remove <number|all>` – forget one device, or all of them
 - `bonds broken [clear]` – the devices whose pairing with the Cato is gone,
   though they still have theirs (below), newest first, with their names,
@@ -1114,6 +1116,7 @@ afresh at one go, so nothing is lost between; for example:
 ```
 In the last 95 s:
 no send buffer: mouse 0, keyboard 0, consumer 0, sensor 0, 6D 0
+HID reports sent: mouse 4120, keyboard 6, consumer 0, sensor 0, 6D 2
 Admin Link: 2210 frames, 0 found no buffer, 312 waited for a slot, 0 dropped
 Admin Link: at most 4 in flight of 4, waited 1840 ms in all, at most 31 ms
 ATT send buffers: 8 free of 8 now, at most 5 in use
@@ -1123,9 +1126,12 @@ link 3: rssi -61 dBm, 840 events, rx 900 ok 0 bad (0.0%), 0 nak, 0 timeouts (Adm
 ```
 
 - **no send buffer**: reports to computers, phones and the TV that found every
-  buffer taken: mouse (movement lost), keyboard and consumer (the TV's too),
-  sensor reports, and 6D changes tried again. Anything but 0 means the buffers
-  ran out.
+  buffer taken: mouse (movement held back for the next report, up to 250 ms),
+  keyboard and consumer (the TV's too), sensor reports, and 6D changes tried
+  again. Anything but 0 means the buffers ran out.
+- **HID reports sent** (firmware 0.14.2): the reports of each kind the stack
+  took, to all hosts together, so a count of no buffer can be set against
+  how many went.
 - **Admin Link**: frames sent; those that found no buffer and waited for one;
   those that waited for one of the Admin Link's own 4 slots (normal in a
   transfer: that is the cap working); and frames given up on. With the most
@@ -1155,7 +1161,8 @@ Orientation button, opens the **Link buffers** panel. It reads
 `link buffers clear <seconds>` every 10 s (set in the panel, 10 to 60 s),
 timed from when the last reading was sent, not from its reply, so a slow
 link doesn't let the link reports switch off between readings. It shows each
-reading in a few lines that never wrap: `no buf` by sender, `admin` (frames,
+reading in a few lines that never wrap: `hid` by sender, sent/no buffer
+(`no buf`, no buffer only, before firmware 0.14.2), `admin` (frames,
 slot waits, buffer waits, dropped, most in flight, wait time), `pools` (most
 in use), and a line a link (the device's name, RSSI, loss, NAKs, timeouts,
 events; `*` the Admin Link, so the device MyCato runs on). Below, a history of one line a reading: in red when a report was lost

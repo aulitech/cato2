@@ -599,14 +599,17 @@ static const enum link_sender report_sender[INPUT_COUNT] = {
 
 /*
  * Sends an input report to one host. Fails if it has not subscribed to it, or
- * if no send buffer is free, which "link buffers" counts.
+ * if no send buffer is free. "link buffers" counts both those sent and those
+ * that found no buffer.
  */
 static int send_to(struct bt_conn *conn, uint8_t index, const uint8_t *data, uint8_t len)
 {
 	int err = bt_hids_inp_rep_send(report_route[index].service, conn, report_route[index].index,
 				       data, len, NULL);
 
-	if (out_of_buffers(err)) {
+	if (err == 0) {
+		link_sent(report_sender[index]);
+	} else if (out_of_buffers(err)) {
 		link_no_buffer(report_sender[index]);
 	}
 	return err;
@@ -1016,7 +1019,9 @@ static void d6d_send(struct k_work *work)
 	/* To every subscriber; nobody subscribed is not an error. */
 	hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value, sizeof(value),
 				       NULL);
-	if (out_of_buffers(hid_err)) {
+	if (hid_err == 0) {
+		link_sent(LINK_6D);
+	} else if (out_of_buffers(hid_err)) {
 		link_no_buffer(LINK_6D);
 		k_work_reschedule(&d6d_send_work, K_MSEC(D6D_RETRY_MS));
 	}

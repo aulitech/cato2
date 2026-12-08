@@ -355,6 +355,7 @@ static const char *const sender_names[LINK_SENDERS] = {
 static struct k_spinlock full_lock;
 static struct {
 	int64_t since;                   /* ms: started counting */
+	uint32_t sent[LINK_SENDERS];
 	uint32_t no_buffer[LINK_SENDERS];
 	uint32_t cc_frames;              /* Admin Link frames sent */
 	uint32_t cc_no_buffer;           /* found no buffer at least once */
@@ -365,6 +366,14 @@ static struct {
 	uint32_t mouse_unlogged;         /* mouse reports dropped since the last log */
 	int64_t mouse_logged;            /* ms: that log; 0: none yet in this spell */
 } full;
+
+void link_sent(enum link_sender who)
+{
+	k_spinlock_key_t key = k_spin_lock(&full_lock);
+
+	full.sent[who]++;
+	k_spin_unlock(&full_lock, key);
+}
 
 void link_no_buffer(enum link_sender who)
 {
@@ -653,6 +662,11 @@ static int cmd_link_buffers(const struct shell *sh, size_t argc, char **argv)
 	shell_fprintf(sh, SHELL_NORMAL, "no send buffer:");
 	for (int i = 0; i < LINK_SENDERS; i++) {
 		shell_fprintf(sh, SHELL_NORMAL, "%s %s %u", i ? "," : "", sender_names[i], copy.no_buffer[i]);
+	}
+	shell_fprintf(sh, SHELL_NORMAL, "\n");
+	shell_fprintf(sh, SHELL_NORMAL, "HID reports sent:");
+	for (int i = 0; i < LINK_SENDERS; i++) {
+		shell_fprintf(sh, SHELL_NORMAL, "%s %s %u", i ? "," : "", sender_names[i], copy.sent[i]);
 	}
 	shell_fprintf(sh, SHELL_NORMAL, "\n");
 	shell_print(sh, "Admin Link: %u frames, %u found no buffer, %u waited for a slot, %u dropped",
