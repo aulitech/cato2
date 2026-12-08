@@ -390,6 +390,10 @@ Cato_1A2B:~$ bonds
   name is kept on the Cato and goes when the bond is removed.
   A device with no name is asked for its own when it connects (its Bluetooth
   Device Name), and the first 14 plain characters of that become its name.
+  Every device is asked when it connects, paired or not, so that `link info`
+  and `link buffers` can name each link (firmware 0.14.1); an unpaired
+  device's name is forgotten when it disconnects. iPhones and iPads may give
+  only "iPhone" or "iPad": name them with `bonds name`.
 - `bonds remove <number|all>` – forget one device, or all of them
 - `bonds broken [clear]` – the devices whose pairing with the Cato is gone,
   though they still have theirs (below), newest first, with their names,
@@ -1084,7 +1088,10 @@ thread is cooperative and outranks them all):
 **Reports to computers, phones and the TV** go straight into the stack as
 they are made, with no queue of the firmware's own. With no buffer free:
 
-- pointer movement is dropped, and the next sample sends fresh movement;
+- pointer movement (and Tapper's wheel) is kept and goes with the next
+  report, 10 ms later, so the pointer arrives a little late rather than
+  short; after 250 ms without a buffer it is let go, so that it doesn't land
+  all at once after the pointer seemed to stop (firmware 0.14.1);
 - sensor reports are dropped, and the next sample follows;
 - a 6D position change is tried again every 20 ms until it goes, so none is lost;
 - a click or key is a press and, 15 ms later, a release;
@@ -1111,8 +1118,8 @@ Admin Link: 2210 frames, 0 found no buffer, 312 waited for a slot, 0 dropped
 Admin Link: at most 4 in flight of 4, waited 1840 ms in all, at most 31 ms
 ATT send buffers: 8 free of 8 now, at most 5 in use
 L2CAP send buffers: 8 free of 8 now, at most 0 in use
-link 1: rssi -58 dBm, 812 events, rx 1210 ok 10 bad (0.8%), 3 nak, 2 timeouts
-link 3: rssi -61 dBm, 840 events, rx 900 ok 0 bad (0.0%), 0 nak, 0 timeouts (Admin Link)
+link 1: rssi -58 dBm, 812 events, rx 1210 ok 10 bad (0.8%), 3 nak, 2 timeouts "Office Mac"
+link 3: rssi -61 dBm, 840 events, rx 900 ok 0 bad (0.0%), 0 nak, 0 timeouts (Admin Link) "iPad"
 ```
 
 - **no send buffer**: reports to computers, phones and the TV that found every
@@ -1125,7 +1132,9 @@ link 3: rssi -61 dBm, 840 events, rx 900 ok 0 bad (0.0%), 0 nak, 0 timeouts (Adm
   in flight at once, and the time spent waiting.
 - **ATT send buffers**: the pool notifications come from, free now, and the
   most ever in use at once. At most 8 in use means it ran dry.
-- **link N** (numbered as `link info` lists them; the Admin Link marked): its
+- **link N** (numbered as `link info` lists them; the Admin Link marked, so
+  the device MyCato runs on; and the device's name, in quotes, when known):
+  its
   signal (RSSI of the last packet, HCI Read RSSI) and packet loss from the
   controller's report of each connection event: events, packets received
   with a good CRC and a bad one (the share lost), NAKs from the peer (it
@@ -1143,19 +1152,23 @@ report includes `link buffers`.
 
 **In MyCato** (Developer mode): the button with three bars, next to the
 Orientation button, opens the **Link buffers** panel. It reads
-`link buffers clear <seconds>` every 10 s (set in the panel, 10 to 60 s) and shows each
+`link buffers clear <seconds>` every 10 s (set in the panel, 10 to 60 s),
+timed from when the last reading was sent, not from its reply, so a slow
+link doesn't let the link reports switch off between readings. It shows each
 reading in a few lines that never wrap: `no buf` by sender, `admin` (frames,
 slot waits, buffer waits, dropped, most in flight, wait time), `pools` (most
-in use), and a line a link (RSSI, loss, NAKs, timeouts, events; `*` the Admin
-Link). Below, a history of one line a reading, in red when something ran out. It
+in use), and a line a link (the device's name, RSSI, loss, NAKs, timeouts,
+events; `*` the Admin Link, so the device MyCato runs on). Below, a history of one line a reading: in red when a report was lost
+for want of a buffer or a frame dropped; in amber when all 8 buffers were in
+use at once, or an Admin Link frame waited for one, but nothing was lost. It
 stays open through a disconnection and carries on when the Cato is back,
 keeps reading during an upgrade, and opens again as it was left
 (`web/buffers.js`).
 
 Known limits:
 
-- Movement dropped for want of a buffer (during an upgrade, say) is lost, not
-  carried into the next report.
+- Movement kept for want of a buffer is let go after 250 ms (during an
+  upgrade, say).
 - Devices are not ranked against each other: a host taking sensor reports
   shares the buffers equally with the one being pointed at.
 

@@ -412,7 +412,7 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #orientation-close:hover, #buffers-close:hover { color: var(--text); }
 #orientation-close svg, #buffers-close svg { width: 16px; height: 16px; }
 /* The link buffers panel (buffers.js), on the orientation's model. */
-#buffers-panel { width: 480px; height: 360px; min-width: 240px; min-height: 180px; }
+#buffers-panel { width: 560px; height: 360px; min-width: 240px; min-height: 180px; }
 #buffers-body { gap: 8px; padding: 8px 10px; }
 .buffers-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; font-size: 13px; }
 .buffers-controls input { height: 28px; }
@@ -421,8 +421,10 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #buffers-state.error { color: var(--error); }
 #buffers-every { width: 4.5em; }
 .buffers-out { flex: none; margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--inset) 60%, transparent); font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; overflow-x: auto; }
+.buffers-out.busy { border-color: var(--warn); }
 .buffers-out.trouble { border-color: var(--error); }
 .buffers-history { flex: 1; min-height: 0; margin: 0; padding-left: 0; list-style: none; overflow: auto; font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; }
+.buffers-history li.busy { color: var(--warn); }
 .buffers-history li.trouble { color: var(--error); font-weight: 600; }
 #buffers-body > .note { margin: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #orientation-body, #buffers-body {
@@ -2273,7 +2275,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		</div>
 		<pre id="buffers-out" class="buffers-out">Reads when a Cato is connected.</pre>
 		<ol id="buffers-history" class="buffers-history"></ol>
-		<p class="note buffers-key">≤ most in use · ms: admin waits · * Admin Link · red: ran out</p>
+		<p class="note buffers-key">≤ most in use · ms: admin waits · * Admin Link · amber: all in use · red: lost</p>
 	</div>
 </aside>
 

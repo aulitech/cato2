@@ -168,6 +168,7 @@ int bonds_init(void);
 
 /* bonds.c: the name given to a bonded device, or NULL if it has none. */
 const char *bonds_name(const bt_addr_le_t *addr);
+void bonds_link_name(struct bt_conn *conn, char *buf, size_t size);
 
 #include <stddef.h>
 

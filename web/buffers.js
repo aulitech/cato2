@@ -36,7 +36,8 @@ const clock = (date) => date.toLocaleTimeString([], { hour12: false, hour: "2-di
 
 /**
  * One reading of "link buffers clear", parsed: null if it is not one. trouble:
- * a send found no buffer, a frame was dropped, or a pool was all in use.
+ * a report was lost for want of a buffer, or a frame was dropped. busy, short
+ * of that: the ATT pool was all in use, or a frame waited for a buffer.
  */
 export function parseReading(lines) {
 	const find = (pattern) => lines.map((line) => pattern.exec(line)).find(Boolean);
@@ -53,10 +54,11 @@ export function parseReading(lines) {
 	}
 	const senders = none[1].split(",").map((part) => /^\s*(\S+) (\d+)$/.exec(part)).filter(Boolean)
 		.map(([, name, count]) => [name, Number(count)]);
-	const links = lines.map((line) => /^link (\d+): rssi (\S+) dBm, (\d+) events, rx (\d+) ok (\d+) bad \(([\d.]+)%\), (\d+) nak, (\d+) timeouts( \(Admin Link\))?/.exec(line))
+	const links = lines.map((line) => /^link (\d+): rssi (\S+) dBm, (\d+) events, rx (\d+) ok (\d+) bad \(([\d.]+)%\), (\d+) nak, (\d+) timeouts( \(Admin Link\))?(?: "([^"]*)")?/.exec(line))
 		.filter(Boolean).map((m) => ({
 			n: Number(m[1]), rssi: m[2], events: Number(m[3]), ok: Number(m[4]), bad: Number(m[5]),
 			loss: m[6], naks: Number(m[7]), timeouts: Number(m[8]), admin: Boolean(m[9]),
+			name: m[10] || "",
 		}));
 	const [frames, ccNoBuffer, slotWaits, dropped] = cc.slice(1).map(Number);
 	const reading = {
@@ -71,21 +73,31 @@ export function parseReading(lines) {
 		counting: lines.some((line) => /^link quality: counting from now/.test(line)),
 	};
 
-	reading.trouble = reading.missed > 0 || ccNoBuffer > 0 || dropped > 0 || reading.att.max >= reading.att.of;
+	// Red: a report was lost for want of a buffer, or a frame dropped. Amber:
+	// every buffer was in use at once, or a frame waited for one, but nothing
+	// was lost.
+	reading.trouble = reading.missed > 0 || dropped > 0;
+	reading.busy = !reading.trouble && (ccNoBuffer > 0 || reading.att.max >= reading.att.of);
 	return reading;
 }
 
 const SHORT = { mouse: "mouse", keyboard: "kbd", consumer: "cons", sensor: "sens", "6D": "6D" };
 
+// The most of a device's name the panel shows.
+const NAME_MAX = 12;
+
 /** The reading as a few short lines, none wrapping. */
 export function renderReading(r) {
+	const short = (name) => name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name;
+	const width = Math.max(0, ...r.links.map((l) => short(l.name).length));
+	const named = (l) => width ? `${short(l.name).padEnd(width)} ` : "";
 	const rows = [
 		["no buf", r.senders.map(([name, count]) => `${SHORT[name] || name} ${count}`).join(" · ")],
 		["admin", `${r.cc.frames} fr · ${r.cc.slotWaits} slot · ${r.cc.noBuffer} buf · ${r.cc.dropped} drop` +
 			(r.flight ? ` · ≤${r.flight.max}/${r.flight.of} · ${r.flight.wait} ms` : "")],
 		["pools", `ATT ≤${r.att.max}/${r.att.of}` + (r.l2cap ? ` · L2CAP ≤${r.l2cap.max}/${r.l2cap.of}` : "")],
 		...r.links.map((l) => [`link ${l.n}${l.admin ? "*" : ""}`,
-			`${l.rssi} dBm · ${l.loss}% lost · ${l.naks} nak · ${l.timeouts} t/o · ${l.events} ev`]),
+			`${named(l)}${l.rssi} dBm · ${l.loss}% lost · ${l.naks} nak · ${l.timeouts} t/o · ${l.events} ev`]),
 	];
 
 	if (r.counting) {
@@ -175,6 +187,11 @@ export function initBuffers({ shell }) {
 			return;
 		}
 		const mine = gen;
+		// The next reading is due this long after this one is sent, not after
+		// its reply: the Cato counts the interval from the command, and turns
+		// the link reports off 2 s after it, so a slow reply must not push the
+		// next one past that.
+		const due = Date.now() + every * 1000;
 
 		clearTimeout(timer);
 		timer = null;
@@ -198,7 +215,7 @@ export function initBuffers({ shell }) {
 			reading = null;
 			if (mine === gen) {
 				showState();
-				schedule();
+				schedule(Math.max(0, due - Date.now()));
 			}
 		}
 	}
@@ -213,11 +230,13 @@ export function initBuffers({ shell }) {
 		}
 		ui.out.textContent = `${clock(at)} · ${reading.seconds ?? "?"} s\n${renderReading(reading)}`;
 		ui.out.classList.toggle("trouble", reading.trouble);
+		ui.out.classList.toggle("busy", reading.busy);
 		const item = document.createElement("li");
 
 		item.textContent = `${clock(at)}  ${historyLine(reading)}`;
 		item.title = renderReading(reading);
 		item.classList.toggle("trouble", reading.trouble);
+		item.classList.toggle("busy", reading.busy);
 		ui.history.prepend(item);
 		while (ui.history.children.length > HISTORY_MAX) {
 			ui.history.lastElementChild.remove();

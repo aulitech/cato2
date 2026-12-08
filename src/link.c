@@ -292,6 +292,19 @@ static int cmd_link_stats(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+/* A connected device's name for a link line: ' "name"', or nothing if not known. */
+static void link_name(struct bt_conn *conn, char *buf, size_t size)
+{
+	char name[16];
+
+	bonds_link_name(conn, name, sizeof(name));
+	if (name[0] == '\0') {
+		buf[0] = '\0';
+	} else {
+		snprintf(buf, size, " \"%s\"", name);
+	}
+}
+
 /* "link info": every link as the radio has it, the Admin Link's marked. */
 static void print_link(struct bt_conn *conn, void *user_data)
 {
@@ -301,13 +314,16 @@ static void print_link(struct bt_conn *conn, void *user_data)
 	if (bt_conn_get_info(conn, &info) != 0 || info.state != BT_CONN_STATE_CONNECTED) {
 		return;
 	}
-	shell_print(sh, "link: interval %u.%02u ms, latency %u, %s, MTU %u, packets %u out %u in%s",
+	char name[24];
+
+	link_name(conn, name, sizeof(name));
+	shell_print(sh, "link: interval %u.%02u ms, latency %u, %s, MTU %u, packets %u out %u in%s%s",
 		    info.le.interval_us / 1000, (info.le.interval_us % 1000) / 10,
 		    info.le.latency,
 		    info.le.phy->tx_phy == BT_GAP_LE_PHY_2M ? "2M" : "1M",
 		    bt_gatt_get_mtu(conn),
 		    info.le.data_len->tx_max_len, info.le.data_len->rx_max_len,
-		    control_owns(conn) ? "  (Admin Link)" : "");
+		    control_owns(conn) ? "  (Admin Link)" : "", name);
 }
 
 static int cmd_link_info(const struct shell *sh, size_t argc, char **argv)
@@ -566,11 +582,13 @@ static void print_quality(struct bt_conn *conn, void *user_data)
 	k_spin_unlock(&quality_lock, key);
 
 	uint32_t got = q.rx_ok + q.rx_bad;
+	char name[24];
 
-	shell_print(how->sh, "link %u: rssi %s dBm, %u events, rx %u ok %u bad (%u.%u%%), %u nak, %u timeouts%s",
+	link_name(conn, name, sizeof(name));
+	shell_print(how->sh, "link %u: rssi %s dBm, %u events, rx %u ok %u bad (%u.%u%%), %u nak, %u timeouts%s%s",
 		    bt_conn_index(conn) + 1, signal, q.events, q.rx_ok, q.rx_bad,
 		    got ? q.rx_bad * 100 / got : 0, got ? (q.rx_bad * 1000 / got) % 10 : 0,
-		    q.naks, q.timeouts, control_owns(conn) ? " (Admin Link)" : "");
+		    q.naks, q.timeouts, control_owns(conn) ? " (Admin Link)" : "", name);
 }
 
 static void print_pool(const struct shell *sh, const char *name, const char *what)
