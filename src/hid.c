@@ -584,11 +584,32 @@ static bool air_active(const struct hid_profile *profile)
 
 /* ------------------------------------------------------------- sending --- */
 
-/* Sends an input report to one host. Fails if it has not subscribed to it. */
+/* No send buffer free: the stack's answer when every one is taken. */
+static bool out_of_buffers(int err)
+{
+	return err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN;
+}
+
+/* Each input report's sender, for "link buffers" (link.c). */
+static const enum link_sender report_sender[INPUT_COUNT] = {
+	[INPUT_MOUSE] = LINK_MOUSE, [INPUT_KEYBOARD] = LINK_KEYBOARD,
+	[INPUT_ACCEL] = LINK_SENSOR, [INPUT_GYRO] = LINK_SENSOR, [INPUT_ORIENTATION] = LINK_SENSOR,
+	[INPUT_CONSUMER] = LINK_CONSUMER,
+};
+
+/*
+ * Sends an input report to one host. Fails if it has not subscribed to it, or
+ * if no send buffer is free, which "link buffers" counts.
+ */
 static int send_to(struct bt_conn *conn, uint8_t index, const uint8_t *data, uint8_t len)
 {
-	return bt_hids_inp_rep_send(report_route[index].service, conn, report_route[index].index,
-				    data, len, NULL);
+	int err = bt_hids_inp_rep_send(report_route[index].service, conn, report_route[index].index,
+				       data, len, NULL);
+
+	if (out_of_buffers(err)) {
+		link_no_buffer(report_sender[index]);
+	}
+	return err;
 }
 
 /*
@@ -986,11 +1007,6 @@ static void d6d_value(uint8_t value[D6D_REPORT_LEN])
 static void d6d_send(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(d6d_send_work, d6d_send);
 
-static bool out_of_buffers(int err)
-{
-	return err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN;
-}
-
 static void d6d_send(struct k_work *work)
 {
 	uint8_t value[D6D_REPORT_LEN];
@@ -1001,6 +1017,7 @@ static void d6d_send(struct k_work *work)
 	hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value, sizeof(value),
 				       NULL);
 	if (out_of_buffers(hid_err)) {
+		link_no_buffer(LINK_6D);
 		k_work_reschedule(&d6d_send_work, K_MSEC(D6D_RETRY_MS));
 	}
 }
@@ -1042,7 +1059,70 @@ static struct {
 	bool wheel;
 	float wheel_pending;
 	uint32_t moved_ms;
+	/*
+	 * Movement or wheel kept because no send buffer was free, and since
+	 * when (see keep_backlog()). The sensor thread's alone.
+	 */
+	bool backlog;
+	uint32_t backlog_ms;
 } link_state[CONFIG_BT_MAX_CONN];
+
+/* How long movement is kept for a link with no free send buffer. */
+#define BACKLOG_MS 250
+
+/*
+ * After a movement or wheel report failed with err: whether to keep what it
+ * carried, to go with the next one. When no send buffer is free, it is kept
+ * for up to BACKLOG_MS, so the pointer arrives a little late rather than
+ * short. Kept any longer, it would land all at once after the pointer had
+ * seemed to stop, so it is let go. When the host takes no reports (not
+ * subscribed, say), nothing is kept.
+ */
+static bool keep_backlog(struct bt_conn *conn, int err)
+{
+	uint8_t index = bt_conn_index(conn);
+	uint32_t now = k_uptime_get_32();
+
+	if (!out_of_buffers(err)) {
+		link_state[index].backlog = false;
+		return false;
+	}
+	if (!link_state[index].backlog) {
+		link_state[index].backlog = true;
+		link_state[index].backlog_ms = now;
+		return true;
+	}
+	if (now - link_state[index].backlog_ms <= BACKLOG_MS) {
+		return true;
+	}
+	link_state[index].backlog = false;
+	return false;
+}
+
+/*
+ * Sends the whole counts of pointer movement saved up for one host, in a
+ * report that starts as report. What isn't sent stays saved.
+ */
+static void air_send(struct bt_conn *conn, uint8_t report[MOUSE_REPORT_LEN])
+{
+	float *air_pending = link_state[bt_conn_index(conn)].air_pending;
+	int16_t move[2] = { to_int16(truncf(air_pending[0])), to_int16(truncf(air_pending[1])) };
+	int err;
+
+	if (move[0] == 0 && move[1] == 0) {
+		return;
+	}
+	sys_put_le16(move[0], &report[1]);
+	sys_put_le16(move[1], &report[3]);
+	err = send_to(conn, INPUT_MOUSE, report, MOUSE_REPORT_LEN);
+	if (err == 0) {
+		air_pending[0] -= move[0];
+		air_pending[1] -= move[1];
+		link_state[bt_conn_index(conn)].backlog = false;
+	} else if (!keep_backlog(conn, err)) {
+		air_pending[0] = air_pending[1] = 0.0f;
+	}
+}
 
 /* Pointer counts to one notch of the wheel. */
 #define WHEEL_COUNTS 12
@@ -1164,7 +1244,6 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	float gain;
 	float velocity[2];
 	float pace;
-	int16_t move[2];
 
 	if (air->manual) {
 		rate[0] = air_rate(turn_dps, air->axis_x);
@@ -1180,6 +1259,11 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	 * movement start from zero instead of with a jump.
 	 */
 	if (speed <= deadzone) {
+		/* Still: movement kept for want of a buffer goes now, if it can. */
+		if (link_state[bt_conn_index(conn)].backlog &&
+		    !link_state[bt_conn_index(conn)].wheel) {
+			air_send(conn, report);
+		}
 		return;
 	}
 	link_state[bt_conn_index(conn)].moved_ms = k_uptime_get_32();
@@ -1205,9 +1289,12 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 			return;
 		}
 		report[5] = (uint8_t)notches;
-		if (send_to(conn, INPUT_MOUSE, report, sizeof(report)) == 0) {
+		int err = send_to(conn, INPUT_MOUSE, report, sizeof(report));
+
+		if (err == 0) {
 			*wheel -= notches;
-		} else {
+			link_state[bt_conn_index(conn)].backlog = false;
+		} else if (!keep_backlog(conn, err)) {
 			*wheel = 0.0f;
 		}
 		return;
@@ -1225,23 +1312,9 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 		velocity[0] *= limited / pace;
 		velocity[1] *= limited / pace;
 	}
-	for (int i = 0; i < 2; i++) {
-		air_pending[i] += velocity[i] * dt;
-		move[i] = to_int16(truncf(air_pending[i]));
-	}
-	if (move[0] == 0 && move[1] == 0) {
-		return;
-	}
-
-	sys_put_le16(move[0], &report[1]);
-	sys_put_le16(move[1], &report[3]);
-	if (send_to(conn, INPUT_MOUSE, report, sizeof(report)) == 0) {
-		air_pending[0] -= move[0];
-		air_pending[1] -= move[1];
-	} else {
-		/* Nobody to move a pointer for: do not save the movement up. */
-		air_pending[0] = air_pending[1] = 0.0f;
-	}
+	air_pending[0] += velocity[0] * dt;
+	air_pending[1] += velocity[1] * dt;
+	air_send(conn, report);
 }
 
 /* Whether any connected host is to be sent sensor reports or pointer movement. */
@@ -1453,6 +1526,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 				state->air_pending[0] = state->air_pending[1] = 0.0f;
 				state->since_report = 0;
 				state->wheel_pending = 0.0f;
+				state->backlog = false;
 				state->moved_ms = k_uptime_get_32();
 			}
 			next = k_uptime_get();

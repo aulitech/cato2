@@ -7,7 +7,7 @@
  *
  * Two kinds:
  *
- * - The IMU chip's own (imu.c, imu_gestures_set()): double tap, free fall,
+ * - Detected by the IMU chip (imu.c, imu_gestures_set()): double tap, free fall,
  *   tilt, significant motion and steps, reported here by gesture_chip_event().
  * - From the motion stream (hid.c's sensor thread, gesture_sample()), in the
  *   frame the air mouse uses: up from gravity, forward as set for the pointer

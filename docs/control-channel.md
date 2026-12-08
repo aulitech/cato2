@@ -94,6 +94,7 @@ sit in between, as with Just Works pairing.
 2. Both derive two session keys from the long-term key and both numbers (HKDF), one for each direction.
 3. From then on, every frame is encrypted and checked with AES-128-GCM, with a 16-byte tag. Its nonce is a counter that only ever goes up, kept on both sides and never sent. Bluetooth delivers frames in order, so both sides always know the next one.
 4. Any frame that fails its check, or comes out of order, ends the connection. That covers someone reading the traffic, changing it, replaying it, or taking over the connection, which on an unencrypted Bluetooth link is otherwise possible after a one-off password check.
+5. A connection that opens no session within 20 seconds is let go (firmware 0.13.2): 75 seconds while a new key waits for the Cato to be shaken, and 20 again once it is shaken. Otherwise a page that went away mid-handshake, or a link left over from an upgrade's restart, would hold the Admin Link from every other MyCato until the Cato restarted. MyCato connects again by itself.
 
 **Forgetting**
 
@@ -132,6 +133,32 @@ before the session starts, only `hello` and the key setup travel, unencrypted.
 
 It is the HID channel's protocol with the polling gone: the Cato sends when it
 has something.
+
+**Sending order (Cato to MyCato).** One thread (`control_thread()`, priority 8)
+sends every frame, one at a time, sealing each just before it goes. Each time
+it takes the first of these that has something (`next_locked()`):
+
+1. a notice (the handshake, busy, shaken; also, in the clear, to a second MyCato)
+2. the status (battery, 6D position)
+3. audio, which must keep pace; its queue holds 6 frames, and a frame finding it full is dropped where it is made
+4. MCUmgr (upgrades, files)
+5. the shell
+6. the orientation, the newest only: a newer one replaces one still waiting
+7. what changed
+
+A long message (an MCUmgr packet, an audio frame) goes a frame at a time, and
+each frame is chosen afresh, so a notice or the status can go between two
+pieces of an upgrade.
+
+At most 4 frames are in flight (`tx_credits`, given back as each is sent), so
+the Admin Link holds at most half of the Cato's 8 shared send buffers, and
+reports to computers always find one free (see the README's [Bluetooth: what
+goes out first](../README.md#bluetooth-what-goes-out-first)). A frame is never
+dropped, since both sides count frames for the nonces: with no buffer free it
+is tried again every 5 ms, for as long as it takes (with a warning in the log
+after 2 s). Only a frame that waits 2 s for one of the 4 slots is given up on,
+which ends the session, as the frames after it cannot be read; that is
+logged too. `link buffers` counts all of it.
 
 **What changed (channel 6, firmware 0.9.4).** When something MyCato shows
 changes on the Cato, from wherever (the USB console, another MyCato, a device

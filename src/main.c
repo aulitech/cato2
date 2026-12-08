@@ -729,10 +729,10 @@ int main(void)
 	/* Why the last restart, if a crash: logged and kept (before the cause is cleared below). */
 	crash_report();
 
-	/* The only pin armed to wake the SoC from sleep is the IMU's interrupt. */
+	/* The pins armed to wake the SoC from sleep: the IMU's interrupt, or button 1. */
 	if (hwinfo_get_reset_cause(&reset_cause) == 0) {
 		if (reset_cause & RESET_LOW_POWER_WAKE) {
-			LOG_INF("Woken from sleep by motion");
+			LOG_INF("Woken from sleep by motion or button 1");
 		}
 		hwinfo_clear_reset_cause();
 	}

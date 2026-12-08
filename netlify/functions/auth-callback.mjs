@@ -7,12 +7,15 @@
 // signed by this site (30 days) that names the login and those addresses,
 // and closes. Sign in with Google: auth-google-callback.
 
-import { accountToken, env, github, handle, need, signInPage, verify } from "../lib/common.mjs";
+import { accountToken, appSignInPage, env, github, handle, need, signInPage, verify } from "../lib/common.mjs";
 
 export default handle(async (req) => {
 	const url = new URL(req.url);
 	const origin = url.origin;
-	const fail = (error) => signInPage(origin, { type: "cato-account", error }, false);
+	// Started by the iOS app (auth-start ?app=1): the answer goes back to it.
+	let app = false;
+	const fail = (error) => (app ? appSignInPage({ error }, false)
+		: signInPage(origin, { type: "cato-account", error }, false));
 
 	need("SESSION_SECRET", "GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET");
 	const state = verify(url.searchParams.get("state"));
@@ -20,6 +23,7 @@ export default handle(async (req) => {
 	if (!state || state.kind !== "state" || state.provider !== "github") {
 		return fail("the sign-in took too long or did not start here. Try again.");
 	}
+	app = state.app === true;
 	if (url.searchParams.get("error")) {
 		return fail(url.searchParams.get("error_description") || "GitHub did not allow it.");
 	}
@@ -51,5 +55,8 @@ export default handle(async (req) => {
 
 	const account = accountToken({ provider: "github", login: user.data.login, name: user.data.name, emails: verified });
 
+	if (app) {
+		return appSignInPage({ account, who: user.data.name || user.data.login }, true);
+	}
 	return signInPage(origin, { type: "cato-account", account }, true);
 });

@@ -19,7 +19,26 @@
 		io-channels = <&adc 7>;
 		battery-read-gpios = <&gpio0 14 GPIO_ACTIVE_LOW>;
 		battery-charging-gpios = <&gpio0 17 GPIO_ACTIVE_LOW>;
+		/*
+		 * Button 1 (src/button.c): normally the blue button, subject to
+		 * customization. Wired across D6 and D5 as for the legacy firmware:
+		 * D6 (P1.11) reads it, D5 (P0.05) is held low as its ground.
+		 */
+		button1-gpios = <&gpio1 11 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		button1-ground-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
 	};
+};
+
+/*
+ * The board's header serial port (D6, D7) and I2C bus (D4, D5) are not used,
+ * and D5 and D6 are button 1's.
+ */
+&uart0 {
+	status = "disabled";
+};
+
+&i2c1 {
+	status = "disabled";
 };
 
 /*

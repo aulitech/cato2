@@ -326,6 +326,9 @@ static struct {
 	uint64_t rx_counter;
 	uint64_t tx_counter;
 
+	/* When a connection that has opened no session is let go (lock): see session_late(). */
+	int64_t session_by;
+
 	/* A key set up on this connection and not confirmed yet (control thread, lock). */
 	bool pending;
 	bool shaken; /* lock: the Cato was shaken since the key was set up */
@@ -385,7 +388,9 @@ static shell_transport_handler_t shell_handler;
 static void *shell_context;
 
 static K_SEM_DEFINE(tx_wake, 0, 1);
-static K_SEM_DEFINE(tx_credits, 4, 4); /* notifications sent and not yet done */
+static K_SEM_DEFINE(tx_credits, CONTROL_TX_SLOTS, CONTROL_TX_SLOTS); /* notifications sent and not yet done */
+/* A frame waiting this long for one of them is given up on (control_thread()). */
+#define SLOT_WAIT_MS 2000
 
 /* Bluetooth thread: the reassembly of MCUmgr packets, and the session's rx side. */
 static K_MUTEX_DEFINE(rx_lock);
@@ -457,6 +462,19 @@ static void session_keys_destroy(void)
 	k_mutex_unlock(&tx_lock);
 }
 
+/*
+ * A connection to the Admin Link that opens no session holds it from every
+ * other MyCato: a page that went away mid-handshake, a link left over from
+ * an upgrade's restart. Each gets SESSION_MS to open one, SHAKE_WAIT_MS
+ * while a key set up waits to be shaken (MyCato gives up after 60 s), and is
+ * let go after that (session_late()); MyCato connects again by itself.
+ */
+#define SESSION_MS    20000
+#define SHAKE_WAIT_MS 75000
+
+/* The connection now has until ms from now to open a session. */
+static void session_wait(int64_t ms);
+
 /* ------------------------------------------------------- the shake check --- */
 
 /* The key set up is not kept: the connection went, or a session was tried too soon. */
@@ -495,6 +513,7 @@ void control_shaken(void)
 		return;
 	}
 	wake_tx();
+	session_wait(SESSION_MS);
 	/* Green, nearly steady, until MyCato opens its session. */
 	blink_code("g", 900, 100, 100);
 	key = k_spin_lock(&lock);
@@ -596,6 +615,8 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 		memset(&cc.pending_key, 0, sizeof(cc.pending_key));
 		return;
 	}
+	/* MyCato may wait a minute for the shake before its session. */
+	session_wait(first ? SESSION_MS : SHAKE_WAIT_MS);
 	if (first) {
 		LOG_INF("Key set up for \"%s\", the first: no shake needed", cc.pending_key.label);
 	} else {
@@ -857,6 +878,41 @@ static K_WORK_DELAYABLE_DEFINE(evict_work, evict);
 
 #define EVICT_MS 300 /* for the first to receive "taken" before it goes */
 #define NEXT_MS  60000 /* a second connection that does not take over by then is let go */
+
+static void session_late(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(session_work, session_late);
+
+static void session_late(struct k_work *work)
+{
+	struct bt_conn *conn = NULL;
+	int64_t left = 0;
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	if (cc.conn && cc.state != ST_OPEN && !cc.evicting) {
+		left = cc.session_by - k_uptime_get();
+		if (left <= 0) {
+			conn = bt_conn_ref(cc.conn);
+		}
+	}
+	k_spin_unlock(&lock, key);
+	if (conn) {
+		LOG_WRN("No session on the Admin Link in time: letting the connection go");
+		bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		bt_conn_unref(conn);
+	} else if (left > 0) {
+		/* Moved later meanwhile (a key setup). */
+		k_work_reschedule(&session_work, K_MSEC(left));
+	}
+}
+
+static void session_wait(int64_t ms)
+{
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	cc.session_by = k_uptime_get() + ms;
+	k_spin_unlock(&lock, key);
+	k_work_reschedule(&session_work, K_MSEC(ms));
+}
 
 static void next_expired(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(next_work, next_expired);
@@ -1163,7 +1219,18 @@ static void control_thread(void *p1, void *p2, void *p3)
 			frame_len = 1 + out_len;
 		}
 
-		/* In order, never dropped: the counters on both sides depend on it. */
+		/*
+		 * In order, never dropped for want of a buffer: the counters on both
+		 * sides depend on it. Only a link whose frames have all been in
+		 * flight for SLOT_WAIT_MS is given up on. "link buffers" (link.c)
+		 * counts the waits, and the log says when one runs long.
+		 */
+		int64_t started = k_uptime_get();
+		bool slot_wait = false;
+		bool no_buffer = false;
+		bool told = false;
+		enum { SENT, STUCK, GONE } outcome = GONE;
+
 		while (1) {
 			struct bt_gatt_notify_params params = {
 				.attr = FRAME_ATTR,
@@ -1173,18 +1240,39 @@ static void control_thread(void *p1, void *p2, void *p3)
 			};
 			int err;
 
-			if (k_sem_take(&tx_credits, K_MSEC(2000)) != 0) {
-				break; /* the link is stuck or gone */
+			if (k_sem_take(&tx_credits, K_NO_WAIT) != 0) {
+				slot_wait = true;
+				if (k_sem_take(&tx_credits, K_MSEC(SLOT_WAIT_MS)) != 0) {
+					outcome = STUCK; /* the link is stuck or gone */
+					break;
+				}
 			}
 			err = bt_gatt_notify_cb(conn, &params);
 			if (err == 0) {
+				outcome = SENT;
 				break;
 			}
 			k_sem_give(&tx_credits);
 			if (err != -ENOMEM && err != -ENOBUFS && err != -EAGAIN) {
 				break; /* gone, or not subscribed */
 			}
+			no_buffer = true;
+			if (!told && k_uptime_get() - started >= SLOT_WAIT_MS) {
+				told = true;
+				LOG_WRN("Admin Link: no send buffer free for %d ms; still trying",
+					SLOT_WAIT_MS);
+			}
 			k_msleep(5);
+		}
+		if (outcome != GONE) {
+			link_cc_frame((uint32_t)(k_uptime_get() - started), slot_wait, no_buffer,
+				      outcome == STUCK,
+				      outcome == SENT ? CONTROL_TX_SLOTS - k_sem_count_get(&tx_credits) : 0);
+		}
+		if (outcome == STUCK) {
+			LOG_WRN("Admin Link: its %d frames in flight for %d ms: a frame is lost%s",
+				CONTROL_TX_SLOTS, SLOT_WAIT_MS,
+				clear ? "" : ", and with it the session");
 		}
 		bt_conn_unref(conn);
 	}
@@ -1463,10 +1551,11 @@ void control_connected(struct bt_conn *conn)
 	k_spin_unlock(&lock, key);
 	/* Any notification of the last connection that never said it was done. */
 	k_sem_reset(&tx_credits);
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < CONTROL_TX_SLOTS; i++) {
 		k_sem_give(&tx_credits);
 	}
 	LOG_INF("MyCato connected to the Admin Link");
+	session_wait(SESSION_MS);
 	/* On advertising, for a second MyCato to take over. */
 	control_advertise();
 }
@@ -1547,7 +1636,10 @@ void control_disconnected(struct bt_conn *conn)
 		LOG_INF("MyCato disconnected from the Admin Link%s",
 			promoted ? ": the second takes over" : "");
 		if (promoted) {
+			session_wait(SESSION_MS);
 			wake_tx();
+		} else {
+			k_work_cancel_delayable(&session_work);
 		}
 	}
 	k_mutex_unlock(&rx_lock);

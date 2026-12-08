@@ -360,12 +360,12 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .dock-buttons button:hover, #console-close:hover { color: var(--text); }
 .dock-buttons button[aria-pressed="true"] { color: var(--accent); }
 .dock-buttons svg, #console-close svg { width: 16px; height: 16px; }
-#console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"], #buffers-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
 /* The orientation viewer: a translucent panel floating over the page, in the
    browser's top layer (see orientation.js), moved by its heading and sized by
    its corner. */
-#orientation-panel {
+#orientation-panel, #buffers-panel {
 	position: fixed;
 	inset: auto;
 	z-index: 1000;
@@ -389,8 +389,8 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	overflow: hidden;
 	resize: both;
 }
-#orientation-panel.open { display: flex; }
-#orientation-head {
+#orientation-panel.open, #buffers-panel.open { display: flex; }
+#orientation-head, #buffers-head {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -400,18 +400,34 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	touch-action: none;
 	user-select: none;
 }
-#orientation-head h2 { margin-right: auto; }
+#orientation-head h2, #buffers-head h2 { margin-right: auto; }
 #orientation-zero { padding: 2px 8px; font-size: 12px; background: none; }
-#orientation-close {
+#orientation-close, #buffers-close {
 	display: inline-flex;
 	padding: 3px;
 	border-color: transparent;
 	background: none;
 	color: var(--muted);
 }
-#orientation-close:hover { color: var(--text); }
-#orientation-close svg { width: 16px; height: 16px; }
-#orientation-body {
+#orientation-close:hover, #buffers-close:hover { color: var(--text); }
+#orientation-close svg, #buffers-close svg { width: 16px; height: 16px; }
+/* The link buffers panel (buffers.js), on the orientation's model. */
+#buffers-panel { width: 560px; height: 360px; min-width: 240px; min-height: 180px; }
+#buffers-body { gap: 8px; padding: 8px 10px; }
+.buffers-controls { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; font-size: 13px; }
+.buffers-controls input { height: 28px; }
+#buffers-head h2 { font-size: 15px; }
+#buffers-state { min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#buffers-state.error { color: var(--error); }
+#buffers-every { width: 4.5em; }
+.buffers-out { flex: none; margin: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--inset) 60%, transparent); font: 12px/1.4 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; overflow-x: auto; }
+.buffers-out.busy { border-color: var(--warn); }
+.buffers-out.trouble { border-color: var(--error); }
+.buffers-history { flex: 1; min-height: 0; margin: 0; padding-left: 0; list-style: none; overflow: auto; font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; }
+.buffers-history li.busy { color: var(--warn); }
+.buffers-history li.trouble { color: var(--error); font-weight: 600; }
+#buffers-body > .note { margin: 0; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#orientation-body, #buffers-body {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
@@ -582,6 +598,9 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 /* Help tab (report.js): reporting, step by step. */
 .help { gap: 16px; }
 .help-lead { margin: 0; font-size: 14px; }
+.help-guide { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--inset); }
+.help-guide svg { flex: none; width: 22px; height: 22px; color: var(--accent); }
+.help-guide p { flex: 1; min-width: 200px; margin: 0; font-size: 14px; }
 .help-step { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; }
 .help-step h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font-size: 14px; }
 .help-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 12px; font-weight: 700; }
@@ -662,7 +681,7 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 #history-chosen { padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; font-size: 13px; }
 
 /* Gestures tab (gestures.js): a box per gesture, lit for a moment when it is seen. */
-.gesture-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 12px 0; }
+.gesture-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 12px 0; align-items: start; }
 .gesture-tile { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; transition: background-color 0.6s, border-color 0.6s; }
 .gesture-tile .note { margin: 4px 0 0; font-size: 12px; }
 .gesture-name { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
@@ -671,12 +690,8 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .gesture-tile.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
 .gesture-log { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .gesture-log li { margin: 2px 0; }
-.gesture-tuning { margin-top: 14px; }
-.gesture-tuning summary { cursor: pointer; font-weight: 600; font-size: 13px; }
-.gesture-tuning .row label { min-width: 13em; }
-.gesture-tuning .row input { width: 6em; }
-.gesture-group { margin: 12px 0 4px; font-size: 13px; }
-.gesture-hint { margin: 0 0 6px; font-size: 12px; }
+.gesture-tune-open { margin-top: 8px; }
+.gesture-tile .gesture-fixed { margin: 6px 0 0; font-size: 11px; }
 
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
 #tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
@@ -685,6 +700,23 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 #tv-pad button.held { background: var(--accent); color: var(--accent-text, #fff); border-color: var(--accent); }
 .tv-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
 .tv-rocker { display: flex; flex-direction: column; gap: 4px; }
+/* Shortcuts (tvshortcuts.js): a big button each, its Edit beside it; the editor's steps. */
+.tv-shortcuts { display: flex; flex-direction: column; gap: 8px; }
+.tv-shortcuts .note { margin: 0; }
+.tv-shortcut-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.tv-shortcut-list:empty { display: none; }
+.tv-shortcut { display: flex; align-items: center; gap: 6px; }
+.tv-shortcut > button:first-child { min-height: 48px; padding: 8px 18px; font-size: 16px; }
+dialog.tune .tv-shortcut-name { margin: 0 0 12px; }
+dialog.tune .tv-shortcut-name label { display: block; font-size: 16px; font-weight: 600; }
+dialog.tune .tv-shortcut-name input { width: 100%; box-sizing: border-box; height: 44px; margin-top: 6px; font-size: 18px; }
+.tv-steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 1.6em; }
+.tv-step { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tv-step select, .tv-step input { height: 40px; font-size: 16px; }
+.tv-step input[type="number"] { width: 5em; }
+.tv-step .grow { min-width: 10em; }
+.tv-step-wait { display: inline-flex; align-items: center; gap: 4px; }
+dialog.tune .tv-step-add { justify-content: flex-start; }
 .tv-dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 44px); gap: 4px; }
 .tv-dpad button { min-width: 0 !important; }
 .tv-up { grid-column: 2; grid-row: 1; }
@@ -693,6 +725,12 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .tv-right { grid-column: 3; grid-row: 2; }
 .tv-down { grid-column: 2; grid-row: 3; }
 .tv-power { color: var(--error); }
+
+/* The iOS app (native.js): no window of its own for the console; its list of Catos. */
+html[data-app="ios"] [data-dock="popout"] { display: none !important; }
+.native-picker { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.native-picker button { min-height: 48px; padding: 10px 16px; font-size: 16px; text-align: left; }
+.native-picker .note { margin: 0; }
 
 /* Shown only with Developer mode on (Settings); see also setEnabled() in
    controls.js, which keeps .developer-only controls disabled without it. */
@@ -865,7 +903,30 @@ dialog.page, dialog.ask {
 	background: var(--panel);
 	color: var(--text);
 }
-dialog.page::backdrop, dialog.ask::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop { background: rgb(0 0 0 / 0.45); }
+/* A gesture's Tune (gestures.js): large, in the middle of the window. */
+dialog.tune {
+	width: min(720px, calc(100vw - 32px));
+	max-height: calc(100dvh - 48px);
+	padding: 24px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: var(--panel);
+	color: var(--text);
+}
+dialog.tune h2 { margin: 0 0 6px; font-size: 22px; }
+dialog.tune .tune-how { margin: 0 0 12px; font-size: 15px; color: var(--muted); }
+dialog.tune .tune-seen { margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; transition: background-color 0.6s, border-color 0.6s; }
+dialog.tune .tune-seen.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
+dialog.tune .gesture-tune-field { margin: 0 0 16px; }
+dialog.tune .gesture-tune-field label { display: block; font-size: 16px; font-weight: 600; }
+dialog.tune .gesture-tune-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+dialog.tune .gesture-tune-line input, dialog.tune .gesture-tune-line select { width: 8em; height: 44px; font-size: 20px; padding: 4px 10px; }
+dialog.tune .gesture-tune-line .note { font-size: 16px; }
+dialog.tune .gesture-hint { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+dialog.tune .tune-note { min-height: 1.4em; font-size: 14px; }
+dialog.tune .row { justify-content: flex-end; margin-top: 8px; }
+dialog.tune .row button { min-width: 8em; height: 44px; font-size: 16px; }
 dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
@@ -1307,6 +1368,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<span id="battery-percent"></span>
 	</button>
 	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the Cato's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
+	<button id="buffers-toggle" class="icon-button developer-hidden" aria-pressed="false" aria-label="Link buffers" data-tip="Watch the Bluetooth send buffers (link buffers)"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.2" y="2.5" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="7.4" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="12.3" width="13.6" height="3.2" rx="1"/><path d="M4.5 4.1h3M4.5 9h6M4.5 13.9h8.5" stroke-linecap="round"/></svg></button>
 	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>
 	<button id="connect" class="icon-button" data-state="idle" aria-label="Connect" data-tip="Connect to a Cato over Bluetooth"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg></button>
 	<button id="menu-button" class="icon-button" aria-label="Menu" data-tip="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
@@ -1623,8 +1685,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						first time the Cato has been still for the idle time. Hold keeps the
 						button down, and the wheel scrolls as you move up and down, until the
 						Cato has been still for a second. Choose modifier keys first (Shift,
-						for example) to hold them through the action: they are let go when it
-						is done, and are for that one action only. With Focus there is no
+						for example) to hold them through the action: each one you press stays lit,
+						and pressing it again turns it off. They are let go, and turned off,
+						when the action is done; a locked button holds them until you unlock it. With Focus there is no
 						guard: the action waits for the pointer to leave this window, then for
 						the idle. Before the guard is over, press the lit button
 						again to cancel, or another to change it. Once it is over the buttons
@@ -1772,18 +1835,14 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<p id="gesture-none" class="note" hidden></p>
 				<div id="gesture-body">
 					<p class="note">Try the gestures the Cato can recognise. While this tab shows, the Cato looks for them: a box lights up when its gesture is seen, with how many times, and the list underneath says what was seen. Nothing happens on a gesture yet; this is for finding out which ones work for you. Up and down, left and right, go by the pointer's forward direction (set it in the Orientation panel).</p>
+					<div class="row">
+						<span class="note">To make a gesture easier or harder to set off, press <b>Tune…</b> in its box. Changes are saved on the Cato and work at once.</span>
+						<button id="gesture-defaults" class="small" disabled>Defaults</button>
+						<span id="gesture-tune-message" class="message" role="status"></span>
+					</div>
 					<div id="gesture-tiles" class="gesture-tiles"></div>
 					<h3 class="card-subhead">Seen</h3>
 					<ol id="gesture-log" class="gesture-log" aria-live="polite"></ol>
-					<details id="gesture-tuning" class="gesture-tuning" open>
-						<summary>Sensitivity</summary>
-						<p class="note">If a gesture is missed, make it easier: a lower speed, angle or size. If one shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once: try the gesture again.</p>
-						<div id="gesture-tune"></div>
-						<div class="row">
-							<button id="gesture-defaults" class="small" disabled>Defaults</button>
-							<span id="gesture-tune-message" class="message" role="status"></span>
-						</div>
-					</details>
 				</div>
 				<p id="gesture-message" class="message"></p>
 			</div>
@@ -1911,6 +1970,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button data-tv="guide">Guide</button>
 					</div>
 				</div>
+				<div class="tv-shortcuts" role="group" aria-labelledby="tv-shortcuts-title">
+					<h3 id="tv-shortcuts-title" class="card-subhead">Shortcuts</h3>
+					<p class="note">A shortcut presses a series of buttons for you: to open an app at a show, for example.</p>
+					<div id="tv-shortcut-list" class="tv-shortcut-list"></div>
+					<div class="row"><button id="tv-shortcut-add" type="button">Add a shortcut…</button></div>
+				</div>
 				<div class="row">
 					<label for="tv-usage">Consumer control</label>
 					<input id="tv-usage" class="grow mono" type="text" list="tv-usages"
@@ -1944,6 +2009,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<span id="help-state" class="note"></span>
 			</div>
 			<div class="card-body help">
+				<div class="help-guide" data-read>
+					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5C6.5 2.3 4.5 2 2 2.2v10.5c2.5-.2 4.5.1 6 1.3 1.5-1.2 3.5-1.5 6-1.3V2.2C11.5 2 9.5 2.3 8 3.5zM8 3.5V14"/></svg>
+					<p><strong>How do I…?</strong> The user guide explains each tab, step by step, and has a search.</p>
+					<button id="help-guide" class="primary" type="button">Open the user guide</button>
+				</div>
+
 				<p class="help-lead">Something not working, or an idea? Tell us in your own words, by voice or in
 					writing. Claude helps turn it into a clear report for the team, and you check it before
 					it goes.</p>
@@ -2187,6 +2258,57 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </aside>
 
+<aside id="buffers-panel" popover="manual" aria-labelledby="buffers-title">
+	<div id="buffers-head">
+		<h2 id="buffers-title">Link buffers</h2>
+		<span id="buffers-state" class="note" role="status"></span>
+		<button id="buffers-close" title="Close" aria-label="Close">
+			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+		</button>
+	</div>
+	<div id="buffers-body">
+		<div class="buffers-controls">
+			<label for="buffers-every">Every</label>
+			<input id="buffers-every" type="number" min="10" max="60" step="1" aria-describedby="buffers-every-unit">
+			<span id="buffers-every-unit" class="note">s</span>
+			<button id="buffers-now" class="small" type="button">Read now</button>
+		</div>
+		<pre id="buffers-out" class="buffers-out">Reads when a Cato is connected.</pre>
+		<ol id="buffers-history" class="buffers-history"></ol>
+		<p class="note buffers-key">≤ most in use · ms: admin waits · * Admin Link · amber: all in use · red: lost</p>
+	</div>
+</aside>
+
+<dialog id="gesture-tune-dialog" class="tune" aria-labelledby="gesture-tune-title" aria-describedby="gesture-tune-how">
+	<h2 id="gesture-tune-title"></h2>
+	<p id="gesture-tune-how" class="tune-how"></p>
+	<p id="gesture-tune-seen" class="tune-seen" role="status"></p>
+	<div id="gesture-tune-fields"></div>
+	<p id="gesture-tune-note" class="message tune-note" role="status"></p>
+	<div class="row">
+		<button id="gesture-tune-done" class="primary">Done</button>
+	</div>
+</dialog>
+
+<dialog id="tv-shortcut-dialog" class="tune" aria-labelledby="tv-shortcut-title" aria-describedby="tv-shortcut-how">
+	<h2 id="tv-shortcut-title"></h2>
+	<p id="tv-shortcut-how" class="tune-how"></p>
+	<div class="tv-shortcut-name">
+		<label for="tv-shortcut-name">Name</label>
+		<input id="tv-shortcut-name" type="text" maxlength="40" placeholder="Bluey on Disney+" spellcheck="false">
+	</div>
+	<ol id="tv-shortcut-steps" class="tv-steps"></ol>
+	<div class="row tv-step-add"><button id="tv-shortcut-add-step" type="button">Add a step</button></div>
+	<p id="tv-shortcut-note" class="message tune-note error" role="status"></p>
+	<div class="row">
+		<button id="tv-shortcut-delete" class="danger" type="button">Delete</button>
+		<span class="grow"></span>
+		<button id="tv-shortcut-try" type="button">Try it</button>
+		<button id="tv-shortcut-cancel" type="button">Cancel</button>
+		<button id="tv-shortcut-save" class="primary" type="button">Save</button>
+	</div>
+</dialog>
+
 <dialog id="ask" class="ask" aria-labelledby="ask-question" aria-describedby="ask-details">
 	<h2 id="ask-question"></h2>
 	<div id="ask-details"></div>
@@ -2202,6 +2324,28 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<div class="page-head"><h2 id="settings-title">Settings</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
 		<p class="note">These are the app's own settings, kept in this browser. The Cato's settings are on its tabs.</p>
+		<h3 class="settings-section">Account</h3>
+		<div class="setting">
+			<div>
+				<span id="account-status">Not signed in</span>
+				<p class="note">For sending reports from the Help tab. Sign in with GitHub or Google, and MyCato reads your name (or GitHub login) and your verified email addresses, nothing else. You stay signed in on this browser until you sign out. To bring in a changed name or email address, sign out and in again.</p>
+				<ul id="account-emails" hidden></ul>
+				<p id="account-note" class="note"></p>
+			</div>
+			<div class="account-buttons">
+				<button id="account-github" type="button">Sign in with GitHub</button>
+				<button id="account-google" type="button">Sign in with Google</button>
+				<button id="account-signout" type="button" hidden>Sign out</button>
+			</div>
+		</div>
+		<h3 class="settings-section">App</h3>
+		<div class="setting">
+			<div>
+				<label for="setting-role">Role</label>
+				<p class="note">Which tabs show, and whether they can be changed. Roles are made on the Roles tab, which shows with Developer mode on.</p>
+			</div>
+			<select id="setting-role"></select>
+		</div>
 		<div class="setting">
 			<label for="setting-theme">Appearance</label>
 			<select id="setting-theme">
@@ -2221,52 +2365,31 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		</div>
 		<div class="setting">
 			<div>
-				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB on the Upgrade tab, and adds the Roles tab.</p>
-			</div>
-			<input id="setting-developer" type="checkbox">
-		</div>
-		<div class="setting">
-			<div>
-				<label for="setting-role">Role</label>
-				<p class="note">Which tabs show, and whether they can be changed. Roles are made on the Roles tab, which shows with Developer mode on.</p>
-			</div>
-			<select id="setting-role"></select>
-		</div>
-		<div class="setting">
-			<div>
 				Tab and console arrangement
 				<p class="note">Puts the tabs and the console back where they started. Reloads the page, which disconnects the Cato.</p>
 			</div>
 			<button id="setting-reset-layout">Reset</button>
 		</div>
-		<div class="setting">
+		<div class="setting developer-hidden">
 			<div>
 				Remembered USB drives
 				<p class="note">The Cato update drives chosen for upgrades over USB.</p>
 			</div>
 			<button id="setting-forget-drives">Forget</button>
 		</div>
-		<div class="setting">
+		<div class="setting developer-hidden">
 			<div>
 				This browser's key for the Cato
 				<p class="note">Throws away the key this browser uses to reach the Cato, and, if it is connected, the Cato's half of it too. Connecting again sets up a new key, by shaking the Cato.</p>
 			</div>
 			<button id="setting-forget-cato">Forget this Cato</button>
 		</div>
-		<h3 class="settings-section">Account</h3>
 		<div class="setting">
 			<div>
-				<span id="account-status">Not signed in</span>
-				<p class="note">For sending reports from the Help tab. Sign in with GitHub or Google, and MyCato reads your name (or GitHub login) and your verified email addresses, nothing else. You stay signed in on this browser until you sign out. To bring in a changed name or email address, sign out and in again.</p>
-				<ul id="account-emails" hidden></ul>
-				<p id="account-note" class="note"></p>
+				<label for="setting-developer">Developer mode</label>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, adds the Link buffers panel (beside the Orientation button), shows Remembered USB drives and This browser's key for the Cato here, and adds the Roles tab.</p>
 			</div>
-			<div class="account-buttons">
-				<button id="account-github" type="button">Sign in with GitHub</button>
-				<button id="account-google" type="button">Sign in with Google</button>
-				<button id="account-signout" type="button" hidden>Sign out</button>
-			</div>
+			<input id="setting-developer" type="checkbox">
 		</div>
 		<p id="settings-note" class="note"></p>
 	</div>

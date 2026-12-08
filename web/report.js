@@ -26,12 +26,13 @@
 // addresses verified ones.
 
 import { showGuide } from "./guide.js";
+import { SITE } from "./native.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_RECORDING_S = 5 * 60;
 const MAX_SHOTS = 5;
 const SHOT_MAX_SIDE = 1600;
-const API = "/api";
+const API = `${SITE}/api`; // SITE: this site, but in the iOS app (native.js)
 
 const KINDS = [["bug", "Problem"], ["idea", "Idea"], ["question", "Question"]];
 
@@ -84,11 +85,13 @@ export function initReport({ account, collect }) {
 		"review", "reviewNote", "draft", "kind", "title", "summary", "steps", "bugFields", "expected", "actual",
 		"description", "questions", "update", "incAudio", "incConfig", "viewConfig", "incLog", "viewLog",
 		"incShots", "shot", "shotAdd", "shotFile", "shots", "emails", "where", "send", "progress", "result",
-		"message", "preview", "previewTitle", "previewBody", "checks",
+		"message", "preview", "previewTitle", "previewBody", "checks", "guide",
 	].map((name) => [name, $(`help-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)]));
 
 	// The layout gives the card an id of its own (layout.js).
 	ui.card = document.querySelector('[data-card="help"]');
+
+	ui.guide.addEventListener("click", () => showGuide());
 
 	let config = null; // report-config: what this site can do
 	let recording = null; // { recorder, stream, chunks, started, context, recognition, timer }

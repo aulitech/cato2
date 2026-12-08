@@ -390,6 +390,10 @@ Cato_1A2B:~$ bonds
   name is kept on the Cato and goes when the bond is removed.
   A device with no name is asked for its own when it connects (its Bluetooth
   Device Name), and the first 14 plain characters of that become its name.
+  Every device is asked when it connects, paired or not, so that `link info`
+  and `link buffers` can name each link (firmware 0.14.1); an unpaired
+  device's name is forgotten when it disconnects. iPhones and iPads may give
+  only "iPhone" or "iPad": name them with `bonds name`.
 - `bonds remove <number|all>` – forget one device, or all of them
 - `bonds broken [clear]` – the devices whose pairing with the Cato is gone,
   though they still have theirs (below), newest first, with their names,
@@ -721,7 +725,7 @@ burst; `hold` (ms, 200 to 3000, 700) for look-hold; `circle` (deg/s, 15 to
 and the chip's `doubletap` (ms, 80 to 1100, 460), `fall` (mg, 156 to 500,
 the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
 
-- The IMU chip's own (`imu.c`, `imu_gestures_set()`): `double-tap` (a second
+- Detected by the IMU chip (`imu.c`, `imu_gestures_set()`): `double-tap` (a second
   tap within `doubletap`), `free-fall` (below `fall` for `falltime`), `tilt` (35
   degrees from where it was), `significant-motion`, and `step` (the chip's
   step counter, from when the watch began). Taps are on meanwhile, at 416 Hz,
@@ -892,8 +896,21 @@ stop, and waking restarts the firmware.
   accelerometer stays on at 26 Hz in low-power mode and wakes the Cato when
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
+- `sleep button` – sleep until button 1 is pressed, or reset.
 
-After a motion wake-up the log shows `Woken from sleep by motion`.
+After a wake-up by motion or button 1 the log shows `Woken from
+sleep by motion or button 1`.
+
+**Button 1** (`src/button.c`). Button 1 is normally the blue button, subject
+to customization: it is whichever button is wired across D5 and D6, so a Cato
+built otherwise may have a different one there. D6 (P1.11) reads it with its pull-up, and D5
+(P0.05) is held low as its ground (`app.overlay`; the header's serial port
+and I2C bus, which would use those pins, are switched off). A double press,
+two presses each under 500 ms with the second within 500 ms of the first,
+puts the Cato to sleep: the light blinks magenta for 6 s first, and any
+press meanwhile calls it off. It then sleeps until the button is pressed
+again, or the reset button. `button` shows whether it is pressed and how
+many double presses there have been.
 
 ### Connecting
 
@@ -912,7 +929,8 @@ live 3D view of the Cato's orientation, a battery gauge, the firmware
 catalog and upgrades, and problem reports. The
 controls run the same shell commands you would type, visibly in the console.
 It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
-no Web Bluetooth.
+no Web Bluetooth. For iPhone and iPad there's an app in the making, the same
+pages with native Bluetooth: see [`mobile/README.md`](mobile/README.md).
 
 Open <https://cng.auli.tech>, click the Bluetooth button and pick the Cato.
 
@@ -1040,6 +1058,120 @@ sign-in; see [Reporting a problem](#reporting-a-problem-help-tab).
 `/dev/ttyACM*` on Linux, a COM port on Windows) in any serial terminal, such as
 the VS Code serial terminal or `screen`.
 
+### Bluetooth: what goes out first
+
+No one queue orders everything the Cato sends. Three layers decide.
+
+**The radio.** The Cato holds up to six connections: four devices
+(computers, phones, a TV) and two for MyCato's Admin Link. The controller
+gives each its own connection events, and a link's data goes out only in its
+own events; the radio's timing outranks everything else on the chip. Every
+link asks for an 11.25 ms interval, the 2 Mbit PHY, 251-byte radio packets, a
+498-byte ATT MTU, and several notifications per packet where the host takes
+them (`prj.conf`).
+
+**Eight send buffers, shared.** All six links draw on the same 8 buffers
+(`CONFIG_BT_BUF_ACL_TX_COUNT`, `CONFIG_BT_CONN_TX_MAX`). With all in use a
+send fails at once (`-ENOMEM`), and what happens next depends on the sender.
+
+**The threads** (lower is more urgent; the Bluetooth stack's own sending
+thread is cooperative and outranks them all):
+
+| Thread | Priority | Sends |
+|---|---|---|
+| `mic` (`mic.c`) | 5 | audio, queued for MyCato |
+| `tap` (`tap.c`) | 7 | clicks and keys |
+| `hid_sensor` (`hid.c`), 100 Hz | 8 | pointer movement, sensor reports, the orientation for MyCato |
+| `control` (`control.c`) | 8 | everything to MyCato |
+| system work queue | – | 6D position changes, battery, button 1 |
+
+**Reports to computers, phones and the TV** go straight into the stack as
+they are made, with no queue of the firmware's own. With no buffer free:
+
+- pointer movement (and Tapper's wheel) is kept and goes with the next
+  report, 10 ms later, so the pointer arrives a little late rather than
+  short; after 250 ms without a buffer it is let go, so that it doesn't land
+  all at once after the pointer seemed to stop (firmware 0.14.1);
+- sensor reports are dropped, and the next sample follows;
+- a 6D position change is tried again every 20 ms until it goes, so none is lost;
+- a click or key is a press and, 15 ms later, a release;
+- the TV is sent one press at a time, under `tv.c`'s lock.
+
+**Everything to MyCato** goes through one thread, one encrypted frame at a
+time, in a fixed order, with at most 4 frames in flight, and none ever
+dropped: see [the Control channel's sending
+order](docs/control-channel.md#3-the-channel). The cap of 4 is what keeps
+MyCato, an upgrade above all, from crowding out a computer's mouse and
+keyboard: it can hold at most half the buffers.
+
+So reports to a computer come first: no queue, a thread at least as urgent as
+MyCato's, and buffers MyCato cannot take.
+
+**Seeing it: `link buffers`** (firmware 0.13.5). Since the Cato started, or
+the last `link buffers clear`, which prints the counts and then starts them
+afresh at one go, so nothing is lost between; for example:
+
+```
+In the last 95 s:
+no send buffer: mouse 0, keyboard 0, consumer 0, sensor 0, 6D 0
+Admin Link: 2210 frames, 0 found no buffer, 312 waited for a slot, 0 dropped
+Admin Link: at most 4 in flight of 4, waited 1840 ms in all, at most 31 ms
+ATT send buffers: 8 free of 8 now, at most 5 in use
+L2CAP send buffers: 8 free of 8 now, at most 0 in use
+link 1: rssi -58 dBm, 812 events, rx 1210 ok 10 bad (0.8%), 3 nak, 2 timeouts "Office Mac"
+link 3: rssi -61 dBm, 840 events, rx 900 ok 0 bad (0.0%), 0 nak, 0 timeouts (Admin Link) "iPad"
+```
+
+- **no send buffer**: reports to computers, phones and the TV that found every
+  buffer taken: mouse (movement lost), keyboard and consumer (the TV's too),
+  sensor reports, and 6D changes tried again. Anything but 0 means the buffers
+  ran out.
+- **Admin Link**: frames sent; those that found no buffer and waited for one;
+  those that waited for one of the Admin Link's own 4 slots (normal in a
+  transfer: that is the cap working); and frames given up on. With the most
+  in flight at once, and the time spent waiting.
+- **ATT send buffers**: the pool notifications come from, free now, and the
+  most ever in use at once. At most 8 in use means it ran dry.
+- **link N** (numbered as `link info` lists them; the Admin Link marked, so
+  the device MyCato runs on; and the device's name, in quotes, when known):
+  its
+  signal (RSSI of the last packet, HCI Read RSSI) and packet loss from the
+  controller's report of each connection event: events, packets received
+  with a good CRC and a bad one (the share lost), NAKs from the peer (it
+  missed one of the Cato's), and events closed because nothing came. These
+  reports come every connection event on every link, so they are on only
+  while `link buffers` is being read: the first read turns them on ("link
+  quality: counting from now"), and they go off 2 s after the next read was
+  due. `link buffers [clear] [seconds]` says when that is, 10 to 60 s (60 if
+  not given).
+
+The log says it too: a line when mouse reports start finding no buffer, then
+the count at most every 10 s while they go on; a warning when an Admin Link
+frame has waited 2 s for a buffer, and when one is given up on. A Help tab
+report includes `link buffers`.
+
+**In MyCato** (Developer mode): the button with three bars, next to the
+Orientation button, opens the **Link buffers** panel. It reads
+`link buffers clear <seconds>` every 10 s (set in the panel, 10 to 60 s),
+timed from when the last reading was sent, not from its reply, so a slow
+link doesn't let the link reports switch off between readings. It shows each
+reading in a few lines that never wrap: `no buf` by sender, `admin` (frames,
+slot waits, buffer waits, dropped, most in flight, wait time), `pools` (most
+in use), and a line a link (the device's name, RSSI, loss, NAKs, timeouts,
+events; `*` the Admin Link, so the device MyCato runs on). Below, a history of one line a reading: in red when a report was lost
+for want of a buffer or a frame dropped; in amber when all 8 buffers were in
+use at once, or an Admin Link frame waited for one, but nothing was lost. It
+stays open through a disconnection and carries on when the Cato is back,
+keeps reading during an upgrade, and opens again as it was left
+(`web/buffers.js`).
+
+Known limits:
+
+- Movement kept for want of a buffer is let go after 250 ms (during an
+  upgrade, say).
+- Devices are not ranked against each other: a host taking sensor reports
+  shares the buffers equally with the one being pointed at.
+
 ## Firmware upgrade
 
 MyCato's **Upgrade** tab says whether the Cato already has the most
@@ -1121,7 +1253,8 @@ restart), erases it all before answering the first request, for which MyCato
 waits up to 90 s.
 
 `link info` shows each link's interval, radio mode, MTU and packet sizes,
-the Admin Link marked; `link stats` where the last transfer's time went on
+the Admin Link marked; `link buffers` whether sends found no buffer free (see
+[Bluetooth: what goes out first](#bluetooth-what-goes-out-first)); `link stats` where the last transfer's time went on
 the Cato: the requests' radio time, their wait for MCUmgr, and MCUmgr's
 work with them, flash writes included, each against the whole (they overlap,
 so the shares add up to more than 100%). The upgrade's log shows both, and
@@ -1373,6 +1506,7 @@ after it changes, run `npm install` and then `npm run make` in `tools/icons`.
 | `web/icons/icon-192.png`, `icon-512.png` | corners | the installed app (manifest) |
 | `web/icons/maskable-192.png`, `maskable-512.png` | no | the installed app on Android, which crops it to its own shape |
 | `web/icons/apple-touch-icon.png` (180 px) | no | the home screen on iPhone and iPad, which rounds the corners itself |
+| `mobile/ios/.../AppIcon.appiconset/AppIcon-512@2x.png` (1024 px) | no | the iOS app's icon (`mobile/`) |
 | `brand/sign-in-logo-120.png`, `sign-in-logo-512.png` | no | uploads to Google and GitHub (see [Setting it up](#setting-it-up)) |
 | `brand/aulitech-logo*.svg`, `aulitech-logo*-1024.png` | yes | anywhere else: yellow for dark backgrounds, `-navy` for light ones |
 | `brand/aulitech-tile.*`, `aulitech-square.*` | corners, no | anywhere else that wants the mark on its own navy |

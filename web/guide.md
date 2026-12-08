@@ -112,6 +112,8 @@ Sleep saves the battery. Sleeping disconnects the Cato, and it starts up again w
 - **Sleep until moved**: the Cato wakes when it is moved. **Threshold** is how hard a movement wakes it, in mg (thousandths of the pull of gravity): smaller numbers wake it more easily. The usual is 125.
 - **Sleep until reset button**: the Cato sleeps until you press its reset button. This uses the least power.
 
+**Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
+
 ## HID tab
 
 HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone or TV. Each paired device has its own settings, so one computer can use the Cato as a mouse while another only gets its motion.
@@ -146,7 +148,7 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 
 **Buttons.** Beside or below the settings is a mouse with a button for each mouse action. Each button's icon is a small mouse with the button it uses filled in (left, right, or the wheel in the middle) and a mark for the action: one dot a click, two dots a double-click, an arrow down a hold, arrows up and down the wheel. Point at one to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand**: set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one. They act for the device chosen under **Device**, but not straight away, so that you can point at what you want first:
 
-1. To hold modifier keys through the action, for example Shift for a Shift-click, first press their keycaps above the mouse (Control, Shift, Alt or Option, and the Windows key or Command). Each keycap's left half is the left-hand key and its right half the right-hand one: point at a half to see which. The half you choose lights up and stays down until you press a mouse button; it is for that one action only.
+1. To hold modifier keys through the action, for example Shift for a Shift-click, first press their keycaps above the mouse (Control, Shift, Alt or Option, and the Windows key or Command). Each keycap's left half is the left-hand key and its right half the right-hand one: point at a half to see which. The half you choose lights up; press it again to turn it off. It stays lit while the action waits (you can still change it then), and turns off when the action is done. A locked button holds them each time, until you unlock it.
 2. Press a button. It lights up, and the text under the mouse says what to do.
 3. Within the **Guard** time, move the pointer to where the action should happen.
 4. Keep still. Once the pointer has been still for the **Idle** time, the action happens there, with the modifier keys held down from just before it until it is done, and then let go.
@@ -182,17 +184,17 @@ The Cato listens for taps only while a device with Taps on is connected, or whil
 
 Try the gestures the Cato can recognise, to find out which work well for you. Nothing happens on a gesture yet. While this tab shows, the Cato looks for them; when it sees one, that gesture's box lights up for a moment, with how many times it has been seen and the details of the last one, and the list underneath, newest first, says what was seen. **Clear** starts the counts and the list afresh.
 
-- **The motion chip's own**: **Double tap** (two quick taps), **Free fall** (dropped a short way: onto something soft), **Tilt** (leaned about 35° and kept there), **Significant motion** (picked up and carried) and **Steps** (counted while you walk).
+- **Detected by the motion chip**: **Double tap** (two quick taps), **Free fall** (dropped a short way: onto something soft), **Tilt** (leaned about 35° and kept there), **Significant motion** (picked up and carried) and **Steps** (counted while you walk).
 - **From the Cato's movement**, made for wearing it on your head: **Nod** (down and up), **Shake** (side to side, past the middle), **Head tilt** (ear towards a shoulder and back), **Flick** (a quick turn and straight back: up, down, left or right), **Look and hold** (a turn, then stay still), **Double nod**, **Double flick**, **Circle** (draw one with your nose, either way round), and **Roll and hold** (ear towards a shoulder, staying there a second or more).
 - Up and down, left and right, go by the pointer's forward direction: set it in the Orientation panel first.
 - Pointing somewhere and stopping is the same movement as **Look and hold**, so that one also shows when you just point.
 
-**Sensitivity**, underneath, tunes how the gestures are recognised. If one is missed, make it easier (a lower speed, angle or size); if one shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once.
+**Tune…**, in each gesture's box, opens a large window with that gesture's settings, to make it easier or harder to set off. While it is open it says how many times the gesture has been seen and what the last one was, so you can try it as you go; **Done** (or Escape, or a click outside it) closes it. If a gesture is missed, make it easier (a lower speed, angle or size); if it shows when you did not mean it, make it harder. Each change is saved on the Cato and works at once.
 
-- **Turns** (nod, shake, flick, look and hold, circle): **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, **Flick speed**, **Pause that ends a gesture** (turns closer together than this make one gesture), **Hold still for** (look and hold), **Circle speed**.
-- **Roll** (head tilt, roll and hold): **Head tilt angle**, and **Roll and hold after** (a tilt kept longer is roll and hold).
-- **The motion chip's own**: **Second tap within** (double tap; how hard a tap must be is on the Tapper tab), **Free fall below** and **Free fall for**.
-- **Defaults** puts them all back.
+- Nod, shake, flick, look and hold, double nod and double flick share **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, and, all but look and hold, **Pause that ends it** (turns closer together than this make one gesture). Each box says which others a value also changes. Flicks have **Flick speed**, look and hold **Hold still for**, and circle **Circle speed**.
+- Head tilt and roll and hold share **Tilt angle** and **Roll and hold after** (a tilt kept longer is roll and hold).
+- Double tap has **Second tap within** (how hard a tap must be is on the Tapper tab); free fall has **Free fall below** and **Free fall for**. Tilt, significant motion and steps are set by the chip.
+- **Defaults**, above the boxes, puts every value back.
 
 Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. This tab shows with Full access.
 
@@ -233,6 +235,8 @@ Or, if the TV is already paired, choose it under **TV**.
 
 **Using it.** The buttons work like your TV remote's: power, Input, Settings, Back, Home, Menu, the arrows and OK, volume, mute, channels, and play, pause and the rest. A button is held down on the TV for as long as you hold it, so volume and scrolling repeat. Below the remote, **Consumer control** sends any media key by name or number, and **Key** sends any keyboard key, for anything the buttons miss.
 
+**Shortcuts** press a series of buttons for you, for example to open an app at a show. A TV gives a Bluetooth remote no way to open an app at a show directly, so a shortcut does what you would do by hand. Press **Add a shortcut…**, give it a name, and set its steps, in order. Each step is a **Remote button**, **Type text** (typed one key at a time), a **Key**, or a **Wait** of some seconds, so the TV can keep up. On Google TV and Android TV a new shortcut starts with the usual way to a show: Home, Search, the show's name (type it in), then Enter. Add OK presses after it to open the show and play it. On other TVs, add arrow presses from Home to reach the app. **Try it** runs the steps without saving; **Save** puts the shortcut under the remote as a button of its own. While a shortcut runs, its button says **Stop**. **Edit** changes or deletes one. Shortcuts are kept in this browser.
+
 TVs differ in which keys they act on, which is why the brand matters. Samsung, Sony, TCL, Hisense and LG TVs with Bluetooth are supported; TCL and Hisense TVs running Roku cannot take Bluetooth remotes. Some TVs hide their on-screen keyboard while a keyboard is paired.
 
 If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build with **Select different version** on the Upgrade tab.
@@ -241,7 +245,9 @@ If the tab says the Cato has no TV remote, its firmware was built without one: i
 
 Something not working, or an idea or a question? Tell the team here, in your own words. Claude, an AI assistant, helps turn it into a clear report, and you check everything before it is sent.
 
-You need to be signed in: under **Settings**, in **Account**, sign in with GitHub or Google.
+Looking for how to do something? At the top, **Open the user guide** opens this guide. It works without signing in, and with a role that makes the Help tab read only.
+
+To send a report you need to be signed in: under **Settings**, in **Account**, sign in with GitHub or Google.
 
 1. **Describe it.** Press **Record** and say what happened; your words are written into the box as you speak. Or type in the box. Or both: speech goes in where the cursor is. While recording, the box does not take typing. **Delete recording** throws the recording away.
 2. **Review with Claude.** Claude reads what you said, checks it against this user guide and against reports already sent, and writes a draft: a title, a summary, the steps, what you expected and what happened. If the guide already answers your question, or someone has already reported the same thing, Claude says so, with a link. Claude may ask a few questions: answer them and press **Update with my answers**. Change anything you like in the draft; Claude keeps your changes.
@@ -254,7 +260,7 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
 
-**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one.
+**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
 
 **Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware).
 
@@ -297,7 +303,7 @@ The buttons in the console's heading put it on the left, at the bottom or on the
 
 The menu button at the end of the top row opens:
 
-- **Settings**: light or dark appearance, the console's text size, **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, and the Roles tab), the role in use, putting the tabs and console back where they started, forgetting the USB drives chosen for upgrades, **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one), and your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it).
+- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); and last **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab).
 - **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
