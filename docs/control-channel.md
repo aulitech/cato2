@@ -134,6 +134,29 @@ before the session starts, only `hello` and the key setup travel, unencrypted.
 It is the HID channel's protocol with the polling gone: the Cato sends when it
 has something.
 
+**Sending order (Cato to MyCato).** One thread (`control_thread()`, priority 8)
+sends every frame, one at a time, sealing each just before it goes. Each time
+it takes the first of these that has something (`next_locked()`):
+
+1. a notice (the handshake, busy, shaken; also, in the clear, to a second MyCato)
+2. the status (battery, 6D position)
+3. audio, which must keep pace; its queue holds 6 frames, and a frame finding it full is dropped where it is made
+4. MCUmgr (upgrades, files)
+5. the shell
+6. the orientation, the newest only: a newer one replaces one still waiting
+7. what changed
+
+A long message (an MCUmgr packet, an audio frame) goes a frame at a time, and
+each frame is chosen afresh, so a notice or the status can go between two
+pieces of an upgrade.
+
+At most 4 frames are in flight (`tx_credits`, given back as each is sent), so
+the Admin Link holds at most half of the Cato's 8 shared send buffers, and
+reports to computers always find one free (see the README's [Bluetooth: what
+goes out first](../README.md#bluetooth-what-goes-out-first)). A frame is never
+dropped, since both sides count frames for the nonces: with no buffer free it
+is tried again every 5 ms, and a link with no room for 2 s is given up on.
+
 **What changed (channel 6, firmware 0.9.4).** When something MyCato shows
 changes on the Cato, from wherever (the USB console, another MyCato, a device
 pairing or connecting, a broken link appearing), the module calls

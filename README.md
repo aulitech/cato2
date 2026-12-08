@@ -1053,6 +1053,59 @@ sign-in; see [Reporting a problem](#reporting-a-problem-help-tab).
 `/dev/ttyACM*` on Linux, a COM port on Windows) in any serial terminal, such as
 the VS Code serial terminal or `screen`.
 
+### Bluetooth: what goes out first
+
+No one queue orders everything the Cato sends. Three layers decide.
+
+**The radio.** The Cato holds up to six connections: four devices
+(computers, phones, a TV) and two for MyCato's Admin Link. The controller
+gives each its own connection events, and a link's data goes out only in its
+own events; the radio's timing outranks everything else on the chip. Every
+link asks for an 11.25 ms interval, the 2 Mbit PHY, 251-byte radio packets, a
+498-byte ATT MTU, and several notifications per packet where the host takes
+them (`prj.conf`).
+
+**Eight send buffers, shared.** All six links draw on the same 8 buffers
+(`CONFIG_BT_BUF_ACL_TX_COUNT`, `CONFIG_BT_CONN_TX_MAX`). With all in use a
+send fails at once (`-ENOMEM`), and what happens next depends on the sender.
+
+**The threads** (lower is more urgent; the Bluetooth stack's own sending
+thread is cooperative and outranks them all):
+
+| Thread | Priority | Sends |
+|---|---|---|
+| `mic` (`mic.c`) | 5 | audio, queued for MyCato |
+| `tap` (`tap.c`) | 7 | clicks and keys |
+| `hid_sensor` (`hid.c`), 100 Hz | 8 | pointer movement, sensor reports, the orientation for MyCato |
+| `control` (`control.c`) | 8 | everything to MyCato |
+| system work queue | – | 6D position changes, battery, the holster button |
+
+**Reports to computers, phones and the TV** go straight into the stack as
+they are made, with no queue of the firmware's own. With no buffer free:
+
+- pointer movement is dropped, and the next sample sends fresh movement;
+- sensor reports are dropped, and the next sample follows;
+- a 6D position change is tried again every 20 ms until it goes, so none is lost;
+- a click or key is a press and, 15 ms later, a release;
+- the TV is sent one press at a time, under `tv.c`'s lock.
+
+**Everything to MyCato** goes through one thread, one encrypted frame at a
+time, in a fixed order, with at most 4 frames in flight, and none ever
+dropped: see [the Control channel's sending
+order](docs/control-channel.md#3-the-channel). The cap of 4 is what keeps
+MyCato, an upgrade above all, from crowding out a computer's mouse and
+keyboard: it can hold at most half the buffers.
+
+So reports to a computer come first: no queue, a thread at least as urgent as
+MyCato's, and buffers MyCato cannot take.
+
+Known limits:
+
+- Movement dropped for want of a buffer (during an upgrade, say) is lost, not
+  carried into the next report.
+- Devices are not ranked against each other: a host taking sensor reports
+  shares the buffers equally with the one being pointed at.
+
 ## Firmware upgrade
 
 MyCato's **Upgrade** tab says whether the Cato already has the most
