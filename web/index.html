@@ -684,6 +684,23 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 #tv-pad button.held { background: var(--accent); color: var(--accent-text, #fff); border-color: var(--accent); }
 .tv-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
 .tv-rocker { display: flex; flex-direction: column; gap: 4px; }
+/* Shortcuts (tvshortcuts.js): a big button each, its Edit beside it; the editor's steps. */
+.tv-shortcuts { display: flex; flex-direction: column; gap: 8px; }
+.tv-shortcuts .note { margin: 0; }
+.tv-shortcut-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.tv-shortcut-list:empty { display: none; }
+.tv-shortcut { display: flex; align-items: center; gap: 6px; }
+.tv-shortcut > button:first-child { min-height: 48px; padding: 8px 18px; font-size: 16px; }
+dialog.tune .tv-shortcut-name { margin: 0 0 12px; }
+dialog.tune .tv-shortcut-name label { display: block; font-size: 16px; font-weight: 600; }
+dialog.tune .tv-shortcut-name input { width: 100%; box-sizing: border-box; height: 44px; margin-top: 6px; font-size: 18px; }
+.tv-steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 1.6em; }
+.tv-step { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tv-step select, .tv-step input { height: 40px; font-size: 16px; }
+.tv-step input[type="number"] { width: 5em; }
+.tv-step .grow { min-width: 10em; }
+.tv-step-wait { display: inline-flex; align-items: center; gap: 4px; }
+dialog.tune .tv-step-add { justify-content: flex-start; }
 .tv-dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 44px); gap: 4px; }
 .tv-dpad button { min-width: 0 !important; }
 .tv-up { grid-column: 2; grid-row: 1; }
@@ -1936,6 +1953,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button data-tv="guide">Guide</button>
 					</div>
 				</div>
+				<div class="tv-shortcuts" role="group" aria-labelledby="tv-shortcuts-title">
+					<h3 id="tv-shortcuts-title" class="card-subhead">Shortcuts</h3>
+					<p class="note">A shortcut presses a series of buttons for you: to open an app at a show, for example.</p>
+					<div id="tv-shortcut-list" class="tv-shortcut-list"></div>
+					<div class="row"><button id="tv-shortcut-add" type="button">Add a shortcut…</button></div>
+				</div>
 				<div class="row">
 					<label for="tv-usage">Consumer control</label>
 					<input id="tv-usage" class="grow mono" type="text" list="tv-usages"
@@ -2226,6 +2249,25 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<p id="gesture-tune-note" class="message tune-note" role="status"></p>
 	<div class="row">
 		<button id="gesture-tune-done" class="primary">Done</button>
+	</div>
+</dialog>
+
+<dialog id="tv-shortcut-dialog" class="tune" aria-labelledby="tv-shortcut-title" aria-describedby="tv-shortcut-how">
+	<h2 id="tv-shortcut-title"></h2>
+	<p id="tv-shortcut-how" class="tune-how"></p>
+	<div class="tv-shortcut-name">
+		<label for="tv-shortcut-name">Name</label>
+		<input id="tv-shortcut-name" type="text" maxlength="40" placeholder="Bluey on Disney+" spellcheck="false">
+	</div>
+	<ol id="tv-shortcut-steps" class="tv-steps"></ol>
+	<div class="row tv-step-add"><button id="tv-shortcut-add-step" type="button">Add a step</button></div>
+	<p id="tv-shortcut-note" class="message tune-note error" role="status"></p>
+	<div class="row">
+		<button id="tv-shortcut-delete" class="danger" type="button">Delete</button>
+		<span class="grow"></span>
+		<button id="tv-shortcut-try" type="button">Try it</button>
+		<button id="tv-shortcut-cancel" type="button">Cancel</button>
+		<button id="tv-shortcut-save" class="primary" type="button">Save</button>
 	</div>
 </dialog>
 

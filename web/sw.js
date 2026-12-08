@@ -26,6 +26,7 @@ const FILES = [
 	"menu.js",
 	"mic.js",
 	"tv.js",
+	"tvshortcuts.js",
 	"gestures.js",
 	"history.js",
 	"report.js",
