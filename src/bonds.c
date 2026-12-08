@@ -46,6 +46,15 @@ struct bond_name {
 
 static struct bond_name bond_names[CONFIG_BT_MAX_PAIRED];
 
+/*
+ * The name each connected device gives itself, read when it connects, paired
+ * or not: for "link buffers" and "link info" (bonds_link_name()).
+ */
+static char link_names[CONFIG_BT_MAX_CONN][BOND_NAME_MAX + 1];
+
+/* Names are written in the Bluetooth thread and the shell's, and read in the shell's. */
+static struct k_spinlock names_lock;
+
 static struct bond_name *bond_name_find(const bt_addr_le_t *addr)
 {
 	ARRAY_FOR_EACH_PTR(bond_names, entry) {
@@ -96,8 +105,11 @@ static int bond_name_set(const bt_addr_le_t *addr, const char *name)
 		bt_addr_le_copy(&entry->addr, addr);
 	}
 
+	k_spinlock_key_t key = k_spin_lock(&names_lock);
+
 	strncpy(entry->name, name, sizeof(entry->name) - 1);
 	entry->name[sizeof(entry->name) - 1] = '\0';
+	k_spin_unlock(&names_lock, key);
 
 	return bond_name_store(entry);
 }
@@ -180,6 +192,11 @@ static uint8_t peer_name_read(struct bt_conn *conn, uint8_t err,
 	}
 	name[len] = '\0';
 
+	k_spinlock_key_t key = k_spin_lock(&names_lock);
+
+	strcpy(link_names[bt_conn_index(conn)], name);
+	k_spin_unlock(&names_lock, key);
+
 	/* Only a default: a name already given stays. */
 	if (len > 0 && is_bonded(addr) && bond_name_find(addr) == NULL) {
 		if (bond_name_set(addr, name) == 0) {
@@ -190,14 +207,20 @@ static uint8_t peer_name_read(struct bt_conn *conn, uint8_t err,
 	return BT_GATT_ITER_STOP;
 }
 
-/* Asks a bonded device that has no name yet what it calls itself. */
+/*
+ * Asks a device what it calls itself. A bonded one without a name takes it as
+ * its name; any other keeps it for as long as it is connected. Asked when a
+ * device connects, and again when a bond's link is encrypted, in case a
+ * device answers only then.
+ */
 static void peer_name_request(struct bt_conn *conn)
 {
 	uint8_t index = bt_conn_index(conn);
 	struct bt_gatt_read_params *params = &name_reads[index];
 	const bt_addr_le_t *addr = bt_conn_get_dst(conn);
 
-	if (name_read_busy[index] || !is_bonded(addr) || bond_name_find(addr) != NULL) {
+	if (name_read_busy[index] ||
+	    (link_names[index][0] != '\0' && (!is_bonded(addr) || bond_name_find(addr) != NULL))) {
 		return;
 	}
 
@@ -226,12 +249,46 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	}
 }
 
+static void forget_link_name(struct bt_conn *conn)
+{
+	k_spinlock_key_t key = k_spin_lock(&names_lock);
+
+	link_names[bt_conn_index(conn)][0] = '\0';
+	k_spin_unlock(&names_lock, key);
+}
+
+static void connected(struct bt_conn *conn, uint8_t err)
+{
+	if (err) {
+		return;
+	}
+	forget_link_name(conn);
+	peer_name_request(conn);
+}
+
 static void disconnected(struct bt_conn *conn, uint8_t reason)
 {
 	name_read_busy[bt_conn_index(conn)] = false;
+	forget_link_name(conn);
+}
+
+/*
+ * A connected device's name, into buf: the one given it with "bonds name",
+ * else what it calls itself; empty if neither is known (yet).
+ */
+void bonds_link_name(struct bt_conn *conn, char *buf, size_t size)
+{
+	k_spinlock_key_t key = k_spin_lock(&names_lock);
+	const struct bond_name *entry = bond_name_find(bt_conn_get_dst(conn));
+	const char *name = entry != NULL ? entry->name : link_names[bt_conn_index(conn)];
+
+	strncpy(buf, name, size - 1);
+	buf[size - 1] = '\0';
+	k_spin_unlock(&names_lock, key);
 }
 
 BT_CONN_CB_DEFINE(bond_conn_callbacks) = {
+	.connected = connected,
 	.disconnected = disconnected,
 	.security_changed = security_changed,
 };
