@@ -1,0 +1,462 @@
+// SPDX-License-Identifier: MIT
+//
+// The TV tab's shortcuts: a button that presses a series of the remote's
+// buttons for you, such as opening an app at a show. TVs give a Bluetooth
+// remote or keyboard no way to open an app at a show directly, so a shortcut
+// does what you would: Home, Search, the show's name typed in, Enter, with
+// waits between for the TV to keep up. Each step is a remote button (as the
+// brand chosen sends it), text typed a key at a time, one key, or a wait.
+//
+// Shortcuts are kept in this browser. Only one runs at a time, and its
+// button stops it.
+
+const $ = (id) => document.getElementById(id);
+
+const STORE_KEY = "cato-tv-shortcuts";
+const NAME_MAX = 40;
+const STEPS_MAX = 40;
+const TEXT_MAX = 60;
+const WAIT_MIN_S = 0.1;
+const WAIT_MAX_S = 30;
+const WAIT_SLICE_MS = 100;
+
+const KINDS = [
+	["button", "Remote button"],
+	["text", "Type text"],
+	["key", "Key"],
+	["wait", "Wait"],
+];
+
+// What "Type text" can type: each character is one "tv tap key" (src/hid.c,
+// a US layout). Quotes and backslashes would confuse the console's parsing.
+const TYPABLE = /^[A-Za-z0-9 .,:;!?&()+\-/=@#$%*_]*$/;
+
+/** The key "tv tap key" takes for a character. */
+const keyFor = (ch) => (ch === " " ? "space" : ch);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function readStore() {
+	try {
+		const list = JSON.parse(localStorage.getItem(STORE_KEY));
+
+		return Array.isArray(list) ? list.filter((s) => s && typeof s.name === "string" && Array.isArray(s.steps)) : [];
+	} catch {
+		return [];
+	}
+}
+
+function writeStore(list) {
+	try {
+		localStorage.setItem(STORE_KEY, JSON.stringify(list));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** What is wrong with a step, or "". */
+function stepProblem(step) {
+	switch (step.kind) {
+	case "button":
+		return step.button ? "" : "Choose a remote button.";
+	case "text":
+		if (!step.text) {
+			return "Type the text to send, such as the show's name.";
+		}
+		if (step.text.length > TEXT_MAX) {
+			return `Text of at most ${TEXT_MAX} characters.`;
+		}
+		return TYPABLE.test(step.text) ? ""
+			: "Letters, digits, spaces and . , : ; ! ? & ( ) + - / = @ # $ % * _ only.";
+	case "key":
+		return step.key && !/[\s"'\\]/.test(step.key) ? "" : "One key, such as enter, esc, f5 or ctrl+c.";
+	case "wait":
+		return step.seconds >= WAIT_MIN_S && step.seconds <= WAIT_MAX_S ? ""
+			: `A wait of ${WAIT_MIN_S} to ${WAIT_MAX_S} seconds.`;
+	default:
+		return "Unknown step.";
+	}
+}
+
+/**
+ * @param run      (command, { quiet }) => Promise<boolean>: tv.js's, which shows errors
+ * @param brand    () => the brand chosen ({ keys })
+ * @param buttons  () => [[id, label]] of the remote's buttons
+ * @param ready    () => whether the TV can be sent to now
+ * @param message  (text, isError) => void
+ */
+export function initTvShortcuts({ run, brand, buttons, ready, message }) {
+	const ui = {
+		list: $("tv-shortcut-list"),
+		add: $("tv-shortcut-add"),
+		dialog: $("tv-shortcut-dialog"),
+		title: $("tv-shortcut-title"),
+		name: $("tv-shortcut-name"),
+		how: $("tv-shortcut-how"),
+		steps: $("tv-shortcut-steps"),
+		addStep: $("tv-shortcut-add-step"),
+		note: $("tv-shortcut-note"),
+		remove: $("tv-shortcut-delete"),
+		try: $("tv-shortcut-try"),
+		cancel: $("tv-shortcut-cancel"),
+		save: $("tv-shortcut-save"),
+	};
+	let shortcuts = readStore();
+	let running = null; // { id, stopped }: the shortcut running now
+	let editing = null; // { id (null: new), steps: [...] }: the editor's draft
+
+	const buttonLabel = (id) => (buttons().find(([b]) => b === id) || [id, id])[1];
+
+	// ------------------------------------------------------------ running ---
+
+	async function waitFor(seconds, job) {
+		const until = performance.now() + seconds * 1000;
+
+		while (!job.stopped && performance.now() < until) {
+			await sleep(Math.min(WAIT_SLICE_MS, until - performance.now()));
+		}
+	}
+
+	/** One step; false if it failed (tv.js has said why) or cannot be done. */
+	async function doStep(step, job) {
+		switch (step.kind) {
+		case "button": {
+			const target = brand().keys[step.button];
+
+			if (!target) {
+				message(`This brand of TV has no ${buttonLabel(step.button)} button.`, true);
+				return false;
+			}
+			return run(`tv tap ${target}`, { quiet: true });
+		}
+		case "text":
+			for (const ch of step.text) {
+				if (job.stopped) {
+					return true;
+				}
+				if (!await run(`tv tap key ${keyFor(ch)}`, { quiet: true })) {
+					return false;
+				}
+			}
+			return true;
+		case "key":
+			return run(`tv tap key ${step.key}`, { quiet: true });
+		case "wait":
+			await waitFor(step.seconds, job);
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	/** Runs a shortcut's steps (a draft's, for Try it); its button stops it meanwhile. */
+	async function play(shortcut) {
+		if (running) {
+			return;
+		}
+		const job = { id: shortcut.id, stopped: false };
+		const total = shortcut.steps.length;
+		let done = 0;
+
+		running = job;
+		render();
+		try {
+			for (const step of shortcut.steps) {
+				if (job.stopped) {
+					break;
+				}
+				message(`${shortcut.name || "Shortcut"}: step ${done + 1} of ${total}…`);
+				if (!await doStep(step, job)) {
+					return;
+				}
+				if (job.stopped) {
+					break; // stopped during it: not done
+				}
+				done++;
+			}
+			message(job.stopped ? `${shortcut.name || "Shortcut"}: stopped after ${done} of ${total} steps.`
+				: `${shortcut.name || "Shortcut"}: done.`);
+		} finally {
+			if (running === job) {
+				running = null;
+			}
+			render();
+		}
+	}
+
+	function stop() {
+		if (running) {
+			running.stopped = true;
+		}
+	}
+
+	// ------------------------------------------------------------ the list ---
+
+	function render() {
+		const can = ready();
+
+		ui.list.replaceChildren(...shortcuts.map((shortcut) => {
+			const group = document.createElement("div");
+			const go = document.createElement("button");
+			const edit = document.createElement("button");
+			const mine = running?.id === shortcut.id;
+
+			group.className = "tv-shortcut";
+			go.type = "button";
+			go.className = mine ? "danger" : "primary";
+			go.textContent = mine ? `Stop ${shortcut.name}` : shortcut.name;
+			go.disabled = mine ? false : !can || Boolean(running);
+			go.addEventListener("click", () => (mine ? stop() : play(shortcut)));
+			edit.type = "button";
+			edit.className = "small";
+			edit.textContent = "Edit";
+			edit.setAttribute("aria-label", `Edit ${shortcut.name}`);
+			edit.disabled = Boolean(running);
+			edit.addEventListener("click", () => openEditor(shortcut));
+			group.append(go, edit);
+			return group;
+		}));
+		ui.add.disabled = Boolean(running);
+		// The editor's Try it: Stop while it runs.
+		const trying = running?.id === "try";
+
+		ui.try.textContent = trying ? "Stop" : "Try it";
+		ui.try.disabled = !trying && (!can || Boolean(running));
+	}
+
+	// ------------------------------------------------------------- editor ---
+
+	function template() {
+		const keys = brand().keys;
+
+		if (keys.search) {
+			return [
+				{ kind: "button", button: "home" },
+				{ kind: "wait", seconds: 2 },
+				{ kind: "button", button: "search" },
+				{ kind: "wait", seconds: 2 },
+				{ kind: "text", text: "" },
+				{ kind: "wait", seconds: 1 },
+				{ kind: "key", key: "enter" },
+			];
+		}
+		return [
+			{ kind: "button", button: "home" },
+			{ kind: "wait", seconds: 2 },
+		];
+	}
+
+	function control(step, index) {
+		switch (step.kind) {
+		case "button": {
+			const select = document.createElement("select");
+			const list = buttons().filter(([id]) => brand().keys[id]);
+
+			if (step.button && !list.some(([id]) => id === step.button)) {
+				list.push([step.button, `${buttonLabel(step.button)} (not on this brand)`]);
+			}
+			for (const [id, label] of list) {
+				select.add(new Option(label, id));
+			}
+			select.value = step.button || list[0]?.[0] || "";
+			step.button = select.value;
+			select.setAttribute("aria-label", `Step ${index + 1}: which button`);
+			select.addEventListener("change", () => {
+				step.button = select.value;
+			});
+			return select;
+		}
+		case "text": {
+			const input = Object.assign(document.createElement("input"), {
+				type: "text", value: step.text || "", maxLength: TEXT_MAX, placeholder: "The show's name",
+				spellcheck: false, autocapitalize: "off",
+			});
+
+			input.className = "grow";
+			input.setAttribute("aria-label", `Step ${index + 1}: text to type`);
+			input.addEventListener("input", () => {
+				step.text = input.value;
+			});
+			return input;
+		}
+		case "key": {
+			const input = Object.assign(document.createElement("input"), {
+				type: "text", value: step.key || "", placeholder: "enter, esc, f5, ctrl+c",
+				spellcheck: false, autocapitalize: "off",
+			});
+
+			input.className = "mono";
+			input.setAttribute("aria-label", `Step ${index + 1}: key`);
+			input.addEventListener("input", () => {
+				step.key = input.value.trim();
+			});
+			return input;
+		}
+		case "wait": {
+			const wrap = document.createElement("span");
+			const input = Object.assign(document.createElement("input"), {
+				type: "number", min: WAIT_MIN_S, max: WAIT_MAX_S, step: 0.5, value: step.seconds ?? 2,
+			});
+			const unit = Object.assign(document.createElement("span"), { className: "note", textContent: "s" });
+
+			input.setAttribute("aria-label", `Step ${index + 1}: seconds to wait`);
+			input.addEventListener("input", () => {
+				step.seconds = Number(input.value);
+			});
+			wrap.className = "tv-step-wait";
+			wrap.append(input, unit);
+			return wrap;
+		}
+		default:
+			return document.createElement("span");
+		}
+	}
+
+	function renderSteps() {
+		const steps = editing.steps;
+
+		ui.steps.replaceChildren(...steps.map((step, index) => {
+			const item = document.createElement("li");
+			const kind = document.createElement("select");
+			const tool = (text, label, disabled, act) => {
+				const button = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+
+				button.className = "small";
+				button.setAttribute("aria-label", `${label} step ${index + 1}`);
+				button.disabled = disabled;
+				button.addEventListener("click", () => {
+					act();
+					renderSteps();
+				});
+				return button;
+			};
+
+			item.className = "tv-step";
+			for (const [value, label] of KINDS) {
+				kind.add(new Option(label, value));
+			}
+			kind.value = step.kind;
+			kind.setAttribute("aria-label", `Step ${index + 1}: what it does`);
+			kind.addEventListener("change", () => {
+				steps[index] = { kind: kind.value, ...(kind.value === "wait" ? { seconds: 2 } : {}) };
+				renderSteps();
+			});
+			item.append(kind, control(step, index),
+				tool("↑", "Move up", index === 0, () => steps.splice(index - 1, 0, ...steps.splice(index, 1))),
+				tool("↓", "Move down", index === steps.length - 1,
+				     () => steps.splice(index + 1, 0, ...steps.splice(index, 1))),
+				tool("✕", "Remove", false, () => steps.splice(index, 1)));
+			return item;
+		}));
+		ui.addStep.disabled = steps.length >= STEPS_MAX;
+	}
+
+	function openEditor(shortcut = null) {
+		editing = {
+			id: shortcut?.id ?? null,
+			steps: shortcut ? structuredClone(shortcut.steps) : template(),
+		};
+		ui.title.textContent = shortcut ? `Edit ${shortcut.name}` : "New shortcut";
+		ui.name.value = shortcut?.name || "";
+		ui.how.textContent = brand().keys.search
+			? "The steps run in order. For a show: Home, then Search, then the show's name typed in, then " +
+			  "Enter. Add OK presses after it to open the show and start it. Lengthen a wait if the TV " +
+			  "is slow to keep up. Try it to check, then Save."
+			: "The steps run in order. From Home, add arrow presses to reach the app, then OK, and " +
+			  "more for the show. Lengthen a wait if the TV is slow to keep up. Try it to check, then Save.";
+		ui.note.textContent = "";
+		ui.remove.hidden = !shortcut;
+		renderSteps();
+		render();
+		ui.dialog.showModal();
+		ui.name.focus();
+	}
+
+	/** The draft, checked; null (and the note says why) if it will not do. */
+	function draft({ named = true } = {}) {
+		const name = ui.name.value.trim();
+
+		if (named && !name) {
+			ui.note.textContent = "Give the shortcut a name, such as the show's.";
+			return null;
+		}
+		if (!editing.steps.length) {
+			ui.note.textContent = "Add a step.";
+			return null;
+		}
+		for (const [index, step] of editing.steps.entries()) {
+			const problem = stepProblem(step);
+
+			if (problem) {
+				ui.note.textContent = `Step ${index + 1}: ${problem}`;
+				return null;
+			}
+		}
+		ui.note.textContent = "";
+		return { name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps) };
+	}
+
+	ui.add.addEventListener("click", () => openEditor());
+	ui.addStep.addEventListener("click", () => {
+		editing.steps.push({ kind: "button", button: "ok" });
+		renderSteps();
+	});
+	ui.try.addEventListener("click", () => {
+		if (running?.id === "try") {
+			stop();
+			return;
+		}
+		const tried = draft({ named: false });
+
+		if (tried) {
+			play({ id: "try", ...tried });
+		}
+	});
+	ui.save.addEventListener("click", () => {
+		const saved = draft();
+
+		if (!saved) {
+			return;
+		}
+		if (editing.id) {
+			shortcuts = shortcuts.map((s) => (s.id === editing.id ? { id: s.id, ...saved } : s));
+		} else {
+			shortcuts.push({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...saved });
+		}
+		if (!writeStore(shortcuts)) {
+			ui.note.textContent = "This browser would not keep it: it is here until the page closes.";
+		}
+		ui.dialog.close();
+		render();
+	});
+	ui.remove.addEventListener("click", () => {
+		shortcuts = shortcuts.filter((s) => s.id !== editing.id);
+		writeStore(shortcuts);
+		ui.dialog.close();
+		render();
+	});
+	ui.cancel.addEventListener("click", () => ui.dialog.close());
+	ui.dialog.addEventListener("close", () => {
+		if (running?.id === "try") {
+			stop();
+		}
+		editing = null;
+	});
+	// Another tab of this browser changed them.
+	window.addEventListener("storage", (event) => {
+		if (event.key === STORE_KEY || event.key === null) {
+			shortcuts = readStore();
+			render();
+		}
+	});
+
+	render();
+
+	return {
+		/** The TV became sendable or not: the buttons follow. */
+		update: render,
+		/** The link went: a shortcut running stops. */
+		stop,
+	};
+}

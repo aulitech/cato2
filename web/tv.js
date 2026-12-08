@@ -15,6 +15,7 @@
 
 import { parseBonds, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
+import { initTvShortcuts } from "./tvshortcuts.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -185,6 +186,12 @@ export function initTv({ shell, onTv }) {
 
 	const brand = () => BRANDS[ui.brand.value] || BRANDS.android;
 	const visible = () => Boolean(ui.card.offsetParent);
+	const sendable = () => available && supported && Boolean(status?.tv?.connected);
+	// The remote's buttons, by their names here (for a shortcut's steps).
+	const padButtons = () => [...ui.pad.querySelectorAll("button[data-tv]")]
+		.map((button) => [button.dataset.tv, button.getAttribute("aria-label") || button.textContent.trim()]);
+	// Declared below; update() runs first while it is still being set up.
+	let shortcuts = null;
 
 	function update() {
 		const ready = available && supported;
@@ -204,6 +211,7 @@ export function initTv({ shell, onTv }) {
 			el.disabled = !ready || !connected;
 		}
 		ui.pairHelp.textContent = brand().pair;
+		shortcuts?.update();
 
 		if (!available) {
 			ui.state.textContent = "";
@@ -466,6 +474,7 @@ export function initTv({ shell, onTv }) {
 		}
 	});
 
+	shortcuts = initTvShortcuts({ run, brand, buttons: padButtons, ready: sendable, message });
 	update();
 
 	return {
@@ -491,6 +500,7 @@ export function initTv({ shell, onTv }) {
 
 			available = connected && !busy;
 			if (!available) {
+				shortcuts.stop();
 				endHeld();
 				clearTimeout(pollTimer);
 				pollTimer = null;

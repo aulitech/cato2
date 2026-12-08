@@ -5,4 +5,4 @@
 // separate from the firmware's (VERSION at the top of the repository). A plain
 // script, so that the page and the service worker can both load it.
 
-self.MYCATO_VERSION = "0.16.8";
+self.MYCATO_VERSION = "0.16.9";
