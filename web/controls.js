@@ -204,7 +204,8 @@ const tapDirection = (dir) => `${dir[0] === "-" ? "−" : "+"}${dir.slice(1).toU
 const TAP_WATCH_S = 60;
 const TAP_WATCH_RENEW_MS = 45000;
 
-export function initControls({ shell, onName, onForward, onFactoryReset, onLive, controlKeyId = () => null }) {
+export function initControls({ shell, onName, onForward, onFactoryReset, onLive, onSnooze = () => {},
+	controlKeyId = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'])");
 	let connected = false;
 	let liveTimer = null;
@@ -756,24 +757,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	});
 
-	// -------------------------------------------------------------- sleep ---
-
-	$("sleep-motion").addEventListener("click", async () => {
-		const mg = $("sleep-threshold").value || 125;
-
-		if (await ask(`Put the Cato to sleep?\n\nIt wakes when it is moved (more than ${mg} mg) ` +
-			      "or reset.", { action: "Sleep" })) {
-			act("sleep", () => shell.fire(`sleep motion ${mg}`));
-		}
-	});
-
-	$("sleep-off").addEventListener("click", async () => {
-		if (await ask("Put the Cato into deep sleep?\n\nOnly its reset button wakes it.",
-			      { action: "Sleep" })) {
-			act("sleep", () => shell.fire("sleep off"));
-		}
-	});
-
 	// ---------------------------------------------------------------- hid ---
 
 	fill($("hid-rate"), HID_RATE_OPTIONS);
@@ -919,6 +902,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 						     knownBonds[0] || { index: 1 }).index}`);
 			return parseHid(await shell.run("hid"));
 		}
+	}
+
+	/** Whether the Cato snoozes, for the Sleep button: undefined on firmware without Snooze. */
+	async function loadSnooze() {
+		onSnooze(parseHid(await shell.run("hid", { quiet: true })).snooze);
 	}
 
 	async function loadHid() {
@@ -1969,7 +1957,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
 		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },
 		{ topics: CHANGED.TAP, cards: ["pointer"], load: loadPanel },
+		// Snooze shows at the top (the Sleep button): read wherever the tab is.
+		{ topics: CHANGED.HID, cards: [], load: loadSnooze, always: true },
 	].map((reader) => ({ ...reader, stale: false, running: null, again: false }));
+	const snoozeReader = readers.at(-1);
 
 	const inView = (reader) => !document.hidden && (reader.always ||
 		reader.cards.some((card) => Boolean([...cards].find((el) => el.dataset.card === card)?.offsetParent)));
@@ -2031,6 +2022,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		setConnected(value) {
 			connected = value;
 			setEnabled(value);
+			// Snooze, for the Sleep button, read once connected.
+			snoozeReader.stale = value;
 			syncLive();
 			// Changes held back while busy (an upgrade), now read.
 			rereadAll();

@@ -160,6 +160,11 @@ int imu_power_down(void);
  * (rounded to what the chip supports) is written back.
  */
 int imu_arm_wake(uint32_t *threshold_mg);
+/*
+ * Sets the IMU to raise INT1 on significant motion (its own detector: the
+ * Cato carried several steps), at 26 Hz and low power, for "sleep nap".
+ */
+int imu_arm_significant_motion(void);
 
 /* bonds.c: register the pairing policy. Call before Bluetooth is enabled. */
 int bonds_init(void);
@@ -267,6 +272,13 @@ int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
  * control_shaken() once, from the sensor thread, and the watch ends.
  */
 void hid_shake_watch(bool on);
+/*
+ * hid.c: snooze on or off. While on, the Cato sends no pointer movement,
+ * sensor reports or Tapper presses; turning it faster than wake_dps (deg/s,
+ * 0 for the default) ends it. MyCato's commands still go.
+ */
+void hid_snooze(bool on, uint32_t wake_dps);
+bool hid_snoozing(void);
 int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage);
 /* Whether the peer has subscribed to the consumer report. */
 bool hid_consumer_listening(struct bt_conn *conn);

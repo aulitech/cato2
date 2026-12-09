@@ -896,8 +896,8 @@ them) hide their on-screen keyboard.
 
 ### Sleep
 
-`sleep` powers the Cato down to its lowest-power state. Bluetooth and USB
-stop, and waking restarts the firmware.
+`sleep` powers the Cato down to its lowest-power state, or snoozes it.
+Powered down, Bluetooth and USB stop, and waking restarts the firmware.
 
 - `sleep off` – sleep until the reset button is pressed. The IMU is powered
   down as well.
@@ -906,6 +906,26 @@ stop, and waking restarts the firmware.
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
 - `sleep button` – sleep until button 1 is pressed, or reset.
+- `sleep nap` (firmware 0.15.2) – sleep until the IMU's significant motion
+  (its own detector: the Cato carried several steps), or reset. The
+  accelerometer stays on at 26 Hz in low-power mode with the pedometer and
+  significant motion on, routed to INT1, and nothing else. Head movement
+  alone does not wake it.
+- `sleep snooze [deg/s | off]` (firmware 0.15.2) – stay on and connected,
+  but send no pointer movement, sensor reports or Tapper presses (letting
+  go still goes, so nothing stays held) until the Cato is turned faster than
+  the wake rate, 10 deg/s unless given (2 to 100), for 3 samples in a row;
+  `off` ends it at once. The motion stream runs while snoozing, to see the
+  movement. MyCato's own commands (`hid mouse`, `tv`) still go. `hid` says
+  `snooze on` or `snooze off`, and the change is announced like any other
+  HID change (`src/hid.c`).
+
+**In MyCato** the sleep button (the moon) in the top row has these as
+**Snooze** (`sleep snooze`; **Wake** while snoozing, and the moon lit),
+**Nap** (`sleep nap`) and **Sleep** (`sleep off`). Its choices open while
+the pointer rests on it, or when it is pressed; Nap and Sleep ask first. It
+shows to roles with write access to the General tab (`web/sleepmenu.js`).
+It replaced the Sleep tab (web app 0.18.2).
 
 After a wake-up by motion or button 1 the log shows `Woken from
 sleep by motion or button 1`.
@@ -987,7 +1007,7 @@ the Cato is back. After a reload it also reconnects to the Cato it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press the Bluetooth button.
 
-The page is laid out as tabs (General, Blink, IMU, Connections, Sleep, HID,
+The page is laid out as tabs (General, Blink, IMU, Connections, HID,
 Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
 mode on). One shows at a time, and dragging a tab sideways changes the order.
 The tabs stay in one row, which scrolls sideways when the window is too
@@ -1163,8 +1183,8 @@ the count at most every 10 s while they go on; a warning when an Admin Link
 frame has waited 2 s for a buffer, and when one is given up on. A Help tab
 report includes `link buffers`.
 
-**In MyCato** (Developer mode): the button with three bars, next to the
-Orientation button, opens the **Link buffers** panel. It reads
+**In MyCato** (Developer mode): the button with three bars, before the
+Bluetooth button in the top row, opens the **Link buffers** panel. It reads
 `link buffers clear <seconds>` every 10 s (set in the panel, 10 to 60 s),
 timed from when the last reading was sent, not from its reply, so a slow
 link doesn't let the link reports switch off between readings. It shows each

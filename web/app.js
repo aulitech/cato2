@@ -11,6 +11,7 @@ import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
 import { initBuffers } from "./buffers.js";
+import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
 import { initFace } from "./face.js";
 import { parseControlKeys, ShellError, ShellRunner } from "./shell.js";
@@ -344,14 +345,16 @@ const shell = new ShellRunner({
 
 const battery = initBattery();
 const face = initFace();
-// Developer mode: the Link buffers panel, next to the Orientation button.
+// Developer mode: the Link buffers panel, the button before Bluetooth in the top row.
 const buffers = initBuffers({ shell });
+const sleepMenu = initSleepMenu({ shell });
 const orientation = initOrientation({
 	setForward: (axis) => controls.setForward(axis),
 });
 const controls = initControls({
 	shell,
 	onForward: (axis) => orientation.showForward(axis),
+	onSnooze: (snoozing) => sleepMenu.setSnoozing(snoozing),
 	onFactoryReset: forgetDevice,
 	// The IMU card's live readings use the console's line to the board.
 	onLive: (live) => {
@@ -1988,6 +1991,7 @@ function updateControls() {
 	tv.setAvailable(connected, state.busy);
 	gestures.setAvailable(connected, state.busy);
 	buffers.setConnected(connected);
+	sleepMenu.setConnected(connected && !state.busy);
 }
 
 // A Connect pressed and not yet done, the browser's list among it: one at a
