@@ -43,6 +43,7 @@ export function parseReading(lines) {
 	const find = (pattern) => lines.map((line) => pattern.exec(line)).find(Boolean);
 	const span = find(/^In the last (\d+) s:/);
 	const none = find(/^no send buffer: (.*)$/);
+	const sentLine = find(/^HID reports sent: (.*)$/);
 	const cc = find(/^Admin Link: (\d+) frames, (\d+) found no buffer, (\d+) waited for a slot, (\d+) dropped/);
 	const flight = find(/^Admin Link: at most (\d+) in flight of (\d+), waited (\d+) ms in all, at most (\d+) ms/);
 	const pool = (name) => find(new RegExp(`^${name} send buffers: (-?\\d+) free of (\\d+) now, at most (\\d+) in use`));
@@ -52,8 +53,11 @@ export function parseReading(lines) {
 	if (!none || !cc || !att) {
 		return null;
 	}
-	const senders = none[1].split(",").map((part) => /^\s*(\S+) (\d+)$/.exec(part)).filter(Boolean)
+	const counts = (text) => text.split(",").map((part) => /^\s*(\S+) (\d+)$/.exec(part)).filter(Boolean)
 		.map(([, name, count]) => [name, Number(count)]);
+	const senders = counts(none[1]);
+	// Firmware 0.14.2 and later: how many of each went, null before.
+	const sent = sentLine ? Object.fromEntries(counts(sentLine[1])) : null;
 	const links = lines.map((line) => /^link (\d+): rssi (\S+) dBm, (\d+) events, rx (\d+) ok (\d+) bad \(([\d.]+)%\), (\d+) nak, (\d+) timeouts( \(Admin Link\))?(?: "([^"]*)")?/.exec(line))
 		.filter(Boolean).map((m) => ({
 			n: Number(m[1]), rssi: m[2], events: Number(m[3]), ok: Number(m[4]), bad: Number(m[5]),
@@ -64,7 +68,9 @@ export function parseReading(lines) {
 	const reading = {
 		seconds: span ? Number(span[1]) : null,
 		senders,
+		sent,
 		missed: senders.reduce((sum, [, count]) => sum + count, 0),
+		sentTotal: sent ? Object.values(sent).reduce((sum, count) => sum + count, 0) : null,
 		cc: { frames, noBuffer: ccNoBuffer, slotWaits, dropped },
 		flight: flight ? { max: Number(flight[1]), of: Number(flight[2]), wait: Number(flight[3]), longest: Number(flight[4]) } : null,
 		att: { max: Number(att[3]), of: Number(att[2]) },
@@ -92,7 +98,9 @@ export function renderReading(r) {
 	const width = Math.max(0, ...r.links.map((l) => short(l.name).length));
 	const named = (l) => width ? `${short(l.name).padEnd(width)} ` : "";
 	const rows = [
-		["no buf", r.senders.map(([name, count]) => `${SHORT[name] || name} ${count}`).join(" · ")],
+		r.sent
+			? ["hid", r.senders.map(([name, count]) => `${SHORT[name] || name} ${r.sent[name] ?? 0}/${count}`).join(" · ")]
+			: ["no buf", r.senders.map(([name, count]) => `${SHORT[name] || name} ${count}`).join(" · ")],
 		["admin", `${r.cc.frames} fr · ${r.cc.slotWaits} slot · ${r.cc.noBuffer} buf · ${r.cc.dropped} drop` +
 			(r.flight ? ` · ≤${r.flight.max}/${r.flight.of} · ${r.flight.wait} ms` : "")],
 		["pools", `ATT ≤${r.att.max}/${r.att.of}` + (r.l2cap ? ` · L2CAP ≤${r.l2cap.max}/${r.l2cap.of}` : "")],
@@ -110,7 +118,9 @@ export function renderReading(r) {
 export function historyLine(r) {
 	const links = r.links.map((l) => `L${l.n}${l.admin ? "*" : ""} ${l.rssi} ${l.loss}%`).join(" ");
 
-	return `buf ${r.missed} · drop ${r.cc.dropped} · ATT ${r.att.max}/${r.att.of}${links ? ` · ${links}` : ""}`;
+	const hid = r.sent ? `hid ${r.sentTotal}/${r.missed}` : `buf ${r.missed}`;
+
+	return `${hid} · drop ${r.cc.dropped} · ATT ${r.att.max}/${r.att.of}${links ? ` · ${links}` : ""}`;
 }
 
 /**

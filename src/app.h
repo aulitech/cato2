@@ -204,10 +204,12 @@ void standby_erase_soon(void);
 void link_stat_piece(bool first, bool last);
 
 /*
- * link.c, for "link buffers": a send found no buffer free. Mouse reports doing
- * so are logged too, as pointer movement lost.
+ * link.c, for "link buffers": a HID report was sent (taken by the stack), or
+ * a send found no buffer free. Mouse reports finding none are logged too, as
+ * pointer movement held back.
  */
 enum link_sender { LINK_MOUSE, LINK_KEYBOARD, LINK_CONSUMER, LINK_SENSOR, LINK_6D, LINK_SENDERS };
+void link_sent(enum link_sender who);
 void link_no_buffer(enum link_sender who);
 /* The Admin Link's frames in flight at most (control.c's tx_credits). */
 #define CONTROL_TX_SLOTS 4
