@@ -306,6 +306,8 @@ static void link_name(struct bt_conn *conn, char *buf, size_t size)
 }
 
 /* "link info": every link as the radio has it, the Admin Link's marked. */
+static bool link_weak(struct bt_conn *conn); /* weak links, below */
+
 static void print_link(struct bt_conn *conn, void *user_data)
 {
 	const struct shell *sh = user_data;
@@ -317,10 +319,12 @@ static void print_link(struct bt_conn *conn, void *user_data)
 	char name[24];
 
 	link_name(conn, name, sizeof(name));
-	shell_print(sh, "link: interval %u.%02u ms, latency %u, %s, MTU %u, packets %u out %u in%s%s",
+	shell_print(sh, "link: interval %u.%02u ms, latency %u, timeout %u ms, %s%s, MTU %u, "
+		    "packets %u out %u in%s%s",
 		    info.le.interval_us / 1000, (info.le.interval_us % 1000) / 10,
-		    info.le.latency,
+		    info.le.latency, info.le.timeout * 10,
 		    info.le.phy->tx_phy == BT_GAP_LE_PHY_2M ? "2M" : "1M",
+		    link_weak(conn) ? ", weak: +8 dBm" : "",
 		    bt_gatt_get_mtu(conn),
 		    info.le.data_len->tx_max_len, info.le.data_len->rx_max_len,
 		    control_owns(conn) ? "  (Admin Link)" : "", name);
@@ -555,6 +559,168 @@ static int read_rssi(struct bt_conn *conn, int8_t *rssi)
 	return 0;
 }
 
+/* ------------------------------------------------------ weak links --- */
+/*
+ * Each link's signal is looked at every ADAPT_EVERY_MS: the RSSI of its last
+ * packet (HCI Read RSSI), averaged over the last ADAPT_SAMPLES. Below
+ * WEAK_DBM a link is weak: the Cato sends to that device at full power,
+ * +8 dBm (the controller's default is 0 dBm), and in the 1 Mbit radio mode,
+ * which hears a weaker signal than 2 Mbit. Back above STRONG_DBM, it goes
+ * back to the usual power and 2 Mbit, the faster. Full power costs battery,
+ * so only where it is needed (firmware 0.16.1). Apple hosts answer the
+ * request for 1 Mbit with 2 Mbit; others may take it.
+ *
+ * Also once, TIMEOUT_AFTER_MS after a link connects: a link whose supervision
+ * timeout (how long without a packet before it counts as lost) is still
+ * shorter than the Cato's preference is asked for it again, with the
+ * interval and latency the host chose. Apple hosts refuse the Cato's own
+ * request at connection, which asks for an 11.25 ms interval, and keep 1 or
+ * 2 s; they take this one.
+ */
+#define ADAPT_EVERY_MS 2000
+#define ADAPT_SAMPLES  4
+#define WEAK_DBM       (-76)
+#define STRONG_DBM     (-70)
+#define WEAK_TX_DBM    8
+#define USUAL_TX_DBM   127 /* the controller's own setting */
+#define TIMEOUT_AFTER_MS 8000 /* after the host stack's own request, at 5 s */
+
+static struct k_spinlock adapt_lock;
+static struct {
+	int8_t rssi[ADAPT_SAMPLES];
+	uint8_t count; /* readings so far, up to ADAPT_SAMPLES */
+	uint8_t next;
+	bool weak;
+	bool timeout_asked;
+	int64_t since; /* uptime when it connected */
+} adapt[CONFIG_BT_MAX_CONN];
+
+static int set_tx_power(struct bt_conn *conn, int8_t dbm)
+{
+	sdc_hci_cmd_vs_zephyr_write_tx_power_t params = {
+		.handle_type = SDC_HCI_VS_TX_POWER_HANDLE_TYPE_CONN,
+		.tx_power_level = dbm,
+	};
+	sdc_hci_cmd_vs_zephyr_write_tx_power_return_t answer;
+	uint16_t handle;
+	int err = bt_hci_get_conn_handle(conn, &handle);
+
+	if (!err) {
+		params.handle = handle;
+		err = hci_vs_sdc_zephyr_write_tx_power(&params, &answer);
+	}
+	return err;
+}
+
+/* A link's supervision timeout asked for again, once (see above). */
+static void ask_timeout(struct bt_conn *conn, const struct bt_conn_info *info)
+{
+	uint8_t index = bt_conn_index(conn);
+	uint32_t window_ms = info->le.interval_us / 1000 * (info->le.latency + 1) * 3;
+	bool ask;
+
+	k_spinlock_key_t key = k_spin_lock(&adapt_lock);
+
+	ask = !adapt[index].timeout_asked &&
+	      k_uptime_get() - adapt[index].since >= TIMEOUT_AFTER_MS;
+	if (ask) {
+		adapt[index].timeout_asked = true;
+	}
+	k_spin_unlock(&adapt_lock, key);
+
+	/* Already long enough, or too long a window for the timeout to cover. */
+	if (!ask || info->le.timeout >= CONFIG_BT_PERIPHERAL_PREF_TIMEOUT ||
+	    window_ms >= CONFIG_BT_PERIPHERAL_PREF_TIMEOUT * 10) {
+		return;
+	}
+	struct bt_le_conn_param param = {
+		.interval_min = info->le.interval_us / 1250, /* in 1.25 ms */
+		.interval_max = info->le.interval_us / 1250,
+		.latency = info->le.latency,
+		.timeout = CONFIG_BT_PERIPHERAL_PREF_TIMEOUT,
+	};
+	int err = bt_conn_le_param_update(conn, &param);
+
+	LOG_INF("Link %u timeout %u ms: asked for %u ms%s", index + 1, info->le.timeout * 10,
+		CONFIG_BT_PERIPHERAL_PREF_TIMEOUT * 10, err ? " (could not ask)" : "");
+}
+
+static void adapt_one(struct bt_conn *conn, void *user_data)
+{
+	struct bt_conn_info info;
+	uint8_t index = bt_conn_index(conn);
+	int8_t rssi;
+	int sum = 0;
+	int average;
+	bool was;
+	bool weak;
+
+	if (bt_conn_get_info(conn, &info) != 0 || info.state != BT_CONN_STATE_CONNECTED) {
+		return;
+	}
+	(*(int *)user_data)++;
+	ask_timeout(conn, &info);
+	if (read_rssi(conn, &rssi) != 0 || rssi == 127) {
+		return;
+	}
+
+	k_spinlock_key_t key = k_spin_lock(&adapt_lock);
+
+	adapt[index].rssi[adapt[index].next] = rssi;
+	adapt[index].next = (adapt[index].next + 1) % ADAPT_SAMPLES;
+	adapt[index].count = MIN(adapt[index].count + 1, ADAPT_SAMPLES);
+	for (int i = 0; i < adapt[index].count; i++) {
+		sum += adapt[index].rssi[i];
+	}
+	average = sum / adapt[index].count;
+	was = adapt[index].weak;
+	weak = adapt[index].count < 2 ? was : was ? average <= STRONG_DBM : average < WEAK_DBM;
+	adapt[index].weak = weak;
+	k_spin_unlock(&adapt_lock, key);
+
+	if (weak == was) {
+		return;
+	}
+	int power_err = set_tx_power(conn, weak ? WEAK_TX_DBM : USUAL_TX_DBM);
+	int phy_err = bt_conn_le_phy_update(conn, weak ? BT_CONN_LE_PHY_PARAM_1M
+						      : BT_CONN_LE_PHY_PARAM_2M);
+
+	LOG_INF("Link %u %s (%d dBm): %s, %s%s", index + 1, weak ? "weak" : "strong again", average,
+		weak ? "full power" : "usual power", weak ? "asks for 1 Mbit" : "asks for 2 Mbit",
+		power_err || phy_err ? " (not all taken)" : "");
+}
+
+static void adapt_run(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(adapt_work, adapt_run);
+
+static void adapt_run(struct k_work *work)
+{
+	int links = 0;
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, adapt_one, &links);
+	if (links) {
+		k_work_reschedule(&adapt_work, K_MSEC(ADAPT_EVERY_MS));
+	}
+}
+
+/* Whether the Cato sends to this link at full power, for "link info". */
+static bool link_weak(struct bt_conn *conn)
+{
+	k_spinlock_key_t key = k_spin_lock(&adapt_lock);
+	bool weak = adapt[bt_conn_index(conn)].weak;
+
+	k_spin_unlock(&adapt_lock, key);
+	return weak;
+}
+
+static void adapt_forget(struct bt_conn *conn)
+{
+	k_spinlock_key_t key = k_spin_lock(&adapt_lock);
+
+	memset(&adapt[bt_conn_index(conn)], 0, sizeof(adapt[0]));
+	k_spin_unlock(&adapt_lock, key);
+}
+
 struct quality_print {
 	const struct shell *sh;
 	bool clear;
@@ -702,10 +868,34 @@ SHELL_STATIC_SUBCMD_SET_CREATE(link_cmds,
 
 SHELL_CMD_REGISTER(link, &link_cmds, "The Bluetooth links during transfers", NULL);
 
+/* A link's signal is watched from when it connects (weak links). */
+static void on_connected(struct bt_conn *conn, uint8_t err)
+{
+	if (err) {
+		return;
+	}
+	adapt_forget(conn);
+	k_spinlock_key_t key = k_spin_lock(&adapt_lock);
+
+	adapt[bt_conn_index(conn)].since = k_uptime_get();
+	k_spin_unlock(&adapt_lock, key);
+	k_work_schedule(&adapt_work, K_MSEC(ADAPT_EVERY_MS));
+}
+
+/* The radio mode a link ended up in, asked by either side (weak links). */
+static void on_phy_updated(struct bt_conn *conn, struct bt_conn_le_phy_info *param)
+{
+	LOG_INF("Link %u radio mode %s", bt_conn_index(conn) + 1,
+		param->tx_phy == BT_GAP_LE_PHY_2M ? "2 Mbit" :
+		param->tx_phy == BT_GAP_LE_PHY_1M ? "1 Mbit" : "coded");
+}
+
 /* A new link in the same place starts with its latency allowed, and its quality afresh. */
 static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 {
 	uint16_t handle;
+
+	adapt_forget(conn);
 
 	k_mutex_lock(&lock, K_FOREVER);
 	WRITE_BIT(links_awake, bt_conn_index(conn), 0);
@@ -723,7 +913,9 @@ static void on_disconnected(struct bt_conn *conn, uint8_t reason)
 }
 
 BT_CONN_CB_DEFINE(link_callbacks) = {
+	.connected = on_connected,
 	.disconnected = on_disconnected,
+	.le_phy_updated = on_phy_updated,
 };
 
 void link_init(void)

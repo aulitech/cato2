@@ -378,7 +378,8 @@ static void set_default_name(void)
 static void le_param_updated(struct bt_conn *conn, uint16_t interval, uint16_t latency,
 			     uint16_t timeout)
 {
-	LOG_INF("Connection interval %u.%02u ms", interval * 5 / 4, (interval * 125) % 100);
+	LOG_INF("Connection interval %u.%02u ms, latency %u, timeout %u ms", interval * 5 / 4,
+		(interval * 125) % 100, latency, timeout * 10);
 }
 
 static void recycled(void)

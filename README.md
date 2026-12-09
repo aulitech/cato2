@@ -481,7 +481,7 @@ keyboard LEDs 0x00
 air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s
 air sync off
 air synced with none
-link: interval 15.00 ms, latency 22, 2M, MTU 498, packets 251 out 251 in
+link: interval 15.00 ms, latency 22, timeout 6000 ms, 2M, MTU 498, packets 251 out 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
 
@@ -1096,8 +1096,23 @@ No one queue orders everything the Cato sends. Three layers decide.
 gives each its own connection events, and a link's data goes out only in its
 own events; the radio's timing outranks everything else on the chip. Every
 link asks for an 11.25 ms interval, the 2 Mbit PHY, 251-byte radio packets, a
-498-byte ATT MTU, and several notifications per packet where the host takes
-them (`prj.conf`).
+498-byte ATT MTU, several notifications per packet where the host takes
+them, and a 6 s supervision timeout, the time without a packet before a link
+counts as lost (`prj.conf`; 4 s until firmware 0.16.1). Apple hosts refuse
+that request whole, for its interval, and keep a 15 ms interval with a 1 s
+(iPad) or 2 s (Mac) timeout. So 8 s after a link connects, a timeout still
+under 6 s is asked for again, keeping the host's own interval and latency;
+Macs and iPads take that (firmware 0.16.1).
+
+**Weak links** (firmware 0.16.1). Every 2 s the Cato reads each link's
+signal, the RSSI of its last packet, averaged over the last four readings.
+Below −76 dBm the link is weak: the Cato sends to that device at full power,
++8 dBm instead of the usual 0 dBm, and asks for the 1 Mbit radio mode, which
+carries further than 2 Mbit (Macs and iPads answer with 2 Mbit; other hosts
+may take it). Back above −70 dBm, it returns to the usual power and 2 Mbit.
+Full power costs battery, so only weak links get it. The changes and the
+radio mode each link ends up in are logged, and `link info` marks a weak
+link `weak: +8 dBm`.
 
 **Eight send buffers, shared.** All six links draw on the same 8 buffers
 (`CONFIG_BT_BUF_ACL_TX_COUNT`, `CONFIG_BT_CONN_TX_MAX`). With all in use a
@@ -1286,8 +1301,9 @@ the slot blank and only writes, or, if it is not (an upgrade within 30 s of a
 restart), erases it all before answering the first request, for which MyCato
 waits up to 90 s.
 
-`link info` shows each link's interval, radio mode, MTU and packet sizes,
-the Admin Link marked; `link buffers` whether sends found no buffer free (see
+`link info` shows each link's interval, latency, supervision timeout, radio
+mode (and `weak: +8 dBm` on a weak link), MTU and packet sizes, the Admin Link
+marked; `link buffers` whether sends found no buffer free (see
 [Bluetooth: what goes out first](#bluetooth-what-goes-out-first)); `link stats` where the last transfer's time went on
 the Cato: the requests' radio time, their wait for MCUmgr, and MCUmgr's
 work with them, flash writes included, each against the whole (they overlap,

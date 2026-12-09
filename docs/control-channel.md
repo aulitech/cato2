@@ -156,9 +156,13 @@ reports to computers always find one free (see the README's [Bluetooth: what
 goes out first](../README.md#bluetooth-what-goes-out-first)). A frame is never
 dropped, since both sides count frames for the nonces: with no buffer free it
 is tried again every 5 ms, for as long as it takes (with a warning in the log
-after 2 s). Only a frame that waits 2 s for one of the 4 slots is given up on,
-which ends the session, as the frames after it cannot be read; that is
-logged too. `link buffers` counts all of it.
+after 2 s). A frame waiting for one of the 4 slots waits too, for as long as
+the link is up, with a warning in the log after 2 s (firmware 0.16.1; until
+then it was given up on after 2 s, which ended the session, as the frames
+after it could not be read, so a weak signal lost the Admin Link). Only the
+link dropping ends it. `link buffers` counts all of it. A weak link is also
+sent to at full power, and every link is asked for a 6 s supervision timeout
+(the README's Weak links).
 
 **What changed (channel 6, firmware 0.9.4).** When something MyCato shows
 changes on the Cato, from wherever (the USB console, another MyCato, a device
