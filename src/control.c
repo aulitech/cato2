@@ -114,7 +114,7 @@ enum channel {
 	CH_SHELL = 1,
 	CH_SMP = 2,
 	CH_ORIENTATION = 3, /* the quaternion (8 bytes, as hid.c has it), then the 6D position (2) */
-	CH_STATUS = 4,      /* the battery level in percent, then the 6D position (2) */
+	CH_STATUS = 4,      /* the battery level in percent, the 6D position (2), flags (STATUS_*) */
 	CH_AUDIO = 5,       /* the microphone's frames (mic.c), in pieces while bit 7 is set */
 	CH_CHANGED = 6,     /* what changed, a mask of enum changed_topic (4, LE) */
 	CH_NOTICE = 0x7E,
@@ -1069,7 +1069,9 @@ static void sent(struct bt_conn *conn, void *user_data)
 	k_sem_give(&tx_credits);
 }
 
-#define STATUS_LEN 3
+/* The status's flags byte (firmware 0.16.4; earlier firmware sends the first 3 bytes). */
+#define STATUS_LEN      4
+#define STATUS_CHARGING BIT(0)
 
 /*
  * With the lock held: the next frame's plaintext, into out. Returns its
@@ -1173,6 +1175,7 @@ static void control_thread(void *p1, void *p2, void *p3)
 		char label[LABEL_MAX + 1];
 		const uint8_t status[STATUS_LEN] = {
 			battery_level(), (uint8_t)imu_6d_face(), imu_6d_bits(),
+			battery_charging() ? STATUS_CHARGING : 0,
 		};
 		k_spinlock_key_t key;
 

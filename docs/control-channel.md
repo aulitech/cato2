@@ -125,7 +125,7 @@ before the session starts, only `hello` and the key setup travel, unencrypted.
 | 1 shell | console text, a shell session of its own as the HID one is | both |
 | 2 SMP | MCUmgr packets in pieces: upgrades, files, image list | both |
 | 3 orientation | quaternion + 6D, while MyCato asks for it | Cato → MyCato |
-| 4 status | battery %, 6D position; when the session opens and on change | Cato → MyCato |
+| 4 status | battery %, 6D position (2 bytes), flags (bit 0: charging, firmware 0.16.4); when the session opens and on change | Cato → MyCato |
 | 5 audio | the mic's ADPCM frames, while MyCato asks for them | Cato → MyCato |
 | 6 changed | which topics changed, a 32-bit mask; firmware 0.9.4 (below) | Cato → MyCato |
 | 0x7E notice | opened, busy, refused, pairing off, and so on | Cato → MyCato |
@@ -139,7 +139,7 @@ sends every frame, one at a time, sealing each just before it goes. Each time
 it takes the first of these that has something (`next_locked()`):
 
 1. a notice (the handshake, busy, shaken; also, in the clear, to a second MyCato)
-2. the status (battery, 6D position)
+2. the status (battery, 6D position, charging)
 3. audio, which must keep pace; its queue holds 6 frames, and a frame finding it full is dropped where it is made
 4. MCUmgr (upgrades, files)
 5. the shell

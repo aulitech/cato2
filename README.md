@@ -289,7 +289,9 @@ which P0.14 switches in. The firmware holds P0.14 low always, in sleep too
 3 µA. P0.17 is the charger's status: it only pulls low, and off USB it is not
 driven at all, so it is read with a pull-up and counts as charging only
 while there is USB power. The charging current is left at the Cato's
-default of 50 mA.
+default of 50 mA. From firmware 0.16.4 the pin is read every second, and a
+change goes to MyCato in the Admin Link's status, so its battery gauge shows
+a bolt while the Cato charges (`web/battery.js`).
 
 ### Restart, version and factory reset
 

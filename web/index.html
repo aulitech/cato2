@@ -177,6 +177,9 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 #battery-fill { display: block; height: 100%; min-width: 1px; border-radius: 1px; background: var(--ok); }
 #battery[data-level="low"] #battery-fill { background: var(--warn); }
 #battery[data-level="empty"] #battery-fill { background: var(--error); }
+/* Charging (battery.js): a bolt over the fill, outlined in the page's colour so it shows on any level. */
+#battery-bolt { display: none; position: absolute; left: 50%; top: 50%; width: 10px; height: 14px; transform: translate(-50%, -50%); fill: var(--text); stroke: var(--bg); stroke-width: 1.2; stroke-linejoin: round; paint-order: stroke; }
+#battery[data-charging] #battery-bolt { display: block; }
 
 /*
  * The connection's state shows in the Bluetooth button's colour, not in words
@@ -1410,7 +1413,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the Cato's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
 	<button id="battery" hidden>
-		<span id="battery-body"><span id="battery-fill"></span></span>
+		<span id="battery-body"><span id="battery-fill"></span><svg id="battery-bolt" viewBox="0 0 10 14" aria-hidden="true"><path d="M6 0.6 1.4 8h3.2L3.8 13.4 8.6 5.6H5.3z"/></svg></span>
 		<span id="battery-percent"></span>
 	</button>
 	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>

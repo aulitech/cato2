@@ -45,6 +45,8 @@ void control_disconnected(struct bt_conn *conn);
 bool control_orientation_wanted(void);
 void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
 void control_status_changed(void);
+/* battery.c: whether the Cato is charging, as last looked at (every second). */
+bool battery_charging(void);
 bool control_audio(const uint8_t *frame, size_t len);
 
 /*

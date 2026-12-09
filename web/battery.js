@@ -5,6 +5,10 @@
 // up to date by the board's notifications. A legacy Cato has the service too.
 // Firmware without it shows no gauge.
 //
+// From firmware 0.16.4 the Admin Link's stand-in adds a second byte, 1 while
+// the Cato charges, and the gauge shows a bolt then; a real Battery Service,
+// or earlier firmware, has only the level, and no bolt shows.
+//
 // Pressing the gauge shows how the level has gone over time. The board keeps
 // no history: the readings are the ones this browser saw while connected,
 // kept per board in localStorage for KEEP_MS, across reloads and reconnects.
@@ -224,25 +228,38 @@ export function initBattery() {
 		}
 	}
 
-	function show(percent) {
+	function show(percent, charging = false) {
 		percentNow = percent;
 		gauge.hidden = percent === null;
 		if (percent === null) {
+			delete gauge.dataset.charging;
 			return;
 		}
 		$("battery-fill").style.width = `${percent}%`;
 		$("battery-percent").textContent = `${percent}%`;
 		gauge.dataset.level = percent <= 10 ? "empty" : percent <= 20 ? "low" : "ok";
-		gauge.setAttribute("aria-label", `Battery ${percent}%: show its history`);
-		gauge.title = `The Cato's battery: ${percent}%. Press for its history.`;
+		if (charging) {
+			gauge.dataset.charging = "";
+		} else {
+			delete gauge.dataset.charging;
+		}
+		const state = charging ? ", charging" : "";
+
+		gauge.setAttribute("aria-label", `Battery ${percent}%${state}: show its history`);
+		gauge.title = `The Cato's battery: ${percent}%${state}. Press for its history.`;
 		record();
 	}
 
-	function onValue(event) {
-		const value = event.target.value;
+	/** A level value: the percent, and the charging byte if there is one. */
+	function showValue(value) {
+		if (value.byteLength >= 1) {
+			show(Math.min(100, value.getUint8(0)), value.byteLength >= 2 && value.getUint8(1) === 1);
+		}
+	}
 
-		if (event.target === characteristic && value.byteLength >= 1) {
-			show(Math.min(100, value.getUint8(0)));
+	function onValue(event) {
+		if (event.target === characteristic) {
+			showValue(event.target.value);
 		}
 	}
 
@@ -335,9 +352,7 @@ export function initBattery() {
 				}
 				characteristic = level;
 				level.addEventListener("characteristicvaluechanged", onValue);
-				if (value.byteLength >= 1) {
-					show(Math.min(100, value.getUint8(0)));
-				}
+				showValue(value);
 				await attempt(() => level.startNotifications(), connection);
 			} catch {
 				// No battery service (earlier firmware), or the link dropped:
