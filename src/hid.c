@@ -448,9 +448,12 @@ struct peer_profile {
 
 /*
  * A peer whose air mouse settings are kept the same as another's ("hid air
- * sync <bond> always"): all but on, which is each device's own. Changing them
- * on the follower ends it. Kept apart from the peer's settings, under
- * "hid/follow/<slot>", so that firmware from before reads those as ever.
+ * sync <bond>"): all but on, which is each device's own. The devices linked
+ * this way, however many and in either direction, are a sync group: a change
+ * on any of them changes them all (firmware 0.15.1; before, only the device
+ * followed passed its changes on, and changing a follower ended its link).
+ * Kept apart from the peer's settings, under "hid/follow/<slot>", so that
+ * firmware from before reads those as ever.
  */
 struct follow_link {
 	uint8_t following;
@@ -2081,22 +2084,27 @@ static void air_copy(struct air_config *to, const struct air_config *from)
 }
 
 /*
- * With peers_lock held: the peers that follow changed take its air mouse
- * settings, and those that follow them theirs, and so on. "hid air sync"
- * allows no circle; were there one, nothing differs by its second time round.
+ * With peers_lock held: every peer in changed's sync group takes its air mouse
+ * settings, from one link to the next in either direction: the device each
+ * follows, and those that follow it. A device followed that has no settings of
+ * its own is given them, so that a change on a follower reaches it. Those
+ * already the same are passed over, so it ends.
  */
-static void sync_followers(const struct peer_profile *changed)
+static void sync_group(struct peer_profile *changed)
 {
-	const struct peer_profile *todo[ARRAY_SIZE(peers)];
+	struct peer_profile *todo[ARRAY_SIZE(peers)];
 	size_t n = 0;
 
 	todo[n++] = changed;
 	for (size_t at = 0; at < n; at++) {
-		const struct peer_profile *from = todo[at];
+		struct peer_profile *from = todo[at];
+		struct peer_profile *up = LINK(from)->following ? peer_own(&LINK(from)->follows) : NULL;
 
 		ARRAY_FOR_EACH_PTR(peers, peer) {
-			if (peer == from || !peer->used || !LINK(peer)->following ||
-			    !bt_addr_le_eq(&LINK(peer)->follows, &from->addr) ||
+			bool follows_from = LINK(peer)->following &&
+					    bt_addr_le_eq(&LINK(peer)->follows, &from->addr);
+
+			if (peer == from || !peer->used || (peer != up && !follows_from) ||
 			    air_same(&peer->profile.air, &from->profile.air)) {
 				continue;
 			}
@@ -2110,22 +2118,93 @@ static void sync_followers(const struct peer_profile *changed)
 }
 
 /*
- * Saves what a command that began with edit_begin() changed. A follower whose
- * air mouse settings were changed by hand no longer follows; the peers that
- * follow this one take its settings.
+ * With peers_lock held: the device at addr leaves its sync group, and the
+ * others stay synced with each other. Those that followed it follow what it
+ * followed; or, if it followed nothing, the first of them, which the rest
+ * then follow. Each keeps its settings as they are.
+ */
+static void group_leave(const bt_addr_le_t *addr)
+{
+	struct peer_profile *self = peer_find(addr);
+	bool had_up = self != NULL && LINK(self)->following;
+	struct peer_profile *hub = NULL;
+	bt_addr_le_t up;
+
+	if (had_up) {
+		bt_addr_le_copy(&up, &LINK(self)->follows);
+	}
+	ARRAY_FOR_EACH_PTR(peers, peer) {
+		if (peer == self || !peer->used || !LINK(peer)->following ||
+		    !bt_addr_le_eq(&LINK(peer)->follows, addr)) {
+			continue;
+		}
+		if (had_up) {
+			bt_addr_le_copy(&LINK(peer)->follows, &up);
+		} else if (hub == NULL) {
+			hub = peer;
+			LINK(peer)->following = 0;
+		} else {
+			bt_addr_le_copy(&LINK(peer)->follows, &hub->addr);
+		}
+		(void)peer_store(peer);
+	}
+	if (had_up) {
+		LINK(self)->following = 0;
+		(void)peer_store(self);
+	}
+}
+
+/*
+ * With peers_lock held: the addresses in addr's sync group, addr first, into
+ * group; how many. Found by address, so a device with no settings of its own
+ * that others follow is in it too.
+ */
+static size_t group_of(const bt_addr_le_t *addr, bt_addr_le_t *group, size_t max)
+{
+	size_t n = 0;
+
+	bt_addr_le_copy(&group[n++], addr);
+	for (size_t at = 0; at < n; at++) {
+		const struct peer_profile *self = peer_find(&group[at]);
+
+		ARRAY_FOR_EACH_PTR(peers, peer) {
+			const bt_addr_le_t *next = NULL;
+
+			if (!peer->used || !LINK(peer)->following) {
+				continue;
+			}
+			if (peer == self) {
+				next = &LINK(peer)->follows;
+			} else if (bt_addr_le_eq(&LINK(peer)->follows, &group[at])) {
+				next = &peer->addr;
+			}
+			if (next == NULL) {
+				continue;
+			}
+			bool known = false;
+
+			for (size_t i = 0; i < n; i++) {
+				known |= bt_addr_le_eq(&group[i], next);
+			}
+			if (!known && n < max) {
+				bt_addr_le_copy(&group[n++], next);
+			}
+		}
+	}
+	return n;
+}
+
+/*
+ * Saves what a command that began with edit_begin() changed. The other devices
+ * in its sync group take its air mouse settings.
  */
 static int edit_save(const struct shell *sh)
 {
 	int err;
 
 	k_mutex_lock(&peers_lock, K_FOREVER);
-	if (LINK(edit_peer)->following &&
-	    !air_same(&edit_peer->profile.air, &profile_of(&LINK(edit_peer)->follows)->air)) {
-		LINK(edit_peer)->following = 0;
-		shell_print(sh, "No longer kept the same as the other device");
-	}
 	err = peer_store(edit_peer);
-	sync_followers(edit_peer);
+	sync_group(edit_peer);
 	k_mutex_unlock(&peers_lock);
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);
@@ -2139,18 +2218,12 @@ static void peer_bond_deleted(uint8_t id, const bt_addr_le_t *addr)
 	struct peer_profile *peer;
 
 	k_mutex_lock(&peers_lock, K_FOREVER);
+	/* The rest of its sync group stay synced, with its settings as they last were. */
+	group_leave(addr);
 	peer = peer_find(addr);
 	if (peer != NULL) {
 		peer->used = 0;
 		(void)peer_store(peer);
-	}
-	/* Those that followed it keep its settings as they last were. */
-	ARRAY_FOR_EACH_PTR(peers, follower) {
-		if (follower->used && LINK(follower)->following &&
-		    bt_addr_le_eq(&LINK(follower)->follows, addr)) {
-			LINK(follower)->following = 0;
-			(void)peer_store(follower);
-		}
 	}
 	k_mutex_unlock(&peers_lock);
 	if (have_selected && bt_addr_le_eq(&selected, addr)) {
@@ -2335,17 +2408,44 @@ static void print_air(const struct shell *sh)
 		    edit->air.deadzone / 10, edit->air.deadzone % 10, axes,
 		    forward, edit->air.floor, edit->air.ceiling);
 
-	/* "air sync 2": kept the same as bond 2's; "air sync off". */
+	/* "air sync 2": follows bond 2; "air sync off". */
 	if (edit_peer != NULL && LINK(edit_peer)->following) {
 		struct bond_lookup lookup = { .addr = &LINK(edit_peer)->follows };
 
 		bt_foreach_bond(BT_ID_DEFAULT, lookup_bond, &lookup);
 		if (lookup.found_index != 0) {
 			shell_print(sh, "air sync %d", lookup.found_index);
-			return;
+		} else {
+			shell_print(sh, "air sync off");
+		}
+	} else {
+		shell_print(sh, "air sync off");
+	}
+
+	/* "air synced with 2 3": the rest of its sync group, as "bonds" numbers them; or "none". */
+	bt_addr_le_t group[CONFIG_BT_MAX_PAIRED + 1];
+	size_t n;
+
+	if (!have_selected) {
+		shell_print(sh, "air synced with none");
+		return;
+	}
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	n = group_of(&selected, group, ARRAY_SIZE(group));
+	k_mutex_unlock(&peers_lock);
+	shell_fprintf(sh, SHELL_NORMAL, "air synced with");
+	size_t listed = 0;
+
+	for (size_t i = 1; i < n; i++) {
+		struct bond_lookup lookup = { .addr = &group[i] };
+
+		bt_foreach_bond(BT_ID_DEFAULT, lookup_bond, &lookup);
+		if (lookup.found_index != 0) {
+			shell_fprintf(sh, SHELL_NORMAL, " %d", lookup.found_index);
+			listed++;
 		}
 	}
-	shell_print(sh, "air sync off");
+	shell_fprintf(sh, SHELL_NORMAL, "%s\n", listed ? "" : " none");
 }
 
 /* Which peer the commands are about, and whether its settings are its own. */
@@ -2826,25 +2926,28 @@ static int cmd_air_forward(const struct shell *sh, size_t argc, char **argv)
 }
 
 /*
- * hid air sync <bond> [always] | off: the selected peer takes bond's air mouse
- * settings, all but on (each device's own), now, and with always whenever
- * they change from then on.
+ * hid air sync <bond> | off: the selected peer leaves its sync group, if in
+ * one; then, with a bond, takes that device's air mouse settings, all but on
+ * (each device's own), and joins its sync group: from then on a change on any
+ * device in it changes them all. "always", which firmware before 0.15.1 needed
+ * to keep them the same, is taken and changes nothing.
  */
 static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
 {
 	struct bond_lookup lookup = { 0 };
-	bool always = argc > 2 && strcmp(argv[2], "always") == 0;
 	int err = 0;
 
-	if (argc > 2 && !always) {
-		shell_error(sh, "Give: hid air sync <bond> [always], or hid air sync off");
+	if (argc > 2 && strcmp(argv[2], "always") != 0) {
+		shell_error(sh, "Give: hid air sync <bond>, or hid air sync off");
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
 	if (strcmp(argv[1], "off") == 0) {
-		LINK(edit_peer)->following = 0;
+		k_mutex_lock(&peers_lock, K_FOREVER);
+		group_leave(&selected);
+		k_mutex_unlock(&peers_lock);
 		return edit_save(sh);
 	}
 
@@ -2862,26 +2965,13 @@ static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
 	}
 
 	k_mutex_lock(&peers_lock, K_FOREVER);
-	if (always) {
-		/* Not if the other follows this one, however many devices along. */
-		const bt_addr_le_t *at = &lookup.found;
-
-		for (size_t steps = 0; steps < ARRAY_SIZE(peers); steps++) {
-			const struct peer_profile *peer = peer_find(at);
-
-			if (peer == NULL || !LINK(peer)->following) {
-				break;
-			}
-			if (bt_addr_le_eq(&LINK(peer)->follows, &selected)) {
-				k_mutex_unlock(&peers_lock);
-				shell_error(sh, "That device already follows this one");
-				return -ELOOP;
-			}
-			at = &LINK(peer)->follows;
-		}
-	}
+	/*
+	 * Out of its old group first: then nothing follows this device, so
+	 * following the other can make no circle.
+	 */
+	group_leave(&selected);
 	air_copy(&edit_peer->profile.air, &profile_of(&lookup.found)->air);
-	LINK(edit_peer)->following = always;
+	LINK(edit_peer)->following = 1;
 	bt_addr_le_copy(&LINK(edit_peer)->follows, &lookup.found);
 	err = edit_save(sh);
 	k_mutex_unlock(&peers_lock);
@@ -2890,8 +2980,8 @@ static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
 
 SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 	SHELL_CMD(on, NULL, "Move the pointer by turning the Cato", cmd_air_on),
-	SHELL_CMD_ARG(sync, NULL, "<bond> [always] | off  Take that device's settings (all but on), "
-		      "now, and with always whenever they change", cmd_air_sync, 2, 1),
+	SHELL_CMD_ARG(sync, NULL, "<bond> | off  Take that device's settings (all but on) and keep "
+		      "them the same: a change on either changes both; off ends it", cmd_air_sync, 2, 1),
 	SHELL_CMD(off, NULL, "Stop moving the pointer", cmd_air_off),
 	SHELL_CMD_ARG(speed, NULL, "<x> [y]  Pointer counts per degree turned, 1-200: one "
 		      "value for both directions, or X then Y", cmd_air_speed, 2, 1),

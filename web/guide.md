@@ -132,7 +132,7 @@ The device chosen may be the one you are using, so clicks and keys may land on t
 With the pointer enabled, turning the Cato moves the mouse pointer, like a presentation remote or an air mouse.
 
 - **Device**: the paired device the settings and buttons are for; each has its own. It is the same choice as **Settings for** on the HID tab: changing one changes the other.
-- **Sync**: choose another device to copy its pointer settings to this one: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Tick **Always** to keep them the same whenever the other device's change; changing a setting here stops that. The buttons and modifier keys are not synced, and Guard, Idle and Focus are the same for every device.
+- **Sync**: choose another device to keep its pointer settings and this one's the same: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Choosing it copies its settings here; from then on, a change on either device changes both, and on any other device synced with them. While synced, a warning under Sync names the devices a change here also changes. Choose **None** to stop syncing this device. The buttons and modifier keys are not synced, and Guard, Idle and Focus are the same for every device.
 
 **How the pointer and its buttons work**, at the top of the tab, explains it all. Select it to close or open it; MyCato remembers which. When the window is wide enough, the buttons sit to the right of the settings.
 

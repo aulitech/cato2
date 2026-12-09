@@ -480,6 +480,7 @@ sensor rate 50 Hz
 keyboard LEDs 0x00
 air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s
 air sync off
+air synced with none
 link: interval 15.00 ms, latency 22, 2M, MTU 498, packets 251 out 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
@@ -491,12 +492,18 @@ Cato_1A2B:~$ hid mouse move 50 -20
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
 - `hid air on`, `hid air off` – air mouse, see below
-- `hid air sync <bond> [always]`, `hid air sync off` – the chosen peer takes
-  that bond's air mouse settings, all but on/off (each device's own): now, and
-  with `always` whenever they change, until one is changed on this peer by
-  hand. No circles. `hid` says `air sync 2` or `air sync off`. The link is
-  kept under `hid/follow/<slot>`, apart from the peer's settings, which older
-  firmware still reads
+- `hid air sync <bond>`, `hid air sync off` – the chosen peer takes that
+  bond's air mouse settings, all but on/off (each device's own), and keeps
+  them the same: from then on a change on either changes both, and on every
+  other device synced with them (a sync group, linked either way). `off`
+  takes the chosen peer out of its group; the rest stay synced with each
+  other, as they do when a bond in the group is removed. Choosing a bond
+  leaves the old group first. `hid` says `air sync 2` (the bond this peer
+  follows) or `air sync off`, and `air synced with 2 3` (the rest of its
+  group) or `air synced with none`. Before firmware 0.15.1 it went one way,
+  with `always`, and changing the follower ended it; `always` is still taken
+  and changes nothing. The link is kept under `hid/follow/<slot>`, apart
+  from the peer's settings, which older firmware still reads
 - `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
   `hid air floor <counts/s>`, `hid air ceiling <counts/s>`, `hid air forward <axis>`,
   `hid air axes auto` or `hid air axes <x> <y>`
