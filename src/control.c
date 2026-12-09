@@ -389,8 +389,19 @@ static void *shell_context;
 
 static K_SEM_DEFINE(tx_wake, 0, 1);
 static K_SEM_DEFINE(tx_credits, CONTROL_TX_SLOTS, CONTROL_TX_SLOTS); /* notifications sent and not yet done */
-/* A frame waiting this long for one of them is given up on (control_thread()). */
+/*
+ * A frame waiting this long for one of them is logged (control_thread()), and
+ * then waits on, looked at every SLOT_POLL_MS, for as long as the link is up.
+ */
 #define SLOT_WAIT_MS 2000
+#define SLOT_POLL_MS 250
+
+static bool link_up(struct bt_conn *conn)
+{
+	struct bt_conn_info info;
+
+	return bt_conn_get_info(conn, &info) == 0 && info.state == BT_CONN_STATE_CONNECTED;
+}
 
 /* Bluetooth thread: the reassembly of MCUmgr packets, and the session's rx side. */
 static K_MUTEX_DEFINE(rx_lock);
@@ -1220,16 +1231,20 @@ static void control_thread(void *p1, void *p2, void *p3)
 		}
 
 		/*
-		 * In order, never dropped for want of a buffer: the counters on both
-		 * sides depend on it. Only a link whose frames have all been in
-		 * flight for SLOT_WAIT_MS is given up on. "link buffers" (link.c)
-		 * counts the waits, and the log says when one runs long.
+		 * In order, never dropped: the counters on both sides depend on it,
+		 * and one frame missing ends the session. On a weak link the radio
+		 * sends each packet again until it is through, so the frames in
+		 * flight may take seconds; the frame waits for as long as the link
+		 * is up (until firmware 0.16.1 it was given up on after
+		 * SLOT_WAIT_MS, which ended the session though the link recovered).
+		 * Only a link that has gone ends it. "link buffers" (link.c) counts
+		 * the waits, and the log says when one runs long.
 		 */
 		int64_t started = k_uptime_get();
 		bool slot_wait = false;
 		bool no_buffer = false;
 		bool told = false;
-		enum { SENT, STUCK, GONE } outcome = GONE;
+		enum { SENT, GONE } outcome = GONE;
 
 		while (1) {
 			struct bt_gatt_notify_params params = {
@@ -1241,10 +1256,23 @@ static void control_thread(void *p1, void *p2, void *p3)
 			int err;
 
 			if (k_sem_take(&tx_credits, K_NO_WAIT) != 0) {
+				bool up = true;
+
 				slot_wait = true;
-				if (k_sem_take(&tx_credits, K_MSEC(SLOT_WAIT_MS)) != 0) {
-					outcome = STUCK; /* the link is stuck or gone */
-					break;
+				while (k_sem_take(&tx_credits, K_MSEC(SLOT_POLL_MS)) != 0) {
+					up = link_up(conn);
+					if (!up) {
+						break;
+					}
+					if (!told && k_uptime_get() - started >= SLOT_WAIT_MS) {
+						told = true;
+						LOG_WRN("Admin Link: its %d frames in flight for %d ms "
+							"(a weak signal?); waiting", CONTROL_TX_SLOTS,
+							SLOT_WAIT_MS);
+					}
+				}
+				if (!up) {
+					break; /* gone */
 				}
 			}
 			err = bt_gatt_notify_cb(conn, &params);
@@ -1264,15 +1292,9 @@ static void control_thread(void *p1, void *p2, void *p3)
 			}
 			k_msleep(5);
 		}
-		if (outcome != GONE) {
+		if (outcome == SENT) {
 			link_cc_frame((uint32_t)(k_uptime_get() - started), slot_wait, no_buffer,
-				      outcome == STUCK,
-				      outcome == SENT ? CONTROL_TX_SLOTS - k_sem_count_get(&tx_credits) : 0);
-		}
-		if (outcome == STUCK) {
-			LOG_WRN("Admin Link: its %d frames in flight for %d ms: a frame is lost%s",
-				CONTROL_TX_SLOTS, SLOT_WAIT_MS,
-				clear ? "" : ", and with it the session");
+				      false, CONTROL_TX_SLOTS - k_sem_count_get(&tx_credits));
 		}
 		bt_conn_unref(conn);
 	}
