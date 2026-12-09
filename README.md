@@ -208,7 +208,12 @@ watchdog.
 
 From firmware 0.9.6 the configured pattern shows only while the usual
 identity is advertising (`blink_advertising()`, from `main.c`), at half
-brightness: the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
+brightness. From firmware 0.16.3 its speed shows how fast MyCato's Admin Link
+advertises: at the configured rate while it advertises slowly, and four
+times as fast (each step a quarter of the rate, 20 ms at least) for the
+2 minutes it advertises fast: after start-up, after MyCato connects, and
+after any connection ends (`blink_admin_fast()`, from `control.c`; `blink` says which). For half
+brightness the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
 runs only while a dimmed step is lit, as it keeps the 16 MHz clock running;
 all else is plain GPIO, at full brightness. Not advertising (four devices
 connected), it blinks blue four times at a quarter, half, three quarters and
@@ -583,7 +588,9 @@ panel uses it to draw the Cato turning in 3D.
 identity of the Cato's own, the Admin Link, advertised under the Cato's
 name (followed by " CC" up to firmware 0.9.0), that nothing ever pairs
 (Windows can then never leave Chrome with a stale record of it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
-iOS and Android leave it out, while MyCato's chooser finds it by its service. Two of the six connections are kept for it: the MyCato connected, and a
+iOS and Android leave it out, while MyCato's chooser finds it by its service. It advertises every 100 to 150 ms for 2 minutes after the Cato
+starts and after each disconnect, then every 211.25 ms (firmware 0.16.3; until then 30 s, then 0.5 s, which a Mac
+found slowly). Two of the six connections are kept for it: the MyCato connected, and a
 second taking over from it. Bluetooth does not encrypt an unpaired link, so
 the channel does: a key set up once per browser (ECDH P-256). The first
 browser's is kept at once; the Cato keeps any other only once it has been

@@ -94,6 +94,8 @@ int battery_init(void);
 void blink_stop(void);
 /* blink.c: whether the usual identity is advertising (main.c): the pattern shows meanwhile. */
 void blink_advertising(bool on);
+/* blink.c: whether MyCato's Admin Link advertises fast (control.c): the pattern goes faster meanwhile. */
+void blink_admin_fast(bool fast);
 
 /*
  * blink.c: a file transfer is under way and has got to this many bytes. Until

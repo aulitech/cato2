@@ -96,8 +96,18 @@ BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at leas
 #define SHAKE_OFF_MS   150
 #define SHAKE_PAUSE_MS 700
 
-#define ADV_FAST_MS   30000
-#define ADV_SLOW_INT  800 /* 0.5 s, in 0.625 ms units */
+/*
+ * Advertising: fast (100 to 150 ms) for ADV_FAST_MS after start-up and after
+ * each connection object is freed, then slow, every 211.25 ms, one of the
+ * intervals Apple recommends to accessories for being found quickly. A Mac
+ * scans in short bursts, so MyCato's chooser and its reconnecting found the
+ * Cato slowly at the 0.5 s used until firmware 0.16.3, and the fast period
+ * was 30 s. Each advertisement costs a little battery: this is about 35 uA
+ * more than 0.5 s, estimated, not measured.
+ */
+#define ADV_FAST_MS   120000
+#define ADV_SLOW_INT  338 /* 211.25 ms, in 0.625 ms units */
+#define ADV_SLOW_MAX  354 /* 221.25 ms: room for the controller to place it */
 #define ADV_RETRY_MS  1000
 
 enum channel {
@@ -1445,7 +1455,7 @@ static int adv_restart(bool fast)
 	struct bt_le_adv_param param = BT_LE_ADV_PARAM_INIT(
 		BT_LE_ADV_OPT_CONN,
 		fast ? BT_GAP_ADV_FAST_INT_MIN_2 : ADV_SLOW_INT,
-		fast ? BT_GAP_ADV_FAST_INT_MAX_2 : ADV_SLOW_INT + 160, NULL);
+		fast ? BT_GAP_ADV_FAST_INT_MAX_2 : ADV_SLOW_MAX, NULL);
 	char name[CONFIG_BT_DEVICE_NAME_MAX + 1];
 	size_t len;
 	struct bt_data ad[2];
@@ -1468,6 +1478,7 @@ static int adv_restart(bool fast)
 	}
 	if (busy) {
 		adv_state = "stopped: two MyCatos connected";
+		blink_admin_fast(false);
 		return 0;
 	}
 	param.id = id;
@@ -1501,6 +1512,8 @@ static int adv_restart(bool fast)
 		atomic_set(&adv_running, 1);
 		adv_state = fast ? "advertising, fast" : "advertising, slow";
 	}
+	/* The LED's pattern goes faster while it is fast (blink.c). */
+	blink_admin_fast(!err && fast);
 	adv_err = err;
 	return err;
 }
