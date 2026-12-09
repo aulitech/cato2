@@ -53,7 +53,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 
 ## Battery, orientation and sleep
 
-**Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, it reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
+**Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, a lightning bolt shows in the gauge (firmware 0.16.4 or later), and the level reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
 
 **Orientation.** Press the **orientation** button (the cube) in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
 

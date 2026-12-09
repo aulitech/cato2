@@ -21,6 +21,10 @@
  * battery pin up, so the level reads high until it is unplugged; with no
  * battery fitted it reads as full.
  *
+ * Whether it charges is looked at every CHARGE_POLL, a pin read, and a change
+ * is sent to MyCato in the Control channel's status (firmware 0.16.4), so its
+ * battery gauge shows charging within a second of the Cato being plugged in.
+ *
  * Who touches what: a measurement is made from the system work queue every
  * SAMPLE_PERIOD and from either shell (USB, Bluetooth) on command. They share
  * the converter and its buffer, so one mutex covers a whole measurement, from
@@ -46,6 +50,7 @@
 LOG_MODULE_REGISTER(battery, LOG_LEVEL_INF);
 
 #define SAMPLE_PERIOD K_SECONDS(20)
+#define CHARGE_POLL   K_SECONDS(1)
 
 /* The divider, in kilohms. */
 #define DIVIDER_UPPER 1000
@@ -66,6 +71,14 @@ static const struct gpio_dt_spec charging =
 static bool is_charging(void)
 {
 	return nrf_power_usbregstatus_vbusdet_get(NRF_POWER) && gpio_pin_get_dt(&charging) > 0;
+}
+
+/* Charging or not, as last looked at (charge_handler(), system work queue). */
+static atomic_t charging_now;
+
+bool battery_charging(void)
+{
+	return atomic_get(&charging_now) != 0;
 }
 
 static K_MUTEX_DEFINE(lock);
@@ -169,6 +182,20 @@ static void sample_handler(struct k_work *work)
 	k_work_schedule(&sample_work, SAMPLE_PERIOD);
 }
 
+static void charge_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(charge_work, charge_handler);
+
+static void charge_handler(struct k_work *work)
+{
+	bool now = is_charging();
+
+	if (atomic_set(&charging_now, now) != (atomic_val_t)now) {
+		LOG_INF("%s", now ? "Charging" : "Not charging");
+		control_status_changed();
+	}
+	k_work_schedule(&charge_work, CHARGE_POLL);
+}
+
 int battery_init(void)
 {
 	int err;
@@ -199,6 +226,7 @@ int battery_init(void)
 	ready = true;
 	/* The first one shortly, once the divider has settled. */
 	k_work_schedule(&sample_work, K_MSEC(100));
+	k_work_schedule(&charge_work, K_MSEC(100));
 
 	return 0;
 }

@@ -148,6 +148,14 @@ class StandIn extends EventTarget {
 
 const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
 
+// The status's flags (its fourth byte, firmware 0.16.4; src/control.c).
+const STATUS_CHARGING = 0x01;
+
+/** The battery stand-in's value: the level, and 1 or 0 for charging if the board says. */
+const batteryBytes = (status) => (status.length >= 4
+	? [status[0], status[3] & STATUS_CHARGING ? 1 : 0]
+	: [status[0]]);
+
 /**
  * MyCato's channel to one Cato's Admin Link. open() connects, and
  * sets up a key first if this browser has none for it: keys is keystore.js,
@@ -185,13 +193,15 @@ export class ControlLink {
 		this.onclose = null; // (reason) => void, when it goes by itself: "gone" or "taken"
 		this.onchanged = null; // (mask of CHANGED) => void, the board saying what changed
 		this.onGattGone = () => this.gone("gone");
-		this.status = null; // [battery %, 6D face, 6D bits], once the board has said
+		this.status = null; // [battery %, 6D face, 6D bits, flags (from firmware 0.16.4)], once the board has said
 		this.statusWaiters = [];
 		this.audioPieces = [];
 		const op = (code) => () => this.send(CC.CONTROL, Uint8Array.of(code)).catch(() => {});
 
 		this.orientation = new StandIn({ start: op(CC_OP.ORIENTATION_ON), stop: op(CC_OP.ORIENTATION_OFF) });
-		this.battery = new StandIn({ read: async () => view([(await this.statusNow())[0]]) });
+		// The level, then (firmware 0.16.4) whether it charges: a byte more than
+		// the Battery Service's level, which battery.js reads if it is there.
+		this.battery = new StandIn({ read: async () => view(batteryBytes(await this.statusNow())) });
 		this.face = new StandIn({ read: async () => view((await this.statusNow()).slice(1, 3)) });
 		this.audio = new StandIn({ start: op(CC_OP.AUDIO_ON), stop: op(CC_OP.AUDIO_OFF) });
 		const service = (uuid, characteristic) => ({
@@ -472,12 +482,12 @@ export class ControlLink {
 	onStatus(status) {
 		const before = this.status;
 
-		this.status = [...status.slice(0, 3)];
+		this.status = [...status.slice(0, 4)];
 		for (const resolve of this.statusWaiters.splice(0)) {
 			resolve(this.status);
 		}
-		if (!before || before[0] !== this.status[0]) {
-			this.battery.push(view([this.status[0]]));
+		if (!before || before[0] !== this.status[0] || before[3] !== this.status[3]) {
+			this.battery.push(view(batteryBytes(this.status)));
 		}
 		if (!before || before[1] !== this.status[1] || before[2] !== this.status[2]) {
 			this.face.push(view(this.status.slice(1, 3)));
