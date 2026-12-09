@@ -349,6 +349,8 @@ export function parseHid(lines) {
 
 	// The bond whose air mouse settings these follow (firmware 0.11.1), or off.
 	const sync = find(/^air sync (off|\d+)$/);
+	// The rest of its sync group (firmware 0.15.1), whose settings change with these.
+	const syncedWith = find(/^air synced with (none|[\d ]+)$/);
 
 	if (!enabled || !hosts || !rate) {
 		throw new Error("Unexpected reply to hid");
@@ -375,6 +377,8 @@ export function parseHid(lines) {
 			ceiling: air[10] === undefined ? undefined : Number(air[10]),
 			// undefined: firmware without sync; null: none.
 			sync: sync ? (sync[1] === "off" ? null : Number(sync[1])) : undefined,
+			// Bond numbers; undefined: firmware before 0.15.1.
+			syncedWith: syncedWith ? (syncedWith[1] === "none" ? [] : syncedWith[1].trim().split(/\s+/).map(Number)) : undefined,
 		},
 		enabled: list(enabled[1]),
 		hosts: Number(hosts[1]),

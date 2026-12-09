@@ -589,6 +589,7 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .message { margin: 0; min-height: 1.45em; font-size: 12px; color: var(--muted); }
 .message.error { color: var(--error); }
 .note { margin: 0; font-size: 12px; color: var(--muted); }
+.note.sync-warning { color: var(--warn); font-weight: 600; }
 
 /* Mic tab (mic.js): the waveform is drawn in the theme's colours. */
 #mic-wave { display: block; width: 100%; height: 120px; background: var(--inset); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; touch-action: none; }
@@ -1663,12 +1664,13 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						is: show it in the Orientation panel.
 					</p>
 					<p class="note">
-						Sync copies another device's settings to this one: speed, acceleration,
-						dead zone, directions and where the screen is, but not whether the
-						pointer is enabled. With Always, they stay the same as the other
-						device's whenever those change, until you change one here. The
-						buttons and modifier keys are not synced; guard, idle and focus are
-						the same for every device.
+						Sync keeps this device's settings the same as another's: speed,
+						acceleration, dead zone, directions and where the screen is, but not
+						whether the pointer is enabled. Choosing a device copies its settings
+						here; from then on, a change on either device changes both, and on
+						every other device synced with them. None ends it for this device.
+						The buttons and modifier keys are not synced; guard, idle and focus
+						are the same for every device.
 					</p>
 					<p class="note">
 						The mouse's buttons click, double-click or hold down the primary or
@@ -1706,9 +1708,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<div class="row" id="pointer-sync-row" hidden>
 							<label for="pointer-sync">Sync</label>
 							<select id="pointer-sync" class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
-							<input id="pointer-sync-always" type="checkbox" disabled>
-							<label for="pointer-sync-always">Always</label>
 						</div>
+						<p class="note sync-warning" id="pointer-sync-warning" role="status" hidden></p>
 						<div class="row">
 							<button id="air-power" class="power" aria-pressed="false" disabled>
 								<span class="led" aria-hidden="true"></span>

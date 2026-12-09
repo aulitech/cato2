@@ -782,7 +782,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	// settings and buttons of both are for it.
 	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, async () => {
 		hidPeer = Number($(id).value);
-		syncAwaitingDevice = false;
 		try {
 			await shell.run(`hid peer ${hidPeer}`);
 		} finally {
@@ -793,51 +792,36 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	peerChoice("hid-peer", "hid");
 	peerChoice("pointer-peer", "pointer");
 
-	// Sync: the chosen device takes another's pointer settings, now, and with
-	// Always whenever they change ("hid air sync", firmware 0.11.1).
-	let pointerSync = null; // the bond followed, as last read
-	let syncAwaitingDevice = false; // Always ticked here, the device not chosen yet
+	// Sync: the chosen device takes another's pointer settings and keeps them
+	// the same, both ways ("hid air sync", firmware 0.15.1; one way, from
+	// 0.11.1, with "always", which later firmware takes and ignores).
+	let pointerSynced = []; // the other devices in its sync group, as last read
 
 	const syncName = (index) => {
 		const bond = knownBonds.find((b) => b.index === index);
 
 		return bond ? describeBond(bond) : `paired device ${index}`;
 	};
+	const syncNames = (indexes) => {
+		const names = indexes.map(syncName);
+
+		return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+	};
 
 	$("pointer-sync").addEventListener("change", () => {
 		const from = Number($("pointer-sync").value) || null;
-		const always = $("pointer-sync-always").checked;
 
-		syncAwaitingDevice = false;
 		act("pointer", async () => {
 			try {
 				if (from) {
-					await shell.run(`hid air sync ${from}${always ? " always" : ""}`);
-				} else if (pointerSync) {
+					await shell.run(`hid air sync ${from} always`);
+				} else if (pointerSynced.length) {
 					await shell.run("hid air sync off");
 				}
 			} finally {
 				await loadHid().catch(() => {});
 			}
-		}, !from ? "" : always ? `Kept the same as ${syncName(from)}'s.` : `Copied ${syncName(from)}'s settings.`);
-	});
-
-	$("pointer-sync-always").addEventListener("change", () => {
-		const from = Number($("pointer-sync").value) || null;
-		const always = $("pointer-sync-always").checked;
-
-		syncAwaitingDevice = always && !from;
-		if (syncAwaitingDevice) {
-			message("pointer", "Now choose the device to keep the same as.");
-			return;
-		}
-		act("pointer", async () => {
-			try {
-				await shell.run(always ? `hid air sync ${from} always` : "hid air sync off");
-			} finally {
-				await loadHid().catch(() => {});
-			}
-		}, always ? `Kept the same as ${syncName(from)}'s.` : "Copied once, not kept the same.");
+		}, from ? `Synced with ${syncName(from)}: a change on either changes both.` : "No longer synced.");
 	});
 
 	const hidSwitches = {};
@@ -967,12 +951,18 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			const others = hid.peer ? knownBonds.filter((bond) => bond.index !== hid.peer.index) : [];
 			const select = $("pointer-sync");
 
-			pointerSync = hid.air?.sync ?? null;
+			const follows = hid.air?.sync ?? null;
+			const warning = $("pointer-sync-warning");
+
+			// Firmware before 0.15.1 says only whom this device follows.
+			pointerSynced = hid.air?.syncedWith ?? (follows ? [follows] : []);
 			$("pointer-sync-row").hidden = !hid.air || hid.air.sync === undefined || !others.length;
 			fillDevices(select, others, new Option("None", ""));
-			select.value = pointerSync ? String(pointerSync) : "";
-			// Left ticked while a device is still to be chosen here.
-			$("pointer-sync-always").checked = Boolean(pointerSync) || syncAwaitingDevice;
+			select.value = String(follows ?? pointerSynced[0] ?? "");
+			warning.hidden = $("pointer-sync-row").hidden || !pointerSynced.length;
+			warning.textContent = pointerSynced.length
+				? `Synced: changes here also change ${syncNames(pointerSynced)}'s pointer settings.`
+				: "";
 		}
 
 		const rate = String(hid.rate);
