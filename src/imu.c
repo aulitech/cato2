@@ -735,6 +735,46 @@ int imu_arm_wake(uint32_t *threshold_mg)
 	return reg_read(REG_WAKE_UP_SRC, &source);
 }
 
+int imu_arm_significant_motion(void)
+{
+	uint8_t source;
+	int err;
+
+	if (!ready) {
+		return -ENODEV;
+	}
+
+	/* INT1 is the significant motion's from here on. */
+	d6d_stop();
+
+	/* From a known state, so that nothing else is routed to INT1. */
+	err = software_reset();
+	if (!err) {
+		err = reg_write(REG_CTRL3_C, DEFAULT_CTRL3_C);
+	}
+	if (!err) {
+		err = reg_write(REG_CTRL6_C, CTRL6_XL_LOW_POWER);
+	}
+	/* 26 Hz, low power: what the embedded functions need, and no more. */
+	if (!err) {
+		err = reg_write(REG_CTRL1_XL, WAKE_CTRL1_XL);
+	}
+	if (!err) {
+		err = reg_write(REG_CTRL10_C, CTRL10_FUNC_EN | CTRL10_PEDO_EN |
+					      CTRL10_SIGN_MOTION_EN);
+	}
+	if (!err) {
+		err = reg_write(REG_INT1_CTRL, INT1_CTRL_SIGN_MOT);
+	}
+	if (err) {
+		return err;
+	}
+
+	/* Let it start, then clear anything found while it did. */
+	k_msleep(300);
+	return reg_read(REG_FUNC_SRC1, &source);
+}
+
 int imu_sample(float accel_g[3], float gyro_dps[3])
 {
 	uint8_t ctrl[2];

@@ -360,7 +360,34 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .dock-buttons button:hover, #console-close:hover { color: var(--text); }
 .dock-buttons button[aria-pressed="true"] { color: var(--accent); }
 .dock-buttons svg, #console-close svg { width: 16px; height: 16px; }
-#console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"], #buffers-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"], #buffers-toggle[aria-pressed="true"], #sleep-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* The Sleep button's choices: open while the pointer rests on it, or pressed. */
+.sleep-menu { position: relative; display: inline-flex; }
+.sleep-menu[hidden] { display: none; }
+.sleep-options {
+	display: none;
+	position: absolute;
+	top: 100%;
+	right: 0;
+	z-index: 31;
+	flex-direction: column;
+	gap: 4px;
+	width: 260px;
+	margin-top: 0;
+	padding: 6px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--panel);
+	box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+/* No gap to cross: the pointer goes from the button to the choices without leaving. */
+.sleep-menu::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 6px; }
+.sleep-menu:hover .sleep-options, .sleep-menu:focus-within .sleep-options, .sleep-menu.open .sleep-options { display: flex; }
+.sleep-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left; }
+.sleep-options button .note { font-size: 12px; }
+.sleep-options #sleep-deep strong { color: var(--error); }
+#sleep-state { padding: 2px 4px; }
+#sleep-state.error { color: var(--error); }
 
 /* The orientation viewer: a translucent panel floating over the page, in the
    browser's top layer (see orientation.js), moved by its heading and sized by
@@ -1364,13 +1391,22 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
 	<span id="device-name"></span>
 	<span id="status" data-state="disconnected" role="status"></span>
+	<div id="sleep-menu" class="sleep-menu" hidden>
+		<button id="sleep-toggle" class="icon-button" aria-label="Sleep" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-controls="sleep-options"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M14.6 11.2A6.2 6.2 0 0 1 6.8 3.4a6.2 6.2 0 1 0 7.8 7.8z"/><path d="M11 2.6h3l-3 3.2h3" stroke-linecap="round"/></svg></button>
+		<div id="sleep-options" class="sleep-options" role="group" aria-label="Sleep">
+			<button id="sleep-snooze"><strong id="sleep-snooze-title">Snooze</strong><span id="sleep-snooze-note" class="note">Stays on, sends nothing until moved a little</span></button>
+			<button id="sleep-nap"><strong>Nap</strong><span class="note">Powers down until carried a few steps</span></button>
+			<button id="sleep-deep"><strong>Sleep</strong><span class="note">Powers down fully, until the reset button</span></button>
+			<p id="sleep-state" class="note" role="status" hidden></p>
+		</div>
+	</div>
+	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the Cato's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
 	<button id="battery" hidden>
 		<span id="battery-body"><span id="battery-fill"></span></span>
 		<span id="battery-percent"></span>
 	</button>
-	<button id="orientation-toggle" class="icon-button" hidden aria-pressed="false" aria-label="Orientation" data-tip="Show the Cato's orientation in 3D"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M9 1.8 15.3 5.4v7.2L9 16.2l-6.3-3.6V5.4z"/><path d="M2.7 5.4 9 9l6.3-3.6M9 9v7.2"/></svg></button>
-	<button id="buffers-toggle" class="icon-button developer-hidden" aria-pressed="false" aria-label="Link buffers" data-tip="Watch the Bluetooth send buffers (link buffers)"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.2" y="2.5" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="7.4" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="12.3" width="13.6" height="3.2" rx="1"/><path d="M4.5 4.1h3M4.5 9h6M4.5 13.9h8.5" stroke-linecap="round"/></svg></button>
 	<button id="console-toggle" class="icon-button" aria-pressed="true" aria-label="Console" data-tip="Hide the console"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="m5 7 2.5 2L5 11M9.5 11.5h3.5"/></svg></button>
+	<button id="buffers-toggle" class="icon-button developer-hidden" aria-pressed="false" aria-label="Link buffers" data-tip="Watch the Bluetooth send buffers (link buffers)"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.2" y="2.5" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="7.4" width="13.6" height="3.2" rx="1"/><rect x="2.2" y="12.3" width="13.6" height="3.2" rx="1"/><path d="M4.5 4.1h3M4.5 9h6M4.5 13.9h8.5" stroke-linecap="round"/></svg></button>
 	<button id="connect" class="icon-button" data-state="idle" aria-label="Connect" data-tip="Connect to a Cato over Bluetooth"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg></button>
 	<button id="menu-button" class="icon-button" aria-label="Menu" data-tip="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
 		<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h12M3 9h12M3 13h12"/></svg>
@@ -1572,24 +1608,6 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<tbody id="cc-keys-list"></tbody>
 					</table>
 				</div>
-				<p class="message"></p>
-			</div>
-		</section>
-
-		<section class="card" data-card="sleep">
-			<div class="card-head"><h2>Sleep</h2></div>
-			<div class="card-body">
-				<div class="row">
-					<button id="sleep-motion" disabled>Sleep until moved</button>
-					<label for="sleep-threshold">threshold</label>
-					<input id="sleep-threshold" type="number" min="32" max="1968" value="125"
-					       disabled>
-					<span class="note">mg</span>
-				</div>
-				<div class="row">
-					<button id="sleep-off" disabled>Sleep until reset button</button>
-				</div>
-				<p class="note">Sleeping disconnects the Cato. It restarts when it wakes.</p>
 				<p class="message"></p>
 			</div>
 		</section>
@@ -2388,7 +2406,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, adds the Link buffers panel (beside the Orientation button), shows Remembered USB drives and This browser's key for the Cato here, and adds the Roles tab.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives and This browser's key for the Cato here, and adds the Roles tab.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>

@@ -16,7 +16,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
+- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. When MyCato connects to a different Cato from last time, it shows the first tab, so drag the tab you want to start on to the front. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
@@ -51,11 +51,21 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
 - After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
-## Battery and orientation
+## Battery, orientation and sleep
 
 **Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, it reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
 
 **Orientation.** Press the **orientation** button (the cube) in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
+
+**Sleep.** Rest the pointer on the **sleep** button (the moon) in the top row, or press it, to choose how the Cato rests:
+
+- **Snooze**: the Cato stays on and connected, but moves no pointer and sends nothing to your devices until you move it a little: turn your head, and it carries on. While it snoozes, the moon is lit, and **Wake** in its place carries on at once.
+- **Nap**: the Cato powers down and disconnects until it is carried a few steps (the motion chip's significant motion), or its reset button is pressed. Moving your head alone won't wake it.
+- **Sleep**: the Cato powers down as far as it can and disconnects. Only its reset button wakes it. This uses the least power.
+
+Nap and Sleep ask first. A Cato that wakes from either starts up again, as after a restart. The sleep button shows to roles that can change the General tab.
+
+**Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
 
 ## General tab
 
@@ -104,15 +114,6 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 **Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
 
 **MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by shaking the Cato, the next time it connects. If no browser is left, the next one to connect is let in without a shake. The Cato keeps up to eight.
-
-## Sleep tab
-
-Sleep saves the battery. Sleeping disconnects the Cato, and it starts up again when it wakes.
-
-- **Sleep until moved**: the Cato wakes when it is moved. **Threshold** is how hard a movement wakes it, in mg (thousandths of the pull of gravity): smaller numbers wake it more easily. The usual is 125.
-- **Sleep until reset button**: the Cato sleeps until you press its reset button. This uses the least power.
-
-**Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
 
 ## HID tab
 

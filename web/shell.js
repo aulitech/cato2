@@ -349,6 +349,8 @@ export function parseHid(lines) {
 
 	// The bond whose air mouse settings these follow (firmware 0.11.1), or off.
 	const sync = find(/^air sync (off|\d+)$/);
+	// Snoozing: the Cato sends nothing until moved (firmware 0.15.2).
+	const snooze = find(/^snooze (on|off)$/);
 	// The rest of its sync group (firmware 0.15.1), whose settings change with these.
 	const syncedWith = find(/^air synced with (none|[\d ]+)$/);
 
@@ -380,6 +382,8 @@ export function parseHid(lines) {
 			// Bond numbers; undefined: firmware before 0.15.1.
 			syncedWith: syncedWith ? (syncedWith[1] === "none" ? [] : syncedWith[1].trim().split(/\s+/).map(Number)) : undefined,
 		},
+		// undefined: firmware without Snooze.
+		snooze: snooze ? snooze[1] === "on" : undefined,
 		enabled: list(enabled[1]),
 		hosts: Number(hosts[1]),
 		listening: list(hosts[2]),

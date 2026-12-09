@@ -1387,6 +1387,55 @@ void hid_tap_motion_watch(bool on)
 static atomic_t shake_watching;
 static atomic_t shake_generation; /* one more for each watch begun */
 
+/*
+ * Snooze ("sleep snooze"): the Cato stays on and connected, but sends no
+ * pointer movement, sensor reports or Tapper presses until it is turned a
+ * little: faster than the wake rate for SNOOZE_WAKE_SAMPLES samples in a
+ * row, so that sensor noise does not end it.
+ */
+#define SNOOZE_WAKE_DEFAULT_DPS 10
+#define SNOOZE_WAKE_SAMPLES     3
+
+static atomic_t snoozing;
+static atomic_t snooze_wake_dps = ATOMIC_INIT(SNOOZE_WAKE_DEFAULT_DPS);
+static int snooze_over; /* sensor thread only: samples in a row above the rate */
+
+void hid_snooze(bool on, uint32_t wake_dps)
+{
+	if (on) {
+		atomic_set(&snooze_wake_dps, wake_dps ? wake_dps : SNOOZE_WAKE_DEFAULT_DPS);
+	}
+	atomic_set(&snoozing, on);
+	control_changed(CHANGED_HID);
+}
+
+bool hid_snoozing(void)
+{
+	return atomic_get(&snoozing) != 0;
+}
+
+static float dot3_raw(const float v[3])
+{
+	return v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+}
+
+/* Sensor thread: a sample's turn rates; ends the snooze once the Cato is turned. */
+static void snooze_update(const float turn_dps[3])
+{
+	float wake = (float)atomic_get(&snooze_wake_dps);
+
+	if (dot3_raw(turn_dps) <= wake * wake) {
+		snooze_over = 0;
+		return;
+	}
+	if (++snooze_over >= SNOOZE_WAKE_SAMPLES) {
+		snooze_over = 0;
+		atomic_set(&snoozing, 0);
+		LOG_INF("Snooze over: the Cato was moved");
+		control_changed(CHANGED_HID);
+	}
+}
+
 /* Sensor thread only. */
 static struct {
 	atomic_val_t generation; /* the watch this state is for */
@@ -1477,6 +1526,13 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 	const struct sample *sample = user_data;
 	int *since_report = &link_state[bt_conn_index(conn)].since_report;
 
+	/* Snoozing: nothing to any host, and no movement saved up for later. */
+	if (atomic_get(&snoozing)) {
+		link_state[bt_conn_index(conn)].air_pending[0] = 0.0f;
+		link_state[bt_conn_index(conn)].air_pending[1] = 0.0f;
+		link_state[bt_conn_index(conn)].wheel_pending = 0.0f;
+		return;
+	}
 	if (air_active(profile)) {
 		air_update(conn, &profile->air, sample->turn_dps, sample->dt);
 	} else if (atomic_get(&motion_watchers) != 0) {
@@ -1510,8 +1566,10 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 	while (1) {
 		float accel_g[3];
 		float gyro_dps[3];
+		/* Snoozing needs the samples too, to see the Cato moved. */
 		bool wanted = control_orientation_wanted() || atomic_get(&motion_watchers) != 0 ||
-			      atomic_get(&shake_watching) || gesture_watching();
+			      atomic_get(&shake_watching) || gesture_watching() ||
+			      atomic_get(&snoozing);
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
 			bt_conn_foreach(BT_CONN_TYPE_LE, check_wanted, &wanted);
@@ -1569,6 +1627,10 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 			}
 
 			up_update(turn_dps, accel_g, dt);
+
+			if (atomic_get(&snoozing)) {
+				snooze_update(turn_dps);
+			}
 
 			if (atomic_get(&shake_watching)) {
 				atomic_val_t generation = atomic_get(&shake_generation);
@@ -2277,10 +2339,17 @@ int hid_send_key(struct bt_conn *conn, uint8_t modifiers, uint8_t usage)
 
 /* Tapper's actions (tap.c): whatever the HID tab has on for this host, as Tapper chose them. */
 
+/*
+ * While snoozing, Tapper's presses are dropped (as if sent), but letting go
+ * still goes, so that nothing is left held down.
+ */
 int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons)
 {
 	uint8_t report[MOUSE_REPORT_LEN] = { buttons };
 
+	if (buttons != 0 && atomic_get(&snoozing)) {
+		return 0;
+	}
 	link_state[bt_conn_index(conn)].held = buttons;
 	return send_to(conn, INPUT_MOUSE, report, sizeof(report));
 }
@@ -2304,7 +2373,11 @@ uint32_t hid_tap_still_ms(struct bt_conn *conn)
 int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6])
 {
 	uint8_t report[KEYBOARD_REPORT_LEN] = { modifiers };
+	static const uint8_t none[6];
 
+	if ((modifiers != 0 || memcmp(keys, none, sizeof(none)) != 0) && atomic_get(&snoozing)) {
+		return 0;
+	}
 	memcpy(&report[2], keys, 6);
 	return send_to(conn, INPUT_KEYBOARD, report, sizeof(report));
 }
@@ -2313,6 +2386,9 @@ int hid_tap_consumer(struct bt_conn *conn, uint16_t usage)
 {
 	uint8_t report[CONSUMER_REPORT_LEN];
 
+	if (usage != 0 && atomic_get(&snoozing)) {
+		return 0;
+	}
 	sys_put_le16(usage, report);
 	return send_to(conn, INPUT_CONSUMER, report, sizeof(report));
 }
@@ -2502,6 +2578,8 @@ static int cmd_hid(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "sensor rate %d Hz", edit->rate);
 	shell_print(sh, "keyboard LEDs 0x%02x", keyboard_leds);
 	print_air(sh);
+	/* For every device: "sleep snooze", until the Cato is moved. */
+	shell_print(sh, "snooze %s", atomic_get(&snoozing) ? "on" : "off");
 	bt_conn_foreach(BT_CONN_TYPE_LE, print_link, (void *)sh);
 
 	return 0;
