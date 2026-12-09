@@ -15,12 +15,31 @@
 //
 // Nap and Sleep disconnect, so each asks first. Whether the Cato has Snooze
 // and Nap is known from "hid", which says "snooze on|off" from 0.15.2.
+//
+// Under Snooze, a slider sets the wake effort: how fast the Cato must turn to
+// end a snooze ("sleep snooze <deg/s>"), kept in this browser. Moving it
+// while snoozing changes the snooze under way (web app 0.19.1).
 
 import { ask } from "./dialog.js";
 
 const $ = (id) => document.getElementById(id);
 
 const NEEDS = "Needs firmware 0.15.2";
+
+// The slider's steps, in deg/s (the firmware takes 2 to 100); 10 is its default.
+const EFFORT_DPS = [2, 4, 7, 10, 15, 22, 32, 45, 65, 100];
+const EFFORT_DEFAULT = 3;
+const EFFORT_KEY = "cato-snooze-effort";
+
+function storedEffort() {
+	try {
+		const index = EFFORT_DPS.indexOf(Number(localStorage.getItem(EFFORT_KEY)));
+
+		return index >= 0 ? index : EFFORT_DEFAULT;
+	} catch {
+		return EFFORT_DEFAULT; // storage closed to this page
+	}
+}
 
 /**
  * @param shell  ShellRunner: the sleep commands go through it
@@ -33,6 +52,8 @@ export function initSleepMenu({ shell }) {
 		snooze: $("sleep-snooze"),
 		snoozeTitle: $("sleep-snooze-title"),
 		snoozeNote: $("sleep-snooze-note"),
+		effort: $("sleep-effort"),
+		effortValue: $("sleep-effort-value"),
 		nap: $("sleep-nap"),
 		deep: $("sleep-deep"),
 		state: $("sleep-state"),
@@ -41,6 +62,7 @@ export function initSleepMenu({ shell }) {
 	let snoozing = false;
 	let supported = false; // Snooze and Nap: not known until "hid" is read
 	let busy = false;
+	const effortDps = () => EFFORT_DPS[Number(ui.effort.value)] ?? EFFORT_DPS[EFFORT_DEFAULT];
 
 	// Write access to the General tab lets a role use it (the Sleep tab's was its own).
 	const allowed = () => document.querySelector('[data-card="device"]')?.dataset.access === "write";
@@ -60,6 +82,8 @@ export function initSleepMenu({ shell }) {
 			: snoozing ? "Send to devices again now"
 			: "Stays on, sends nothing until moved a little";
 		ui.snooze.disabled = busy || !supported;
+		ui.effort.disabled = !supported;
+		ui.effortValue.textContent = `${effortDps()} °/s`;
 		ui.nap.disabled = busy || !supported;
 		ui.nap.querySelector(".note").textContent = supported
 			? "Powers down until carried a few steps" : NEEDS;
@@ -129,10 +153,24 @@ export function initSleepMenu({ shell }) {
 		}
 	}
 
+	ui.effort.value = String(storedEffort());
+	ui.effort.addEventListener("input", show);
+	ui.effort.addEventListener("change", () => {
+		try {
+			localStorage.setItem(EFFORT_KEY, String(effortDps()));
+		} catch {
+			// storage closed to this page: it lasts until the page closes
+		}
+		show();
+		if (snoozing && !busy) {
+			run(() => shell.run(`sleep snooze ${effortDps()}`));
+		}
+	});
+
 	ui.snooze.addEventListener("click", () => run(async () => {
 		const waking = snoozing;
 
-		await shell.run(waking ? "sleep snooze off" : "sleep snooze");
+		await shell.run(waking ? "sleep snooze off" : `sleep snooze ${effortDps()}`);
 		snoozing = !waking;
 		say(waking ? "Awake." : "Snoozing: move the Cato a little to wake it.");
 	}));

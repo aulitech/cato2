@@ -902,7 +902,8 @@ Powered down, Bluetooth and USB stop, and waking restarts the firmware.
 - `sleep off` – sleep until the reset button is pressed. The IMU is powered
   down as well.
 - `sleep motion [mg]` – sleep until the Cato is moved, or reset. The
-  accelerometer stays on at 26 Hz in low-power mode and wakes the Cato when
+  accelerometer stays on at 12.5 Hz in low-power mode (26 Hz until firmware
+  0.16.2) and wakes the Cato when
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
 - `sleep button` – sleep until button 1 is pressed, or reset.
@@ -925,7 +926,10 @@ Powered down, Bluetooth and USB stop, and waking restarts the firmware.
 **Nap** (`sleep nap`) and **Sleep** (`sleep off`). Its choices open while
 the pointer rests on it, or when it is pressed; Nap and Sleep ask first. It
 shows to roles with write access to the General tab (`web/sleepmenu.js`).
-It replaced the Sleep tab (web app 0.18.2).
+It replaced the Sleep tab (web app 0.18.2). Under Snooze, the **Wake effort**
+slider (web app 0.19.1) sets how fast the Cato must turn to end a snooze, from
+2 to 100 deg/s, 10 by default, sent as `sleep snooze <deg/s>`. It is kept in
+the browser, and moving it while snoozing changes the snooze under way.
 
 After a wake-up by motion or button 1 the log shows `Woken from
 sleep by motion or button 1`.

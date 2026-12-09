@@ -180,8 +180,22 @@ with.
 2. A drive named `AULI-UPDAT` (a Cato) or `XIAO-SENSE` (a bare XIAO) appears.
 3. Copy `build/usb-upgrade.uf2` onto it. The Cato installs it and restarts.
 
-MyCato installs only published builds. A local build goes onto the Cato by
-this copy. The README's [First flash](README.md#first-flash-usb) and
+Or install it from MyCato, over Bluetooth or USB (web app 0.19.1):
+
+1. Once, in the repository: `ln -s ../build web/local-build`. Git ignores
+   the link. With Live Server, also keep `local-build/**` in
+   `liveServer.settings.ignoreFiles` (`.vscode/settings.json`), or every
+   build reloads MyCato and drops the connection.
+2. Serve MyCato from this computer: Live Server ("Go Live", at
+   <http://127.0.0.1:5500>), or `python3 -m http.server 8137 -d web`.
+3. Turn on Developer mode (Settings).
+4. On the Upgrade tab, press **Select different version**. The **Local build**
+   line shows the version and time of the last build. Press **Choose**.
+5. Press **Upgrade over Bluetooth** or **Upgrade over USB**.
+
+The line appears only on `localhost` or `127.0.0.1`, and is read afresh each
+time, so it is always the newest build. Elsewhere MyCato installs only
+published builds. The README's [First flash](README.md#first-flash-usb) and
 [Flash layout](README.md#flash-layout) sections say more.
 
 ### Console
