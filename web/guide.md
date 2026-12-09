@@ -79,7 +79,7 @@ The basics of the Cato.
 
 ## Blink tab
 
-The Cato's coloured light (LED) blinks in a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising). When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
+The Cato's coloured light (LED) blinks in a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising). For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks four times as fast: MyCato finds the Cato quickest then. After that it blinks at the rate you chose. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
 
 - **Pattern** is a row of colours, shown one after the other. Press the colour buttons to add a step (red, green, blue, yellow, cyan, magenta, white, or off), and **Delete last** to take one away. Up to 32 steps.
 - **Step time** is how long each step lasts, in milliseconds (1000 ms is one second), from 20 to 60000.

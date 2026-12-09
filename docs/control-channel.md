@@ -44,7 +44,7 @@ connection that drops at once, as the test page does.
 - **Its name:** it advertises the Cato's own name, for example **Cato_F9A4**. It follows the Cato's name when that changes, cut to fit the advertising packet. (Up to firmware 0.9.0 the name ended in " CC", to tell it apart in the systems' pairing lists; since it is not discoverable it is not shown there.)
 - **Its own connection:** there are five connections in all: four for computers, phones and TVs (one more than now), one kept for MyCato. The usual identity stops advertising once four devices are connected. One MyCato at a time; a second one is refused with a "busy" notice.
 - **Never paired:** pairing on it is refused (as the prototype already does), and its connections are never asked to encrypt.
-- **Power:** fast advertising for 30 s after start-up and after each disconnect, then slow (about 1 s). Connecting then takes up to a second longer. The prototype advertises fast all the time.
+- **Power:** fast advertising (100 to 150 ms) for 2 minutes after start-up and after each disconnect, then every 211.25 ms, one of the intervals Apple recommends for being found quickly (firmware 0.16.3; until then 30 s, then 0.5 s, which a Mac found slowly). The prototype advertises fast all the time.
 
 ### 2. Security
 
@@ -238,7 +238,7 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 |---|---|
 | Flash | 399 KB of 463 KB used in the prototype. Removing the HID channel frees some; GCM and HKDF add a few kB. |
 | RAM | 152 KB of 256 KB with four connections (prototype). A fifth adds a few kB; removing the usual identity's console and MCUmgr services gives some back. To be measured. |
-| Power | One more advertising set; slow after 30 s, so small. To be measured. |
+| Power | One more advertising set; slower after 2 minutes (211.25 ms), about 35 µA more than 0.5 s, estimated. To be measured. |
 | Platforms | Windows tested. To test: Mac, Android, ChromeOS. Linux needs Chrome's experimental Web Bluetooth flag, as today. |
 | One MyCato at a time | A second gets "busy". Same as the HID channel. |
 | Security | At setup, the Cato must be shaken, so only someone with it in hand (or on their head) can set up a key. Every frame is checked afterwards. |

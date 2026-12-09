@@ -8,7 +8,11 @@
  * blink_transfer().
  *
  * The configured pattern shows only while the usual identity is advertising
- * (blink_advertising(), from main.c), at half brightness. While it is not
+ * (blink_advertising(), from main.c), at half brightness: at the configured
+ * rate while MyCato's Admin Link advertises slowly, and FAST_DIVISOR times
+ * as fast while it advertises fast (blink_admin_fast(), from control.c:
+ * 2 minutes after start-up, after MyCato connects, and after any connection
+ * ends). While it is not
  * (four devices connected), four blue blinks of rising brightness repeat.
  * Above both come key setup (blink_code(): flashing white until the Cato is
  * shaken, then green), an upgrade being uploaded
@@ -56,6 +60,9 @@ LOG_MODULE_REGISTER(blink, LOG_LEVEL_INF);
 #define TRANSFER_STEP_BYTES (3 * 1024)
 #define TRANSFER_QUIET_MS   6000
 
+/* The configured pattern while the Admin Link advertises fast: steps this many times shorter. */
+#define FAST_DIVISOR 4
+
 /* The configured pattern while advertising: half brightness (above). */
 #define DIM_PWM   NRF_PWM1
 #define DIM_TOP   1000 /* 1 MHz / 1000: a 1 ms period, no flicker */
@@ -100,6 +107,7 @@ static uint32_t code_on_ms;
 static uint32_t code_off_ms;
 static uint32_t code_pause_ms;
 static bool advertising; /* the usual identity is (main.c) */
+static bool admin_fast; /* the Admin Link advertises fast (control.c) */
 static bool upgrade_on;
 static int64_t upgrade_seen_ms;
 static bool transfer_on;
@@ -287,6 +295,12 @@ static void show(int lit, uint16_t level)
 	}
 }
 
+/* A step of the configured pattern, as fast as the Admin Link advertises (lock held). */
+static uint32_t step_ms(void)
+{
+	return admin_fast ? MAX(rate_ms / FAST_DIVISOR, RATE_MIN_MS) : rate_ms;
+}
+
 static void blink_thread(void *p1, void *p2, void *p3)
 {
 	size_t step = 0;
@@ -341,7 +355,7 @@ static void blink_thread(void *p1, void *p2, void *p3)
 				step = 0;
 			}
 			lit = step_leds(pattern[step]);
-			ms = rate_ms;
+			ms = step_ms();
 			level = DIM_LEVEL;
 		} else {
 			/*
@@ -439,6 +453,19 @@ void blink_advertising(bool on)
 	}
 }
 
+void blink_admin_fast(bool fast)
+{
+	bool was;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	was = admin_fast;
+	admin_fast = fast;
+	k_mutex_unlock(&lock);
+	if (was != fast) {
+		k_sem_give(&changed);
+	}
+}
+
 /* MCUmgr's upload of an image (CONFIG_MCUMGR_GRP_IMG_STATUS_HOOKS). */
 static enum mgmt_cb_return on_upgrade(uint32_t event, enum mgmt_cb_return prev_status,
 				      int32_t *rc, uint16_t *group, bool *abort_more,
@@ -492,6 +519,8 @@ static int cmd_blink(const struct shell *sh, size_t argc, char **argv)
 {
 	k_mutex_lock(&lock, K_FOREVER);
 	shell_print(sh, "rate %u ms, pattern %s", rate_ms, pattern);
+	shell_print(sh, "Admin Link advertising %s: steps of %u ms", admin_fast ? "fast" : "slow",
+		    step_ms());
 	k_mutex_unlock(&lock);
 
 	return 0;
