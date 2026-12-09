@@ -59,7 +59,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 
 **Sleep.** Rest the pointer on the **sleep** button (the moon) in the top row, or press it, to choose how the Cato rests:
 
-- **Snooze**: the Cato stays on and connected, but moves no pointer and sends nothing to your devices until you move it a little: turn your head, and it carries on. While it snoozes, the moon is lit, and **Wake** in its place carries on at once.
+- **Snooze**: the Cato stays on and connected, but moves no pointer and sends nothing to your devices until you move it a little: turn your head, and it carries on. While it snoozes, the moon is lit, and **Wake** in its place carries on at once. The **Wake effort** slider under Snooze sets how much you have to move: to the left, a small, slow turn wakes it; to the right, only a quick one does. MyCato remembers it, and moving it while the Cato snoozes takes effect at once.
 - **Nap**: the Cato powers down and disconnects until it is carried a few steps (the motion chip's significant motion), or its reset button is pressed. Moving your head alone won't wake it.
 - **Sleep**: the Cato powers down as far as it can and disconnects. Only its reset button wakes it. This uses the least power.
 

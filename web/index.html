@@ -386,6 +386,9 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .sleep-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left; }
 .sleep-options button .note { font-size: 12px; }
 .sleep-options #sleep-deep strong { color: var(--error); }
+.sleep-effort { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px; }
+.sleep-effort input { flex: 1; min-width: 0; }
+.sleep-effort #sleep-effort-value { min-width: 4.5em; text-align: right; }
 #sleep-state { padding: 2px 4px; }
 #sleep-state.error { color: var(--error); }
 
@@ -1395,6 +1398,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<button id="sleep-toggle" class="icon-button" aria-label="Sleep" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-controls="sleep-options"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M14.6 11.2A6.2 6.2 0 0 1 6.8 3.4a6.2 6.2 0 1 0 7.8 7.8z"/><path d="M11 2.6h3l-3 3.2h3" stroke-linecap="round"/></svg></button>
 		<div id="sleep-options" class="sleep-options" role="group" aria-label="Sleep">
 			<button id="sleep-snooze"><strong id="sleep-snooze-title">Snooze</strong><span id="sleep-snooze-note" class="note">Stays on, sends nothing until moved a little</span></button>
+			<label class="sleep-effort" data-tip="How fast the Cato must turn to end a snooze">
+				<span class="note">Wake effort</span>
+				<input id="sleep-effort" type="range" min="0" max="9" step="1" value="3">
+				<span id="sleep-effort-value" class="note"></span>
+			</label>
 			<button id="sleep-nap"><strong>Nap</strong><span class="note">Powers down until carried a few steps</span></button>
 			<button id="sleep-deep"><strong>Sleep</strong><span class="note">Powers down fully, until the reset button</span></button>
 			<p id="sleep-state" class="note" role="status" hidden></p>
@@ -2145,6 +2153,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<div id="history-chosen" class="row spread" hidden>
 						<span id="history-chosen-text" class="grow"></span>
 						<button id="history-unchoose" class="small">Use the latest instead</button>
+					</div>
+					<!-- Developer mode, MyCato served from this computer: the firmware last built
+					     here, from web/local-build, a link to build/ (history.js). -->
+					<div id="history-local" class="row spread developer-hidden" hidden>
+						<span id="history-local-text" class="grow note"></span>
+						<button id="history-local-choose" class="small primary">Choose</button>
 					</div>
 					<div id="history-list" data-read></div>
 					<p id="history-message" class="message"></p>

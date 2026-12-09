@@ -1,4 +1,6 @@
 build*/
+# MyCato's link to build/, for Local build in Developer mode (web/history.js)
+web/local-build
 .vscode/
 .DS_Store
 

@@ -146,7 +146,12 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define DEFAULT_CTRL2_G  (4 << CTRL_ODR_SHIFT)
 #define DEFAULT_CTRL3_C  (CTRL3_BDU | CTRL3_IF_INC)
 
-/* Motion wake-up: 26 Hz low-power accelerometer, +-2 g. */
+/*
+ * Waking from System OFF, low-power accelerometer, +-2 g: 12.5 Hz for motion
+ * ("sleep motion", firmware 0.16.2; 26 Hz until then), which halves the
+ * samples; 26 Hz for significant motion, the least its pedometer runs at.
+ */
+#define MOTION_CTRL1_XL (1 << CTRL_ODR_SHIFT)
 #define WAKE_CTRL1_XL   (2 << CTRL_ODR_SHIFT)
 #define WAKE_MG_PER_LSB 31.25
 #define WAKE_THS_MAX    63
@@ -712,7 +717,7 @@ int imu_arm_wake(uint32_t *threshold_mg)
 		err = reg_write(REG_CTRL6_C, CTRL6_XL_LOW_POWER);
 	}
 	if (!err) {
-		err = reg_write(REG_CTRL1_XL, WAKE_CTRL1_XL);
+		err = reg_write(REG_CTRL1_XL, MOTION_CTRL1_XL);
 	}
 	if (!err) {
 		err = reg_write(REG_WAKE_UP_DUR, 0);

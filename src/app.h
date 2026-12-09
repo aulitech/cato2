@@ -155,7 +155,7 @@ const char *imu_face_name(int face);
 int imu_power_down(void);
 
 /*
- * Leave only the low-power accelerometer running and raise INT1 when the
+ * Leave only the low-power accelerometer running, at 12.5 Hz, and raise INT1 when the
  * acceleration changes by more than threshold_mg. The threshold actually set
  * (rounded to what the chip supports) is written back.
  */

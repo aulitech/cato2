@@ -18,6 +18,14 @@
 //
 // The board tells which build it runs ("build <name>: <parts>" in "version",
 // firmware with the catalog on); firmware from before it was standard.
+//
+// With Developer mode on and MyCato served from this computer (localhost or
+// 127.0.0.1), the firmware last built here is offered too, as "Local build"
+// (web app 0.19.1): local-build/ beside the page is a link to the repository's
+// build/ folder (`ln -s ../build web/local-build`, kept out of git), and its
+// dfu_application.zip and usb-upgrade.uf2 install like a published build's,
+// over Bluetooth or USB. It is read afresh each time Other versions opens,
+// and again when chosen, so it is always the newest build.
 
 import { renderNotes } from "./notes.js";
 
@@ -31,6 +39,9 @@ const PREVIEW_TAG = "firmware-preview"; // the preview release, replaced on ever
 const OLD_PREVIEW_KEY = "cato-builds-preview"; // before the tab was renamed
 const BLOCK = /<!--\s*cato-catalog\s*([\s\S]*?)-->/;
 const FEATURES = { mic: "Microphone", tv: "TV remote" };
+const LOCAL_BASE = "local-build/";
+const LOCAL_KEY = "local";
+const LOCAL_HOST = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 
 /** "0.6.4", "0.6.4.0" and "0.6.4+0" are all 0.6.4. */
 const sameVersion = (a, b) => Boolean(a && b) &&
@@ -79,6 +90,9 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		chosenText: $("history-chosen-text"),
 		unchoose: $("history-unchoose"),
 		message: $("history-message"),
+		local: $("history-local"),
+		localText: $("history-local-text"),
+		localChoose: $("history-local-choose"),
 		viewer: $("notes-viewer"),
 		viewerTitle: $("notes-viewer-title"),
 		viewerBody: $("notes-viewer-body"),
@@ -368,6 +382,93 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		return row;
 	}
 
+	// ------------------------------------------------------- local build ---
+
+	/** The build in local-build/: its firmware and when it was made, or null if there is none. */
+	async function readLocal() {
+		const response = await fetch(`${LOCAL_BASE}dfu_application.zip`, { cache: "no-store" });
+
+		if (!response.ok) {
+			return null;
+		}
+		const firmware = await loadFirmware("dfu_application.zip", new Uint8Array(await response.arrayBuffer()));
+		const made = new Date(response.headers.get("Last-Modified") || "");
+
+		return { firmware, made: Number.isNaN(made.getTime()) ? null : made };
+	}
+
+	const madeText = (made) => (made
+		? `, built ${made.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+		: "");
+
+	let localShown = 0; // counts lookups, so that an overtaken one is dropped
+
+	async function showLocal() {
+		const attempt = ++localShown;
+
+		if (!LOCAL_HOST) {
+			ui.local.hidden = true;
+			return;
+		}
+		try {
+			const local = await readLocal();
+
+			if (attempt !== localShown) {
+				return;
+			}
+			ui.local.hidden = !local;
+			if (local) {
+				const chosen = installing() === LOCAL_KEY;
+
+				ui.localText.textContent = `Local build ${local.firmware.version}${madeText(local.made)}, ` +
+					"from build/ on this computer";
+				ui.localChoose.textContent = chosen ? "Choose again" : "Choose";
+			}
+		} catch {
+			if (attempt === localShown) {
+				ui.local.hidden = true;
+			}
+		}
+	}
+
+	ui.localChoose.addEventListener("click", async () => {
+		const attempt = ++choosing;
+
+		message("Reading the local build…");
+		try {
+			const local = await readLocal();
+
+			if (!local) {
+				throw new Error("there is no build in local-build/");
+			}
+			if (attempt !== choosing) {
+				return;
+			}
+			const label = `Local build ${local.firmware.version}`;
+
+			chooseBuild({
+				info: {
+					version: local.firmware.version,
+					built: local.made ? local.made.toISOString() : "",
+					dfu: "dfu_application.zip",
+					usb: "usb-upgrade.uf2",
+				},
+				firmware: local.firmware,
+				base: LOCAL_BASE,
+				chosen: { key: LOCAL_KEY, label, features: board?.build?.features || [] },
+			});
+			ui.chosenText.textContent = `Chosen: ${label}${madeText(local.made)}.`;
+			message();
+			render();
+			showLocal();
+			ui.section.open = false;
+		} catch (err) {
+			if (attempt === choosing) {
+				message(`The local build could not be chosen: ${err.message}.`, true);
+			}
+		}
+	});
+
 	// ------------------------------------------------------------ choose ---
 
 	async function choose_(release, variant, key) {
@@ -460,6 +561,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		ui.toggle.setAttribute("aria-expanded", String(ui.section.open));
 		if (ui.section.open) {
 			refresh();
+			showLocal();
 		}
 	});
 
