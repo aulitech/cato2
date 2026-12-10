@@ -7,19 +7,10 @@
 import { ask } from "./dialog.js";
 import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
+import { COLOURS, PATTERN_MAX, PATTERN_MIN, colourOf, patternValid, swatch } from "./colours.js";
 
 const $ = (id) => document.getElementById(id);
 
-const BLINK_STEPS = {
-	"r": "#e5484d",
-	"g": "#30a46c",
-	"b": "#3e82f7",
-	"y": "#f5d90a",
-	"c": "#22c3d6",
-	"m": "#d24bd0",
-	"w": "#ffffff",
-	"-": "transparent",
-};
 
 const ODR_OPTIONS = ["0", "12.5", "26", "52", "104", "208", "416", "833", "1660", "3330", "6660"];
 const RANGE_OPTIONS = {
@@ -38,6 +29,7 @@ const LIVE_INTERVAL_MS = 400;
 /**
  * @param shell   ShellRunner
  * @param onName  (string) => void, called when the board's name is known
+ * @param onPattern  (string) => void, called when the board's blink pattern is known
  * @param controlKeyId  () => the first four bytes (hex) of this browser's
  *                Control key for the board connected, or null
  */
@@ -204,7 +196,8 @@ const tapDirection = (dir) => `${dir[0] === "-" ? "−" : "+"}${dir.slice(1).toU
 const TAP_WATCH_S = 60;
 const TAP_WATCH_RENEW_MS = 45000;
 
-export function initControls({ shell, onName, onForward, onFactoryReset, onLive, controlKeyId = () => null }) {
+export function initControls({ shell, onName, onForward, onFactoryReset, onLive, onSnooze = () => {},
+	onPattern = () => {}, controlKeyId = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'])");
 	let connected = false;
 	let liveTimer = null;
@@ -364,7 +357,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	$("factory-reset").addEventListener("click", async () => {
 		if (await ask("Reset the Cato to factory defaults?\n\nThis erases its name, blink, " +
-			      "IMU and HID settings and all paired devices, then restarts it. The app " +
+			      "IMU and HID settings and all paired devices, then restarts it with a new " +
+			      "blink pattern of 4 random colours. The app " +
 			      "forgets the Cato and does not reconnect.\n\nTo connect again, first " +
 			      "remove (forget) the Cato in the Bluetooth settings of this and every " +
 			      "other paired device.", { action: "Reset", danger: true })) {
@@ -378,32 +372,20 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	// -------------------------------------------------------------- blink ---
 
 	function drawBlinkPreview() {
-		const preview = $("blink-preview");
-
-		preview.replaceChildren();
-		for (const step of $("blink-pattern").value) {
-			const dot = document.createElement("span");
-
-			dot.style.setProperty("--swatch", BLINK_STEPS[step] ?? "transparent");
-			dot.title = step in BLINK_STEPS ? step : `${step} (not a valid step)`;
-			preview.append(dot);
-		}
+		$("blink-preview").replaceChildren(...[...$("blink-pattern").value].map(swatch));
 	}
 
-	for (const [step, colour] of Object.entries(BLINK_STEPS)) {
+	for (const colour of COLOURS) {
 		const button = document.createElement("button");
-		const swatch = document.createElement("span");
 
-		swatch.className = "swatch";
-		swatch.style.setProperty("--swatch", colour);
-		button.append(swatch);
-		button.title = step === "-" ? "Off" : `Add ${step}`;
+		button.append(swatch(colour.key));
+		button.title = `Add ${colour.name.toLowerCase()}`;
 		button.setAttribute("aria-label", button.title);
 		button.addEventListener("click", () => {
 			const input = $("blink-pattern");
 
-			if (input.value.length < input.maxLength) {
-				input.value += step;
+			if (input.value.length < PATTERN_MAX) {
+				input.value += colour.key;
 				drawBlinkPreview();
 			}
 		});
@@ -419,15 +401,22 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	async function loadBlink() {
 		const blink = parseBlink(await shell.run("blink"));
 
-		$("blink-rate").value = blink.rate;
 		$("blink-pattern").value = blink.pattern;
 		drawBlinkPreview();
+		onPattern(blink.pattern);
 	}
 
 	$("blink-apply").addEventListener("click", () => act("blink", async () => {
+		const pattern = $("blink-pattern").value.trim().toLowerCase();
+
+		if (!patternValid(pattern)) {
+			const wrong = [...pattern].find((key) => !colourOf(key));
+
+			throw new Error(wrong ? `"${wrong}" is not a colour: use the buttons`
+				: `Choose ${PATTERN_MIN} to ${PATTERN_MAX} colours`);
+		}
 		try {
-			await shell.run(`blink rate ${$("blink-rate").value || 0}`);
-			await shell.run(`blink pattern ${quote($("blink-pattern").value)}`);
+			await shell.run(`blink pattern ${quote(pattern)}`);
 		} finally {
 			await loadBlink().catch(() => {});
 		}
@@ -756,24 +745,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	});
 
-	// -------------------------------------------------------------- sleep ---
-
-	$("sleep-motion").addEventListener("click", async () => {
-		const mg = $("sleep-threshold").value || 125;
-
-		if (await ask(`Put the Cato to sleep?\n\nIt wakes when it is moved (more than ${mg} mg) ` +
-			      "or reset.", { action: "Sleep" })) {
-			act("sleep", () => shell.fire(`sleep motion ${mg}`));
-		}
-	});
-
-	$("sleep-off").addEventListener("click", async () => {
-		if (await ask("Put the Cato into deep sleep?\n\nOnly its reset button wakes it.",
-			      { action: "Sleep" })) {
-			act("sleep", () => shell.fire("sleep off"));
-		}
-	});
-
 	// ---------------------------------------------------------------- hid ---
 
 	fill($("hid-rate"), HID_RATE_OPTIONS);
@@ -782,7 +753,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	// settings and buttons of both are for it.
 	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, async () => {
 		hidPeer = Number($(id).value);
-		syncAwaitingDevice = false;
 		try {
 			await shell.run(`hid peer ${hidPeer}`);
 		} finally {
@@ -793,51 +763,36 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	peerChoice("hid-peer", "hid");
 	peerChoice("pointer-peer", "pointer");
 
-	// Sync: the chosen device takes another's pointer settings, now, and with
-	// Always whenever they change ("hid air sync", firmware 0.11.1).
-	let pointerSync = null; // the bond followed, as last read
-	let syncAwaitingDevice = false; // Always ticked here, the device not chosen yet
+	// Sync: the chosen device takes another's pointer settings and keeps them
+	// the same, both ways ("hid air sync", firmware 0.15.1; one way, from
+	// 0.11.1, with "always", which later firmware takes and ignores).
+	let pointerSynced = []; // the other devices in its sync group, as last read
 
 	const syncName = (index) => {
 		const bond = knownBonds.find((b) => b.index === index);
 
 		return bond ? describeBond(bond) : `paired device ${index}`;
 	};
+	const syncNames = (indexes) => {
+		const names = indexes.map(syncName);
+
+		return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+	};
 
 	$("pointer-sync").addEventListener("change", () => {
 		const from = Number($("pointer-sync").value) || null;
-		const always = $("pointer-sync-always").checked;
 
-		syncAwaitingDevice = false;
 		act("pointer", async () => {
 			try {
 				if (from) {
-					await shell.run(`hid air sync ${from}${always ? " always" : ""}`);
-				} else if (pointerSync) {
+					await shell.run(`hid air sync ${from} always`);
+				} else if (pointerSynced.length) {
 					await shell.run("hid air sync off");
 				}
 			} finally {
 				await loadHid().catch(() => {});
 			}
-		}, !from ? "" : always ? `Kept the same as ${syncName(from)}'s.` : `Copied ${syncName(from)}'s settings.`);
-	});
-
-	$("pointer-sync-always").addEventListener("change", () => {
-		const from = Number($("pointer-sync").value) || null;
-		const always = $("pointer-sync-always").checked;
-
-		syncAwaitingDevice = always && !from;
-		if (syncAwaitingDevice) {
-			message("pointer", "Now choose the device to keep the same as.");
-			return;
-		}
-		act("pointer", async () => {
-			try {
-				await shell.run(always ? `hid air sync ${from} always` : "hid air sync off");
-			} finally {
-				await loadHid().catch(() => {});
-			}
-		}, always ? `Kept the same as ${syncName(from)}'s.` : "Copied once, not kept the same.");
+		}, from ? `Synced with ${syncName(from)}: a change on either changes both.` : "No longer synced.");
 	});
 
 	const hidSwitches = {};
@@ -937,6 +892,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	}
 
+	/** Whether the Cato snoozes, for the Sleep button: undefined on firmware without Snooze. */
+	async function loadSnooze() {
+		onSnooze(parseHid(await shell.run("hid", { quiet: true })).snooze);
+	}
+
 	async function loadHid() {
 		let hid = await readHid();
 
@@ -967,12 +927,18 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			const others = hid.peer ? knownBonds.filter((bond) => bond.index !== hid.peer.index) : [];
 			const select = $("pointer-sync");
 
-			pointerSync = hid.air?.sync ?? null;
+			const follows = hid.air?.sync ?? null;
+			const warning = $("pointer-sync-warning");
+
+			// Firmware before 0.15.1 says only whom this device follows.
+			pointerSynced = hid.air?.syncedWith ?? (follows ? [follows] : []);
 			$("pointer-sync-row").hidden = !hid.air || hid.air.sync === undefined || !others.length;
 			fillDevices(select, others, new Option("None", ""));
-			select.value = pointerSync ? String(pointerSync) : "";
-			// Left ticked while a device is still to be chosen here.
-			$("pointer-sync-always").checked = Boolean(pointerSync) || syncAwaitingDevice;
+			select.value = String(follows ?? pointerSynced[0] ?? "");
+			warning.hidden = $("pointer-sync-row").hidden || !pointerSynced.length;
+			warning.textContent = pointerSynced.length
+				? `Synced: changes here also change ${syncNames(pointerSynced)}'s pointer settings.`
+				: "";
 		}
 
 		const rate = String(hid.rate);
@@ -1971,7 +1937,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	const readers = [
 		// The name also shows at the top: read wherever the tab is.
 		{ topics: CHANGED.NAME, cards: ["device"], load: loadName, always: true },
-		{ topics: CHANGED.BLINK, cards: ["blink"], load: loadBlink },
+		// The pattern also shows at the top, beside the name: read wherever the tab is.
+		{ topics: CHANGED.BLINK, cards: ["blink"], load: loadBlink, always: true },
 		{ topics: CHANGED.IMU, cards: ["imu"], load: loadImu },
 		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
@@ -1979,7 +1946,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
 		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },
 		{ topics: CHANGED.TAP, cards: ["pointer"], load: loadPanel },
+		// Snooze shows at the top (the Sleep button): read wherever the tab is.
+		{ topics: CHANGED.HID, cards: [], load: loadSnooze, always: true },
 	].map((reader) => ({ ...reader, stale: false, running: null, again: false }));
+	const snoozeReader = readers.at(-1);
 
 	const inView = (reader) => !document.hidden && (reader.always ||
 		reader.cards.some((card) => Boolean([...cards].find((el) => el.dataset.card === card)?.offsetParent)));
@@ -2041,6 +2011,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		setConnected(value) {
 			connected = value;
 			setEnabled(value);
+			// Snooze, for the Sleep button, read once connected.
+			snoozeReader.stale = value;
 			syncLive();
 			// Changes held back while busy (an upgrade), now read.
 			rereadAll();

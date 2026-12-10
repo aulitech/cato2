@@ -16,6 +16,7 @@ const FILES = [
 	"native.js",
 	"battery.js",
 	"console.html",
+	"colours.js",
 	"controls.js",
 	"dialog.js",
 	"face.js",
@@ -38,6 +39,7 @@ const FILES = [
 	"cato.stl",
 	"orientation.js",
 	"buffers.js",
+	"sleepmenu.js",
 	"roles.js",
 	"shell.js",
 	"smp.js",
@@ -83,7 +85,9 @@ self.addEventListener("fetch", (event) => {
 
 	// The server functions (reports, sign-in) are never kept: their answers
 	// are of the moment, and some carry a signed-in user's token.
-	if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
+	// Nor a firmware build served from this computer (history.js): always the newest.
+	if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/") ||
+	    url.pathname.startsWith("/local-build/")) {
 		return;
 	}
 

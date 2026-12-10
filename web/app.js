@@ -11,6 +11,7 @@ import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
 import { initBuffers } from "./buffers.js";
+import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
 import { initFace } from "./face.js";
 import { parseControlKeys, ShellError, ShellRunner } from "./shell.js";
@@ -28,6 +29,7 @@ import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
 import { ask } from "./dialog.js";
+import { confirmSetup, showPattern } from "./colours.js";
 
 // The page's own errors and warnings, the last PAGE_LOG_MAX of them, for the
 // console log a report (Help tab) can include.
@@ -97,6 +99,7 @@ const ui = {
 	connect: $("connect"),
 	status: $("status"),
 	deviceName: $("device-name"),
+	devicePattern: $("device-pattern"),
 	terminal: $("terminal"),
 	clear: $("clear"),
 	firmwareBadge: $("firmware-badge"),
@@ -344,14 +347,16 @@ const shell = new ShellRunner({
 
 const battery = initBattery();
 const face = initFace();
-// Developer mode: the Link buffers panel, next to the Orientation button.
+// Developer mode: the Link buffers panel, the button before Bluetooth in the top row.
 const buffers = initBuffers({ shell });
+const sleepMenu = initSleepMenu({ shell });
 const orientation = initOrientation({
 	setForward: (axis) => controls.setForward(axis),
 });
 const controls = initControls({
 	shell,
 	onForward: (axis) => orientation.showForward(axis),
+	onSnooze: (snoozing) => sleepMenu.setSnoozing(snoozing),
 	onFactoryReset: forgetDevice,
 	// The IMU card's live readings use the console's line to the board.
 	onLive: (live) => {
@@ -365,6 +370,8 @@ const controls = initControls({
 			ui.deviceName.textContent = name;
 		}
 	},
+	// The blink pattern shows beside the name: the colours on the Cato's light.
+	onPattern: (pattern) => showDevicePattern(pattern, state.cc?.device.id ?? null),
 	// The board lists its MyCato keys by the first four bytes of their ids.
 	controlKeyId: () => (state.cc?.keyId ? smp.toHex(state.cc.keyId.slice(0, 4)) : null),
 });
@@ -714,6 +721,17 @@ function linksChanged() {
 function showLinked() {
 	setStatus("connected", "Connected");
 	ui.deviceName.textContent = state.boardName || "Unnamed device";
+	// Another Cato's pattern must not show beside this one's name: this one's is read soon.
+	if (ui.devicePattern.dataset.device !== (state.cc?.device.id ?? "")) {
+		showDevicePattern("", null);
+	}
+}
+
+/** Shows a Cato's blink pattern beside its name, or none for "". */
+function showDevicePattern(pattern, deviceId) {
+	showPattern(ui.devicePattern, pattern);
+	ui.devicePattern.dataset.device = deviceId ?? "";
+	ui.devicePattern.hidden = !pattern;
 }
 
 /** The board is there, where it was not. */
@@ -866,21 +884,6 @@ function controlLabel() {
 	return `MyCato on ${system || "a computer"}, ${brand}`.slice(0, 40);
 }
 
-/**
- * Asks the user to shake the Cato, while the key setup waits for it:
- * resolves true once the Cato says it was shaken, false if the user cancels
- * or a minute goes by.
- */
-function confirmShake(shaken) {
-	return ask("Shake the Cato to finish setting up\n\n" +
-		"Its light is flashing white. Turn the Cato quickly one way and back, twice, as if shaking your head " +
-		"(if you wear it, shake or nod your head). Its light turns green, and MyCato connects.\n\n" +
-		"This shows that whoever is setting up has the Cato with them. Nothing is kept if you cancel, " +
-		"or if a minute goes by.",
-	{ action: null, until: shaken })
-		.then((answer) => answer === true);
-}
-
 /** Asks the user whether to take the Cato over from another MyCato. */
 function confirmTakeover(other) {
 	return ask(`Take over the Cato from ${other}?\n\n` +
@@ -899,7 +902,7 @@ let autoAttempt = null;
 
 async function openControl(device, enrol = true) {
 	const link = new links.ControlLink(device, {
-		keys: keystore, confirm: confirmShake, label: controlLabel(), enrol, takeover: confirmTakeover,
+		keys: keystore, confirm: confirmSetup, label: controlLabel(), enrol, takeover: confirmTakeover,
 	});
 
 	if (!enrol) {
@@ -914,8 +917,8 @@ async function openControl(device, enrol = true) {
 					"Upgrade it over USB (Upgrade tab), then press the Bluetooth button: firmware 0.8.1 and later always accept them.",
 				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
 					"in the console), then press the Bluetooth button.",
-				"not-confirmed": "Nothing was kept: the Cato was not shaken.",
-				"not-shaken": "Nothing was kept: the Cato was not shaken.",
+				"not-confirmed": "Nothing was kept: the Cato's colours were not entered, nor was it shaken.",
+				"not-shaken": "Nothing was kept: the Cato's colours were not entered, nor was it shaken.",
 				"busy": `${err.detail} is connected to the Cato, so this MyCato was not.`,
 				"busy-new": `${err.detail} is connected to the Cato. To set up this browser, close MyCato ` +
 					"there first, then press the Bluetooth button.",
@@ -997,6 +1000,10 @@ async function findLinks(any) {
 }
 
 const BUSY_BACKOFF_MS = 60000;
+// How long a look listens for the Cato before it connects (findControl()).
+const HEAR_MS = 5000;
+let hearingWorks = false; // an advertisement has been heard in this page
+let hearingSaid = false; // whether listening works, said once in the log
 
 /**
  * The Admin Link this browser connected to last, if the browser still
@@ -1018,6 +1025,24 @@ async function findControl(asked = false) {
 	if (!device || (!asked && !await keystore.get(device.id))) {
 		lastLookFailed = device ? "no key for the Cato in this browser" : "the browser no longer lists the Cato";
 		return null;
+	}
+	// Not connected: heard first, so that Chrome on a Mac finds it again
+	// (links.hearDevice()). Unable to listen, it is tried all the same; and
+	// quiet too, until listening has once been seen to work in this page,
+	// in case a browser listens but never hears.
+	if (!device.gatt?.connected) {
+		const heard = await links.hearDevice(device, HEAR_MS);
+
+		if (!hearingSaid && heard !== "quiet") {
+			hearingSaid = true;
+			log(heard === "heard" ? "Listening for the Cato works in this browser."
+				: "This browser cannot listen for the Cato: it connects without.", "detail");
+		}
+		hearingWorks ||= heard === "heard";
+		if (heard === "quiet" && hearingWorks) {
+			lastLookFailed = "not heard: the Cato is off, away or still installing";
+			return null;
+		}
 	}
 	try {
 		return await openControl(device, asked);
@@ -1041,7 +1066,7 @@ async function findControl(asked = false) {
 $("setting-forget-cato").addEventListener("click", async () => {
 	if (!await ask("Forget the Cato in this browser?\n\nMyCato throws away its key for the Cato, and, if the " +
 		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, by " +
-		"shaking the Cato.", { action: "Forget", danger: true })) {
+		"entering the colours on the Cato's light or shaking it.", { action: "Forget", danger: true })) {
 		return;
 	}
 	const cc = state.cc;
@@ -1175,6 +1200,7 @@ async function forgetDevice() {
 	}
 	setStatus("disconnected", "Disconnected");
 	ui.deviceName.textContent = "";
+	showDevicePattern("", null);
 	updateControls();
 }
 
@@ -1988,6 +2014,7 @@ function updateControls() {
 	tv.setAvailable(connected, state.busy);
 	gestures.setAvailable(connected, state.busy);
 	buffers.setConnected(connected);
+	sleepMenu.setConnected(connected && !state.busy);
 }
 
 // A Connect pressed and not yet done, the browser's list among it: one at a

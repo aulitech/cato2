@@ -146,7 +146,12 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define DEFAULT_CTRL2_G  (4 << CTRL_ODR_SHIFT)
 #define DEFAULT_CTRL3_C  (CTRL3_BDU | CTRL3_IF_INC)
 
-/* Motion wake-up: 26 Hz low-power accelerometer, +-2 g. */
+/*
+ * Waking from System OFF, low-power accelerometer, +-2 g: 12.5 Hz for motion
+ * ("sleep motion", firmware 0.16.2; 26 Hz until then), which halves the
+ * samples; 26 Hz for significant motion, the least its pedometer runs at.
+ */
+#define MOTION_CTRL1_XL (1 << CTRL_ODR_SHIFT)
 #define WAKE_CTRL1_XL   (2 << CTRL_ODR_SHIFT)
 #define WAKE_MG_PER_LSB 31.25
 #define WAKE_THS_MAX    63
@@ -712,7 +717,7 @@ int imu_arm_wake(uint32_t *threshold_mg)
 		err = reg_write(REG_CTRL6_C, CTRL6_XL_LOW_POWER);
 	}
 	if (!err) {
-		err = reg_write(REG_CTRL1_XL, WAKE_CTRL1_XL);
+		err = reg_write(REG_CTRL1_XL, MOTION_CTRL1_XL);
 	}
 	if (!err) {
 		err = reg_write(REG_WAKE_UP_DUR, 0);
@@ -733,6 +738,46 @@ int imu_arm_wake(uint32_t *threshold_mg)
 	/* Let the filter settle, then discard anything latched while it did. */
 	k_msleep(300);
 	return reg_read(REG_WAKE_UP_SRC, &source);
+}
+
+int imu_arm_significant_motion(void)
+{
+	uint8_t source;
+	int err;
+
+	if (!ready) {
+		return -ENODEV;
+	}
+
+	/* INT1 is the significant motion's from here on. */
+	d6d_stop();
+
+	/* From a known state, so that nothing else is routed to INT1. */
+	err = software_reset();
+	if (!err) {
+		err = reg_write(REG_CTRL3_C, DEFAULT_CTRL3_C);
+	}
+	if (!err) {
+		err = reg_write(REG_CTRL6_C, CTRL6_XL_LOW_POWER);
+	}
+	/* 26 Hz, low power: what the embedded functions need, and no more. */
+	if (!err) {
+		err = reg_write(REG_CTRL1_XL, WAKE_CTRL1_XL);
+	}
+	if (!err) {
+		err = reg_write(REG_CTRL10_C, CTRL10_FUNC_EN | CTRL10_PEDO_EN |
+					      CTRL10_SIGN_MOTION_EN);
+	}
+	if (!err) {
+		err = reg_write(REG_INT1_CTRL, INT1_CTRL_SIGN_MOT);
+	}
+	if (err) {
+		return err;
+	}
+
+	/* Let it start, then clear anything found while it did. */
+	k_msleep(300);
+	return reg_read(REG_FUNC_SRC1, &source);
 }
 
 int imu_sample(float accel_g[3], float gyro_dps[3])

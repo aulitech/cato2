@@ -16,7 +16,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
+- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. When MyCato connects to a different Cato from last time, it shows the first tab, so drag the tab you want to start on to the front. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
@@ -29,7 +29,7 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
 2. Press the **Bluetooth** button at the top of the page.
 3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
-4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to shake the Cato. Its light flashes white. Turn the Cato quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up has the Cato with them. Press **Cancel** to stop; nothing is kept then, or if a minute goes by.
+4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to enter the colours on the Cato's light. For each setup it picks 4 colours at random, not its usual blink pattern, and shows them brightly: each for a second, then 2 seconds dark, over and over. Press the same colours in the same order, then **Check**. If one is wrong, MyCato says so and you can try again; after three wrong tries in a row you have to wait a little before the next. Or shake the Cato instead: turn it quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up can see the Cato or has it with them. Press **Cancel** to stop; nothing is kept then, or if 3 minutes go by.
 
 When it is connected, the Cato's name shows at the top and the Bluetooth button turns blue: press it again to disconnect.
 
@@ -51,11 +51,21 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
 - After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
-## Battery and orientation
+## Battery, orientation and sleep
 
-**Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, it reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
+**Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, a lightning bolt shows in the gauge (firmware 0.16.4 or later), and the level reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
 
 **Orientation.** Press the **orientation** button (the cube) in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
+
+**Sleep.** Rest the pointer on the **sleep** button (the moon) in the top row, or press it, to choose how the Cato rests:
+
+- **Snooze**: the Cato stays on and connected, but moves no pointer and sends nothing to your devices until you move it a little: turn your head, and it carries on. While it snoozes, the moon is lit, and **Wake** in its place carries on at once. The **Wake effort** slider under Snooze sets how much you have to move: to the left, a small, slow turn wakes it; to the right, only a quick one does. MyCato remembers it, and moving it while the Cato snoozes takes effect at once.
+- **Nap**: the Cato powers down and disconnects until it is carried a few steps (the motion chip's significant motion), or its reset button is pressed. Moving your head alone won't wake it.
+- **Sleep**: the Cato powers down as far as it can and disconnects. Only its reset button wakes it. This uses the least power.
+
+Nap and Sleep ask first. A Cato that wakes from either starts up again, as after a restart. The sleep button shows to roles that can change the General tab.
+
+**Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
 
 ## General tab
 
@@ -63,21 +73,20 @@ The basics of the Cato.
 
 - **Name.** The name the Cato shows to computers, phones and TVs. Type a new one (up to 26 characters) and press **Rename**. Computers remember names, so yours may show the old name for a while.
 - **Restart** restarts the Cato. Nothing is lost.
-- **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
+- **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
 - **Refresh** reads everything again from the Cato.
 - **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one. **Refresh** reads it again and **Clear** empties it. The Cato always restarts by itself after a crash, so you only need this when reporting a problem.
 
 ## Blink tab
 
-The Cato's coloured light (LED) blinks in a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising). When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
+The Cato's coloured light (LED) blinks its colours, a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising): each colour for a second, then 2 seconds dark, over and over. MyCato shows the same colours beside the Cato's name at the top, so you can tell which Cato is which. For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks twice as fast: MyCato finds the Cato quickest then. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
 
-- **Pattern** is a row of colours, shown one after the other. Press the colour buttons to add a step (red, green, blue, yellow, cyan, magenta, white, or off), and **Delete last** to take one away. Up to 32 steps.
-- **Step time** is how long each step lasts, in milliseconds (1000 ms is one second), from 20 to 60000.
+- **Pattern** is a row of 3 to 6 colours (a new Cato, or one reset to factory defaults, starts with 4 chosen at random), shown one after the other. Press the colour buttons to add one (red, green, blue, yellow, cyan, magenta or white), and **Delete last** to take one away. The same colour twice in a row shows as two blinks. A longer pattern is harder for someone else to guess.
 - Press **Apply** to send it to the Cato.
 
 At times the light shows something else instead, at full brightness:
 
-- **White, two quick flashes, over and over**: a browser is setting up its key with the Cato, and the Cato is waiting to be shaken (see Connecting). It turns **green** once it has been.
+- **4 colours, brightly, a second each**: a browser is setting up its key with the Cato, and the Cato is waiting for those colours to be entered or for a shake (see Connecting). They are chosen at random for each setup, not your pattern. It turns **green** once either has happened.
 - **Fast red**: an upgrade is being sent to the Cato over Bluetooth.
 - **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
 - **Other colours, changing**: a file is being sent to or from the Cato (Files tab).
@@ -103,16 +112,7 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 
 **Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by shaking the Cato, the next time it connects. If no browser is left, the next one to connect is let in without a shake. The Cato keeps up to eight.
-
-## Sleep tab
-
-Sleep saves the battery. Sleeping disconnects the Cato, and it starts up again when it wakes.
-
-- **Sleep until moved**: the Cato wakes when it is moved. **Threshold** is how hard a movement wakes it, in mg (thousandths of the pull of gravity): smaller numbers wake it more easily. The usual is 125.
-- **Sleep until reset button**: the Cato sleeps until you press its reset button. This uses the least power.
-
-**Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
+**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by entering the Cato's colours or shaking it, the next time it connects. If no browser is left, the next one to connect is let in straight away. The Cato keeps up to eight.
 
 ## HID tab
 
@@ -132,7 +132,7 @@ The device chosen may be the one you are using, so clicks and keys may land on t
 With the pointer enabled, turning the Cato moves the mouse pointer, like a presentation remote or an air mouse.
 
 - **Device**: the paired device the settings and buttons are for; each has its own. It is the same choice as **Settings for** on the HID tab: changing one changes the other.
-- **Sync**: choose another device to copy its pointer settings to this one: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Tick **Always** to keep them the same whenever the other device's change; changing a setting here stops that. The buttons and modifier keys are not synced, and Guard, Idle and Focus are the same for every device.
+- **Sync**: choose another device to keep its pointer settings and this one's the same: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Choosing it copies its settings here; from then on, a change on either device changes both, and on any other device synced with them. While synced, a warning under Sync names the devices a change here also changes. Choose **None** to stop syncing this device. The buttons and modifier keys are not synced, and Guard, Idle and Focus are the same for every device.
 
 **How the pointer and its buttons work**, at the top of the tab, explains it all. Select it to close or open it; MyCato remembers which. When the window is wide enough, the buttons sit to the right of the settings.
 

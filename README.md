@@ -36,7 +36,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   firmware version is published in a few builds; MyCato's Upgrade tab (Select different version) installs
   any of them, from the catalog kept as GitHub releases
 
-The app blinks the RGB LED and adds shell commands to set the blink rate and
+The app blinks the RGB LED and adds shell commands to set the blink
 pattern (`blink`), rename the Cato (`name`), manage paired devices (`bonds`),
 read and fully configure the built-in LSM6DS3TR-C IMU (`imu`, and `accel`
 for one reading), read the battery (`battery`), list and manage files
@@ -208,7 +208,21 @@ watchdog.
 
 From firmware 0.9.6 the configured pattern shows only while the usual
 identity is advertising (`blink_advertising()`, from `main.c`), at half
-brightness: the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
+brightness. From firmware 0.16.5 the pattern is the Cato's colours: 3 to 6
+of red, green, blue, yellow, cyan, magenta and white, each lit 800 ms of a
+1000 ms step (so a colour twice in a row shows as two blinks), then 2 s dark
+before it starts again. MyCato shows them beside the Cato's name, to tell
+Catos apart.
+A Cato with no settings (new, or after `factory_reset`) gets 4 colours
+chosen at random (`blink_pattern_random()`, from `main.c`; 2,401 patterns),
+so that Catos side by side differ; until firmware 0.16.4 the default was `rgb`, which stays the
+pattern of a Cato upgraded without one of its own.
+From firmware 0.16.3 its speed shows how fast MyCato's Admin Link
+advertises: as above while it advertises slowly, and twice as fast (500 ms
+steps, 1 s dark; four times as fast in 0.16.3 and 0.16.4) for the
+2 minutes it advertises fast: after start-up, after MyCato connects, and
+after any connection ends (`blink_admin_fast()`, from `control.c`; `blink` says which). For half
+brightness the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
 runs only while a dimmed step is lit, as it keeps the 16 MHz clock running;
 all else is plain GPIO, at full brightness. Not advertising (four devices
 connected), it blinks blue four times at a quarter, half, three quarters and
@@ -216,8 +230,8 @@ full brightness, 300 ms on and 100 ms off, then rests 500 ms. Above both:
 
 | LED | When |
 | --- | --- |
-| white, two quick flashes, over and over | a browser setting up its key: waiting for the Cato to be shaken (above all else) |
-| green, nearly steady | shaken: the key is kept as MyCato connects |
+| 4 random colours, at full brightness, 1000 ms steps, 2 s dark | a browser setting up its key: waiting for those colours, new for each setup, to be entered in MyCato or the Cato to be shaken (above all but green; up to firmware 0.16.4, white flashes) |
+| green, nearly steady | colours entered or shaken: the key is kept as MyCato connects (above all else) |
 | fast red, 100 ms on, 100 ms off | an image being uploaded over Bluetooth (MCUmgr's upload events, or 3 s without one) |
 | colours changing with the bytes (below) | a file transfer |
 | pulsing yellow | MCUboot swapping images after an upgrade's reset, about 40 s (`mcuboot_hooks/swap_led.c`) |
@@ -238,13 +252,18 @@ effect immediately and are kept across resets and OTA upgrades.
 ```
 Cato_1A2B:~$ blink
 rate 1000 ms, pattern rgb
-Cato_1A2B:~$ blink rate 250
-Cato_1A2B:~$ blink pattern r-b-w
+Admin Link advertising slow: steps of 1000 ms, 2000 ms dark after the last
+Cato_1A2B:~$ blink pattern rrbw
 ```
 
-- `blink rate <ms>` – time per pattern step, 20 to 60000 ms
-- `blink pattern <steps>` – up to 32 steps, one character each: `r` `g` `b`
-  red, green, blue; `y` `c` `m` yellow, cyan, magenta; `w` white; `-` off
+- `blink pattern <colours>` – 3 to 6 colours, one character each: `r` `g` `b`
+  red, green, blue; `y` `c` `m` yellow, cyan, magenta; `w` white
+
+Up to firmware 0.16.4 the step time could be changed (`blink rate`) and a
+pattern had up to 32 steps, `-` for dark. A pattern kept from then loses its
+dark steps and all but its first 6 colours; with fewer than 3 left it is
+`rgb`. The first line of `blink` still says `rate 1000 ms`, as it always
+has.
 
 While a file is being sent to or fetched from the Cato over Bluetooth, the
 LED shows the transfer instead: blue, white, cyan, white, one step for every
@@ -284,7 +303,9 @@ which P0.14 switches in. The firmware holds P0.14 low always, in sleep too
 3 µA. P0.17 is the charger's status: it only pulls low, and off USB it is not
 driven at all, so it is read with a pull-up and counts as charging only
 while there is USB power. The charging current is left at the Cato's
-default of 50 mA.
+default of 50 mA. From firmware 0.16.4 the pin is read every second, and a
+change goes to MyCato in the Admin Link's status, so its battery gauge shows
+a bolt while the Cato charges (`web/battery.js`).
 
 ### Restart, version and factory reset
 
@@ -308,7 +329,7 @@ The `build` line names the [build](#builds-variants) and its optional parts
 blink, IMU, HID and pointer, Tapper and mouse buttons, microphone gain and TV
 settings, all paired devices and their names, the names of removed ones,
 MyCato's keys, and the Admin Link's identity – and restarts it with the
-defaults. The firmware itself is not touched, nor are the [files](#files) on
+defaults, but for a blink pattern of 4 random colours. The firmware itself is not touched, nor are the [files](#files) on
 the QSPI flash. Phones and computers that were paired still hold their half of
 the pairing and cannot reconnect until the Cato is removed ("forgotten") in
 their Bluetooth settings. The Admin Link comes back with a new address and no
@@ -480,7 +501,8 @@ sensor rate 50 Hz
 keyboard LEDs 0x00
 air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s
 air sync off
-link: interval 15.00 ms, latency 22, 2M, MTU 498, packets 251 out 251 in
+air synced with none
+link: interval 15.00 ms, latency 22, timeout 6000 ms, 2M, MTU 498, packets 251 out 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
 
@@ -491,12 +513,18 @@ Cato_1A2B:~$ hid mouse move 50 -20
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
 - `hid air on`, `hid air off` – air mouse, see below
-- `hid air sync <bond> [always]`, `hid air sync off` – the chosen peer takes
-  that bond's air mouse settings, all but on/off (each device's own): now, and
-  with `always` whenever they change, until one is changed on this peer by
-  hand. No circles. `hid` says `air sync 2` or `air sync off`. The link is
-  kept under `hid/follow/<slot>`, apart from the peer's settings, which older
-  firmware still reads
+- `hid air sync <bond>`, `hid air sync off` – the chosen peer takes that
+  bond's air mouse settings, all but on/off (each device's own), and keeps
+  them the same: from then on a change on either changes both, and on every
+  other device synced with them (a sync group, linked either way). `off`
+  takes the chosen peer out of its group; the rest stay synced with each
+  other, as they do when a bond in the group is removed. Choosing a bond
+  leaves the old group first. `hid` says `air sync 2` (the bond this peer
+  follows) or `air sync off`, and `air synced with 2 3` (the rest of its
+  group) or `air synced with none`. Before firmware 0.15.1 it went one way,
+  with `always`, and changing the follower ended it; `always` is still taken
+  and changes nothing. The link is kept under `hid/follow/<slot>`, apart
+  from the peer's settings, which older firmware still reads
 - `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
   `hid air floor <counts/s>`, `hid air ceiling <counts/s>`, `hid air forward <axis>`,
   `hid air axes auto` or `hid air axes <x> <y>`
@@ -576,12 +604,16 @@ panel uses it to draw the Cato turning in 3D.
 identity of the Cato's own, the Admin Link, advertised under the Cato's
 name (followed by " CC" up to firmware 0.9.0), that nothing ever pairs
 (Windows can then never leave Chrome with a stale record of it). It advertises as not discoverable, so the pairing lists of Windows, macOS,
-iOS and Android leave it out, while MyCato's chooser finds it by its service. Two of the six connections are kept for it: the MyCato connected, and a
+iOS and Android leave it out, while MyCato's chooser finds it by its service. It advertises every 100 to 150 ms for 2 minutes after the Cato
+starts and after each disconnect, then every 211.25 ms (firmware 0.16.3; until then 30 s, then 0.5 s, which a Mac
+found slowly). Two of the six connections are kept for it: the MyCato connected, and a
 second taking over from it. Bluetooth does not encrypt an unpaired link, so
 the channel does: a key set up once per browser (ECDH P-256). The first
-browser's is kept at once; the Cato keeps any other only once it has been
+browser's is kept at once; the Cato keeps any other only once 4 colours
+its light shows, chosen at random for that setup, are entered in MyCato in
+order (firmware 0.16.5), or it has been
 shaken (turned quickly one way and back, twice), so that whoever sets it up
-has the Cato with them; then every frame of each session
+can see the Cato or has it with them; then every frame of each session
 encrypted and checked (AES-128-GCM). It carries the shell, MCUmgr (upgrades,
 files), the orientation stream, the battery level and 6D position, the
 microphone, and (firmware 0.9.4) a note of what changed on the Cato (paired
@@ -889,16 +921,40 @@ them) hide their on-screen keyboard.
 
 ### Sleep
 
-`sleep` powers the Cato down to its lowest-power state. Bluetooth and USB
-stop, and waking restarts the firmware.
+`sleep` powers the Cato down to its lowest-power state, or snoozes it.
+Powered down, Bluetooth and USB stop, and waking restarts the firmware.
 
 - `sleep off` – sleep until the reset button is pressed. The IMU is powered
   down as well.
 - `sleep motion [mg]` – sleep until the Cato is moved, or reset. The
-  accelerometer stays on at 26 Hz in low-power mode and wakes the Cato when
+  accelerometer stays on at 12.5 Hz in low-power mode (26 Hz until firmware
+  0.16.2) and wakes the Cato when
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
 - `sleep button` – sleep until button 1 is pressed, or reset.
+- `sleep nap` (firmware 0.15.2) – sleep until the IMU's significant motion
+  (its own detector: the Cato carried several steps), or reset. The
+  accelerometer stays on at 26 Hz in low-power mode with the pedometer and
+  significant motion on, routed to INT1, and nothing else. Head movement
+  alone does not wake it.
+- `sleep snooze [deg/s | off]` (firmware 0.15.2) – stay on and connected,
+  but send no pointer movement, sensor reports or Tapper presses (letting
+  go still goes, so nothing stays held) until the Cato is turned faster than
+  the wake rate, 10 deg/s unless given (2 to 100), for 3 samples in a row;
+  `off` ends it at once. The motion stream runs while snoozing, to see the
+  movement. MyCato's own commands (`hid mouse`, `tv`) still go. `hid` says
+  `snooze on` or `snooze off`, and the change is announced like any other
+  HID change (`src/hid.c`).
+
+**In MyCato** the sleep button (the moon) in the top row has these as
+**Snooze** (`sleep snooze`; **Wake** while snoozing, and the moon lit),
+**Nap** (`sleep nap`) and **Sleep** (`sleep off`). Its choices open while
+the pointer rests on it, or when it is pressed; Nap and Sleep ask first. It
+shows to roles with write access to the General tab (`web/sleepmenu.js`).
+It replaced the Sleep tab (web app 0.18.2). Under Snooze, the **Wake effort**
+slider (web app 0.19.1) sets how fast the Cato must turn to end a snooze, from
+2 to 100 deg/s, 10 by default, sent as `sleep snooze <deg/s>`. It is kept in
+the browser, and moving it while snoozing changes the snooze under way.
 
 After a wake-up by motion or button 1 the log shows `Woken from
 sleep by motion or button 1`.
@@ -979,8 +1035,17 @@ restarted, slept, went out of range), the app reconnects by itself as soon as
 the Cato is back. After a reload it also reconnects to the Cato it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press the Bluetooth button.
+Each time it looks (web app 0.19.5), it first listens up to 5 s for the
+Cato's advertisement (`watchAdvertisements()`, `hearDevice()` in `links.js`), and
+connects once it hears one. Chrome on a Mac lets go of a device it has not
+heard for a while, and, scanning only when asked, never finds it again by
+itself: every attempt failed at once with "Bluetooth Device is no longer in
+range" however long the Cato had been back (issue 77). Listening makes it
+scan. Where a browser cannot listen, it connects straight away; once
+listening has worked in the page, a look that hears nothing does not try to
+connect.
 
-The page is laid out as tabs (General, Blink, IMU, Connections, Sleep, HID,
+The page is laid out as tabs (General, Blink, IMU, Connections, HID,
 Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
 mode on). One shows at a time, and dragging a tab sideways changes the order.
 The tabs stay in one row, which scrolls sideways when the window is too
@@ -1069,8 +1134,23 @@ No one queue orders everything the Cato sends. Three layers decide.
 gives each its own connection events, and a link's data goes out only in its
 own events; the radio's timing outranks everything else on the chip. Every
 link asks for an 11.25 ms interval, the 2 Mbit PHY, 251-byte radio packets, a
-498-byte ATT MTU, and several notifications per packet where the host takes
-them (`prj.conf`).
+498-byte ATT MTU, several notifications per packet where the host takes
+them, and a 6 s supervision timeout, the time without a packet before a link
+counts as lost (`prj.conf`; 4 s until firmware 0.16.1). Apple hosts refuse
+that request whole, for its interval, and keep a 15 ms interval with a 1 s
+(iPad) or 2 s (Mac) timeout. So 8 s after a link connects, a timeout still
+under 6 s is asked for again, keeping the host's own interval and latency;
+Macs and iPads take that (firmware 0.16.1).
+
+**Weak links** (firmware 0.16.1). Every 2 s the Cato reads each link's
+signal, the RSSI of its last packet, averaged over the last four readings.
+Below −76 dBm the link is weak: the Cato sends to that device at full power,
++8 dBm instead of the usual 0 dBm, and asks for the 1 Mbit radio mode, which
+carries further than 2 Mbit (Macs and iPads answer with 2 Mbit; other hosts
+may take it). Back above −70 dBm, it returns to the usual power and 2 Mbit.
+Full power costs battery, so only weak links get it. The changes and the
+radio mode each link ends up in are logged, and `link info` marks a weak
+link `weak: +8 dBm`.
 
 **Eight send buffers, shared.** All six links draw on the same 8 buffers
 (`CONFIG_BT_BUF_ACL_TX_COUNT`, `CONFIG_BT_CONN_TX_MAX`). With all in use a
@@ -1156,8 +1236,8 @@ the count at most every 10 s while they go on; a warning when an Admin Link
 frame has waited 2 s for a buffer, and when one is given up on. A Help tab
 report includes `link buffers`.
 
-**In MyCato** (Developer mode): the button with three bars, next to the
-Orientation button, opens the **Link buffers** panel. It reads
+**In MyCato** (Developer mode): the button with three bars, before the
+Bluetooth button in the top row, opens the **Link buffers** panel. It reads
 `link buffers clear <seconds>` every 10 s (set in the panel, 10 to 60 s),
 timed from when the last reading was sent, not from its reply, so a slow
 link doesn't let the link reports switch off between readings. It shows each
@@ -1259,8 +1339,9 @@ the slot blank and only writes, or, if it is not (an upgrade within 30 s of a
 restart), erases it all before answering the first request, for which MyCato
 waits up to 90 s.
 
-`link info` shows each link's interval, radio mode, MTU and packet sizes,
-the Admin Link marked; `link buffers` whether sends found no buffer free (see
+`link info` shows each link's interval, latency, supervision timeout, radio
+mode (and `weak: +8 dBm` on a weak link), MTU and packet sizes, the Admin Link
+marked; `link buffers` whether sends found no buffer free (see
 [Bluetooth: what goes out first](#bluetooth-what-goes-out-first)); `link stats` where the last transfer's time went on
 the Cato: the requests' radio time, their wait for MCUmgr, and MCUmgr's
 work with them, flash writes included, each against the whole (they overlap,
@@ -1270,7 +1351,8 @@ the time and speed of the upload, the restart and the whole.
 After the reset, MCUboot swaps the images, about 40 s with no Bluetooth.
 MyCato looks for the Cato only after 25 s, then until it is back, for up to
 five minutes: attempts made during the swap only hang, and Chrome on a Mac
-did not recover from them.
+did not recover from them. Each look listens for the Cato first (above), so
+on a Mac it is found again once it advertises.
 
 MyCato installs only published builds (the latest, or one chosen under
 Select different version). For your own build, copy `build/usb-upgrade.uf2` onto the

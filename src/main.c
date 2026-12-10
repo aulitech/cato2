@@ -378,7 +378,8 @@ static void set_default_name(void)
 static void le_param_updated(struct bt_conn *conn, uint16_t interval, uint16_t latency,
 			     uint16_t timeout)
 {
-	LOG_INF("Connection interval %u.%02u ms", interval * 5 / 4, (interval * 125) % 100);
+	LOG_INF("Connection interval %u.%02u ms, latency %u, timeout %u ms", interval * 5 / 4,
+		(interval * 125) % 100, latency, timeout * 10);
 }
 
 static void recycled(void)
@@ -717,6 +718,15 @@ int main(void)
 		uint8_t owner = 1;
 
 		(void)settings_save_one("app/owner", &owner, sizeof(owner));
+		/*
+		 * Its own colours, so that Catos side by side differ, and so that
+		 * they are not known before anyone has seen it (blink.c).
+		 */
+		err = blink_pattern_random();
+		if (err) {
+			LOG_WRN("No random blink pattern (err %d)", err);
+			err = 0;
+		}
 	}
 
 	for (size_t i = 0; !err && i < ARRAY_SIZE(own_subtrees); i++) {
