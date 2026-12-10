@@ -789,6 +789,7 @@ function adoptCc(link) {
 	state.linkWait = false;
 	state.controlBusyUntil = 0;
 	rememberControl(link.device.id);
+	knownDevice = link.device;
 	// A different Cato from the last one: start it on the first tab.
 	if (link.device.id !== lastCato()) {
 		rememberLastCato(link.device.id);
@@ -833,11 +834,18 @@ function adoptCc(link) {
 // connects only when Connect is pressed.
 const CONTROL_KEY = "cato-control";
 
+// The Cato's Admin Link this page connected to last, kept for as long as the
+// page is open and forgotten with the id above. Without getDevices() (Chrome
+// on Windows, unless a flag is set) it is the only way back to the Cato
+// when it comes back, after an upgrade say, short of the Bluetooth button.
+let knownDevice = null;
+
 function rememberControl(id) {
 	try {
 		if (id) {
 			localStorage.setItem(CONTROL_KEY, id);
 		} else {
+			knownDevice = null;
 			localStorage.removeItem(CONTROL_KEY);
 		}
 	} catch {
@@ -1016,14 +1024,22 @@ let lastLookFailed = "";
 async function findControl(asked = false) {
 	const id = rememberedControl();
 
-	if (!id || !BLUETOOTH || !navigator.bluetooth.getDevices) {
-		lastLookFailed = "no Cato remembered in this browser";
+	if (!id || !BLUETOOTH) {
+		lastLookFailed = BLUETOOTH ? "no Cato remembered in this browser" : "no Bluetooth in this browser";
 		return null;
 	}
-	const device = (await navigator.bluetooth.getDevices().catch(() => [])).find((known) => known.id === id);
+	// The browser's list first; else the one this page connected to, if it
+	// is the same Cato.
+	const listing = typeof navigator.bluetooth.getDevices === "function";
+	const listed = listing
+		? (await navigator.bluetooth.getDevices().catch(() => [])).find((known) => known.id === id)
+		: null;
+	const device = listed ?? (knownDevice?.id === id ? knownDevice : null);
 
 	if (!device || (!asked && !await keystore.get(device.id))) {
-		lastLookFailed = device ? "no key for the Cato in this browser" : "the browser no longer lists the Cato";
+		lastLookFailed = device ? "no key for the Cato in this browser"
+			: listing ? "the browser no longer lists the Cato"
+			: "the browser cannot list its Bluetooth devices: press the Bluetooth button";
 		return null;
 	}
 	// Not connected: heard first, so that Chrome on a Mac finds it again
