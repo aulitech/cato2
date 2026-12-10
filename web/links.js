@@ -14,7 +14,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // Bluetooth identity no device pairs, advertised under the board's name, so
 // Chrome's record of it never goes stale on Windows. Bluetooth does not encrypt it, so
 // the channel does: a key set up once per browser (ECDH P-256, which the
-// Cato keeps only once it has been shaken), and every frame of a session sealed
+// Cato keeps only once the colours it shows for the setup are entered or it
+// is shaken), and every frame of a session sealed
 // with AES-128-GCM, its nonce a counter each side keeps. Frame: the channel
 // byte, then the payload (sealed once the session is open, with its 16-byte
 // tag, the channel byte as associated data).
@@ -34,11 +35,15 @@ export const CHANGED = {
 };
 const CC_OP = {
 	NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3, ORIENTATION_ON: 4, ORIENTATION_OFF: 5, AUDIO_ON: 6, AUDIO_OFF: 7,
-	TAKEOVER: 8,
+	TAKEOVER: 8, COLOURS: 9,
 };
-const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4, BUSY: 5, TAKEN: 6, READY: 7, SHAKEN: 8 };
-// In the key setup's answer (firmware 0.12.2): the key is kept only once the Cato is shaken.
+const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4, BUSY: 5, TAKEN: 6, READY: 7, SHAKEN: 8, COLOURS: 9 };
+// In the key setup's answer (firmware 0.12.2): the key is kept only once the Cato is shaken,
 const ENROLLED_SHAKE = 1;
+// or (firmware 0.16.5) once the colours it shows, at random for this setup, are entered: whichever first.
+const ENROLLED_COLOURS = 2;
+// The answer to colours entered, unless they were right (then SHAKEN).
+const COLOURS_TOO_SOON = 1;
 // The services the tabs know from a Bluetooth connection, and what of them
 // the Control channel stands in for (ControlLink.server).
 const BATTERY_SERVICE = "battery_service";
@@ -54,10 +59,11 @@ const CC_FRAME_DEFAULT = 244;
 const CC_CONNECT_MS = 15000;
 const CC_ANSWER_MS = 8000;
 const CC_ENROL_MS = 20000; // the board works out its half of the key
-const CC_SHAKE_MS = 60000; // for the user to shake the Cato
+const CC_CONFIRM_MS = 180000; // for the user to enter the colours or shake the Cato
 const CC_RETRY_MS = 4000; // Windows keeps an old link up for a few seconds
 const INFO_KEY = "cato cc key v1";
 const INFO_SESSION = "cato cc session v1";
+const INFO_COLOURS = "cato cc colours v1";
 const TO_BOARD = [0x48, 0x32, 0x43, 0]; // "H2C"
 const TO_HOST = [0x43, 0x32, 0x48, 0]; // "C2H"
 
@@ -159,9 +165,12 @@ const batteryBytes = (status) => (status.length >= 4
 /**
  * MyCato's channel to one Cato's Admin Link. open() connects, and
  * sets up a key first if this browser has none for it: keys is keystore.js,
- * confirm(shaken) asks the user to shake the Cato until the promise shaken
- * settles (resolving true once it has been, false if the user gives up),
- * label names this browser to the board. With
+ * confirm({ done, check, count }) asks the user to enter the count colours
+ * the Cato shows or to shake it, until the promise done settles (true once
+ * the Cato says either happened), resolving true then and false if the user
+ * gives up. check is null if the Cato only takes a shake (firmware before
+ * 0.16.5), or else check(colours) sends the letters entered and resolves
+ * with { right } or { right: false, waitS, tooSoon }. Label names this browser to the board. With
  * enrol false (reconnecting by itself, not asked to by the user) no key is
  * set up: open() rejects with Refused("unknown") instead.
  */
@@ -392,11 +401,17 @@ export class ControlLink {
 		const derived = await hkdf(concat(mine, theirs), secret, INFO_KEY, 32);
 
 		secret.fill(0);
-		// Firmware before 0.12.2 does not ask to be shaken: its key is kept at once.
-		if (answer.length > 82 && (answer[82] & ENROLLED_SHAKE)) {
-			const shaken = this.answer(CC_SHAKE_MS).then((notice) => notice[0] === CC_NOTICE.SHAKEN, () => false);
+		// Firmware before 0.12.2 does not ask to be shaken, nor does any for the first key: kept at once.
+		if (answer.length > 82 && (answer[82] & (ENROLLED_SHAKE | ENROLLED_COLOURS))) {
+			const watch = this.watchConfirm(derived, Boolean(answer[82] & ENROLLED_COLOURS));
+			let confirmed = false;
 
-			if (!await this.confirm(shaken)) {
+			try {
+				confirmed = await this.confirm({ done: watch.done, check: watch.check, count: answer[83] || 0 });
+			} finally {
+				watch.stop();
+			}
+			if (!confirmed) {
 				derived.fill(0);
 				throw new Refused("not-confirmed");
 			}
@@ -407,6 +422,72 @@ export class ControlLink {
 		derived.fill(0);
 		await this.keys.put(record);
 		return record;
+	}
+
+	/**
+	 * While a key setup waits for its colours or a shake: done resolves true
+	 * once the Cato says it is confirmed, false if CC_CONFIRM_MS goes by, the
+	 * link closes or stop() is called. check(colours) proves the letters
+	 * entered with the key set up (derived), without sending them.
+	 */
+	watchConfirm(derived, colours) {
+		let settle;
+		let reply = null; // resolve() of the check under way
+		const done = new Promise((resolve) => {
+			settle = resolve;
+		});
+		const finish = (value) => {
+			clearTimeout(timer);
+			if (this.waiter === onNotice) {
+				this.waiter = null;
+				this.abortWait = null;
+			}
+			reply?.(null);
+			reply = null;
+			settle(value);
+		};
+		const timer = setTimeout(() => finish(false), CC_CONFIRM_MS);
+		const onNotice = (payload) => {
+			if (payload[0] === CC_NOTICE.SHAKEN) {
+				finish(true);
+			} else if (payload[0] === CC_NOTICE.COLOURS && payload.length >= 4) {
+				const answered = reply;
+
+				reply = null;
+				answered?.(payload);
+			}
+		};
+
+		this.waiter = onNotice;
+		this.abortWait = () => finish(false);
+		const check = async (letters) => {
+			if (reply) {
+				throw new Error("Still checking the colours entered before");
+			}
+			const proof = await hkdf(new TextEncoder().encode(letters), derived, INFO_COLOURS, 16);
+			const answered = new Promise((resolve, reject) => {
+				const late = setTimeout(() => {
+					reply = null;
+					reject(new Error("The Cato did not answer"));
+				}, CC_ANSWER_MS);
+
+				reply = (payload) => {
+					clearTimeout(late);
+					resolve(payload);
+				};
+			});
+
+			await this.writeClear(concat([CC.CONTROL, CC_OP.COLOURS], proof));
+			// Right: the Cato says it is confirmed (done), in place of an answer.
+			const payload = await Promise.race([answered, done.then(() => null)]);
+
+			if (payload === null) {
+				return { right: await done };
+			}
+			return { right: false, tooSoon: payload[1] === COLOURS_TOO_SOON, waitS: payload[2] | (payload[3] << 8) };
+		};
+
+		return { done, check: colours ? check : null, stop: () => finish(false) };
 	}
 
 	async session(ltk, answer) {

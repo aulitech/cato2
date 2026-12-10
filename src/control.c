@@ -15,11 +15,18 @@
  *
  * - Key setup, once per browser: an ECDH (P-256) exchange, for at most
  *   KEYS_MAX browsers. Both sides derive the same long-term key. Unless it
- *   is the first (the Cato has no key yet), the Cato then waits to be
- *   shaken (turned quickly one way and back, twice: see hid_shake_watch()),
- *   its light flashing white, and tells MyCato when it has been. The key is kept only if it was shaken before MyCato opened a
- *   session with it: whoever sets up a key has to have the Cato in hand (or
- *   on their head), not merely be in Bluetooth range.
+ *   is the first (the Cato has no key yet), the Cato then shows CHALLENGE_LEN
+ *   colours chosen at random for this setup alone (not its blink pattern),
+ *   and waits for one of two things: the user entering them in MyCato, in
+ *   order (OP_COLOURS: proved with the new key, so that the colours never
+ *   travel), or the Cato being shaken
+ *   (turned quickly one way and back, twice: see hid_shake_watch()). It
+ *   tells MyCato when either has happened. The key is kept only if one did
+ *   before MyCato opened a session with it: whoever sets up a key has to
+ *   see the Cato, or have it in hand (or on their head), not merely be in
+ *   Bluetooth range. Wrong colours make the next answer wait
+ *   (colours_wrong_locked()), so that they cannot be guessed one after
+ *   another.
  * - Each connection: a session, its keys derived from the long-term key and a
  *   fresh random number from each side. Every frame is then encrypted and
  *   checked (AES-128-GCM, 16-byte tag), with a counter for its nonce that each
@@ -90,11 +97,25 @@ LOG_MODULE_REGISTER(control, LOG_LEVEL_INF);
 #define FRAME_MAX     (CONFIG_BT_L2CAP_TX_MTU - 3)
 BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at least");
 #define MTU_MIN       (PUB_LEN + KEY_ID_LEN + 3 + 3) /* the largest notice in the clear */
-/* While a key setup waits to be shaken: white, flashing twice, then a pause. */
-#define SHAKE_COLOURS  "ww"
-#define SHAKE_ON_MS    150
-#define SHAKE_OFF_MS   150
-#define SHAKE_PAUSE_MS 700
+/*
+ * Wrong colours: the first COLOURS_FREE in a row may be followed by another
+ * answer at once; then each makes the next wait, COLOURS_WAIT_S the first
+ * time and twice as long each time after, up to COLOURS_WAIT_MAX_S. Right
+ * colours, or a shake, start the count again. A shake is never made to wait.
+ */
+#define COLOURS_FREE       3
+/*
+ * A key setup's colours: CHALLENGE_LEN of CHALLENGE_COLOURS, at random, each
+ * lit CHALLENGE_ON_MS then CHALLENGE_OFF_MS dark, and CHALLENGE_PAUSE_MS
+ * dark after the last: the blink pattern's pace (blink.c), at full brightness.
+ */
+#define CHALLENGE_LEN      4
+#define CHALLENGE_COLOURS  "rgbycmw"
+#define CHALLENGE_ON_MS    800
+#define CHALLENGE_OFF_MS   200
+#define CHALLENGE_PAUSE_MS 2000
+#define COLOURS_WAIT_S     30
+#define COLOURS_WAIT_MAX_S 3600
 
 /*
  * Advertising: fast (100 to 150 ms) for ADV_FAST_MS after start-up and after
@@ -131,6 +152,8 @@ enum op {
 	OP_AUDIO_ON = 6,
 	OP_AUDIO_OFF = 7,
 	OP_TAKEOVER = 8, /* from a second MyCato: [1..16] its key's id */
+	OP_COLOURS = 9,  /* during a key setup: [1..16] HKDF(the key, the colours entered,
+			  * INFO_COLOURS), the colours as "blink pattern" takes them */
 };
 
 enum notice {
@@ -139,16 +162,25 @@ enum notice {
 	NOTICE_UNKNOWN = 2,  /* [1] key setup allowed (always 1 now), [2] keys used,
 			      * [3] keys kept at most */
 	NOTICE_ENROLLED = 3, /* [1..65] the board's public key, [66..81] the key's id,
-			      * [82] ENROLLED_SHAKE: the key is kept only once shaken */
+			      * [82] ENROLLED_*: how the key set up must be confirmed
+			      * before it is kept (none: at once), [83] how many
+			      * colours its light shows (with ENROLLED_COLOURS) */
 	NOTICE_REFUSED = 4,  /* [1] why: REFUSED_* */
 	NOTICE_BUSY = 5,     /* to a second MyCato: [1...] the label of the one connected */
 	NOTICE_TAKEN = 6,    /* sealed, to the one connected: [1...] the label of the one taking over */
 	NOTICE_READY = 7,    /* to the second MyCato, once the first has gone: say hello */
-	NOTICE_SHAKEN = 8,   /* the Cato was shaken: the key set up may now be used
-			      * (never sent for the first key, which needs no shake) */
+	NOTICE_SHAKEN = 8,   /* the Cato was shaken, or its colours entered: the key set
+			      * up may now be used (never sent for the first key, which
+			      * needs neither) */
+	NOTICE_COLOURS = 9,  /* to OP_COLOURS, unless they were right: [1] COLOURS_*,
+			      * [2..3] seconds until the next answer is checked (LE) */
 };
 
-#define ENROLLED_SHAKE BIT(0)
+#define ENROLLED_SHAKE   BIT(0)
+#define ENROLLED_COLOURS BIT(1) /* firmware 0.16.5: or by entering its colours */
+
+#define COLOURS_WRONG   0
+#define COLOURS_TOO_SOON 1 /* not checked: wrong answers before were too many */
 
 enum refused {
 	REFUSED_PAIRING_OFF = 1, /* no longer sent: key setup is always allowed */
@@ -156,11 +188,12 @@ enum refused {
 	REFUSED_BAD = 3,
 	REFUSED_FAILED = 4,
 	REFUSED_LINK_SMALL = 5,
-	REFUSED_NOT_SHAKEN = 6, /* a session with the key set up, before the Cato was shaken */
+	REFUSED_NOT_SHAKEN = 6, /* a session with the key set up, before it was confirmed */
 };
 
 static const char INFO_KEY[] = "cato cc key v1";
 static const char INFO_SESSION[] = "cato cc session v1";
+static const char INFO_COLOURS[] = "cato cc colours v1";
 static const uint8_t DIR_TO_BOARD[4] = { 'H', '2', 'C', 0 };
 static const uint8_t DIR_TO_HOST[4] = { 'C', '2', 'H', 0 };
 
@@ -341,11 +374,12 @@ static struct {
 
 	/* A key set up on this connection and not confirmed yet (control thread, lock). */
 	bool pending;
-	bool shaken; /* lock: the Cato was shaken since the key was set up */
+	bool shaken; /* lock: the Cato was shaken, or its colours entered, since the key was set up */
 	struct stored_key pending_key;
+	char challenge[CHALLENGE_LEN + 1]; /* lock: the colours shown for it */
 
 	/* Notices to send, in the clear before the session (lock). */
-	uint8_t notice[1 + PUB_LEN + KEY_ID_LEN + 1];
+	uint8_t notice[1 + PUB_LEN + KEY_ID_LEN + 2];
 	uint8_t notice_len;
 	bool notice_clear;
 
@@ -487,16 +521,21 @@ static void session_keys_destroy(void)
  * A connection to the Admin Link that opens no session holds it from every
  * other MyCato: a page that went away mid-handshake, a link left over from
  * an upgrade's restart. Each gets SESSION_MS to open one, SHAKE_WAIT_MS
- * while a key set up waits to be shaken (MyCato gives up after 60 s), and is
- * let go after that (session_late()); MyCato connects again by itself.
+ * while a key set up waits for its colours or a shake (MyCato gives up after
+ * 3 minutes), and is let go after that (session_late()); MyCato connects
+ * again by itself.
  */
 #define SESSION_MS    20000
-#define SHAKE_WAIT_MS 75000
+#define SHAKE_WAIT_MS 195000
 
 /* The connection now has until ms from now to open a session. */
 static void session_wait(int64_t ms);
 
-/* ------------------------------------------------------- the shake check --- */
+/* ------------------------------------------------- the colours and shake --- */
+
+/* Wrong colours in a row, and when the next answer may be checked (lock). */
+static uint32_t colours_wrong;
+static int64_t colours_after_ms;
 
 /* The key set up is not kept: the connection went, or a session was tried too soon. */
 static void pending_drop(void)
@@ -507,6 +546,7 @@ static void pending_drop(void)
 	was = cc.pending;
 	cc.pending = false;
 	cc.shaken = false;
+	memset(cc.challenge, 0, sizeof(cc.challenge));
 	k_spin_unlock(&lock, key);
 	if (was) {
 		hid_shake_watch(false);
@@ -516,8 +556,11 @@ static void pending_drop(void)
 	}
 }
 
-/* From the sensor thread (hid.c): the Cato was shaken. */
-void control_shaken(void)
+/*
+ * The Cato was shaken, or its colours entered (how): the key set up may be
+ * used. Once only: whichever comes first.
+ */
+static void passed(const char *how)
 {
 	static const uint8_t msg[] = { NOTICE_SHAKEN };
 	bool first;
@@ -527,6 +570,9 @@ void control_shaken(void)
 	first = cc.pending && !cc.shaken;
 	if (first) {
 		cc.shaken = true;
+		memset(cc.challenge, 0, sizeof(cc.challenge));
+		colours_wrong = 0;
+		colours_after_ms = 0;
 		notice_locked(msg, sizeof(msg), true);
 	}
 	k_spin_unlock(&lock, key);
@@ -535,7 +581,7 @@ void control_shaken(void)
 	}
 	wake_tx();
 	session_wait(SESSION_MS);
-	/* Green, nearly steady, until MyCato opens its session. */
+	/* Green, nearly steady, until MyCato opens its session: in place of the colours. */
 	blink_code("g", 900, 100, 100);
 	key = k_spin_lock(&lock);
 	still = cc.pending;
@@ -544,10 +590,118 @@ void control_shaken(void)
 		/* Dropped meanwhile, perhaps before the light changed: it must not stay green. */
 		blink_code_done();
 	}
-	LOG_INF("Shaken: the key set up can be used");
+	LOG_INF("%s: the key set up can be used", how);
+}
+
+/* From the sensor thread (hid.c): the Cato was shaken. */
+void control_shaken(void)
+{
+	passed("Shaken");
+}
+
+/* With the lock held: the seconds until the next answer is checked. */
+static uint32_t colours_wait_locked(void)
+{
+	int64_t left = colours_after_ms - k_uptime_get();
+
+	return left > 0 ? (uint32_t)((left + 999) / 1000) : 0;
+}
+
+/* With the lock held: one more wrong answer; the seconds the next must wait. */
+static uint32_t colours_wrong_locked(void)
+{
+	uint32_t wait_s = 0;
+
+	if (colours_wrong < UINT32_MAX) {
+		colours_wrong++;
+	}
+	if (colours_wrong >= COLOURS_FREE) {
+		uint32_t doublings = MIN(colours_wrong - COLOURS_FREE, 7);
+
+		wait_s = MIN(COLOURS_WAIT_S << doublings, COLOURS_WAIT_MAX_S);
+		colours_after_ms = k_uptime_get() + (int64_t)wait_s * 1000;
+	}
+	return wait_s;
+}
+
+/* Bluetooth thread, rx_lock held: OP_COLOURS, the colours entered, proved with the key set up. */
+static void colours_answer(const uint8_t proof[KEY_ID_LEN])
+{
+	uint8_t ltk[LTK_LEN];
+	uint8_t want[KEY_ID_LEN];
+	uint8_t msg[4] = { NOTICE_COLOURS, COLOURS_WRONG };
+	char colours[CHALLENGE_LEN + 1];
+	uint8_t diff = 0;
+	uint32_t wait_s;
+	bool waiting;
+	int err;
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	waiting = cc.pending && !cc.shaken;
+	wait_s = colours_wait_locked();
+	if (waiting && !wait_s) {
+		memcpy(ltk, cc.pending_key.ltk, LTK_LEN);
+		memcpy(colours, cc.challenge, sizeof(colours));
+	}
+	k_spin_unlock(&lock, key);
+	if (!waiting) {
+		/* None asked for, or confirmed already. */
+		return;
+	}
+	if (wait_s) {
+		msg[1] = COLOURS_TOO_SOON;
+		sys_put_le16(MIN(wait_s, UINT16_MAX), &msg[2]);
+		notice(msg, sizeof(msg), true);
+		LOG_INF("Colours entered too soon after wrong ones: %u s to wait", wait_s);
+		return;
+	}
+	err = hkdf((const uint8_t *)colours, strlen(colours), ltk, LTK_LEN, INFO_COLOURS,
+		   want, sizeof(want));
+	memset(ltk, 0, sizeof(ltk));
+	memset(colours, 0, sizeof(colours));
+	if (err) {
+		refuse(REFUSED_FAILED);
+		return;
+	}
+	/* The same time, whatever the bytes. */
+	for (size_t i = 0; i < sizeof(want); i++) {
+		diff |= want[i] ^ proof[i];
+	}
+	memset(want, 0, sizeof(want));
+	if (!diff) {
+		passed("Colours entered");
+		return;
+	}
+	key = k_spin_lock(&lock);
+	wait_s = colours_wrong_locked();
+	k_spin_unlock(&lock, key);
+	sys_put_le16(MIN(wait_s, UINT16_MAX), &msg[2]);
+	notice(msg, sizeof(msg), true);
+	LOG_INF("Wrong colours entered: %u s before the next answer", wait_s);
 }
 
 /* ---------------------------------------------------------- the key setup --- */
+
+/* A key setup's colours, at random: 0, or an error. */
+static int challenge_new(char out[CHALLENGE_LEN + 1])
+{
+	const size_t kinds = sizeof(CHALLENGE_COLOURS) - 1;
+	size_t n = 0;
+
+	while (n < CHALLENGE_LEN) {
+		uint8_t byte;
+
+		if (psa_generate_random(&byte, sizeof(byte)) != PSA_SUCCESS) {
+			return -EIO;
+		}
+		/* Below the largest multiple of the kinds only: each colour as likely. */
+		if (byte < 256 - 256 % kinds) {
+			out[n++] = CHALLENGE_COLOURS[byte % kinds];
+		}
+	}
+	out[n] = '\0';
+	return 0;
+}
 
 /* On the control thread: ECDH takes a while, and the Bluetooth thread must not wait. */
 static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
@@ -557,7 +711,8 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	uint8_t my_pub[PUB_LEN];
 	uint8_t secret[32];
 	uint8_t salt[2 * PUB_LEN];
-	uint8_t msg[1 + PUB_LEN + KEY_ID_LEN + 1];
+	uint8_t msg[1 + PUB_LEN + KEY_ID_LEN + 2];
+	char challenge[CHALLENGE_LEN + 1];
 	size_t len;
 	psa_status_t status;
 	k_spinlock_key_t key;
@@ -606,12 +761,18 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	memcpy(&msg[1 + PUB_LEN], cc.pending_key.id, KEY_ID_LEN);
 	/*
 	 * The first browser, on a Cato with no MyCato key (new, or reset to
-	 * factory defaults), needs no shake: it is kept at once. Keys are only
+	 * factory defaults), needs neither colours nor a shake: it is kept at once. Keys are only
 	 * added by a setup like this one, one at a time, so none can be added
 	 * meanwhile.
 	 */
 	first = keys_count() == 0;
-	msg[1 + PUB_LEN + KEY_ID_LEN] = first ? 0 : ENROLLED_SHAKE;
+	msg[1 + PUB_LEN + KEY_ID_LEN] = first ? 0 : ENROLLED_SHAKE | ENROLLED_COLOURS;
+	msg[1 + PUB_LEN + KEY_ID_LEN + 1] = first ? 0 : CHALLENGE_LEN;
+	if (!first && challenge_new(challenge)) {
+		memset(&cc.pending_key, 0, sizeof(cc.pending_key));
+		refuse(REFUSED_FAILED);
+		return;
+	}
 
 	/*
 	 * The light and the watch first: a connection that goes from here on
@@ -619,34 +780,36 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	 * already leaves it not pending, and they are stopped below.
 	 */
 	if (!first) {
-		blink_code(SHAKE_COLOURS, SHAKE_ON_MS, SHAKE_OFF_MS, SHAKE_PAUSE_MS);
+		blink_code(challenge, CHALLENGE_ON_MS, CHALLENGE_OFF_MS, CHALLENGE_PAUSE_MS);
 		hid_shake_watch(true);
 	}
 	key = k_spin_lock(&lock);
 	pending = cc.conn != NULL;
 	cc.pending = pending;
 	cc.shaken = first;
+	strcpy(cc.challenge, first ? "" : challenge);
 	if (pending) {
 		notice_locked(msg, sizeof(msg), true);
 	}
 	k_spin_unlock(&lock, key);
+	memset(challenge, 0, sizeof(challenge));
 	if (!pending) {
 		hid_shake_watch(false);
 		blink_code_done();
 		memset(&cc.pending_key, 0, sizeof(cc.pending_key));
 		return;
 	}
-	/* MyCato may wait a minute for the shake before its session. */
+	/* MyCato may wait 3 minutes for the colours or the shake before its session. */
 	session_wait(first ? SESSION_MS : SHAKE_WAIT_MS);
 	if (first) {
-		LOG_INF("Key set up for \"%s\", the first: no shake needed", cc.pending_key.label);
+		LOG_INF("Key set up for \"%s\", the first: kept at once", cc.pending_key.label);
 	} else {
-		LOG_INF("Key set up for \"%s\": waiting for the Cato to be shaken",
+		LOG_INF("Key set up for \"%s\": waiting for its colours or a shake",
 			cc.pending_key.label);
 	}
 }
 
-/* The session opened with the pending key, after the Cato was shaken: it is kept. */
+/* The session opened with the pending key, after the colours or a shake: it is kept. */
 static void pending_confirm(void)
 {
 	struct stored_key key;
@@ -658,6 +821,7 @@ static void pending_confirm(void)
 	shaken = cc.shaken;
 	cc.pending = false;
 	cc.shaken = false;
+	memset(cc.challenge, 0, sizeof(cc.challenge));
 	k_spin_unlock(&lock, spin);
 	if (!was) {
 		return;
@@ -667,8 +831,8 @@ static void pending_confirm(void)
 	memset(&cc.pending_key, 0, sizeof(cc.pending_key));
 	blink_code_done();
 	if (!shaken) {
-		/* The hello is refused before this; never kept unshaken all the same. */
-		LOG_WRN("Key for \"%s\" not kept: the Cato was not shaken", key.label);
+		/* The hello is refused before this; never kept unconfirmed all the same. */
+		LOG_WRN("Key for \"%s\" not kept: not confirmed", key.label);
 	} else if (key_add(&key)) {
 		LOG_WRN("Key for \"%s\" not kept: no room", key.label);
 	} else {
@@ -706,7 +870,7 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		k_spin_unlock(&lock, key);
 
 		if (pending_match && !shaken) {
-			/* The key set up is of no use until the Cato has been shaken. */
+			/* The key set up is of no use until its colours are entered or it is shaken. */
 			refuse(REFUSED_NOT_SHAKEN);
 			return;
 		}
@@ -768,6 +932,10 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		wake_tx();
 		link_keep_awake();
 		LOG_INF("Control session open");
+		return;
+	}
+	if (p[0] == OP_COLOURS && plen >= 1 + KEY_ID_LEN) {
+		colours_answer(&p[1]);
 		return;
 	}
 	if (p[0] == OP_ENROL && plen >= 1 + PUB_LEN) {

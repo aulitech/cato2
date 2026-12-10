@@ -70,8 +70,9 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 			resolve(value);
 		};
 		const answer = (event) => {
-			// The link does its own thing, and the question stays open.
-			if (event.type === "click" && event.target.closest("#ask-link")) {
+			// The link does its own thing, and the question stays open; so do
+			// the buttons of what is shown in the details (nodes).
+			if (event.type === "click" && event.target.closest("#ask-link, #ask-details")) {
 				return;
 			}
 			if (event.type === "click" && !event.target.closest("button")) {

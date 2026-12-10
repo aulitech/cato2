@@ -29,6 +29,7 @@ import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
 import { ask } from "./dialog.js";
+import { confirmSetup, showPattern } from "./colours.js";
 
 // The page's own errors and warnings, the last PAGE_LOG_MAX of them, for the
 // console log a report (Help tab) can include.
@@ -98,6 +99,7 @@ const ui = {
 	connect: $("connect"),
 	status: $("status"),
 	deviceName: $("device-name"),
+	devicePattern: $("device-pattern"),
 	terminal: $("terminal"),
 	clear: $("clear"),
 	firmwareBadge: $("firmware-badge"),
@@ -368,6 +370,8 @@ const controls = initControls({
 			ui.deviceName.textContent = name;
 		}
 	},
+	// The blink pattern shows beside the name: the colours on the Cato's light.
+	onPattern: (pattern) => showDevicePattern(pattern, state.cc?.device.id ?? null),
 	// The board lists its MyCato keys by the first four bytes of their ids.
 	controlKeyId: () => (state.cc?.keyId ? smp.toHex(state.cc.keyId.slice(0, 4)) : null),
 });
@@ -717,6 +721,17 @@ function linksChanged() {
 function showLinked() {
 	setStatus("connected", "Connected");
 	ui.deviceName.textContent = state.boardName || "Unnamed device";
+	// Another Cato's pattern must not show beside this one's name: this one's is read soon.
+	if (ui.devicePattern.dataset.device !== (state.cc?.device.id ?? "")) {
+		showDevicePattern("", null);
+	}
+}
+
+/** Shows a Cato's blink pattern beside its name, or none for "". */
+function showDevicePattern(pattern, deviceId) {
+	showPattern(ui.devicePattern, pattern);
+	ui.devicePattern.dataset.device = deviceId ?? "";
+	ui.devicePattern.hidden = !pattern;
 }
 
 /** The board is there, where it was not. */
@@ -869,21 +884,6 @@ function controlLabel() {
 	return `MyCato on ${system || "a computer"}, ${brand}`.slice(0, 40);
 }
 
-/**
- * Asks the user to shake the Cato, while the key setup waits for it:
- * resolves true once the Cato says it was shaken, false if the user cancels
- * or a minute goes by.
- */
-function confirmShake(shaken) {
-	return ask("Shake the Cato to finish setting up\n\n" +
-		"Its light is flashing white. Turn the Cato quickly one way and back, twice, as if shaking your head " +
-		"(if you wear it, shake or nod your head). Its light turns green, and MyCato connects.\n\n" +
-		"This shows that whoever is setting up has the Cato with them. Nothing is kept if you cancel, " +
-		"or if a minute goes by.",
-	{ action: null, until: shaken })
-		.then((answer) => answer === true);
-}
-
 /** Asks the user whether to take the Cato over from another MyCato. */
 function confirmTakeover(other) {
 	return ask(`Take over the Cato from ${other}?\n\n` +
@@ -902,7 +902,7 @@ let autoAttempt = null;
 
 async function openControl(device, enrol = true) {
 	const link = new links.ControlLink(device, {
-		keys: keystore, confirm: confirmShake, label: controlLabel(), enrol, takeover: confirmTakeover,
+		keys: keystore, confirm: confirmSetup, label: controlLabel(), enrol, takeover: confirmTakeover,
 	});
 
 	if (!enrol) {
@@ -917,8 +917,8 @@ async function openControl(device, enrol = true) {
 					"Upgrade it over USB (Upgrade tab), then press the Bluetooth button: firmware 0.8.1 and later always accept them.",
 				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
 					"in the console), then press the Bluetooth button.",
-				"not-confirmed": "Nothing was kept: the Cato was not shaken.",
-				"not-shaken": "Nothing was kept: the Cato was not shaken.",
+				"not-confirmed": "Nothing was kept: the Cato's colours were not entered, nor was it shaken.",
+				"not-shaken": "Nothing was kept: the Cato's colours were not entered, nor was it shaken.",
 				"busy": `${err.detail} is connected to the Cato, so this MyCato was not.`,
 				"busy-new": `${err.detail} is connected to the Cato. To set up this browser, close MyCato ` +
 					"there first, then press the Bluetooth button.",
@@ -1178,6 +1178,7 @@ async function forgetDevice() {
 	}
 	setStatus("disconnected", "Disconnected");
 	ui.deviceName.textContent = "";
+	showDevicePattern("", null);
 	updateControls();
 }
 

@@ -145,7 +145,12 @@ h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; f
 h2 { margin: 0; font-size: 13px; font-weight: 600; }
 
 /* The name pushes what follows to the right, now that the status shows no more. */
-#device-name { margin-right: auto; color: var(--muted); }
+.device { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; min-width: 0; }
+#device-name { color: var(--muted); }
+/* A blink pattern: its colours in a row (colours.js). */
+.pattern { display: inline-flex; gap: 3px; align-items: center; }
+.pattern[hidden] { display: none; }
+#device-pattern .swatch { width: 10px; height: 10px; }
 /* The board's battery: a cell that fills with its level, and the percentage. */
 #battery { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px; border: 0; background: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; }
 #battery[hidden] { display: none; }
@@ -800,14 +805,21 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 
 /* Blink pattern */
 #blink-preview { display: flex; gap: 4px; flex-wrap: wrap; min-height: 18px; }
-#blink-preview span, .swatch {
+.swatch {
 	width: 18px;
 	height: 18px;
 	border-radius: 50%;
 	border: 1px solid var(--border);
 	background: var(--swatch, transparent);
 }
-#blink-palette button { display: inline-flex; padding: 4px; border-radius: 50%; }
+#blink-palette button, .colour-palette button { display: inline-flex; padding: 4px; border-radius: 50%; }
+/* The colours to enter in a key setup (app.js). */
+.colour-entry { display: grid; gap: 10px; margin-top: 8px; }
+.colour-palette .swatch { width: 26px; height: 26px; }
+dialog.ask .row.colour-palette { justify-content: flex-start; margin-top: 0; }
+dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-between; }
+.colour-entered { min-height: 26px; gap: 6px; }
+.colour-entered .swatch { width: 22px; height: 22px; }
 
 /* IMU */
 .sensor-grid {
@@ -1395,7 +1407,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 
 <header>
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
-	<span id="device-name"></span>
+	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span></span>
 	<span id="status" data-state="disconnected" role="status"></span>
 	<div id="sleep-menu" class="sleep-menu" hidden>
 		<button id="sleep-toggle" class="icon-button" aria-label="Sleep" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-controls="sleep-options"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M14.6 11.2A6.2 6.2 0 0 1 6.8 3.4a6.2 6.2 0 1 0 7.8 7.8z"/><path d="M11 2.6h3l-3 3.2h3" stroke-linecap="round"/></svg></button>
@@ -1476,14 +1488,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<section class="card" data-card="blink">
 			<div class="card-head"><h2>Blink</h2></div>
 			<div class="card-body">
-				<div class="row">
-					<label for="blink-rate">Step time</label>
-					<input id="blink-rate" type="number" min="20" max="60000" step="10" disabled>
-					<span class="note">ms</span>
-				</div>
+				<p class="note">3 to 6 colours, each for a second, then 2 seconds dark. They show beside the
+					Cato's name, and setting up a new browser can be confirmed by entering them.</p>
 				<div class="row">
 					<label for="blink-pattern">Pattern</label>
-					<input id="blink-pattern" class="grow mono" type="text" maxlength="32"
+					<input id="blink-pattern" class="grow mono" type="text" maxlength="6"
 					       spellcheck="false" autocapitalize="off" disabled>
 				</div>
 				<div class="row spread">

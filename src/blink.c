@@ -1,21 +1,30 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * RGB LED blinker with a shell command to change its rate and pattern.
- * Both values are kept in the settings storage partition across resets.
+ * RGB LED blinker with a shell command to change its pattern, kept in the
+ * settings storage partition across resets.
+ *
+ * The pattern is the Cato's colours: 3 to PATTERN_MAX_LEN of red, green,
+ * blue, yellow, cyan, magenta and white, each a step of STEP_MS (lit for
+ * STEP_ON_MS, then dark, so that a colour twice in a row shows as two
+ * blinks), then PAUSE_MS dark before it starts over. MyCato shows them
+ * beside the Cato's name, to tell Catos apart. Until firmware 0.16.5 the step
+ * time could be changed and the pattern had up to 32 steps, "-" for dark: a
+ * pattern stored then is made to fit (blink_settings_set()).
  *
  * While a file transfer is under way the LED shows that instead: see
  * blink_transfer().
  *
  * The configured pattern shows only while the usual identity is advertising
- * (blink_advertising(), from main.c), at half brightness: at the configured
- * rate while MyCato's Admin Link advertises slowly, and FAST_DIVISOR times
+ * (blink_advertising(), from main.c), at half brightness: at those times
+ * while MyCato's Admin Link advertises slowly, and FAST_DIVISOR times
  * as fast while it advertises fast (blink_admin_fast(), from control.c:
  * 2 minutes after start-up, after MyCato connects, and after any connection
  * ends). While it is not
  * (four devices connected), four blue blinks of rising brightness repeat.
- * Above both come key setup (blink_code(): flashing white until the Cato is
- * shaken, then green), an upgrade being uploaded
+ * Above both come key setup (blink_code(), from control.c: colours chosen
+ * for it at random, the same steps at full brightness, until they are
+ * entered or the Cato is shaken; then green), an upgrade being uploaded
  * over Bluetooth (fast red, from MCUmgr's upload events) and a file
  * transfer, at full brightness. MCUboot pulses it yellow itself while it
  * swaps images (mcuboot_hooks/swap_led.c).
@@ -30,6 +39,7 @@
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/gpio.h>
+#include <zephyr/random/random.h>
 #include <zephyr/mgmt/mcumgr/mgmt/callbacks.h>
 #include <hal/nrf_gpio.h>
 #include <hal/nrf_pwm.h>
@@ -41,14 +51,25 @@
 
 LOG_MODULE_REGISTER(blink, LOG_LEVEL_INF);
 
+/* blink_code()'s times. */
 #define RATE_MIN_MS     20
 #define RATE_MAX_MS     60000
-#define RATE_DEFAULT_MS 1000
 
-#define PATTERN_MAX_LEN 32
+/* The pattern: each step lit STEP_ON_MS of STEP_MS, and PAUSE_MS dark after the last. */
+#define STEP_MS    1000
+#define STEP_ON_MS 800
+#define PAUSE_MS   2000
+
+#define PATTERN_MIN_LEN 3
+/* PATTERN_MAX_LEN is in app.h: control.c checks the colours entered. */
 #define PATTERN_DEFAULT "rgb"
+/* The colours of a random pattern (blink_pattern_random()), and how many. */
+#define RANDOM_COLOURS "rgbycmw"
+#define RANDOM_LEN     4
 #define PATTERN_HELP \
-	"r g b = red green blue, y c m = yellow cyan magenta, w = white, - = off"
+	"r g b = red green blue, y c m = yellow cyan magenta, w = white"
+/* Longer than any pattern: blink_code()'s, and those stored before firmware 0.16.5. */
+#define CODE_MAX_LEN 32
 
 /*
  * During a file transfer: one step for every TRANSFER_STEP_BYTES, so the
@@ -60,8 +81,11 @@ LOG_MODULE_REGISTER(blink, LOG_LEVEL_INF);
 #define TRANSFER_STEP_BYTES (3 * 1024)
 #define TRANSFER_QUIET_MS   6000
 
-/* The configured pattern while the Admin Link advertises fast: steps this many times shorter. */
-#define FAST_DIVISOR 4
+/*
+ * The configured pattern while the Admin Link advertises fast: steps and
+ * pause this many times shorter (firmware 0.16.3 and 0.16.4: 4).
+ */
+#define FAST_DIVISOR 2
 
 /* The configured pattern while advertising: half brightness (above). */
 #define DIM_PWM   NRF_PWM1
@@ -98,11 +122,10 @@ static const struct gpio_dt_spec leds[] = {
 
 static K_MUTEX_DEFINE(lock);
 static K_SEM_DEFINE(changed, 0, 1);
-static uint32_t rate_ms = RATE_DEFAULT_MS;
 static char pattern[PATTERN_MAX_LEN + 1] = PATTERN_DEFAULT;
 
-/* Guarded by the lock, like the two above. */
-static char code[PATTERN_MAX_LEN + 1]; /* blink_code(): shown instead, while set */
+/* Guarded by the lock, like the one above. */
+static char code[CODE_MAX_LEN + 1]; /* blink_code(): shown instead, while set */
 static uint32_t code_on_ms;
 static uint32_t code_off_ms;
 static uint32_t code_pause_ms;
@@ -135,27 +158,25 @@ static bool rate_valid(uint32_t ms)
 	return ms >= RATE_MIN_MS && ms <= RATE_MAX_MS;
 }
 
-static bool pattern_valid(const char *p)
+/* Colours only (no "-"), min_len to max_len of them. */
+static bool colours_valid(const char *p, size_t min_len, size_t max_len)
 {
 	size_t len = strlen(p);
 
-	if (len == 0 || len > PATTERN_MAX_LEN) {
+	if (len < min_len || len > max_len) {
 		return false;
 	}
 	for (size_t i = 0; i < len; i++) {
-		if (step_leds(p[i]) < 0) {
+		if (step_leds(p[i]) <= 0) {
 			return false;
 		}
 	}
 	return true;
 }
 
-static void apply_rate(uint32_t ms)
+static bool pattern_valid(const char *p)
 {
-	k_mutex_lock(&lock, K_FOREVER);
-	rate_ms = ms;
-	k_mutex_unlock(&lock);
-	k_sem_give(&changed);
+	return colours_valid(p, PATTERN_MIN_LEN, PATTERN_MAX_LEN);
 }
 
 static void apply_pattern(const char *p)
@@ -173,31 +194,33 @@ static int blink_settings_set(const char *name, size_t len, settings_read_cb rea
 	ssize_t rc;
 
 	if (settings_name_steq(name, "rate", NULL)) {
-		uint32_t ms;
-
-		if (len != sizeof(ms)) {
-			return -EINVAL;
-		}
-		rc = read_cb(cb_arg, &ms, sizeof(ms));
-		if (rc < 0) {
-			return rc;
-		}
-		if (rate_valid(ms)) {
-			apply_rate(ms);
-		}
+		/* Firmware before 0.16.5's step time: the steps are STEP_MS now. */
 		return 0;
 	}
 
 	if (settings_name_steq(name, "pattern", NULL)) {
-		char buf[PATTERN_MAX_LEN + 1] = { 0 };
+		char buf[CODE_MAX_LEN + 1] = { 0 };
+		size_t n = 0;
 
-		if (len > PATTERN_MAX_LEN) {
+		if (len > CODE_MAX_LEN) {
 			return -EINVAL;
 		}
 		rc = read_cb(cb_arg, buf, len);
 		if (rc < 0) {
 			return rc;
 		}
+		/*
+		 * One stored before firmware 0.16.5 may have dark steps ("-")
+		 * and be longer: its colours are kept, the first PATTERN_MAX_LEN
+		 * of them. Too few left: the default. Saved again the next time
+		 * the pattern is changed.
+		 */
+		for (size_t i = 0; buf[i] && n < PATTERN_MAX_LEN; i++) {
+			if (step_leds(buf[i]) > 0) {
+				buf[n++] = buf[i];
+			}
+		}
+		buf[n] = '\0';
 		if (pattern_valid(buf)) {
 			apply_pattern(buf);
 		}
@@ -295,10 +318,27 @@ static void show(int lit, uint16_t level)
 	}
 }
 
-/* A step of the configured pattern, as fast as the Admin Link advertises (lock held). */
-static uint32_t step_ms(void)
+/* The pattern's times, as fast as the Admin Link advertises (lock held). */
+static uint32_t paced(uint32_t ms)
 {
-	return admin_fast ? MAX(rate_ms / FAST_DIVISOR, RATE_MIN_MS) : rate_ms;
+	return admin_fast ? ms / FAST_DIVISOR : ms;
+}
+
+/*
+ * Step step of the pattern, in pattern[]'s colours: the LEDs lit (*lit) and
+ * for how long (the return), with times divided by divisor. Even steps lit,
+ * odd steps dark, the last dark step the pause. Starts over at 0 (*step).
+ */
+static uint32_t pattern_step(size_t *step, int *lit, uint32_t divisor)
+{
+	size_t n = strlen(pattern);
+
+	if (*step >= 2 * n) {
+		*step = 0;
+	}
+	*lit = *step % 2 ? 0 : step_leds(pattern[*step / 2]);
+	return (*step % 2 == 0 ? STEP_ON_MS
+		: *step == 2 * n - 1 ? PAUSE_MS : STEP_MS - STEP_ON_MS) / divisor;
 }
 
 static void blink_thread(void *p1, void *p2, void *p3)
@@ -351,11 +391,7 @@ static void blink_thread(void *p1, void *p2, void *p3)
 							 (sizeof(TRANSFER_PATTERN) - 1)]);
 			ms = TRANSFER_QUIET_MS - quiet_ms;
 		} else if (advertising) {
-			if (step >= strlen(pattern)) {
-				step = 0;
-			}
-			lit = step_leds(pattern[step]);
-			ms = step_ms();
+			ms = pattern_step(&step, &lit, admin_fast ? FAST_DIVISOR : 1);
 			level = DIM_LEVEL;
 		} else {
 			/*
@@ -391,7 +427,7 @@ K_THREAD_DEFINE(blink_tid, 2048, blink_thread, NULL, NULL, NULL,
 
 void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms)
 {
-	if (!pattern_valid(colours) || strchr(colours, '-') || !rate_valid(on_ms) ||
+	if (!colours_valid(colours, 1, CODE_MAX_LEN) || !rate_valid(on_ms) ||
 	    !rate_valid(off_ms) || !rate_valid(pause_ms)) {
 		return;
 	}
@@ -451,6 +487,30 @@ void blink_advertising(bool on)
 	if (was != on) {
 		k_sem_give(&changed);
 	}
+}
+
+int blink_pattern_random(void)
+{
+	char p[RANDOM_LEN + 1];
+	size_t n = 0;
+
+	BUILD_ASSERT(RANDOM_LEN >= PATTERN_MIN_LEN && RANDOM_LEN <= PATTERN_MAX_LEN);
+	while (n < RANDOM_LEN) {
+		uint8_t byte;
+		int err = sys_csrand_get(&byte, sizeof(byte));
+
+		if (err) {
+			return err;
+		}
+		/* Below the largest multiple of 7 only: each colour as likely. */
+		if (byte < 256 - 256 % (sizeof(RANDOM_COLOURS) - 1)) {
+			p[n++] = RANDOM_COLOURS[byte % (sizeof(RANDOM_COLOURS) - 1)];
+		}
+	}
+	p[n] = '\0';
+	apply_pattern(p);
+	LOG_INF("Blink pattern chosen at random: %s", p);
+	return settings_save_one("blink/pattern", p, strlen(p));
 }
 
 void blink_admin_fast(bool fast)
@@ -518,34 +578,11 @@ void blink_stop(void)
 static int cmd_blink(const struct shell *sh, size_t argc, char **argv)
 {
 	k_mutex_lock(&lock, K_FOREVER);
-	shell_print(sh, "rate %u ms, pattern %s", rate_ms, pattern);
-	shell_print(sh, "Admin Link advertising %s: steps of %u ms", admin_fast ? "fast" : "slow",
-		    step_ms());
+	/* The step time as firmware before 0.16.5 said it: MyCato reads this line. */
+	shell_print(sh, "rate %u ms, pattern %s", STEP_MS, pattern);
+	shell_print(sh, "Admin Link advertising %s: steps of %u ms, %u ms dark after the last",
+		    admin_fast ? "fast" : "slow", paced(STEP_MS), paced(PAUSE_MS));
 	k_mutex_unlock(&lock);
-
-	return 0;
-}
-
-static int cmd_blink_rate(const struct shell *sh, size_t argc, char **argv)
-{
-	int err = 0;
-	unsigned long ms = shell_strtoul(argv[1], 10, &err);
-	uint32_t value;
-
-	if (err || !rate_valid(ms)) {
-		shell_error(sh, "Rate must be %d to %d ms", RATE_MIN_MS, RATE_MAX_MS);
-		return -EINVAL;
-	}
-
-	value = ms;
-	apply_rate(value);
-
-	control_changed(CHANGED_BLINK);
-	err = settings_save_one("blink/rate", &value, sizeof(value));
-	if (err) {
-		shell_error(sh, "Applied, but not saved (err %d)", err);
-		return err;
-	}
 
 	return 0;
 }
@@ -555,7 +592,8 @@ static int cmd_blink_pattern(const struct shell *sh, size_t argc, char **argv)
 	int err;
 
 	if (!pattern_valid(argv[1])) {
-		shell_error(sh, "Pattern must be 1 to %d of: %s", PATTERN_MAX_LEN, PATTERN_HELP);
+		shell_error(sh, "Pattern must be %d to %d of: %s", PATTERN_MIN_LEN, PATTERN_MAX_LEN,
+			    PATTERN_HELP);
 		return -EINVAL;
 	}
 
@@ -572,11 +610,10 @@ static int cmd_blink_pattern(const struct shell *sh, size_t argc, char **argv)
 }
 
 SHELL_STATIC_SUBCMD_SET_CREATE(blink_cmds,
-	SHELL_CMD_ARG(rate, NULL, "<ms>  Time per pattern step", cmd_blink_rate, 2, 0),
-	SHELL_CMD_ARG(pattern, NULL, "<steps>  One character per step: " PATTERN_HELP,
+	SHELL_CMD_ARG(pattern, NULL, "<colours>  3 to 6, one character each: " PATTERN_HELP,
 		      cmd_blink_pattern, 2, 0),
 	SHELL_SUBCMD_SET_END
 );
 
-SHELL_CMD_REGISTER(blink, &blink_cmds, "Show or change the LED blink rate and pattern",
+SHELL_CMD_REGISTER(blink, &blink_cmds, "Show or change the LED blink pattern",
 		   cmd_blink);
