@@ -7,19 +7,10 @@
 import { ask } from "./dialog.js";
 import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
+import { COLOURS, PATTERN_MAX, PATTERN_MIN, colourOf, patternValid, swatch } from "./colours.js";
 
 const $ = (id) => document.getElementById(id);
 
-const BLINK_STEPS = {
-	"r": "#e5484d",
-	"g": "#30a46c",
-	"b": "#3e82f7",
-	"y": "#f5d90a",
-	"c": "#22c3d6",
-	"m": "#d24bd0",
-	"w": "#ffffff",
-	"-": "transparent",
-};
 
 const ODR_OPTIONS = ["0", "12.5", "26", "52", "104", "208", "416", "833", "1660", "3330", "6660"];
 const RANGE_OPTIONS = {
@@ -38,6 +29,7 @@ const LIVE_INTERVAL_MS = 400;
 /**
  * @param shell   ShellRunner
  * @param onName  (string) => void, called when the board's name is known
+ * @param onPattern  (string) => void, called when the board's blink pattern is known
  * @param controlKeyId  () => the first four bytes (hex) of this browser's
  *                Control key for the board connected, or null
  */
@@ -205,7 +197,7 @@ const TAP_WATCH_S = 60;
 const TAP_WATCH_RENEW_MS = 45000;
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive, onSnooze = () => {},
-	controlKeyId = () => null }) {
+	onPattern = () => {}, controlKeyId = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'])");
 	let connected = false;
 	let liveTimer = null;
@@ -365,7 +357,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	$("factory-reset").addEventListener("click", async () => {
 		if (await ask("Reset the Cato to factory defaults?\n\nThis erases its name, blink, " +
-			      "IMU and HID settings and all paired devices, then restarts it. The app " +
+			      "IMU and HID settings and all paired devices, then restarts it with a new " +
+			      "blink pattern of 4 random colours. The app " +
 			      "forgets the Cato and does not reconnect.\n\nTo connect again, first " +
 			      "remove (forget) the Cato in the Bluetooth settings of this and every " +
 			      "other paired device.", { action: "Reset", danger: true })) {
@@ -379,32 +372,20 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	// -------------------------------------------------------------- blink ---
 
 	function drawBlinkPreview() {
-		const preview = $("blink-preview");
-
-		preview.replaceChildren();
-		for (const step of $("blink-pattern").value) {
-			const dot = document.createElement("span");
-
-			dot.style.setProperty("--swatch", BLINK_STEPS[step] ?? "transparent");
-			dot.title = step in BLINK_STEPS ? step : `${step} (not a valid step)`;
-			preview.append(dot);
-		}
+		$("blink-preview").replaceChildren(...[...$("blink-pattern").value].map(swatch));
 	}
 
-	for (const [step, colour] of Object.entries(BLINK_STEPS)) {
+	for (const colour of COLOURS) {
 		const button = document.createElement("button");
-		const swatch = document.createElement("span");
 
-		swatch.className = "swatch";
-		swatch.style.setProperty("--swatch", colour);
-		button.append(swatch);
-		button.title = step === "-" ? "Off" : `Add ${step}`;
+		button.append(swatch(colour.key));
+		button.title = `Add ${colour.name.toLowerCase()}`;
 		button.setAttribute("aria-label", button.title);
 		button.addEventListener("click", () => {
 			const input = $("blink-pattern");
 
-			if (input.value.length < input.maxLength) {
-				input.value += step;
+			if (input.value.length < PATTERN_MAX) {
+				input.value += colour.key;
 				drawBlinkPreview();
 			}
 		});
@@ -420,15 +401,22 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	async function loadBlink() {
 		const blink = parseBlink(await shell.run("blink"));
 
-		$("blink-rate").value = blink.rate;
 		$("blink-pattern").value = blink.pattern;
 		drawBlinkPreview();
+		onPattern(blink.pattern);
 	}
 
 	$("blink-apply").addEventListener("click", () => act("blink", async () => {
+		const pattern = $("blink-pattern").value.trim().toLowerCase();
+
+		if (!patternValid(pattern)) {
+			const wrong = [...pattern].find((key) => !colourOf(key));
+
+			throw new Error(wrong ? `"${wrong}" is not a colour: use the buttons`
+				: `Choose ${PATTERN_MIN} to ${PATTERN_MAX} colours`);
+		}
 		try {
-			await shell.run(`blink rate ${$("blink-rate").value || 0}`);
-			await shell.run(`blink pattern ${quote($("blink-pattern").value)}`);
+			await shell.run(`blink pattern ${quote(pattern)}`);
 		} finally {
 			await loadBlink().catch(() => {});
 		}
@@ -1949,7 +1937,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	const readers = [
 		// The name also shows at the top: read wherever the tab is.
 		{ topics: CHANGED.NAME, cards: ["device"], load: loadName, always: true },
-		{ topics: CHANGED.BLINK, cards: ["blink"], load: loadBlink },
+		// The pattern also shows at the top, beside the name: read wherever the tab is.
+		{ topics: CHANGED.BLINK, cards: ["blink"], load: loadBlink, always: true },
 		{ topics: CHANGED.IMU, cards: ["imu"], load: loadImu },
 		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },

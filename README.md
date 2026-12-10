@@ -36,7 +36,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   firmware version is published in a few builds; MyCato's Upgrade tab (Select different version) installs
   any of them, from the catalog kept as GitHub releases
 
-The app blinks the RGB LED and adds shell commands to set the blink rate and
+The app blinks the RGB LED and adds shell commands to set the blink
 pattern (`blink`), rename the Cato (`name`), manage paired devices (`bonds`),
 read and fully configure the built-in LSM6DS3TR-C IMU (`imu`, and `accel`
 for one reading), read the battery (`battery`), list and manage files
@@ -208,9 +208,18 @@ watchdog.
 
 From firmware 0.9.6 the configured pattern shows only while the usual
 identity is advertising (`blink_advertising()`, from `main.c`), at half
-brightness. From firmware 0.16.3 its speed shows how fast MyCato's Admin Link
-advertises: at the configured rate while it advertises slowly, and four
-times as fast (each step a quarter of the rate, 20 ms at least) for the
+brightness. From firmware 0.16.5 the pattern is the Cato's colours: 3 to 6
+of red, green, blue, yellow, cyan, magenta and white, each lit 800 ms of a
+1000 ms step (so a colour twice in a row shows as two blinks), then 2 s dark
+before it starts again. MyCato shows them beside the Cato's name, to tell
+Catos apart.
+A Cato with no settings (new, or after `factory_reset`) gets 4 colours
+chosen at random (`blink_pattern_random()`, from `main.c`; 2,401 patterns),
+so that Catos side by side differ; until firmware 0.16.4 the default was `rgb`, which stays the
+pattern of a Cato upgraded without one of its own.
+From firmware 0.16.3 its speed shows how fast MyCato's Admin Link
+advertises: as above while it advertises slowly, and twice as fast (500 ms
+steps, 1 s dark; four times as fast in 0.16.3 and 0.16.4) for the
 2 minutes it advertises fast: after start-up, after MyCato connects, and
 after any connection ends (`blink_admin_fast()`, from `control.c`; `blink` says which). For half
 brightness the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
@@ -221,8 +230,8 @@ full brightness, 300 ms on and 100 ms off, then rests 500 ms. Above both:
 
 | LED | When |
 | --- | --- |
-| white, two quick flashes, over and over | a browser setting up its key: waiting for the Cato to be shaken (above all else) |
-| green, nearly steady | shaken: the key is kept as MyCato connects |
+| 4 random colours, at full brightness, 1000 ms steps, 2 s dark | a browser setting up its key: waiting for those colours, new for each setup, to be entered in MyCato or the Cato to be shaken (above all but green; up to firmware 0.16.4, white flashes) |
+| green, nearly steady | colours entered or shaken: the key is kept as MyCato connects (above all else) |
 | fast red, 100 ms on, 100 ms off | an image being uploaded over Bluetooth (MCUmgr's upload events, or 3 s without one) |
 | colours changing with the bytes (below) | a file transfer |
 | pulsing yellow | MCUboot swapping images after an upgrade's reset, about 40 s (`mcuboot_hooks/swap_led.c`) |
@@ -243,13 +252,18 @@ effect immediately and are kept across resets and OTA upgrades.
 ```
 Cato_1A2B:~$ blink
 rate 1000 ms, pattern rgb
-Cato_1A2B:~$ blink rate 250
-Cato_1A2B:~$ blink pattern r-b-w
+Admin Link advertising slow: steps of 1000 ms, 2000 ms dark after the last
+Cato_1A2B:~$ blink pattern rrbw
 ```
 
-- `blink rate <ms>` – time per pattern step, 20 to 60000 ms
-- `blink pattern <steps>` – up to 32 steps, one character each: `r` `g` `b`
-  red, green, blue; `y` `c` `m` yellow, cyan, magenta; `w` white; `-` off
+- `blink pattern <colours>` – 3 to 6 colours, one character each: `r` `g` `b`
+  red, green, blue; `y` `c` `m` yellow, cyan, magenta; `w` white
+
+Up to firmware 0.16.4 the step time could be changed (`blink rate`) and a
+pattern had up to 32 steps, `-` for dark. A pattern kept from then loses its
+dark steps and all but its first 6 colours; with fewer than 3 left it is
+`rgb`. The first line of `blink` still says `rate 1000 ms`, as it always
+has.
 
 While a file is being sent to or fetched from the Cato over Bluetooth, the
 LED shows the transfer instead: blue, white, cyan, white, one step for every
@@ -315,7 +329,7 @@ The `build` line names the [build](#builds-variants) and its optional parts
 blink, IMU, HID and pointer, Tapper and mouse buttons, microphone gain and TV
 settings, all paired devices and their names, the names of removed ones,
 MyCato's keys, and the Admin Link's identity – and restarts it with the
-defaults. The firmware itself is not touched, nor are the [files](#files) on
+defaults, but for a blink pattern of 4 random colours. The firmware itself is not touched, nor are the [files](#files) on
 the QSPI flash. Phones and computers that were paired still hold their half of
 the pairing and cannot reconnect until the Cato is removed ("forgotten") in
 their Bluetooth settings. The Admin Link comes back with a new address and no
@@ -595,9 +609,11 @@ starts and after each disconnect, then every 211.25 ms (firmware 0.16.3; until t
 found slowly). Two of the six connections are kept for it: the MyCato connected, and a
 second taking over from it. Bluetooth does not encrypt an unpaired link, so
 the channel does: a key set up once per browser (ECDH P-256). The first
-browser's is kept at once; the Cato keeps any other only once it has been
+browser's is kept at once; the Cato keeps any other only once 4 colours
+its light shows, chosen at random for that setup, are entered in MyCato in
+order (firmware 0.16.5), or it has been
 shaken (turned quickly one way and back, twice), so that whoever sets it up
-has the Cato with them; then every frame of each session
+can see the Cato or has it with them; then every frame of each session
 encrypted and checked (AES-128-GCM). It carries the shell, MCUmgr (upgrades,
 files), the orientation stream, the battery level and 6D position, the
 microphone, and (firmware 0.9.4) a note of what changed on the Cato (paired

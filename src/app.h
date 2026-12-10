@@ -99,6 +99,14 @@ void blink_advertising(bool on);
 /* blink.c: whether MyCato's Admin Link advertises fast (control.c): the pattern goes faster meanwhile. */
 void blink_admin_fast(bool fast);
 
+/* blink.c: the most colours a blink pattern has (at least 3). */
+#define PATTERN_MAX_LEN 6
+/*
+ * blink.c: a new pattern of random colours, shown and saved, for a Cato with
+ * no settings (new, or reset to factory defaults: main.c). 0 or an error.
+ */
+int blink_pattern_random(void);
+
 /*
  * blink.c: a file transfer is under way and has got to this many bytes. Until
  * blink_transfer_done(), or until a few seconds pass without another call,

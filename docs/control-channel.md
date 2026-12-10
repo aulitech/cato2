@@ -60,31 +60,56 @@ devices. The Control channel keeps exactly that level, and adds nothing weaker.
 4. The Cato keeps up to 8 such keys, each with the browser's label (for example "MyCato on Windows, Chrome"), in its settings. These are separate from the five Bluetooth bonds. A phone that only runs MyCato no longer uses one of those.
 5. MyCato keeps the key in the browser (IndexedDB) as a key the page can use but can never read out (a non-extractable WebCrypto key), under the Cato's serial number.
 
-The Cato keeps the key only once it has been shaken (firmware 0.12.2; up to
-0.12.1 the user compared four colours blinked by the LED with four shown in
-MyCato, which proved little, as a Yes was always the answer):
+The Cato keeps the key only once the colours it shows for the setup are
+entered or it has been shaken, whichever comes first (the shake from firmware 0.12.2, the colours
+from 0.16.5; up to 0.12.1 the user compared four colours blinked by the LED
+with four shown in MyCato, which proved little, as a Yes was always the
+answer, where now MyCato does not know the colours and the user must read
+them off the Cato):
 
 6. The `enrolled` notice ends with a flags byte; bit 0 says the Cato waits to
-   be shaken. It is clear for the first browser, on a Cato with no MyCato
-   key (new, or reset to factory defaults): that key needs no shake, and is
-   kept with MyCato's first sealed frame. Otherwise, the Cato waits. Its light flashes white, twice quickly then a pause, and MyCato
-   asks the user to shake it, with only **Cancel**.
+   be shaken, bit 1 (firmware 0.16.5) that the colours it shows may be
+   entered instead; a byte after it says how many there are (4). Both are clear for the first browser, on a Cato with no MyCato
+   key (new, or reset to factory defaults): that key needs neither, and is
+   kept with MyCato's first sealed frame. Otherwise, the Cato waits. It
+   picks 4 colours at random for this setup alone (of red, green, blue,
+   yellow, cyan, magenta and white, each as likely: 2,401 possibilities),
+   not its blink pattern, and its light shows them at full brightness, each
+   800 ms of a 1000 ms step and 2 s dark after the last (up to 0.16.4 it
+   flashed white). A setup on a new connection gets new colours; wrong
+   answers in one setup are checked against the same ones. MyCato asks the user to choose the same
+   colours in order, with **Check**, or to shake it; and **Cancel**.
+   **Check** sends `colours` (op 9): HKDF-SHA-256 with the colours' letters
+   (as `blink pattern` takes them: `r` `g` `b` `y` `c` `m` `w`) as salt, the new long-term key as input
+   and `cato cc colours v1` as info, 16 bytes. The colours never travel,
+   and only the browser that set up this key can prove them. Right, and the
+   Cato goes on as for a shake (8 below). Wrong, and it answers with a
+   `colours` notice (9): [1] 0, [2..3] the seconds until it checks another
+   answer (LE). The first 3 wrong answers in a row need no wait; then each
+   makes the next wait 30 s, twice as long each time, up to an hour, so
+   that the colours cannot be guessed one after another. An answer sent sooner is not checked: [1] 1, and
+   the seconds left. Right colours, or a shake, start the count again; a
+   shake is never made to wait, and the count is kept until the Cato
+   restarts.
 7. A shake is four swings, each turning faster than 45 deg/s and at least
    15 degrees in all, each the opposite way to the last and within 1.5 s of
    it (hid.c, from the gyroscope, about any axis): a head shake or a nod when
    the Cato is worn. Pointing turns slowly and mostly one way at a time.
-8. Once shaken, the Cato sends a `shaken` notice (8) and turns green.
+8. Once the colours are entered or it is shaken, the Cato sends a `shaken` notice (8) and turns green.
    MyCato then keeps the key and opens a session with it; the Cato keeps it
    with MyCato's first sealed frame. A `hello` with the new key before the
    shake is refused (`refused`, reason 6), and the key goes if the
-   connection does. MyCato gives up after a minute, or on **Cancel**, and
-   disconnects.
+   connection does. MyCato gives up after 3 minutes (one minute up to
+   0.16.4), or on **Cancel**, and disconnects.
 
-What the shake protects, and what it cannot: whoever sets up a key has to
-have the Cato with them, not merely be in Bluetooth range, so a stranger
+What the colours and the shake protect, and what they cannot: whoever sets
+up a key has to see the Cato's light or have the Cato with them, not merely
+be in Bluetooth range, so a stranger
 nearby cannot let themselves in, once the Cato has its first key. Until
 then (new, reset, or every key removed) the first browser to connect is
-let in. It does not check that MyCato is talking to
+let in. The colours are new for each setup and show only while it waits,
+so nobody can learn them beforehand, and a guess is right once in 2,401
+times, with the waits after the third wrong one. It does not check that MyCato is talking to
 the real Cato: someone actively attacking at that exact moment could still
 sit in between, as with Just Works pairing.
 
@@ -94,7 +119,7 @@ sit in between, as with Just Works pairing.
 2. Both derive two session keys from the long-term key and both numbers (HKDF), one for each direction.
 3. From then on, every frame is encrypted and checked with AES-128-GCM, with a 16-byte tag. Its nonce is a counter that only ever goes up, kept on both sides and never sent. Bluetooth delivers frames in order, so both sides always know the next one.
 4. Any frame that fails its check, or comes out of order, ends the connection. That covers someone reading the traffic, changing it, replaying it, or taking over the connection, which on an unencrypted Bluetooth link is otherwise possible after a one-off password check.
-5. A connection that opens no session within 20 seconds is let go (firmware 0.13.2): 75 seconds while a new key waits for the Cato to be shaken, and 20 again once it is shaken. Otherwise a page that went away mid-handshake, or a link left over from an upgrade's restart, would hold the Admin Link from every other MyCato until the Cato restarted. MyCato connects again by itself.
+5. A connection that opens no session within 20 seconds is let go (firmware 0.13.2): 195 seconds while a new key waits for the colours or a shake (75 up to firmware 0.16.4), and 20 again once either has happened. Otherwise a page that went away mid-handshake, or a link left over from an upgrade's restart, would hold the Admin Link from every other MyCato until the Cato restarted. MyCato connects again by itself.
 
 **Forgetting**
 
@@ -241,13 +266,13 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 | Power | One more advertising set; slower after 2 minutes (211.25 ms), about 35 µA more than 0.5 s, estimated. To be measured. |
 | Platforms | Windows tested. To test: Mac, Android, ChromeOS. Linux needs Chrome's experimental Web Bluetooth flag, as today. |
 | One MyCato at a time | A second gets "busy". Same as the HID channel. |
-| Security | At setup, the Cato must be shaken, so only someone with it in hand (or on their head) can set up a key. Every frame is checked afterwards. |
+| Security | At setup, the Cato's colours must be entered or the Cato shaken, so only someone who can see it, or has it in hand (or on their head), can set up a key. Every frame is checked afterwards. |
 | Other apps | nRF Connect Device Manager and Bluetooth terminal apps no longer reach a Cato with Control firmware. USB remains for terminals. |
 | Mic over the channel | About 8 kB/s needed; to be measured with orientation running. |
 
 ## Testing
 
-1. **Key setup:** works with pairing on; is refused with pairing off and when 8 keys are used. A key from another Cato is refused. The first key is kept at once; any other only once the Cato is shaken; **Cancel**, or a minute without a shake, keeps none.
+1. **Key setup:** works with pairing on; is refused with pairing off and when 8 keys are used. A key from another Cato is refused. The first key is kept at once; any other only once the colours it shows for the setup are entered or the Cato is shaken; **Cancel**, or 3 minutes without either, keeps none. Wrong colours say so; a third in a row makes the next wait 30 s.
 2. **Tampering:** a page that alters one byte, replays a frame or skips a counter is disconnected. The Cato logs why.
 3. **Windows:** the bletest scenario (re-pairing the usual identity while MyCato is open), and reconnecting after sleep, restart and out of range.
 4. **Mac and Android:** the same.
