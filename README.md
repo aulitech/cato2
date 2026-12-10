@@ -1044,6 +1044,12 @@ range" however long the Cato had been back (issue 77). Listening makes it
 scan. Where a browser cannot listen, it connects straight away; once
 listening has worked in the page, a look that hears nothing does not try to
 connect.
+Where the browser cannot list its devices (Chrome on Windows, unless
+`chrome://flags/#enable-web-bluetooth-new-permissions-backend` is on), the
+page keeps the Cato it connected to last for as long as it is open, and
+reconnects to that one (web app 0.19.6): the Cato comes back by itself after
+an upgrade or a restart, though not after a reload. Before, every look said
+"no Cato remembered in this browser" until the Bluetooth button was pressed.
 
 The page is laid out as tabs (General, Blink, IMU, Connections, HID,
 Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
