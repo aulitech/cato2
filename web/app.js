@@ -1000,6 +1000,10 @@ async function findLinks(any) {
 }
 
 const BUSY_BACKOFF_MS = 60000;
+// How long a look listens for the Cato before it connects (findControl()).
+const HEAR_MS = 5000;
+let hearingWorks = false; // an advertisement has been heard in this page
+let hearingSaid = false; // whether listening works, said once in the log
 
 /**
  * The Admin Link this browser connected to last, if the browser still
@@ -1021,6 +1025,24 @@ async function findControl(asked = false) {
 	if (!device || (!asked && !await keystore.get(device.id))) {
 		lastLookFailed = device ? "no key for the Cato in this browser" : "the browser no longer lists the Cato";
 		return null;
+	}
+	// Not connected: heard first, so that Chrome on a Mac finds it again
+	// (links.hearDevice()). Unable to listen, it is tried all the same; and
+	// quiet too, until listening has once been seen to work in this page,
+	// in case a browser listens but never hears.
+	if (!device.gatt?.connected) {
+		const heard = await links.hearDevice(device, HEAR_MS);
+
+		if (!hearingSaid && heard !== "quiet") {
+			hearingSaid = true;
+			log(heard === "heard" ? "Listening for the Cato works in this browser."
+				: "This browser cannot listen for the Cato: it connects without.", "detail");
+		}
+		hearingWorks ||= heard === "heard";
+		if (heard === "quiet" && hearingWorks) {
+			lastLookFailed = "not heard: the Cato is off, away or still installing";
+			return null;
+		}
 	}
 	try {
 		return await openControl(device, asked);
@@ -1044,7 +1066,7 @@ async function findControl(asked = false) {
 $("setting-forget-cato").addEventListener("click", async () => {
 	if (!await ask("Forget the Cato in this browser?\n\nMyCato throws away its key for the Cato, and, if the " +
 		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, by " +
-		"shaking the Cato.", { action: "Forget", danger: true })) {
+		"entering the colours on the Cato's light or shaking it.", { action: "Forget", danger: true })) {
 		return;
 	}
 	const cc = state.cc;

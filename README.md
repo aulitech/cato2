@@ -1035,6 +1035,15 @@ restarted, slept, went out of range), the app reconnects by itself as soon as
 the Cato is back. After a reload it also reconnects to the Cato it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
 given before (`navigator.bluetooth.getDevices`); elsewhere, press the Bluetooth button.
+Each time it looks (web app 0.19.5), it first listens up to 5 s for the
+Cato's advertisement (`watchAdvertisements()`, `hearDevice()` in `links.js`), and
+connects once it hears one. Chrome on a Mac lets go of a device it has not
+heard for a while, and, scanning only when asked, never finds it again by
+itself: every attempt failed at once with "Bluetooth Device is no longer in
+range" however long the Cato had been back (issue 77). Listening makes it
+scan. Where a browser cannot listen, it connects straight away; once
+listening has worked in the page, a look that hears nothing does not try to
+connect.
 
 The page is laid out as tabs (General, Blink, IMU, Connections, HID,
 Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
@@ -1342,7 +1351,8 @@ the time and speed of the upload, the restart and the whole.
 After the reset, MCUboot swaps the images, about 40 s with no Bluetooth.
 MyCato looks for the Cato only after 25 s, then until it is back, for up to
 five minutes: attempts made during the swap only hang, and Chrome on a Mac
-did not recover from them.
+did not recover from them. Each look listens for the Cato first (above), so
+on a Mac it is found again once it advertises.
 
 MyCato installs only published builds (the latest, or one chosen under
 Select different version). For your own build, copy `build/usb-upgrade.uf2` onto the

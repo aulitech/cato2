@@ -93,6 +93,39 @@ export function boardNameOf(device) {
 	return (device.name || "").replace(CC_NAME, "");
 }
 
+/**
+ * Listens for the device's advertisements, for at most ms: resolves "heard"
+ * once one comes, "quiet" if none does, and "unsupported" if the browser
+ * cannot listen (no watchAdvertisements(), or it refuses).
+ *
+ * Chrome on a Mac lets go of a device it has not heard for a while, and,
+ * scanning only while asked to, never hears it again by itself: connecting
+ * then fails at once with "Bluetooth Device is no longer in range", however
+ * long the Cato has been back (issue 77, after an upgrade's restart).
+ * Listening makes it scan, and it then finds the device again.
+ */
+export async function hearDevice(device, ms) {
+	if (typeof device.watchAdvertisements !== "function") {
+		return "unsupported";
+	}
+	const abort = new AbortController();
+	let onAdvert = null;
+	const heard = new Promise((resolve) => {
+		onAdvert = () => resolve("heard");
+		device.addEventListener("advertisementreceived", onAdvert);
+	});
+
+	try {
+		await device.watchAdvertisements({ signal: abort.signal });
+		return await Promise.race([heard, sleep(ms).then(() => "quiet")]);
+	} catch {
+		return "unsupported";
+	} finally {
+		device.removeEventListener("advertisementreceived", onAdvert);
+		abort.abort();
+	}
+}
+
 async function hkdf(salt, ikm, info, bytes) {
 	const base = ikm instanceof CryptoKey ? ikm
 		: await subtle().importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
