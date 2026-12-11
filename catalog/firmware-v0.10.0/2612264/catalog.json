@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "version": "0.10.0",
+  "commit": "26122647c80dbb08e283faba620aee9690dc1bf5",
+  "built": "2026-12-06T00:16:11Z",
+  "channel": "stable",
+  "variants": [
+    {
+      "id": "standard",
+      "title": "Standard",
+      "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+      "features": [
+        "mic",
+        "tv"
+      ],
+      "dfu": "standard-cato.zip",
+      "usb": "standard-usb-upgrade.uf2"
+    },
+    {
+      "id": "remote",
+      "title": "Remote",
+      "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+      "features": [
+        "tv"
+      ],
+      "dfu": "remote-cato.zip",
+      "usb": "remote-usb-upgrade.uf2"
+    },
+    {
+      "id": "core",
+      "title": "Core",
+      "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+      "features": [],
+      "dfu": "core-cato.zip",
+      "usb": "core-usb-upgrade.uf2"
+    }
+  ]
+}
