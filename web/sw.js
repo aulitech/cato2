@@ -30,6 +30,7 @@ const FILES = [
 	"tvshortcuts.js",
 	"gestures.js",
 	"start.js",
+	"helper.js",
 	"history.js",
 	"report.js",
 	"account.js",

@@ -158,24 +158,50 @@ export class Refused extends Error {
  * Something the Control channel carries, looking to the tabs like the
  * Bluetooth characteristic they used to read: notifications started and
  * stopped, "characteristicvaluechanged" with target.value, readValue().
+ *
+ * The page's tabs are one holder of the notifications; a helper session
+ * (helper.js) is another. The board is asked to start when the first wants
+ * them and to stop when the last no longer does, so neither stops the
+ * other's.
  */
-class StandIn extends EventTarget {
+export class StandIn extends EventTarget {
 	constructor({ start = null, stop = null, read = null } = {}) {
 		super();
 		this.value = null;
 		this.onStart = start;
 		this.onStop = stop;
 		this.read = read;
+		this.holders = new Set();
+	}
+
+	/** Whether who wants the notifications; the board is told when that changes anything. */
+	async hold(who, on) {
+		const before = this.holders.size;
+
+		if (on) {
+			this.holders.add(who);
+		} else {
+			this.holders.delete(who);
+		}
+		if (on && before === 0) {
+			await this.onStart?.();
+		} else if (on) {
+			// Asked again by the same holder (as after a failed start): asked of the board again.
+			if (before === this.holders.size) {
+				await this.onStart?.();
+			}
+		} else if (before > 0 && this.holders.size === 0) {
+			await this.onStop?.();
+		}
+		return this;
 	}
 
 	async startNotifications() {
-		await this.onStart?.();
-		return this;
+		return this.hold("page", true);
 	}
 
 	async stopNotifications() {
-		await this.onStop?.();
-		return this;
+		return this.hold("page", false);
 	}
 
 	async readValue() {
@@ -188,15 +214,52 @@ class StandIn extends EventTarget {
 	}
 }
 
-const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
+export const view = (bytes) => new DataView(Uint8Array.from(bytes).buffer);
 
 // The status's flags (its fourth byte, firmware 0.16.4; src/control.c).
 const STATUS_CHARGING = 0x01;
 
 /** The battery stand-in's value: the level, and 1 or 0 for charging if the board says. */
-const batteryBytes = (status) => (status.length >= 4
+export const batteryBytes = (status) => (status.length >= 4
 	? [status[0], status[3] & STATUS_CHARGING ? 1 : 0]
 	: [status[0]]);
+
+/**
+ * What battery.js, face.js and mic.js take for a Bluetooth GATT server, made
+ * of stand-ins ({ battery, face, audio }, audio left out where there is none):
+ * { server, orientationService }.
+ */
+export function standInServer(device, { battery, face, audio = null }) {
+	const service = (uuid, characteristic) => ({
+		uuid,
+		getCharacteristic: async (wanted) => {
+			if (wanted !== characteristic.uuid) {
+				throw new DOMException("No such characteristic", "NotFoundError");
+			}
+			return characteristic.standIn;
+		},
+	});
+	const services = {
+		[BATTERY_SERVICE]: service(BATTERY_SERVICE, { uuid: BATTERY_LEVEL, standIn: battery }),
+		[ORIENTATION_SERVICE]: service(ORIENTATION_SERVICE, { uuid: ORIENTATION_6D, standIn: face }),
+	};
+
+	if (audio) {
+		services[AUDIO_SERVICE] = service(AUDIO_SERVICE, { uuid: AUDIO_STREAM, standIn: audio });
+	}
+	return {
+		server: {
+			device,
+			getPrimaryService: async (uuid) => {
+				if (!services[uuid]) {
+					throw new DOMException("No such service", "NotFoundError");
+				}
+				return services[uuid];
+			},
+		},
+		orientationService: services[ORIENTATION_SERVICE],
+	};
+}
 
 /**
  * MyCato's channel to one Cato's Admin Link. open() connects, and
@@ -249,32 +312,7 @@ export class ControlLink {
 		this.battery = new StandIn({ read: async () => view(batteryBytes(await this.statusNow())) });
 		this.face = new StandIn({ read: async () => view((await this.statusNow()).slice(1, 3)) });
 		this.audio = new StandIn({ start: op(CC_OP.AUDIO_ON), stop: op(CC_OP.AUDIO_OFF) });
-		const service = (uuid, characteristic) => ({
-			uuid,
-			getCharacteristic: async (wanted) => {
-				if (wanted !== characteristic.uuid) {
-					throw new DOMException("No such characteristic", "NotFoundError");
-				}
-				return characteristic.standIn;
-			},
-		});
-		const services = {
-			[BATTERY_SERVICE]: service(BATTERY_SERVICE, { uuid: BATTERY_LEVEL, standIn: this.battery }),
-			[ORIENTATION_SERVICE]: service(ORIENTATION_SERVICE, { uuid: ORIENTATION_6D, standIn: this.face }),
-			[AUDIO_SERVICE]: service(AUDIO_SERVICE, { uuid: AUDIO_STREAM, standIn: this.audio }),
-		};
-
-		// What battery.js, face.js and mic.js take for a Bluetooth GATT server.
-		this.server = {
-			device: { id: device.id, name: this.name },
-			getPrimaryService: async (uuid) => {
-				if (!services[uuid]) {
-					throw new DOMException("No such service", "NotFoundError");
-				}
-				return services[uuid];
-			},
-		};
-		this.orientationService = services[ORIENTATION_SERVICE];
+		Object.assign(this, standInServer({ id: device.id, name: this.name }, this));
 	}
 
 	/** Connects; again once if Windows drops it straight away. */

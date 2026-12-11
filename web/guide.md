@@ -313,10 +313,36 @@ The console is the Cato's command line. Everything the tabs do shows here as a c
 
 The buttons in the console's heading put it on the left, at the bottom or on the right, open it in a window of its own, or hide it. The **console** button in the top row (a small screen with a `>` in it) brings it back. Drag the bar between the console and the tabs to change its size.
 
+## Helper sessions
+
+A helper somewhere else, a family member, carer or therapist, can see your Cato's settings in their own MyCato, and change them when you let them. Your Cato stays connected to your computer the whole time.
+
+**Inviting a helper.**
+
+1. Connect your Cato.
+2. Open the menu (the button at the end of the top row) and choose **Helper**.
+3. Press **Invite a helper**, then **Copy link**, and send the link to your helper by message or email. It works once, for 10 minutes.
+4. Your helper opens the link and signs in with Google or GitHub. MyCato then shows you their name and email address: press **Let them in**, or **Decline**. If you are in another window, the page's title says someone is waiting.
+
+**Who has control.** One of you has control at a time, and you start with it. A bar under the top row says who has it, with the buttons for changing that:
+
+- Your helper presses **Ask for control**. You press **Give control** or **Keep control**. You can also give control without being asked.
+- Whoever has control can press **Give control** (or **Give control back**) to hand it over.
+- You can press **Take control back** at any time. If your helper is in the middle of a change, it finishes first, which takes a few seconds at most.
+
+Whoever does not have control sees the tabs read-only. Your helper can always read your Cato's settings, its battery and orientation, and its console, but can change settings only while they have control. Some things only you can do, from your own MyCato: firmware upgrades, files, the microphone, forgetting paired devices or MyCato keys, restarting, putting the Cato to sleep, and resetting it. Start steps 3 to 5 measure how you turn your head towards your own screen, so you do those from your MyCato too.
+
+**Ending.** You press **End session**, or your helper presses **Leave**. Closing either page ends it too. Your helper never gets your browser's key for the Cato, so once the session ends they cannot reach it.
+
+**If it does not connect.** The two browsers connect directly. Some workplace and school networks block that: try another network, a phone's hotspot say.
+
+**For the helper.** Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards with the Bluetooth button.
+
 ## Settings and About
 
 The menu button at the end of the top row opens:
 
+- **Helper**: invite someone elsewhere to help with your Cato (see Helper sessions).
 - **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); and last **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab).
 - **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
