@@ -32,7 +32,7 @@ CONTRIBUTING.md in the same pull request.
 | `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
 | `mobile/` | MyCato as an iOS app (Capacitor): `web/` plus native Bluetooth and sign-in. See [`mobile/README.md`](mobile/README.md) | `web/version.js` (the app's version is MyCato's) |
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
-| `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`) | not versioned |
+| `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`), MyCato's diagnostics (`tools/diagnose`) | not versioned |
 | `brand/` | logos for use outside the site (made by `tools/icons`) | not versioned |
 | `docs/` | design notes (`docs/control-channel.md`) and [design decisions](docs/decisions/README.md), one file each | not versioned |
 
@@ -240,6 +240,14 @@ repository's `package.json`; Netlify installs it before bundling them.
   `mobile/ios/App/App/CatoBle.swift`. To try the app, see
   [`mobile/README.md`](mobile/README.md) (`npx cap sync ios` copies `web/`
   in).
+- **MyCato's diagnostics:** `tools/diagnose` (`npm install` there) joins a
+  Cato user's MyCato that has Developer mode on and *Let MyCato's diagnostics
+  in* ticked, reads, and leaves. `node diagnose.mjs login` once, signing in
+  with an account named in `HELPER_DIAGNOSTICS_ACCOUNTS`; then `list`,
+  `collect [cato]` (a JSON file in `~/.mycato/diagnostics`, holding a user's
+  settings and logs: keep it private) and `run <cato> <command>...`. Add
+  `--preview` for the preview site. See the README's
+  [Helper sessions](README.md#helper-sessions).
 - **User guide:** `web/guide.md` is the user guide. The Help tab's Claude
   reads it from the site, so keep it accurate when behaviour changes.
 
@@ -252,7 +260,7 @@ everything: publish `web/`, functions in `netlify/functions`, `/api/*`
 redirected to them, and headers. There is no build command.
 
 Helper sessions (`/api/helper`) keep their invitations in **Netlify Blobs**,
-store `helper-sessions`, for 10 minutes at most. Blobs needs no setup and no
+store `helper-sessions`, for 10 minutes at most (30 for MyCato's diagnostics). Blobs needs no setup and no
 secret of its own; the function only needs `SESSION_SECRET`, to check the
 helper's sign-in. Deploy previews have no secrets, so helper sessions, like
 sign-in, work only on the preview branch deploy and in production.
@@ -308,6 +316,7 @@ is public.
 | `GITHUB_ISSUES_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2` (Issues: read and write only) | report issues |
 | `ANTHROPIC_API_KEY` | Netlify, per context | the Help tab's Claude |
 | `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_KEY_API_TOKEN` | Netlify, all contexts; a TURN key from Cloudflare's dashboard › Realtime › TURN Server (its `uid` and `secret`, shown once) | the relay for helper sessions (`/api/helper`); free for the first 1,000 GB a month, then $0.05 per GB |
+| `HELPER_DIAGNOSTICS_ACCOUNTS` | Netlify, production and `branch:preview`, functions; verified email addresses, separated by commas | the accounts MyCato's diagnostics (`tools/diagnose`) sign in with: only they list and answer diagnostics invitations, and are let in without asking. Unset: no diagnostics |
 | `REPORT_REPO`, `REPORT_FILES_REPO` | Netlify, all contexts (not secret: `aulitech/cato2`, `aulitech/cato2-reports`) | where reports go |
 
 The README's [Setting it up](README.md#setting-it-up) has every server

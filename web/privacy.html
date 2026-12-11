@@ -54,6 +54,14 @@ If either of you turns on a microphone or camera, or you share your screen, that
 end to end, and is never recorded or kept. Your helper sees your Cato's settings, its battery and orientation, and its
 console, and can change settings only while you give them control; they never get your browser's key for the
 Cato, and cannot reach it once the session ends.</p>
+<p><strong>MyCato's diagnostics.</strong> If you turn on Developer mode and tick <strong>Let MyCato's diagnostics
+in</strong> in Settings, your MyCato keeps an invitation open on our server while your Cato is connected,
+renewed every half hour: your Cato's name, your name from the Start tab and the connection details, as above.
+Only AULI's own diagnostics accounts can see it, and they may join without asking you, as a helper who reads:
+your Cato's settings and console, and what a problem report holds (MyCato's version, settings and log, and your
+browser and system). They change nothing unless you give them control. What they read is kept by AULI's team, for
+as long as it helps to support you, and is never published. Untick the setting, or turn Developer mode off, and
+the invitation is taken back.</p>
 
 <h2>Firmware and hosting</h2>
 <p>The app is served by Netlify, and its firmware catalog and files come from GitHub. Like any website,
@@ -120,8 +128,8 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 <h2>How long it is kept</h2>
 <ul>
 	<li>Your sign-in: in your browser until you sign out. Our server keeps nothing of it.</li>
-	<li>A helper invitation: until it is used, cancelled or declined, and never more than 10 minutes. Nothing of the
-		session itself is kept.</li>
+	<li>A helper invitation: until it is used, cancelled or declined, and never more than 10 minutes (30 for
+		MyCato's diagnostics). Nothing of the session itself is kept, but for what MyCato's diagnostics read.</li>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
 	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>

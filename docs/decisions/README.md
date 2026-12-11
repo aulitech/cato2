@@ -41,6 +41,7 @@ are when each decision was first made.
 | [29](0029-cloudflare-turn-relay.md) | Cloudflare's TURN relay when browsers cannot connect directly | 2026-12-11 | MyCato, Netlify Functions | Accepted |
 | [30](0030-helper-control-and-approvals.md) | Helper sessions: one side in control, checks on every command | 2026-12-11 | MyCato | Accepted |
 | [31](0031-helper-audio-video-and-screen.md) | Helper sessions: audio, video and screen on the same connection | 2026-12-11 | MyCato | Accepted |
+| [32](0032-mycato-diagnostics.md) | MyCato's diagnostics join by themselves, and only read | 2026-12-11 | MyCato, Netlify Functions, tools | Accepted |
 
 ## Adding a record
 

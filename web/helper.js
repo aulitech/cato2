@@ -45,6 +45,15 @@
 //
 // Not carried: MCUmgr (files; upgrades run on the user's page) and the Cato's
 // microphone, whose tabs a helper's page leaves out, and typing in the console.
+//
+// Diagnostics: with Developer mode on and Settings' Let MyCato's diagnostics
+// in, the user's page keeps an invitation of its own out while its Cato is
+// connected (diag), made again before it ends. Only the site's diagnostics
+// accounts can find or answer it (netlify/lib/helper.mjs), and the page lets
+// one in without asking: a session like any other, the user in control, so
+// the diagnostics only read, and may also ask for what a report holds
+// (MyCato's log and settings, "diag"). tools/diagnose drives the other end,
+// a MyCato signed in as such an account, through window.mycatoDiagnostics.
 
 import { ShellError } from "./shell.js";
 import { StandIn, batteryBytes, standInServer, view } from "./links.js";
@@ -67,13 +76,20 @@ const RUN_TIMEOUT_MAX_MS = 30000;
 const STREAM_BACKLOG_MAX = 64 * 1024; // orientation readings are dropped while this much waits to go
 const COMMAND_MAX = 256; // the Cato's command line
 const LINK_PARAM = "helper"; // the link: <page>#helper=<code>
+const DIAG_SIGN_IN = "diagnostics-sign-in"; // <page>#diagnostics-sign-in: tools/diagnose's sign-in
+const DIAG_SETTING = "cato-diagnose"; // Let MyCato's diagnostics in, kept in this browser
+const DIAG_TICK_MS = 5000; // whether this page should have its diagnostics invitation out
+const DIAG_POLL_MS = 20000; // asking the site whether the diagnostics have answered it
+const DIAG_RENEW_MS = 2 * 60 * 1000; // made again when this little of it is left
+const DIAG_COLLECT_MS = 90000; // what a report holds, gathered: the Cato is asked a few things
+const PART_CHARS = 60000; // a large answer goes in pieces: one message too large ends the session
 
 // Commands that change nothing on the Cato: a helper may run them without control.
 const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
 	/^gesture$/, /^gesture watch \d+$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
-	/^link (stats|info|buffers)$/,
+	/^link (stats|info|buffers)$/, /^battery$/, /^control$/, /^button$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.
 const USER_ONLY = [/^bootloader\b/, /^files\b/, /^mic\s/];
@@ -110,11 +126,12 @@ const ACTIVITY_MAX = 200;
 
 const $ = (id) => document.getElementById(id);
 
-async function post(body) {
+async function post(body, { keepalive = false } = {}) {
 	const response = await fetch(API, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(body),
+		keepalive,
 	});
 	let data = {};
 
@@ -498,6 +515,8 @@ export function initHelper(deps) {
 	let session = null;
 	// A helper's page: the invitation opened ({ code, offer, cato, user }).
 	let joining = null;
+	// The user's page: its diagnostics invitation out, as invitation's.
+	let diag = null;
 
 	// ------------------------------------------------------------ common ---
 
@@ -593,6 +612,10 @@ export function initHelper(deps) {
 				ui.barText.textContent = `${s.peer} asks for control of your Cato.`;
 				ui.barGive.hidden = false;
 				ui.barKeep.hidden = false;
+			} else if (s.diag) {
+				ui.barText.textContent = `${s.peer} (MyCato's diagnostics) is reading your Cato's settings and ` +
+					"MyCato's log. You have control.";
+				ui.barGive.hidden = false;
 			} else {
 				ui.barText.textContent = `${s.peer} is helping, and watching. You have control.`;
 				ui.barGive.hidden = false;
@@ -638,6 +661,7 @@ export function initHelper(deps) {
 		if (invitation || session || joining) {
 			return;
 		}
+		dropDiag(true); // the user's own invitation comes first
 		if (!deps.cato()) {
 			hostNote("Connect to your Cato first.");
 			return;
@@ -825,9 +849,9 @@ export function initHelper(deps) {
 		select.value = choices.some(({ id }) => id === chosen) ? chosen : choices[0].id;
 	}
 
-	function startHost(mine) {
+	function startHost(mine, { diagnostics = false } = {}) {
 		const channel = new Channel(mine.pc, mine.dc);
-		const roleId = ui.role.value || HELPER_ROLE;
+		const roleId = diagnostics ? HELPER_ROLE : ui.role.value || HELPER_ROLE;
 
 		session = lastHosted = {
 			role: "host",
@@ -849,15 +873,24 @@ export function initHelper(deps) {
 			approvals: [], // and those waiting their turn
 			activity: [],
 			observers: [],
+			diag: diagnostics, // MyCato's diagnostics, let in without asking
 		};
 		channel.onmessage = onHostMessage;
 		channel.onclose = (reason) => endSession(reason);
 		controls.setFollowPeer(true);
-		ui.page.close();
+		if (!diagnostics) {
+			ui.page.close();
+		}
 		hostNote("");
 		showHostButtons();
-		deps.note(`${session.peer} joined: a helper session`);
-		did(session, `${session.peer} joined, with the role ${session.grant.name}.`);
+		if (diagnostics) {
+			deps.note(`${session.peer} joined: MyCato's diagnostics, reading`);
+			did(session, `${session.peer} joined: MyCato's diagnostics. They read, and change nothing ` +
+				"unless you give them control.");
+		} else {
+			deps.note(`${session.peer} joined: a helper session`);
+			did(session, `${session.peer} joined, with the role ${session.grant.name}.`);
+		}
 		startMedia(session);
 		watchCato();
 		watchStart(session);
@@ -1100,9 +1133,42 @@ export function initHelper(deps) {
 		case "firmware":
 			hostFirmware(s, message);
 			break;
+		case "diag":
+			hostDiag(s, message);
+			break;
 		default:
 			onMediaMessage(s, message);
 			break;
+		}
+	}
+
+	/** An answer too large for one message: in pieces, then the answer saying how many. */
+	function sendLarge(s, id, body) {
+		const text = JSON.stringify(body);
+		let parts = 0;
+
+		for (let at = 0; at < text.length; at += PART_CHARS) {
+			s.channel.send({ t: "part", id, text: text.slice(at, at + PART_CHARS) });
+			parts++;
+		}
+		s.channel.send({ t: "answer", id, parts });
+	}
+
+	/** The diagnostics ask for what a report holds: MyCato's log and settings, and the Cato's. */
+	async function hostDiag(s, { id }) {
+		if (!s.diag) {
+			s.channel.send({ t: "answer", id, error: "Only MyCato's diagnostics may ask for that." });
+			return;
+		}
+		try {
+			const facts = await deps.collect();
+
+			if (session === s) {
+				did(s, "Read MyCato's log and settings.");
+				sendLarge(s, id, { facts });
+			}
+		} catch (err) {
+			s.channel.send({ t: "answer", id, error: err.message });
 		}
 	}
 
@@ -1326,6 +1392,7 @@ export function initHelper(deps) {
 		if (session) {
 			return;
 		}
+		dropDiag(true);
 		joining = { code, offer: null };
 		showGuestPart(true);
 		ui.guestText.textContent = "Someone has asked you to help with their Cato.";
@@ -1457,6 +1524,7 @@ export function initHelper(deps) {
 			cato: mine.cato || "",
 			control: { holder: "user", term: 1, asking: false, taking: false },
 			pending: new Map(), // id -> { resolve, reject, timer }
+			parts: new Map(), // id -> [text]: a large answer's pieces, as they come
 			nextId: 1,
 			link: null,
 			linked: false,
@@ -1569,13 +1637,30 @@ export function initHelper(deps) {
 
 	function onGuestMessage(s, message) {
 		switch (message.t) {
+		case "part":
+			if (s.pending.has(message.id) && typeof message.text === "string") {
+				s.parts.set(message.id, [...s.parts.get(message.id) ?? [], message.text]);
+			}
+			break;
 		case "answer": {
 			const pending = s.pending.get(message.id);
+			const parts = s.parts.get(message.id) ?? [];
 
+			s.parts.delete(message.id);
 			if (pending) {
 				clearTimeout(pending.timer);
 				s.pending.delete(message.id);
-				pending.resolve(message);
+				if (message.parts === undefined) {
+					pending.resolve(message);
+				} else if (parts.length !== message.parts) {
+					pending.reject(new Error("Part of the answer was lost"));
+				} else {
+					try {
+						pending.resolve({ ...JSON.parse(parts.join("")), id: message.id });
+					} catch {
+						pending.reject(new Error("The answer could not be read"));
+					}
+				}
 			}
 			break;
 		}
@@ -1937,10 +2022,271 @@ export function initHelper(deps) {
 		showHostButtons();
 		changedHands();
 		showSession();
+		setTimeout(diagTick, 0); // the diagnostics invitation out again, if wanted
 	}
 
 	function end() {
 		endSession("ended");
+	}
+
+	// ------------------------------------------- diagnostics: the user's page ---
+
+	const diagUi = { setting: $("setting-diagnose"), note: $("setting-diagnose-note") };
+
+	function diagNote(text) {
+		if (diagUi.note) {
+			diagUi.note.textContent = text;
+		}
+	}
+
+	function diagOn() {
+		try {
+			return localStorage.getItem(DIAG_SETTING) === "on";
+		} catch {
+			return false;
+		}
+	}
+
+	/** Whether this page should have its diagnostics invitation out now. */
+	function diagWanted() {
+		return document.body.classList.contains("developer") && diagOn() && Boolean(deps.cato()) &&
+			!session && !invitation && !joining && navigator.onLine !== false;
+	}
+
+	let diagMaking = false;
+	let diagPolling = false;
+
+	/** Puts the diagnostics invitation out, makes it again before it ends, or takes it back. */
+	async function diagTick() {
+		// Turning the setting or Developer mode off sends the diagnostics away too.
+		if (session?.diag && !(document.body.classList.contains("developer") && diagOn())) {
+			endSession("ended");
+			return;
+		}
+		if (diagMaking) {
+			return;
+		}
+		if (!diagWanted()) {
+			if (diag) {
+				dropDiag(true);
+				diagNote("");
+			}
+			return;
+		}
+		if (diag?.expires && !diag.answer && diag.expires - Date.now() < DIAG_RENEW_MS) {
+			dropDiag(true);
+		}
+		if (!diag) {
+			await diagInvite();
+		}
+	}
+
+	async function diagInvite() {
+		diagMaking = true;
+		try {
+			const servers = await iceServers();
+
+			if (!diagWanted() || diag) {
+				return;
+			}
+			const pc = new RTCPeerConnection({ iceServers: servers });
+			const dc = pc.createDataChannel("mycato", { ordered: true });
+			const mine = { pc, dc, code: null, secret: null, expires: 0, poller: null, answer: null, helper: null };
+
+			diag = mine;
+			try {
+				await pc.setLocalDescription(await pc.createOffer());
+				await gathered(pc);
+				const names = await deps.startNames().catch(() => ({}));
+				const made = await post({
+					action: "invite",
+					diag: true,
+					offer: pc.localDescription.toJSON(),
+					cato: deps.cato()?.name || "",
+					user: names?.user || "",
+				});
+
+				if (diag !== mine) {
+					post({ action: "cancel", code: made.code, secret: made.secret }).catch(() => {});
+					return;
+				}
+				Object.assign(mine, made);
+				mine.poller = setInterval(() => diagPoll(mine), DIAG_POLL_MS);
+				diagNote("Ready: MyCato's diagnostics can join while your Cato is connected.");
+			} catch (err) {
+				if (diag === mine) {
+					dropDiag(false);
+					diagNote(`Not ready: ${err.message} Trying again shortly.`);
+				}
+			}
+		} finally {
+			diagMaking = false;
+		}
+	}
+
+	/** Takes the diagnostics invitation back: from the site too, with cancel. */
+	function dropDiag(cancel, { keepalive = false } = {}) {
+		const mine = diag;
+
+		diag = null;
+		if (!mine) {
+			return;
+		}
+		clearInterval(mine.poller);
+		if (!session || session.pc !== mine.pc) {
+			mine.pc.close();
+		}
+		if (cancel && mine.code) {
+			post({ action: "cancel", code: mine.code, secret: mine.secret }, { keepalive }).catch(() => {});
+		}
+	}
+
+	async function diagPoll(mine) {
+		if (diagPolling || diag !== mine || mine.answer) {
+			return;
+		}
+		diagPolling = true;
+		try {
+			const result = await post({ action: "wait", code: mine.code, secret: mine.secret });
+
+			if (diag !== mine || !result.answer) {
+				return;
+			}
+			clearInterval(mine.poller);
+			mine.answer = result.answer;
+			mine.helper = result.helper;
+			// The site marks a diagnostics account's answer; anything else is turned away.
+			if (!result.helper?.diag || !diagWanted()) {
+				dropDiag(false);
+				post({ action: "decline", code: mine.code, secret: mine.secret }).catch(() => {});
+				return;
+			}
+			await diagAllow(mine);
+		} catch (err) {
+			if (diag === mine && err.status === 404) {
+				dropDiag(false); // made again on the next tick
+			}
+		} finally {
+			diagPolling = false;
+		}
+	}
+
+	async function diagAllow(mine) {
+		try {
+			await mine.pc.setRemoteDescription(mine.answer);
+			post({ action: "allow", code: mine.code, secret: mine.secret }).catch(() => {});
+			await opened(mine.dc, CONNECT_MS);
+		} catch {
+			if (diag === mine) {
+				const tried = await triedWays(mine.pc);
+
+				dropDiag(false);
+				diagNote(`MyCato's diagnostics could not connect. ${tried}`);
+			}
+			return;
+		}
+		if (diag !== mine || session || invitation || joining) {
+			if (diag === mine) {
+				dropDiag(false);
+			}
+			mine.pc.close();
+			return;
+		}
+		diag = null;
+		diagNote("MyCato's diagnostics are in: see the bar at the top.");
+		startHost(mine, { diagnostics: true });
+	}
+
+	// ----------------------------------- diagnostics: the diagnostics' page ---
+
+	function guestSession() {
+		if (session?.role !== "guest") {
+			throw new Error("Not in a session.");
+		}
+		return session;
+	}
+
+	/** For tools/diagnose, through window.mycatoDiagnostics (app.js): reads only, as any helper's. */
+	const diagnostics = {
+		/** The Catos whose MyCato waits for the diagnostics: [{ code, cato, user, expires }]. */
+		async list() {
+			const signedIn = await account.fresh().catch(() => account.get());
+
+			if (!signedIn) {
+				throw new Error("Not signed in: run the tool's login first.");
+			}
+			return (await post({ action: "diagnose", token: signedIn.token })).waiting;
+		},
+		/** Joins one: once the user's page has said hello, what it said. */
+		async join(code) {
+			if (session || joining) {
+				throw new Error("Already in a session, or joining one.");
+			}
+			joining = { code: String(code).toLowerCase(), offer: null };
+			await lookUp();
+			if (!joining?.offer) {
+				const why = ui.guestNote.textContent;
+
+				joining = null;
+				throw new Error(why || "Could not read the invitation.");
+			}
+			await join();
+			const s = session;
+
+			if (s?.role !== "guest") {
+				throw new Error(ui.guestNote.textContent || "Could not connect.");
+			}
+			for (let waited = 0; !s.hello && session === s && waited < 10000; waited += 200) {
+				await sleep(200);
+			}
+			return diagnostics.state();
+		},
+		/** One command on the user's Cato, through their page: its lines. Refused unless it reads. */
+		run: (command, timeout = 4000) => guestRun(guestSession(), command, { timeout }),
+		/** What a report holds: { config, setup, consoleText }. */
+		async collect() {
+			const answer = await guestSession().request({ t: "diag" }, DIAG_COLLECT_MS);
+
+			if (answer.error) {
+				throw new Error(answer.error);
+			}
+			return answer.facts;
+		},
+		state() {
+			const s = session;
+
+			return s?.role === "guest"
+				? { user: s.peer, cato: s.cato, linked: s.linked, hello: s.hello, control: { ...s.control } }
+				: null;
+		},
+		end() {
+			if (session) {
+				endSession("ended");
+			}
+		},
+	};
+
+	/** <page>#diagnostics-sign-in: the tool's one sign-in, in a window of its own. */
+	function diagSignIn() {
+		history.replaceState(null, "", location.pathname + location.search);
+		showGuestPart(true);
+		ui.join.hidden = true;
+		ui.notNow.hidden = true;
+		ui.guestText.textContent = "MyCato's diagnostics: sign in with the account they use. This window " +
+			"keeps the sign-in for tools/diagnose.";
+		const show = () => {
+			const signedIn = account.get();
+			const offered = account.offered();
+
+			ui.signIn.hidden = Boolean(signedIn);
+			ui.signInGithub.hidden = !offered.includes("github");
+			ui.signInGoogle.hidden = !offered.includes("google");
+			guestNote(signedIn ? `Signed in as ${signedIn.name}. You can close this window.` : "");
+		};
+
+		account.onChange(show);
+		show();
+		showPage();
 	}
 
 	// --------------------------------------------------------------- wiring ---
@@ -2022,8 +2368,30 @@ export function initHelper(deps) {
 		if (session) {
 			end();
 		}
+		dropDiag(true, { keepalive: true });
 	});
 
+	if (diagUi.setting) {
+		diagUi.setting.checked = diagOn();
+		diagUi.setting.addEventListener("change", () => {
+			try {
+				if (diagUi.setting.checked) {
+					localStorage.setItem(DIAG_SETTING, "on");
+				} else {
+					localStorage.removeItem(DIAG_SETTING);
+				}
+			} catch {
+				// storage closed to this page: on until it reloads
+			}
+			diagTick();
+		});
+	}
+	window.addEventListener("developer-mode", () => diagTick());
+	setInterval(diagTick, DIAG_TICK_MS);
+
+	if (location.hash === `#${DIAG_SIGN_IN}`) {
+		diagSignIn();
+	}
 	const opening = invitationInAddress();
 
 	if (opening) {
@@ -2042,6 +2410,7 @@ export function initHelper(deps) {
 		linkChanged() {
 			const s = session;
 
+			diagTick();
 			if (s?.role !== "host") {
 				return;
 			}
@@ -2092,5 +2461,7 @@ export function initHelper(deps) {
 		get hosting() {
 			return session?.role === "host";
 		},
+		/** For tools/diagnose (window.mycatoDiagnostics): a diagnostics account's page. */
+		diagnostics,
 	};
 }
