@@ -1484,9 +1484,12 @@ invitations in Netlify Blobs):
 | `allow`, `cancel` | user (secret) | deletes the invitation |
 | `decline` | user (secret) | drops offer and answer; kept 2 minutes, for the helper's `status` |
 | `status` | helper | `waiting`, `seen`, `declined` or `gone` |
+| `ice` | either, signed in | ICE servers: Cloudflare's TURN relay, with credentials good for 6 hours, where `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_API_TOKEN` are set; otherwise STUN only |
 
-The link is `<page>#helper=<code>`. ICE uses STUN only (Cloudflare's and
-Google's), with each side's candidates gathered before its half is sent.
+The link is `<page>#helper=<code>`. Each side gathers its candidates before
+its half is sent. Without the relay (signed out, or none set up) the two
+connect directly or not at all; when they cannot, each side's note and the
+page's log say which ways were tried.
 
 **In a session** each side sends JSON messages: the helper's page `run`
 (a command, with the turn of control it was sent in), `hold`/`release` (its

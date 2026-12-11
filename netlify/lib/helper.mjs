@@ -31,6 +31,9 @@ const SDP_MAX = 20000;
 const NAME_MAX = 64;
 const CLEAR_MAX = 50; // invitations looked at for clearing out, per new one
 
+// Without a relay: STUN finds each browser's address, and the two connect directly or not at all.
+export const STUN_ONLY = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+
 const digest = (text) => createHash("sha256").update(text).digest();
 
 function newCode() {
@@ -117,11 +120,20 @@ async function clearOut(store, now) {
  *   decline { code, secret }             the user's: -> { ok }
  *   cancel  { code, secret }             the user's: -> { ok }
  *   status  { code, token }              the helper's: -> { state: "waiting" | "seen" | "declined" }
+ *   ice     { token }                    either's, signed in: -> { iceServers, relay }
  *
- * who(token) is the signed-in account, or throws 401.
+ * who(token) is the signed-in account, or throws 401. relay() gives
+ * short-lived ICE servers with a TURN relay, or null where none is set up.
  */
-export async function helperAction(body, { store, who, now = Date.now() }) {
+export async function helperAction(body, { store, who, relay = async () => null, now = Date.now() }) {
 	switch (body?.action) {
+	case "ice": {
+		// Signed in only: anyone holding relay credentials can send through it, at the site's cost.
+		who(body.token);
+		const iceServers = await relay();
+
+		return iceServers ? { iceServers, relay: true } : { iceServers: STUN_ONLY, relay: false };
+	}
 	case "invite": {
 		const offer = description(body.offer, "offer");
 		const secret = randomBytes(24).toString("base64url");

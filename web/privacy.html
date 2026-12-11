@@ -48,7 +48,8 @@ more, so the helper hears so), cancel, or when the invitation ends.</p>
 <p>Once your helper is in, the two browsers talk directly, encrypted end to end: your Cato's settings and
 readings, and what each of you does, never pass through our server and are not kept. To find a way between the
 two browsers, each asks a STUN server, Cloudflare's or Google's, what address it has: they see that request, as
-they would for any video call. Your helper sees your Cato's settings, its battery and orientation, and its
+they would for any video call. When the two cannot reach each other directly, the session goes through
+Cloudflare's relay (if you are signed in): it passes on the encrypted data without being able to read it. Your helper sees your Cato's settings, its battery and orientation, and its
 console, and can change settings only while you give them control; they never get your browser's key for the
 Cato, and cannot reach it once the session ends.</p>
 
