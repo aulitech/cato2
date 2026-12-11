@@ -1691,6 +1691,20 @@ bootloader starts whatever follows the MBR when it finds none. MCUboot is
 built with nothing it does not need (`sysbuild/mcuboot.conf`), which makes it
 about 16.5 KB, and has 20 KB. The build fails if it outgrows that.
 
+The firmware (the standard build) is about 422 KB of slot 0's 460 KB. Since
+firmware 0.16.7 it is built with link-time optimisation (`CONFIG_LTO`), which
+saved about 24 KB, and without three built-in shell commands nobody used
+(`date`, `app`, `resize`), about 3 KB more. Measured but not worth it:
+shorter assertion messages (0.5 KB, at the cost of file and line in crash
+reports), no start-up banner (0.2 KB), and no floating point in `printf`
+(nothing: the C library comes prebuilt). Most of the rest is Zephyr and its
+Bluetooth host (about 160 KB) and Nordic's controller library (about
+110 KB), the multirole variant that two advertising sets at once need. To
+see where it goes: `ninja -C build/cato2 rom_report`. The next step, when
+this runs out, is moving slot 1 to the QSPI flash: slot 0 could then grow to
+about 900 KB, but MCUboot, which has to read it there, can only be replaced
+over USB.
+
 ### Catos with the earlier layout
 
 Firmware up to 0.4.0 kept the SoftDevice: MCUboot was at `0x27000` (48 KB) and
