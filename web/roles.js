@@ -39,10 +39,10 @@ const BUILT_IN = [
 	{
 		id: "standard",
 		name: "Standard",
-		// Everything but the technical tabs, all read and write; Help and
+		// Start and everything but the technical tabs, all read and write; Help and
 		// Upgrade also with no board, as in Full access; no console.
 		tabs: {
-			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
+			start: "write", device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", firmware: "write",
 			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
@@ -52,8 +52,8 @@ const BUILT_IN = [
 	{
 		id: "limited",
 		name: "Limited",
-		// General, Pointer, TV and Help, all read and write; Help also with no Cato.
-		tabs: { device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
+		// Start, General, Pointer, TV and Help, all read and write; Help also with no Cato.
+		tabs: { start: "write", device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
 		connectedOnly: { help: false },
 		console: false,
 	},
@@ -125,9 +125,19 @@ export function initRoles() {
 	// A tab a role says nothing about (it was added to the app since) is
 	// hidden; the Roles tab, which roles made before it was theirs to decide
 	// say nothing about, is not.
-	const level = (role, tab) => !role ? "write"
+	const roleLevel = (role, tab) => !role ? "write"
 		: ["read", "write"].includes(role.tabs[tab]) ? role.tabs[tab]
 		: tab === "roles" && !(tab in role.tabs) ? "write" : "none";
+	// A helper session (helper.js) narrows the role: the side without
+	// control reads only, and a helper's page leaves some tabs out. In a
+	// helper's page, the role is the one the user gave them (levels), not
+	// this browser's.
+	let session = { readOnly: false, hide: [], console: true, levels: null };
+	const level = (role, tab) => {
+		const base = session.levels ? session.levels[tab] ?? "none" : roleLevel(role, tab);
+
+		return session.hide.includes(tab) ? "none" : session.readOnly && base === "write" ? "read" : base;
+	};
 	const connectedOnly = (role, tab) => !role ? !FULL_OFFLINE.includes(tab) : role.connectedOnly[tab] !== false;
 
 	// --------------------------------------------------------- in force ---
@@ -166,7 +176,7 @@ export function initRoles() {
 			tabs.find((tab) => !tab.hidden)?.click();
 		}
 		document.body.classList.toggle("no-tabs", tabs.every((tab) => tab.hidden));
-		document.body.classList.toggle("no-console", Boolean(role) && !role.console);
+		document.body.classList.toggle("no-console", (Boolean(role) && !role.console) || !session.console);
 		// "Face forward" in the Orientation panel changes a pointer setting (Pointer tab).
 		$("orientation-zero").inert = level(role, "pointer") !== "write";
 	}
@@ -196,8 +206,8 @@ export function initRoles() {
 	// --------------------------------------------------------- Roles tab ---
 
 	function describe(role) {
-		const shown = [...names].filter(([tab]) => level(role, tab) !== "none").map(([tab, title]) => {
-			const notes = [level(role, tab) === "read" ? "read only" : "",
+		const shown = [...names].filter(([tab]) => roleLevel(role, tab) !== "none").map(([tab, title]) => {
+			const notes = [roleLevel(role, tab) === "read" ? "read only" : "",
 				       connectedOnly(role, tab) ? "" : "also with no Cato"].filter(Boolean);
 
 			return notes.length ? `${title} (${notes.join(", ")})` : title;
@@ -242,7 +252,7 @@ export function initRoles() {
 		editing = role ? role.id : null;
 		nameInput.value = role ? role.name : "";
 		for (const tab of names.keys()) {
-			$(`role-tab-${tab}`).value = role ? level(role, tab) : "write";
+			$(`role-tab-${tab}`).value = role ? roleLevel(role, tab) : "write";
 			// A new role: every tab active only when connected.
 			$(`role-live-${tab}`).checked = role ? connectedOnly(role, tab) : true;
 		}
@@ -374,4 +384,31 @@ export function initRoles() {
 
 	fillForm(null);
 	refresh();
+
+	return {
+		/**
+		 * For a helper session: { readOnly, hide: [tabs], console }, or null
+		 * when it ends.
+		 */
+		setSession(narrowed) {
+			session = { readOnly: false, hide: [], console: true, levels: null, ...narrowed };
+			apply();
+		},
+		/** The roles there are, to give a helper: [{ id, name }], Full access first. */
+		choices() {
+			store = load();
+			return [{ id: FULL, name: "Full access" }, ...[...BUILT_IN, ...store.roles].map(({ id, name }) => ({ id, name }))];
+		},
+		/** What a role gives: { levels: { tab: "none" | "read" | "write" }, console }, Full access if none such. */
+		grant(id) {
+			store = load();
+			const role = [...BUILT_IN, ...store.roles].find((entry) => entry.id === id) || null;
+
+			return {
+				name: role ? role.name : "Full access",
+				levels: Object.fromEntries(cards.map((card) => [card.dataset.card, roleLevel(role, card.dataset.card)])),
+				console: !role || Boolean(role.console),
+			};
+		},
+	};
 }

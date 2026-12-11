@@ -198,7 +198,7 @@ const TAP_WATCH_RENEW_MS = 45000;
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive, onSnooze = () => {},
 	onPattern = () => {}, controlKeyId = () => null }) {
-	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'])");
+	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'], [data-card='start'])");
 	let connected = false;
 	let liveTimer = null;
 
@@ -717,6 +717,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 		const list = $("cc-keys-list");
 
+		const full = state.used >= state.max;
+
 		$("cc-keys").hidden = false;
 		list.replaceChildren();
 		for (const key of state.keys) {
@@ -725,7 +727,15 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 			row.insertCell().textContent = key.index;
 			row.insertCell().textContent = key.label || "MyCato";
-			row.insertCell().textContent = key.id === controlKeyId() ? "this browser" : "";
+			const notes = [];
+
+			if (key.id === controlKeyId()) {
+				notes.push("this browser");
+			}
+			if (full && key.index === state.oldest) {
+				notes.push("used least recently: replaced by the next browser set up");
+			}
+			row.insertCell().textContent = notes.join("; ");
 			remove.textContent = "Remove";
 			remove.className = "small";
 			remove.addEventListener("click", () => removeKey(key));
@@ -749,16 +759,37 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	fill($("hid-rate"), HID_RATE_OPTIONS);
 
+	// "hid peer" chooses the device the next hid commands are about, for
+	// everyone using the Cato at once. So that a command or a reading here is
+	// never about a device chosen in between (by the Start tab going through
+	// every device, say), everything here that chooses one, or acts on the one
+	// chosen, takes its turn. Inside a turn, loadHidNow(), not loadHid().
+	//
+	// In a helper session (helper.js) the turn is also the other page's: a
+	// helper's page has the user's page hold its turns for the length of each
+	// of its own (peerGuard), and both pages show whatever device the Cato has
+	// chosen (followPeer), rather than each choosing its own back.
+	let peerTurn = Promise.resolve();
+	let peerGuard = null; // (task) => Promise, in a helper's page
+	let followPeer = false;
+	const withPeer = (task) => {
+		const guard = peerGuard;
+		const run = peerTurn.then(() => (guard ? guard(task) : task()));
+
+		peerTurn = run.catch(() => {});
+		return run;
+	};
+
 	// The device chosen here or on the Pointer tab is the same one: the
 	// settings and buttons of both are for it.
-	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, async () => {
+	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
 		hidPeer = Number($(id).value);
 		try {
 			await shell.run(`hid peer ${hidPeer}`);
 		} finally {
-			await loadHid().catch(() => {});
+			await loadHidNow().catch(() => {});
 		}
-	}));
+	})));
 
 	peerChoice("hid-peer", "hid");
 	peerChoice("pointer-peer", "pointer");
@@ -782,7 +813,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	$("pointer-sync").addEventListener("change", () => {
 		const from = Number($("pointer-sync").value) || null;
 
-		act("pointer", async () => {
+		act("pointer", () => withPeer(async () => {
 			try {
 				if (from) {
 					await shell.run(`hid air sync ${from} always`);
@@ -790,9 +821,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 					await shell.run("hid air sync off");
 				}
 			} finally {
-				await loadHid().catch(() => {});
+				await loadHidNow().catch(() => {});
 			}
-		}, from ? `Synced with ${syncName(from)}: a change on either changes both.` : "No longer synced.");
+		}), from ? `Synced with ${syncName(from)}: a change on either changes both.` : "No longer synced.");
 	});
 
 	const hidSwitches = {};
@@ -806,7 +837,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 		box.type = "checkbox";
 		box.disabled = true;
-		box.addEventListener("change", () => act("hid", async () => {
+		box.addEventListener("change", () => act("hid", () => withPeer(async () => {
 			try {
 				await shell.run(`hid ${box.checked ? "enable" : "disable"} ${report}`);
 				// The pointer is enabled on the Pointer tab, not here. Without the
@@ -816,9 +847,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 					await shell.run("hid air off");
 				}
 			} finally {
-				await loadHid().catch(() => {});
+				await loadHidNow().catch(() => {});
 			}
-		}, "Applied and saved."));
+		}), "Applied and saved."));
 		wrapper.append(box, ` ${label}`);
 		$("hid-reports").append(wrapper);
 		hidSwitches[report] = box;
@@ -830,18 +861,18 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	fill($("air-axis-x"), AIR_AXES);
 	fill($("air-axis-y"), AIR_AXES);
 	// The Pointer tab: its settings are part of what "hid" reports.
-	const airSetting = (id, command) => $(id).addEventListener("change", () => act("pointer", async () => {
+	const airSetting = (id, command) => $(id).addEventListener("change", () => act("pointer", () => withPeer(async () => {
 		try {
 			await shell.run(command());
 		} finally {
-			await loadHid().catch(() => {});
+			await loadHidNow().catch(() => {});
 		}
-	}, "Applied and saved."));
+	}), "Applied and saved."));
 
 	// The pointer's movement goes in mouse reports: enabling it switches those on too.
 	let pointerOn = false; // as last read
 
-	$("air-power").addEventListener("click", () => act("pointer", async () => {
+	$("air-power").addEventListener("click", () => act("pointer", () => withPeer(async () => {
 		try {
 			if (pointerOn) {
 				await shell.run("hid air off");
@@ -853,9 +884,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 				await shell.run("hid air on");
 			}
 		} finally {
-			await loadHid().catch(() => {});
+			await loadHidNow().catch(() => {});
 		}
-	}, "Applied and saved."));
+	}), "Applied and saved."));
 
 	const airSpeed = () => `hid air speed ${$("air-speed-x").value} ${$("air-speed-y").value}`;
 
@@ -892,20 +923,58 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	}
 
+	/**
+	 * Runs task() for each paired device in turn, chosen with "hid peer" (once,
+	 * for none paired), then chooses again the device the tabs were showing.
+	 * Returns [{ bond, value }], bond null for none paired.
+	 */
+	function eachPeer(task) {
+		return withPeer(() => eachPeerNow(task));
+	}
+
+	async function eachPeerNow(task) {
+		const bonds = parseBonds(await shell.run("bonds", { quiet: true })).bonds;
+		const results = [];
+
+		try {
+			if (!bonds.length) {
+				results.push({ bond: null, value: await task() });
+			}
+			for (const bond of bonds) {
+				await shell.run(`hid peer ${bond.index}`, { quiet: true });
+				results.push({ bond, value: await task() });
+			}
+		} finally {
+			const back = bonds.find((bond) => bond.index === hidPeer) || bonds.find(isMe);
+
+			if (back) {
+				await shell.run(`hid peer ${back.index}`, { quiet: true }).catch(() => {});
+			}
+			await loadHidNow().catch(() => {});
+		}
+		return results;
+	}
+
 	/** Whether the Cato snoozes, for the Sleep button: undefined on firmware without Snooze. */
 	async function loadSnooze() {
 		onSnooze(parseHid(await shell.run("hid", { quiet: true })).snooze);
 	}
 
-	async function loadHid() {
+	/** The HID and Pointer tabs as the Cato has them now, in a turn of its own. */
+	function loadHid() {
+		return withPeer(loadHidNow);
+	}
+
+	async function loadHidNow() {
 		let hid = await readHid();
 
 		if (hid.peer) {
 			const mine = knownBonds.find(isMe);
 			const wanted = hidPeer || (mine && mine.index);
 
-			// Someone else may have chosen another device since.
-			if (wanted && wanted !== hid.peer.index &&
+			// Someone else may have chosen another device since (in a helper
+			// session, the other page: then followed).
+			if (!followPeer && wanted && wanted !== hid.peer.index &&
 			    knownBonds.some((bond) => bond.index === wanted)) {
 				await shell.run(`hid peer ${wanted}`);
 				hid = parseHid(await shell.run("hid"));
@@ -1000,8 +1069,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		hidBusy = true;
 		document.activeElement?.blur();
 		try {
-			await act("hid", () => shell.run(
-				typeof command === "function" ? command() : command, { timeout: 10000 }));
+			await act("hid", () => {
+				const text = typeof command === "function" ? command() : command;
+
+				return withPeer(() => shell.run(text, { timeout: 10000 }));
+			});
 		} finally {
 			hidBusy = false;
 			hidQuietUntil = performance.now() + HID_ECHO_MS;
@@ -1030,13 +1102,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		return `hid type ${quote($("hid-text").value)}`;
 	});
 
-	$("hid-rate").addEventListener("change", () => act("hid", async () => {
+	$("hid-rate").addEventListener("change", () => act("hid", () => withPeer(async () => {
 		try {
 			await shell.run(`hid rate ${$("hid-rate").value}`);
 		} finally {
-			await loadHid().catch(() => {});
+			await loadHidNow().catch(() => {});
 		}
-	}, "Applied and saved."));
+	}), "Applied and saved."));
 
 	// ------------------------------------------------- pointer: buttons ---
 	//
@@ -1991,13 +2063,70 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 				}
 			}
 		},
+		/**
+		 * For every paired device: the pointer off, and every report but
+		 * Orientation. Returns [{ name, off: [report labels switched off] }].
+		 */
+		async quietReports() {
+			const label = (report) => (HID_REPORTS.find(([id]) => id === report) || [report, report])[1];
+			const results = await eachPeer(async () => {
+				const hid = parseHid(await shell.run("hid", { quiet: true }));
+				const off = [];
+
+				if (hid.air?.on) {
+					await shell.run("hid air off", { quiet: true });
+					off.push("Pointer");
+				}
+				for (const report of hid.enabled.filter((report) => report !== "orientation")) {
+					await shell.run(`hid disable ${report}`, { quiet: true });
+					off.push(label(report));
+				}
+				if (!hid.enabled.includes("orientation")) {
+					await shell.run("hid enable orientation", { quiet: true });
+				}
+				return off;
+			});
+
+			return results.map(({ bond, value }) => ({
+				name: bond ? describeBond(bond) : "every device",
+				off: value,
+			}));
+		},
+		/**
+		 * Sets, for every paired device, the pointer's speeds (counts per
+		 * degree) and, unless null, its acceleration (deg/s).
+		 */
+		async setPointerAll(speedX, speedY, accel) {
+			await eachPeer(async () => {
+				await shell.run(`hid air speed ${speedX} ${speedY}`, { quiet: true });
+				if (accel !== null) {
+					await shell.run(`hid air accel ${accel}`, { quiet: true });
+				}
+			});
+		},
+		/** Sets, for every paired device, the board axis that points at the screen. */
+		async setForwardAll(axis) {
+			await eachPeer(() => shell.run(`hid air forward ${axis}`, { quiet: true }));
+		},
+		/** Runs task in this page's turn at "hid peer" (helper.js holds it for a helper). */
+		peerTurn: withPeer,
+		/** In a helper's page: how each turn is held on the user's page too. */
+		setPeerGuard(guard) {
+			peerGuard = guard;
+		},
+		/** In a helper session: show the device the Cato has chosen, not choose one back. */
+		setFollowPeer(on) {
+			followPeer = on;
+		},
 		/** Sets the board axis that points at the screen, for the pointer. */
-		async setForward(axis) {
-			try {
-				await shell.run(`hid air forward ${axis}`);
-			} finally {
-				await loadHid().catch(() => {});
-			}
+		setForward(axis) {
+			return withPeer(async () => {
+				try {
+					await shell.run(`hid air forward ${axis}`);
+				} finally {
+					await loadHidNow().catch(() => {});
+				}
+			});
 		},
 		/** The bond that is the TV, by address, or null: see isMe(). */
 		setTv(address) {

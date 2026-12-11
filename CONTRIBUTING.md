@@ -26,14 +26,15 @@ CONTRIBUTING.md in the same pull request.
 | --- | --- | --- |
 | `src/`, `dts/`, `sysbuild/`, `prj.conf`, `Kconfig*`, `app.overlay`, `CMakeLists.txt`, `sysbuild.*`, `variants/` | the firmware (Zephyr, nRF Connect SDK) | `VERSION` |
 | `mcuboot_hooks/` | code added to MCUboot's build only (by `sysbuild.cmake`): the LED while it swaps images. Reaches a Cato only through a USB upgrade | `VERSION` |
+| `dts/mcuboot_partitions.dtsi`, `sysbuild/mcuboot.conf` | the flash layout and MCUboot. A change to the layout reaches a Cato only through a USB upgrade, and needs three things with it: the settings carried over in `src/storage_layout.c` (and the oldest version it accepts over Bluetooth), the new slot address in MyCato's `LAYOUT_SLOTS` (`web/app.js`), and a row in the README's [earlier layouts](README.md#catos-with-earlier-layouts) table | `VERSION` |
 | `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
 | `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | `web/version.js` |
 | `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
 | `mobile/` | MyCato as an iOS app (Capacitor): `web/` plus native Bluetooth and sign-in. See [`mobile/README.md`](mobile/README.md) | `web/version.js` (the app's version is MyCato's) |
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
-| `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`) | not versioned |
+| `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`), MyCato's diagnostics (`tools/diagnose`) | not versioned |
 | `brand/` | logos for use outside the site (made by `tools/icons`) | not versioned |
-| `docs/` | design notes (`docs/control-channel.md`) | not versioned |
+| `docs/` | design notes (`docs/control-channel.md`) and [design decisions](docs/decisions/README.md), one file each | not versioned |
 
 ## GitHub workflow
 
@@ -210,6 +211,8 @@ published builds. The README's [First flash](README.md#first-flash-usb) and
 
 MyCato is plain HTML, CSS and JavaScript modules in `web/`, with no build
 step, no bundler and no npm packages. Netlify publishes the folder as it is.
+The server functions have one dependency, `@netlify/blobs`, in the
+repository's `package.json`; Netlify installs it before bundling them.
 
 - **Run it locally:**
   ```sh
@@ -220,9 +223,9 @@ step, no bundler and no npm packages. Netlify publishes the folder as it is.
 - **Service worker:** `web/sw.js` caches the app under its version. While
   developing, tick DevTools › Application › Service workers › *Update on
   reload*, or you will see old files.
-- **Server functions** (sign-in, Claude, sending reports) need the site's
-  secrets and OAuth callbacks registered for the site's own host, so they
-  don't run locally. Test them on the preview site once merged. Without them,
+- **Server functions** (sign-in, Claude, sending reports, helper
+  invitations) need the site's secrets and OAuth callbacks registered for the
+  site's own host, so they don't run locally. Test them on the preview site once merged. Without them,
   the Help tab says what's missing and the rest of MyCato works.
 - **Third-party code:** `web/vendor/` (xterm.js, with its licence; and
   `capacitor.js`, MIT, from `mobile/node_modules/@capacitor/core/dist/`, loaded only
@@ -237,6 +240,14 @@ step, no bundler and no npm packages. Netlify publishes the folder as it is.
   `mobile/ios/App/App/CatoBle.swift`. To try the app, see
   [`mobile/README.md`](mobile/README.md) (`npx cap sync ios` copies `web/`
   in).
+- **MyCato's diagnostics:** `tools/diagnose` (`npm install` there) joins a
+  Cato user's MyCato that has Developer mode on and *Let MyCato's diagnostics
+  in* ticked, reads, and leaves. `node diagnose.mjs login` once, signing in
+  with an account named in `HELPER_DIAGNOSTICS_ACCOUNTS`; then `list`,
+  `collect [cato]` (a JSON file in `~/.mycato/diagnostics`, holding a user's
+  settings and logs: keep it private) and `run <cato> <command>...`. Add
+  `--preview` for the preview site. See the README's
+  [Helper sessions](README.md#helper-sessions).
 - **User guide:** `web/guide.md` is the user guide. The Help tab's Claude
   reads it from the site, so keep it accurate when behaviour changes.
 
@@ -247,6 +258,12 @@ One Netlify site serves MyCato: **auli-ng**, team **AuliTech**
 `aulitech/cato2` on GitHub and builds on every push. `netlify.toml` sets
 everything: publish `web/`, functions in `netlify/functions`, `/api/*`
 redirected to them, and headers. There is no build command.
+
+Helper sessions (`/api/helper`) keep their invitations in **Netlify Blobs**,
+store `helper-sessions`, for 10 minutes at most (30 for MyCato's diagnostics). Blobs needs no setup and no
+secret of its own; the function only needs `SESSION_SECRET`, to check the
+helper's sign-in. Deploy previews have no secrets, so helper sessions, like
+sign-in, work only on the preview branch deploy and in production.
 
 | Deploy context | From | Address | Server functions |
 | --- | --- | --- | --- |
@@ -298,6 +315,8 @@ is public.
 | `GITHUB_REPORT_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2-reports` (Contents: read and write) | report files and `contact.json` |
 | `GITHUB_ISSUES_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2` (Issues: read and write only) | report issues |
 | `ANTHROPIC_API_KEY` | Netlify, per context | the Help tab's Claude |
+| `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_KEY_API_TOKEN` | Netlify, all contexts; a TURN key from Cloudflare's dashboard › Realtime › TURN Server (its `uid` and `secret`, shown once) | the relay for helper sessions (`/api/helper`); free for the first 1,000 GB a month, then $0.05 per GB |
+| `HELPER_DIAGNOSTICS_ACCOUNTS` | Netlify, production and `branch:preview`, functions; verified email addresses, separated by commas | the accounts MyCato's diagnostics (`tools/diagnose`) sign in with: only they list and answer diagnostics invitations, and are let in without asking. Unset: no diagnostics |
 | `REPORT_REPO`, `REPORT_FILES_REPO` | Netlify, all contexts (not secret: `aulitech/cato2`, `aulitech/cato2-reports`) | where reports go |
 
 The README's [Setting it up](README.md#setting-it-up) has every server
@@ -398,6 +417,11 @@ There is no automated test suite in the repository.
   README. Update that list when you test something new.
 - Update the documents a change affects in the same pull request: the
   README, `web/guide.md`, `docs/control-channel.md` and this file.
+- **Design decisions:** a change that picks one design over reasonable
+  others, sets a rule others must follow, or reverses an earlier decision
+  adds a record to [`docs/decisions/`](docs/decisions/README.md) in the same
+  pull request. A decision that changes gets a new record; the old one is
+  marked superseded, not rewritten.
 - **Words:** call the device **the Cato** (or its name, `Cato_1A2B`), never
   "the board", in the documents, MyCato's text and the firmware's messages.
 

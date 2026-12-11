@@ -14,19 +14,15 @@ set(usb_upgrade_hex ${CMAKE_BINARY_DIR}/usb-upgrade.hex)
 set(usb_upgrade_uf2 ${CMAKE_BINARY_DIR}/usb-upgrade.uf2)
 set(usb_upgrade_blank ${CMAKE_BINARY_DIR}/usb-upgrade-blank.hex)
 
-# A board that had another flash layout before (the one with the SoftDevice
-# kept, or other firmware altogether) has old data where MCUboot now keeps its
-# notes on the two slots: the last pages of each, and the start of slot 1. The
-# file erases those, or MCUboot and the firmware would read the leftovers as
-# an image waiting or a swap under way. As in dts/mcuboot_partitions.dtsi:
-# slot 0 ends and slot 1 begins at 0x79000, and slot 1 ends at 0xec000.
-#
-# The end of slot 1 cannot be erased this way: the UF2 bootloader keeps
-# everything from 0xea000 up for the application's own data and refuses a
-# file that writes there. The firmware sees to slot 1's last page itself, the
-# first time it starts (storage_follow_layout() in src/main.c): on a board
-# from before the settings moved up a page, that page is the first of them.
-set(usb_upgrade_blank_ranges 0x77000:0x7a000)
+# The file also erases the end of slot 0, the two pages no image reaches
+# (CONFIG_ROM_END_OFFSET): the last, where MCUboot keeps its notes on the
+# slot, so that what a Cato had there before (another layout's data, or the
+# notes of an earlier swap) is not read as an image waiting or a swap under
+# way, and the one below it, which a swap moves the image through. Slot 0
+# ends at 0xe8000, below the 0xea000 from which the UF2 bootloader refuses to
+# write (it keeps that for the application's own data). Slot 1 is on the
+# QSPI flash, which the bootloader cannot write at all.
+set(usb_upgrade_blank_ranges 0xe6000:0xe8000)
 
 add_custom_target(usb_upgrade_uf2 ALL
   COMMAND ${PYTHON_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/tools/blank_hex.py

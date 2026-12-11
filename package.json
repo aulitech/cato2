@@ -1,0 +1,8 @@
+{
+  "name": "mycato-site",
+  "private": true,
+  "description": "What MyCato's server functions (netlify/functions) need; the web app in web/ has no dependencies.",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.13"
+  }
+}

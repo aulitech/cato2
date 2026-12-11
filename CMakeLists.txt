@@ -27,6 +27,8 @@ target_sources(app PRIVATE
   src/sleep.c
   src/stale.c
   src/standby.c
+  src/start.c
+  src/storage_layout.c
   src/tap.c
 )
 
@@ -39,3 +41,5 @@ target_sources_ifdef(CONFIG_APP_TV app PRIVATE src/tv.c)
 # uses the SDK's reassembly of packets that come in pieces, whose header is the
 # SDK's own.
 zephyr_include_directories(${ZEPHYR_BASE}/subsys/mgmt/mcumgr/transport/include)
+# MCUmgr's image upload request (src/storage_layout.c), whose header includes MCUboot's.
+target_include_directories(app PRIVATE ${ZEPHYR_MCUBOOT_MODULE_DIR}/boot/zephyr/include)

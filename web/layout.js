@@ -12,6 +12,10 @@ const MIN_SIZE = 160;
 
 const $ = (id) => document.getElementById(id);
 
+// The tab that always comes first, when the role in use shows it: it cannot
+// be dragged, nor another put before it.
+const FIRST = "start";
+
 // Tabs that were renamed: a remembered order or tab follows the new name.
 // History went into Upgrade, as Other versions.
 const RENAMED = { builds: "firmware", history: "firmware" };
@@ -194,7 +198,7 @@ function initTabs(layout, persist) {
 		tab.textContent = card.querySelector("h2").textContent;
 		tab.setAttribute("role", "tab");
 		tab.setAttribute("aria-controls", `panel-${name}`);
-		tab.title = "Drag to move this tab";
+		tab.title = name === FIRST ? "Always the first tab" : "Drag to move this tab";
 		card.id = `panel-${name}`;
 		card.setAttribute("role", "tabpanel");
 		card.setAttribute("aria-labelledby", tab.id);
@@ -236,7 +240,7 @@ function initTabs(layout, persist) {
 			const over = document.elementFromPoint(event.clientX, event.clientY)
 				?.closest("#tabs > [role=tab]");
 
-			if (!over || over === tab) {
+			if (!over || over === tab || over.dataset.tab === FIRST) {
 				passed = null;
 				return;
 			}
@@ -269,6 +273,11 @@ function initTabs(layout, persist) {
 			if (event.button !== 0) {
 				return;
 			}
+			if (name === FIRST) {
+				// Not dragged: a press is a click.
+				tab.addEventListener("pointerup", () => select(name), { once: true });
+				return;
+			}
 			start = { x: event.clientX, y: event.clientY };
 			passed = null;
 			window.addEventListener("pointermove", onMove);
@@ -283,10 +292,12 @@ function initTabs(layout, persist) {
 		});
 	}
 
-	// Remembered order first; tabs added since then follow in their own.
-	const order = (layout.order || []).filter((name) => tabs.has(name));
+	// Remembered order first; tabs added since then follow in their own. The
+	// first tab ahead of them all.
+	const order = (layout.order || []).filter((name) => tabs.has(name) && name !== FIRST);
+	const first = tabs.has(FIRST) ? [FIRST] : [];
 
-	for (const name of [...order, ...[...tabs.keys()].filter((name) => !order.includes(name))]) {
+	for (const name of [...first, ...order, ...[...tabs.keys()].filter((name) => !order.includes(name) && name !== FIRST)]) {
 		tablist.append(tabs.get(name));
 	}
 	delete layout.folded; // from when sections were cards that folded

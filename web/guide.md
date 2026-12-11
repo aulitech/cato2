@@ -48,7 +48,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - Press the Cato's white button once, to wake it.
 - If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (Upgrade tab).
 - Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (Upgrade tab).
-- The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
+- The Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. You can also remove one yourself on the Connections tab.
 - After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery, orientation and sleep
@@ -66,6 +66,20 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 Nap and Sleep ask first. A Cato that wakes from either starts up again, as after a restart. The sleep button shows to roles that can change the General tab.
 
 **Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
+
+## Start tab
+
+Setting up a Cato for the person who wears it, in five steps. The Start tab is always the first tab. Do the steps in order; each shows **✓ Done** once it is done, and can be done again. What is done, and the names, are kept on the Cato, so any computer that connects to it shows them.
+
+1. **Who is here.** Enter the name of the person who wears the Cato, and the name of the person helping, if anyone. Press **Save names**.
+2. **Quiet the Cato.** Press **Turn off pointer, keys and clicks**. For every paired device, the pointer is switched off and the Cato stops sending mouse, keyboard and other input, all but its orientation, so nothing moves, types or clicks while it is put on. MyCato says what it turned off for each device. Switch the pointer on again afterwards on the Pointer tab.
+3. **Put the Cato on.** Put it on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Sit as you will use it, facing the screen, and press **Check the fit**. A green circle shows near the middle of MyCato's window, with what to do beside it: look at the circle and keep still; shake your head a little, then nod a little, a few times, staying near the circle; look back at the circle and keep still. The movements are small, and the circle is well away from the screen's edges, so a head mouse does not open the Dock or a hot corner. If the Cato's tilt changed, it may have moved: fasten it more firmly and check again.
+4. **Face the screen.** Wearing the Cato, press **Find my screen**. Two green circles show, one under the other, near the middle of MyCato's window: look at the upper one and keep still, then look down at the lower one and hold there. MyCato works out which side of the Cato faces the screen, and sets it for every paired device: the pointer and the gestures go by it. The Orientation panel (the cube in the top row) shows it. If it says the movement was too small, or more of a turn to the side, try again looking straight down at the lower circle. Keep MyCato's window large, so that the circles are well apart.
+5. **Pointer speed.** Sets how far the pointer moves for each turn of your head, across and up and down, and its acceleration, for every paired device. Wearing the Cato, press **Measure**. Look at the circle on the left and keep still; then at the one on the right, moving at your usual pace, and keep still; then at the upper circle, and down at the lower one, the same way. MyCato knows how far apart the circles are on the screen and measures how far your head turned between them, so the pointer will move about as far as you look. The acceleration is set from how fast you moved: at your usual pace the pointer lands on what you look at, slower moves go less far, for precise work, and quicker ones further. MyCato says the settings it chose. Switch the pointer on, and fine-tune it, on the Pointer tab. The circles are on the screen of the computer MyCato runs on: for a device with a different screen, fine-tune it on the Pointer tab, or do this step again from that computer.
+
+Steps 3 to 5 go by the Cato's orientation alone: the pointer can stay off, and the computer need not be connected to the Cato as a mouse.
+
+While a check runs, a large countdown, beside the circle and under what to do on the tab, says how many seconds are left: of keeping still on a circle (3 seconds; small movements and a slow sway are fine, but a turn of more than about 5° starts it again from 3), of shaking and nodding, or of holding your look down. While MyCato waits for you to move, it says instead how long until it gives up (a minute). **Stop** ends a check part way. The top of the tab says whether the Cato is moving or keeping still. The Start tab is in the Standard and Limited roles.
 
 ## General tab
 
@@ -112,7 +126,7 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 
 **Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by entering the Cato's colours or shaking it, the next time it connects. If no browser is left, the next one to connect is let in straight away. The Cato keeps up to eight.
+**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by entering the Cato's colours or shaking it, the next time it connects. If no browser is left, the next one to connect is let in straight away. The Cato keeps up to eight: with all eight used, the one used least recently is marked, and it is the one replaced when another browser is set up.
 
 ## HID tab
 
@@ -200,7 +214,7 @@ Watching runs the motion sensor faster, which uses a little more battery. It sto
 
 ## Files tab
 
-The Cato has 2 MB of storage of its own. This tab shows the files on it.
+The Cato has about 1.1 MB of storage of its own for files (firmware 0.16.8 or later; 2 MB before, until the space for upgrades moved there). This tab shows the files on it.
 
 - **Send a file…** copies a file from your computer to the Cato.
 - **Download** saves a file to your computer, and **Delete** removes it from the Cato.
@@ -262,7 +276,7 @@ Installs new firmware on the Cato. The tab says whether your Cato is up to date.
 
 **Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
 
-**Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware).
+**Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware). It is also needed once when firmware changes how the Cato's memory is laid out, as 0.16.8 does: MyCato then offers only this. Settings and paired devices are kept, but files kept on the Cato are erased by the move to 0.16.8, so download any you want first.
 
 **With the Cato connected**, MyCato does it all: press **Upgrade over USB**, and plug the Cato into this computer with a USB cable that carries data if MyCato asks. MyCato puts the Cato into update mode itself and installs the firmware as soon as its drive appears. The first time on a computer, press **Choose the drive** when the drive named **AULI-UPDAT** appears, pick it, and allow access; after that MyCato finds it by itself. Then the Cato restarts with the new firmware, and MyCato reconnects to it.
 
@@ -299,11 +313,49 @@ The console is the Cato's command line. Everything the tabs do shows here as a c
 
 The buttons in the console's heading put it on the left, at the bottom or on the right, open it in a window of its own, or hide it. The **console** button in the top row (a small screen with a `>` in it) brings it back. Drag the bar between the console and the tabs to change its size.
 
+## Helper sessions
+
+A helper somewhere else, a family member, carer or therapist, can see your Cato's settings in their own MyCato, and change them when you let them. Your Cato stays connected to your computer the whole time.
+
+**Inviting a helper.**
+
+1. Connect your Cato.
+2. Open the menu (the button at the end of the top row) and choose **Helper**.
+3. Press **Invite a helper**, then **Copy link**, and send the link to your helper by message or email. It works once, for 10 minutes.
+4. Your helper opens the link and signs in with Google or GitHub. MyCato then shows you their name and email address. Choose **Their role**, which decides what they can change (Standard to begin with), then press **Let them in**, or **Decline**. If you are in another window, the page's title says someone is waiting.
+
+**Who has control.** One of you has control at a time, and you start with it. A bar under the top row says who has it, with the buttons for changing that:
+
+- Your helper presses **Ask for control**. You press **Give control** or **Keep control**. You can also give control without being asked.
+- Whoever has control can press **Give control** (or **Give control back**) to hand it over.
+- You can press **Take control back** at any time. If your helper is in the middle of a change, it finishes first, which takes a few seconds at most.
+
+Whoever does not have control sees the tabs read-only. Your helper can always read your Cato's settings, its battery and orientation, and its console, but can change settings only while they have control, and only on the tabs their role lets them change. You can change their role on the Helper page (menu › **Helper**) at any time.
+
+**Asking you first.** Some things happen only once you allow each one: restarting the Cato, switching it off or putting it to nap, forgetting paired devices or MyCato keys, resetting it to its factory settings, and a few technical ones. The bar says what your helper wants to do: press **Allow** or **Refuse**. If you do neither for a minute, it is refused. Files and the Cato's microphone stay yours alone.
+
+**Firmware.** Your helper can ask you to install the latest firmware. The bar asks you, with **Install** and **Not now**. Your MyCato does the installing, and your helper sees how far it has got.
+
+**Start steps 3 to 5.** These measure how you turn your head towards your own screen, so they run on your screen even when your helper starts them. While your helper has control, they can start one, and see its countdown and instructions as you do. You follow the circles on your screen.
+
+**Talking and seeing each other.** Press **Microphone** or **Camera** in the bar to turn yours on, and again to turn it off. Your helper's camera shows in a small window in the corner of the page, with your own below it; **Bigger** makes it larger. **Share screen** lets your helper see your screen, to see the Start circles say; your browser asks which screen or window. Nothing is recorded.
+
+**What your helper did.** The Helper page's **Activity** list, also opened from the bar, shows each change your helper made, what you allowed or refused, and who had control when. It stays there after the session ends, until you invite someone else.
+
+**Ending.** You press **End session**, or your helper presses **Leave**. Closing either page ends it too. Your helper never gets your browser's key for the Cato, so once the session ends they cannot reach it.
+
+**If it does not connect.** The two browsers connect directly where they can. Where a network blocks that (some workplace and school networks do), the session goes through MyCato's relay instead, if you are both signed in (Settings › Account). If it still does not connect, the Helper page says which ways were tried: try another network, a phone's hotspot say.
+
+**For the helper.** Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards with the Bluetooth button.
+
+**MyCato's diagnostics.** With Developer mode on, Settings has **Let MyCato's diagnostics in**. While it is ticked and your Cato is connected, AULI's diagnostics can join your MyCato by themselves, without a link and without asking you, to find out what is wrong. They join as a helper who only reads: your Cato's settings and console, and what a problem report holds (MyCato's log and settings). You keep control, and they change nothing unless you give it to them. The bar shows while they are in, with **End session**, and the Activity list says what they read. Untick it, or turn Developer mode off, and they leave at once and can no longer join.
+
 ## Settings and About
 
 The menu button at the end of the top row opens:
 
-- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); and last **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab).
+- **Helper**: invite someone elsewhere to help with your Cato (see Helper sessions).
+- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab); and, with Developer mode on, **Let MyCato's diagnostics in** (see Helper sessions).
 - **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.

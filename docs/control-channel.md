@@ -221,7 +221,7 @@ be measured alongside orientation.
 - **The order of ways:** **USB**, then **Control**, then (only for firmware without the Control service) the old paired Bluetooth way. `linksChanged()` keeps choosing as now. HID goes from the list.
 - **Code:** a `ControlLink` in `links.js`, modelled on `HidControl`. The orientation, battery, 6D and mic tabs get small adapters, like the existing `OrientationSource`, so they don't need to change.
 - **Connect:** "USB cable" or "Bluetooth" stays. "Bluetooth" opens the chooser filtered on the Control service (plus the old filters during the migration). The first time with a Cato, the key setup runs. If pairing is off, MyCato says how to turn it on.
-- **Reconnecting:** by itself, through `getDevices()`, without asking. A connection that drops at once is tried again after a few seconds, for Windows' lingering link.
+- **Reconnecting:** by itself, through `getDevices()`, without asking. Where the browser has no `getDevices()` (Chrome on Windows without the flag), through the Cato the page connected to last, until it is reloaded. A connection that drops at once is tried again after a few seconds, for Windows' lingering link.
 
 ## What gets removed
 
@@ -272,7 +272,7 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 
 ## Testing
 
-1. **Key setup:** works with pairing on; is refused with pairing off and when 8 keys are used. A key from another Cato is refused. The first key is kept at once; any other only once the colours it shows for the setup are entered or the Cato is shaken; **Cancel**, or 3 minutes without either, keeps none. Wrong colours say so; a third in a row makes the next wait 30 s.
+1. **Key setup:** works with pairing on; is refused with pairing off. With 8 keys kept, a new one (once confirmed) takes the place of the one used least recently (firmware 0.16.6; before, it was refused). A key from another Cato is refused. The first key is kept at once; any other only once the colours it shows for the setup are entered or the Cato is shaken; **Cancel**, or 3 minutes without either, keeps none. Wrong colours say so; a third in a row makes the next wait 30 s.
 2. **Tampering:** a page that alters one byte, replays a frame or skips a counter is disconnected. The Cato logs why.
 3. **Windows:** the bletest scenario (re-pairing the usual identity while MyCato is open), and reconnecting after sleep, restart and out of range.
 4. **Mac and Android:** the same.

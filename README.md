@@ -25,9 +25,11 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   Adafruit UF2 bootloader, so the first flash is drag-and-drop, or one button
   in MyCato
 - **No SoftDevice** – the 152 KB it took goes to the firmware, and MCUboot is
-  cut down to 20 KB
-- **Files** – a file system on the Cato's 2 MB QSPI flash, shared safely by
-  the firmware, the shell and MyCato over Bluetooth
+  cut down to 24 KB
+- **Room to grow** – the upgrade slot is on the QSPI flash, so the running
+  firmware has 900 KB of the chip's own flash (it uses about 423 KB)
+- **Files** – a file system on the Cato's QSPI flash (1148 KB of its 2 MB),
+  shared safely by the firmware, the shell and MyCato over Bluetooth
 - **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
   Mic tab records, plays, shows and saves as WAV files
 - **TV remote** – the Cato pairs with a TV as its Bluetooth keyboard and
@@ -319,7 +321,7 @@ made with, and where in flash the firmware runs from, which tells the
 Cato_1A2B:~$ version
 firmware 0.12.0
 build standard: mic tv
-image slot at 0x6000
+image slot at 0x7000
 ```
 
 The `build` line names the [build](#builds-variants) and its optional parts
@@ -620,7 +622,15 @@ microphone, and (firmware 0.9.4) a note of what changed on the Cato (paired
 devices, devices connecting, broken links, MyCato keys, the name, a tab's
 settings), on which MyCato reads again what it shows: at most one small
 frame a second, none during a transfer, and no polling. `control` shows the identity and what it is doing; `control keys`
-lists the MyCato keys and `control keys remove <n|all>` forgets them. The
+lists the MyCato keys, and which was used least recently, and
+`control keys remove <n|all>` forgets them. The Cato keeps up to 8. With all
+8 places taken, a browser setting up is no longer refused (firmware 0.16.6):
+once its colours are entered or the Cato is shaken, its key takes the place
+of the one used least recently, the one whose last session began longest
+ago (`app/ccu` keeps the order). MyCato says so before the setup, and the
+Connections tab marks the key that would go. A key is only ever replaced
+by one confirmed like this, so a stranger in range cannot push browsers
+out. The
 design, and why, is in `docs/control-channel.md`; the firmware in
 `src/control.c`. Computers and phones try to pair with the identity anyway
 (it shows the mouse service too, the GATT database being one for both
@@ -776,9 +786,36 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
   going once round within 3 s.
   Anything else in a burst is `other`, with its swings.
 
+### Start
+
+`start.c` keeps what MyCato's Start tab sets up, under `start/` in the
+settings: the name of the person who wears the Cato, the name of whoever
+helped, and which of the tab's steps are done. The Cato does nothing with them
+itself. `start` shows them (`user "<name>"`, `helper "<name>"`, `done: <steps>`
+or `done: none`); `start user [name]` and `start helper [name]` set a name, or
+clear it given none (at most 63 bytes of UTF-8, no quotes or backslashes;
+the shell takes printable ASCII only, so other bytes, and `%`, come as `%XX`,
+which MyCato does); `start done
+<names|quiet|fit|screen|pointer> [off]` marks a step; `start reset` forgets it all.
+Each change tells MyCato (changed topic bit 12). A factory reset forgets them
+with the other settings.
+
+The tab's other steps use commands that were there already: for every paired
+device, `hid air off` and `hid disable` for every report but `orientation`
+(quiet), `hid air forward <axis>` (the screen), and `hid air speed <x> <y>`
+and `hid air accel <deg/s>` (the pointer). The checks themselves use only the
+orientation stream, not the pointer. Speed is the pixels between two circles
+on the page (points on a Mac, device pixels elsewhere) over the degrees the
+head turned looking from one to the other, about the vertical across and
+about a level axis up and down; acceleration is Σ rate² dt / Σ rate dt over those turns, the rate at
+which the firmware's gain (speed × rate / accel) lands them on the circles. The fit and the screen are
+worked out in MyCato from the orientation stream (`web/start.js`).
+
 ### Files
 
-The Cato's 2 MB QSPI flash holds a LittleFS file system, mounted at `/lfs`.
+The Cato's QSPI flash holds a LittleFS file system, mounted at `/lfs`: the
+last 1148 KB of its 2 MB, after the upgrade slot ([flash layout](#flash-layout),
+firmware 0.16.8; all 2 MB before).
 The firmware reads and writes it (`files_read()` and `files_write()` in
 `src/files.c`), the shell lists and removes files, and MyCato's **Files** tab
 sends, downloads and deletes them over Bluetooth. The flash chip sleeps
@@ -788,7 +825,7 @@ whenever it is idle.
 Cato_1A2B:~$ files
 1482  config.json
 60000  recording.bin
-2 files, 2019328 of 2097152 bytes free
+2 files, 1097728 of 1175552 bytes free
 Cato_1A2B:~$ files crc config.json
 1482 bytes, crc32 5d0c9a41
 Cato_1A2B:~$ files rm recording.bin
@@ -1044,6 +1081,12 @@ range" however long the Cato had been back (issue 77). Listening makes it
 scan. Where a browser cannot listen, it connects straight away; once
 listening has worked in the page, a look that hears nothing does not try to
 connect.
+Where the browser cannot list its devices (Chrome on Windows, unless
+`chrome://flags/#enable-web-bluetooth-new-permissions-backend` is on), the
+page keeps the Cato it connected to last for as long as it is open, and
+reconnects to that one (web app 0.19.6): the Cato comes back by itself after
+an upgrade or a restart, though not after a reload. Before, every look said
+"no Cato remembered in this browser" until the Bluetooth button was pressed.
 
 The page is laid out as tabs (General, Blink, IMU, Connections, HID,
 Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
@@ -1265,7 +1308,7 @@ MyCato's **Upgrade** tab says whether the Cato already has the most
 recent build of `main` (see [Published builds](#published-builds-the-catalog)), or
 the build chosen with **Select different version** on the same tab, and installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new Cato or one that does not accept the Bluetooth upgrade. A
-Cato with the [earlier flash layout](#catos-with-the-earlier-layout) is
+Cato with an [earlier flash layout](#catos-with-earlier-layouts) is
 offered the upgrade over USB only, which it needs once. **Upgrade over
 Bluetooth** shows only while a Cato is connected, its images have been read,
 and the build to install is for its flash layout and is not what it already
@@ -1337,7 +1380,9 @@ for good once an upload has begun, until the Cato restarts. Uploads no
 longer erase as they go (`CONFIG_IMG_ERASE_PROGRESSIVELY` off): MCUmgr finds
 the slot blank and only writes, or, if it is not (an upgrade within 30 s of a
 restart), erases it all before answering the first request, for which MyCato
-waits up to 90 s.
+waits up to 90 s. Since firmware 0.16.8 the slot is on the QSPI flash, whose
+erases and writes do not hold up the processor or the radio, as the chip's
+own flash does: a page there takes about 20 ms to erase, not 85.
 
 `link info` shows each link's interval, latency, supervision timeout, radio
 mode (and `weak: +8 dBm` on a weak link), MTU and packet sizes, the Admin Link
@@ -1421,6 +1466,90 @@ erases that area once. The Cato starts with default settings and no paired
 devices, so remove ("forget") the old Cato on phones and computers and pair
 again.
 
+## Helper sessions
+
+A helper elsewhere uses a Cato through its user's MyCato (`web/helper.js`),
+browser to browser over a WebRTC data channel. The Cato stays connected to
+the user's page, and its Admin Link key never leaves it.
+
+**Finding each other** (`POST /api/helper`, `netlify/lib/helper.mjs`,
+invitations in Netlify Blobs):
+
+| Action | By | Does |
+| --- | --- | --- |
+| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (Start tab) for 10 minutes (with `diag: true`, 30, for MyCato's diagnostics); gives a 10-character code and a secret |
+| `look` | helper, signed in | the offer and names |
+| `answer` | helper, signed in | adds the answer and the helper's name and email from their account token; only the first is taken (a conditional write) |
+| `wait` | user (secret) | the answer and the helper, once there |
+| `allow`, `cancel` | user (secret) | deletes the invitation |
+| `decline` | user (secret) | drops offer and answer; kept 2 minutes, for the helper's `status` |
+| `status` | helper | `waiting`, `seen`, `declined` or `gone` |
+| `diagnose` | a diagnostics account | the diagnostics invitations waiting, newest first: code, Cato's name, user's name |
+| `ice` | either, signed in | ICE servers: Cloudflare's TURN relay, with credentials good for 6 hours, where `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_API_TOKEN` are set; otherwise STUN only |
+
+The link is `<page>#helper=<code>`. Each side gathers its candidates before
+its half is sent. Without the relay (signed out, or none set up) the two
+connect directly or not at all; when they cannot, each side's note and the
+page's log say which ways were tried.
+
+**In a session** each side sends JSON messages: the helper's page `run`
+(a command, with the turn of control it was sent in), `hold`/`release` (its
+turn at `hid peer`, at most 10 s), `stream` (orientation on or off),
+`images`, `control` (`ask`, `give`), `start` (begin Start step 3, 4 or 5,
+or stop it) and `firmware` (install the latest); the user's page `answer`,
+`hello`, `grant` (the helper's role: each tab's level, and the console),
+`link` (the Cato came or went), `changed`, `status`, `o` (orientation
+readings), `console`, `control` (holder, turn, asking, taking),
+`startView` (the Start steps' texts, and the step running) and `progress`
+(an upgrade's), and for MyCato's diagnostics `part` (a large answer, in
+pieces of 60,000 characters, before the `answer` that says how many). Either
+sends `media` (which of microphone, camera and screen
+are on, and their streams' ids), `sdp` and `candidate`: media tracks join
+the same connection, renegotiated over the data channel ("perfect
+negotiation", the helper's page the polite side). Both ping every 4 s and
+end after 20 s without a word.
+
+The user's page runs each command in its own shell queue, after checking it:
+reads (`version`, `hid`, `bonds`, ...) always run; `bootloader`, `files` and
+`mic <gain>` never do; anything else only while the helper has control, in
+the current turn, and when the helper's role lets them change one of the
+tabs that send it (`COMMAND_TABS` in `helper.js`; a command on none needs a
+role with the console). `factory_reset`, `reboot`, `bonds remove`,
+`control keys remove`, `sleep off|nap`, `imu reg write` and `crash clear`
+also wait for the user's Allow, a minute at most. Taking control back waits
+for a held turn to end. The side without control has its tabs read-only
+(`roles.js`; the helper's page has the role it was given), and the helper's
+page leaves out Files, Mic and Roles. Its Upgrade tab asks the user's page
+to install the latest firmware, which it does once the user allows it.
+Each change, approval and handover goes on the user's Activity list.
+
+**MyCato's diagnostics** let the team look at a Cato without its user doing
+anything. With Developer mode on and Settings' *Let MyCato's diagnostics in*
+ticked (`cato-diagnose` in the browser's storage), the user's page keeps an
+invitation of its own out while its Cato is connected (`invite` with `diag`),
+asks the site about it every 20 s, and makes it again 2 minutes before it
+ends, and takes it back when the setting, Developer mode or the Cato goes,
+or the user invites someone. The setting or Developer mode going also ends a
+diagnostics session under way. Only the accounts in `HELPER_DIAGNOSTICS_ACCOUNTS`
+(verified email addresses) may `diagnose`, `look` or `answer` such an
+invitation, and the site marks their answer `diag`, which the user's page
+lets in without asking, with the user keeping control: a session that only
+reads, unless the user gives control. Such a session may also send `diag`,
+which the user's page answers with what a problem report holds (MyCato's
+version, settings and log, the browser, the Cato's console). The other end is
+`tools/diagnose`, a MyCato in Chrome (puppeteer-core) signed in as one of
+those accounts, driven through `window.mycatoDiagnostics`:
+
+```sh
+cd tools/diagnose && npm install
+node diagnose.mjs login                 # once: sign in, in a Chrome window of its own
+node diagnose.mjs list                  # the Catos waiting
+node diagnose.mjs collect Cato_CB2E     # everything, to ~/.mycato/diagnostics/<cato>-<time>.json
+node diagnose.mjs run Cato_CB2E "link info" "crash"
+```
+
+`--preview` uses the preview site, which has its own sign-in.
+
 ## Reporting a problem (Help tab)
 
 MyCato's **Help** tab turns what a user says or types about a problem, an
@@ -1500,6 +1629,7 @@ them.
 | `ANTHROPIC_API_KEY` | Claude |
 | `CLAUDE_MODEL` | optional, `claude-opus-5-5` by default |
 | `ACCOUNT_NOT_BEFORE` | optional, a date such as `2026-12-01T00:00:00Z`: sign-ins from before it are refused and not renewed, so those users sign in again |
+| `HELPER_DIAGNOSTICS_ACCOUNTS` | optional: verified email addresses, separated by commas, of the accounts MyCato's diagnostics sign in with (see [Helper sessions](#helper-sessions)) |
 
 MyCato is served at `cng.auli.tech` (from `main`) and `preview.cng.auli.tech`
 (from `preview`). A GitHub OAuth App takes one callback host, so each has its
@@ -1658,58 +1788,105 @@ to that file's path.
 
 ## Flash layout
 
+Since firmware 0.16.8 the upgrade slot is on the QSPI flash, and the running
+image has nearly all of the chip's own flash.
+
 | Address | Size | Contents |
 | --- | --- | --- |
 | `0x00000` | 4 KB | MBR (the UF2 bootloader's) |
-| `0x01000` | 20 KB | MCUboot |
-| `0x06000` | 460 KB | Slot 0 – running image |
-| `0x79000` | 460 KB | Slot 1 – OTA download |
-| `0xEC000` | 32 KB | Settings storage |
+| `0x01000` | 24 KB | MCUboot |
+| `0x07000` | 900 KB | Slot 0 – running image |
+| `0xE8000` | 48 KB | Settings storage |
 | `0xF4000` | 48 KB | Adafruit UF2 bootloader |
 
-Defined in `dts/mcuboot_partitions.dtsi`, shared by the app and MCUboot.
+| QSPI flash | Size | Contents |
+| --- | --- | --- |
+| `0x000000` | 900 KB | Slot 1 – OTA download, as large as slot 0 |
+| `0x0E1000` | 1148 KB | [Files](#files) |
 
-The separate 2 MB QSPI flash chip is all one partition, for the
-[files](#files) (`app.overlay`).
+Defined in `dts/mcuboot_partitions.dtsi`, shared by the app and MCUboot
+(the files partition is in `app.overlay`).
 
 There is no SoftDevice: Zephyr has its own Bluetooth stack, and the UF2
 bootloader starts whatever follows the MBR when it finds none. MCUboot is
-built with nothing it does not need (`sysbuild/mcuboot.conf`), which makes it
-about 16.5 KB, and has 20 KB. The build fails if it outgrows that.
+built with nothing it does not need (`sysbuild/mcuboot.conf`) but the QSPI
+driver, for slot 1, which makes it about 20.8 KB of its 24 KB. The build
+fails if it outgrows that. Both slots have 4 KB pages, as MCUboot's swap
+(swap using move) needs: `CONFIG_NORDIC_QSPI_NOR_FLASH_LAYOUT_PAGE_SIZE` is
+4096 in MCUboot and in the firmware.
 
-### Catos with the earlier layout
+The settings have twelve pages, 16 KB more than before; the last eight are
+where layout 2 had them all. A Cato's live settings take about 1 KB, and at
+most a few (five bonds and eight MyCato keys).
 
-Firmware up to 0.4.0 kept the SoftDevice: MCUboot was at `0x27000` (48 KB) and
-the slots at `0x33000` and `0x8F000` (368 KB each). The settings had 36 KB
-from `0xEB000`, one page lower than now, of which their store used the first
-32 KB.
-
-The settings follow the layout by themselves. Seven of the store's eight pages
-are where they were; the firmware copies the eighth, the old first page, to
-the new last one the first time it starts, checks the copy, and only then
-erases the original, which is now the end of slot 1. A power cut part way
-through is picked up on the next start. A word in the UICR (`CUSTOMER[0]`)
-records that it is done.
-
-A Cato moves to the present layout by one upgrade over USB, which keeps its
-settings and paired devices. It cannot be done over Bluetooth, which replaces
-the firmware and leaves MCUboot and the slots where they are. `version` says
-where a Cato's firmware runs from (`image slot at 0x6000`; firmware that does
-not say is at `0x33000`), and MyCato reads it: for a Cato on the earlier
-layout it offers the upgrade over USB only. Other tools do not check. A build
-for one layout sent over Bluetooth to a Cato with the other does not start,
-and MCUboot puts the previous firmware back on the next reset.
-
-Do not write a `usb-upgrade.uf2` from 0.4.0 or earlier onto a Cato with the
-present layout. MCUboot stays at `0x01000` and finds half of its slot
-overwritten, so the Cato does not start until a current `usb-upgrade.uf2` is
-written the same way.
+The firmware (the standard build) is about 423 KB of slot 0's 900 KB. It is
+built with link-time optimisation (`CONFIG_LTO`, firmware 0.16.7), which
+saved about 24 KB, and without three built-in shell commands nobody used
+(`date`, `app`, `resize`), about 3 KB more. Measured but not worth it:
+shorter assertion messages (0.5 KB, at the cost of file and line in crash
+reports), no start-up banner (0.2 KB), and no floating point in `printf`
+(nothing: the C library comes prebuilt). Most of it is Zephyr and its
+Bluetooth host (about 160 KB) and Nordic's controller library (about
+110 KB), the multirole variant that two advertising sets at once need. To
+see where it goes: `ninja -C build/cato2 rom_report`.
 
 The UF2 bootloader keeps flash from `0xEA000` up for the application's data
-and refuses a file that writes there, so `usb-upgrade.uf2` must not. After
-refusing a file it takes no other until it is reset: press the reset button
-once (the firmware already on the Cato starts), or send the firmware by the
-bootloader's serial protocol with `adafruit-nrfutil dfu serial`.
+and refuses a file that writes there, so `usb-upgrade.uf2` must not. Slot 0
+ends below that, at `0xE8000`, so the file erases its last two pages
+(`0xE6000` to `0xE8000`): the last, where MCUboot keeps its notes on the
+slot, and the one below it, which a swap moves the image through. No image
+reaches them: the firmware is at most 891.8 KB (`CONFIG_ROM_END_OFFSET`, which
+leaves room for the signature too), and the signed image at most 892 KB,
+over USB or Bluetooth alike. After refusing a file the bootloader
+takes no other until it is reset: press the reset button once (the firmware
+already on the Cato starts), or send the firmware by the bootloader's serial
+protocol with `adafruit-nrfutil dfu serial`.
+
+### Catos with earlier layouts
+
+| Layout | Firmware | MCUboot | Slot 0 | Slot 1 | Settings |
+| --- | --- | --- | --- | --- | --- |
+| legacy | up to 0.4.0 | `0x27000`, 48 KB, after the SoftDevice | `0x33000`, 368 KB | `0x8F000`, 368 KB | 36 KB from `0xEB000` |
+| 2 | 0.4.1 to 0.16.7 | `0x01000`, 20 KB | `0x06000`, 460 KB | `0x79000`, 460 KB | 32 KB from `0xEC000` (first 36 KB from `0xEB000`) |
+| 3 | 0.16.8 | `0x01000`, 24 KB | `0x07000`, 900 KB | QSPI `0x000000`, 900 KB | 48 KB from `0xE8000` |
+
+A Cato moves to a new layout by one upgrade over USB, which writes MCUboot
+too, and keeps its settings and paired devices. It cannot be done over
+Bluetooth, which replaces the firmware and leaves MCUboot and the slots where
+they are. `version` says where a Cato's firmware runs from (`image slot at
+0x7000`; firmware that does not say is at `0x33000`), and MyCato reads it and
+the address in each build's manifest: it offers a build for a newer layout
+over USB only, and one for an older layout not at all. Since 0.16.8 the
+firmware also refuses, over Bluetooth, an upload of firmware older than
+0.16.8 (`src/storage_layout.c`), which other MCUmgr tools might send.
+
+The settings follow the layout by themselves, the first time the firmware
+starts on it, before they are read (`src/storage_layout.c`). A power cut
+part way through is picked up on the next start, and a word in the UICR
+records each step once it is done:
+
+- **Legacy to 2** (`CUSTOMER[0]`): seven of the store's eight pages were where
+  they are in layout 2; the firmware copies the eighth, the old first page, to
+  the new last one, checks the copy, and only then erases the original.
+- **2 to 3** (`CUSTOMER[3]`): the new store holds the old one, as its last
+  eight pages, but its ring of sectors is longer, so the settings are first
+  copied out, entry by entry (with the ids of Zephyr's NVS settings store),
+  to a list at the start of slot 1 on the QSPI flash (where layout 2's files
+  were), which counts only once its header and CRC are written. The new
+  store is then erased and written from the list, and read back. Until then
+  the list may be the settings' only copy, so the firmware refuses Bluetooth
+  uploads and erases of slot 1, and does not erase the standby slot.
+- **Clean-up** (`CUSTOMER[4]`): the firmware then erases, on the QSPI
+  flash, the start of slot 1 (the list), its end and the start of the files, which
+  then find no file system and make a new one. (`CUSTOMER[1]` and `[2]` were
+  used by a test build, never released, and are not used again.) **Files kept on the Cato are lost**
+  in the move to layout 3: MyCato says so before the upgrade.
+
+Do not write a `usb-upgrade.uf2` from an older layout onto a Cato with a newer
+one. MCUboot stays where it is and finds its slot overwritten, or an older
+MCUboot looks for the slots where they no longer are; MyCato's Upgrade over
+USB will not offer such a build. A current `usb-upgrade.uf2` written the same
+way puts it right.
 
 ### Back to the legacy firmware
 

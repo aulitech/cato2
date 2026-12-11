@@ -25,6 +25,8 @@ import { initMenu } from "./menu.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
 import { initGestures } from "./gestures.js";
+import { initStart } from "./start.js";
+import { initHelper } from "./helper.js";
 import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
@@ -163,6 +165,12 @@ const state = {
 // layout is known by where its firmware runs from, which "version" says;
 // firmware from before it did has the layout that kept the SoftDevice.
 const LEGACY_SLOT = 0x33000;
+// Where the firmware runs from in each flash layout, oldest first: the one
+// that kept the SoftDevice, then slot 0 at 0x6000, then (firmware 0.16.8)
+// at 0x7000, with the upgrade slot on the QSPI flash.
+const LAYOUT_SLOTS = [LEGACY_SLOT, 0x6000, 0x7000];
+// Moving to this layout erases the files (the QSPI flash is shared out anew).
+const QSPI_SLOT = 0x7000;
 
 /** Whether a firmware file is for the flash layout the connected board has. */
 function fitsBoard(firmware) {
@@ -170,10 +178,15 @@ function fitsBoard(firmware) {
 		firmware.loadAddress === state.slot;
 }
 
-/** The published build is for the layout this board has since moved on from. */
+/** The published build is for a layout this board has since moved on from. */
 function boardIsAhead() {
-	return Boolean(state.latest) && !fitsBoard(state.latest.firmware) &&
-		state.latest.firmware.loadAddress === LEGACY_SLOT;
+	if (!state.latest || fitsBoard(state.latest.firmware)) {
+		return false;
+	}
+	const build = LAYOUT_SLOTS.indexOf(state.latest.firmware.loadAddress);
+	const board = LAYOUT_SLOTS.indexOf(state.slot);
+
+	return build >= 0 && board >= 0 && build < board;
 }
 
 /** The image the connected board runs, once its image list has been read. */
@@ -332,11 +345,13 @@ initMenu({
 });
 
 // Which tabs the role chosen in Settings shows, and which it may change.
-initRoles();
+const roles = initRoles();
 
 function consoleWrite(data) {
 	term.write(data);
 	layout.output(data);
+	// With a helper in, their console shows it too (helper is set up further on).
+	helper?.consoleOut(data);
 }
 
 // The control cards run shell commands over the same stream as the console.
@@ -407,6 +422,7 @@ const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
 const gestures = initGestures({ shell });
+const start = initStart({ shell, orientation, controls });
 // ------------------------------------------------------- Help: reports ---
 
 /** The board's console as the page shows it, the upgrade log and the page's own log. */
@@ -591,6 +607,66 @@ const account = initAccount();
 
 initReport({ account, collect: collectDiagnostics });
 
+// Helper sessions: someone elsewhere uses this page's Cato, or this page a Cato elsewhere.
+// A var, so that consoleWrite(), above, finds it unset (not in its dead zone) before here.
+var helper = initHelper({
+	shell,
+	account,
+	controls,
+	roles,
+	start,
+	cato: () => (state.cc && !state.cc.remote ? state.cc : null),
+	images: () => state.images,
+	startNames: async () => {
+		const lines = await shell.run("start", { quiet: true, timeout: 3000 });
+		const user = lines.map((line) => /^user "(.*)"$/.exec(line)).find(Boolean);
+
+		return { user: user ? user[1] : "" };
+	},
+	adopt: (link) => adoptCc(link),
+	releaseOwn: () => {
+		const { cc } = state;
+
+		state.autoLink = false;
+		state.linkWait = false;
+		stopReconnecting();
+		state.cc = null;
+		cc?.close();
+		linksChanged();
+		updateControls();
+	},
+	consoleWrite: (text) => consoleWrite(text),
+	note: (text) => termNote(text),
+	updated: () => updateControls(),
+	busy: () => state.busy,
+	// What a report holds, for MyCato's diagnostics (helper.js).
+	collect: () => collectDiagnostics(),
+	// Start steps a helper begins run on the Start tab, shown: it is always the first.
+	showStart: () => layout.home(),
+	afterFactoryReset: () => forgetDevice(),
+	/** A helper asked for firmware version: "" once its upgrade has begun here, or why not. */
+	installFirmware: (version) => {
+		if (state.busy) {
+			return "Something else is using the connection.";
+		}
+		if (!state.latest || state.latest.chosen || state.latest.info.version !== version) {
+			return `This MyCato would install ${state.latest ? `firmware ${state.latest.info.version}` : "nothing"}, ` +
+				`not ${version}.`;
+		}
+		const blocker = bleUpgradeBlocker();
+
+		if (blocker) {
+			return blocker;
+		}
+		ui.usbPanel.hidden = true;
+		upgrade(state.latest.firmware);
+		return "";
+	},
+});
+
+// tools/diagnose drives a diagnostics account's MyCato through this.
+window.mycatoDiagnostics = helper.diagnostics;
+
 const historyTab = initHistory({
 	repo: REPO,
 	mirror: FIRMWARE_DIR,
@@ -665,6 +741,7 @@ function linksChanged() {
 	const was = { ...carriers };
 
 	Object.assign(carriers, { console: link, smp: link, linked: isLinked });
+	helper?.linkChanged();
 
 	if (link !== was.smp) {
 		// What was asked over the old link is not answered over the new.
@@ -788,11 +865,15 @@ function adoptCc(link) {
 	state.cc = link;
 	state.linkWait = false;
 	state.controlBusyUntil = 0;
-	rememberControl(link.device.id);
-	// A different Cato from the last one: start it on the first tab.
-	if (link.device.id !== lastCato()) {
-		rememberLastCato(link.device.id);
-		layout.home();
+	// A helper's stand-in for the user's Cato (helper.js) is not this browser's to remember.
+	if (!link.remote) {
+		rememberControl(link.device.id);
+		knownDevice = link.device;
+		// A different Cato from the last one: start it on the first tab.
+		if (link.device.id !== lastCato()) {
+			rememberLastCato(link.device.id);
+			layout.home();
+		}
 	}
 	link.onshell = (bytes) => {
 		if (state.cc === link && carriers.console === link) {
@@ -805,6 +886,8 @@ function adoptCc(link) {
 			controls.changed(mask);
 			tv.changed(mask);
 			gestures.changed(mask);
+			start.changed(mask);
+			helper?.changed(mask);
 			if (mask & links.CHANGED.MIC) {
 				mic.refreshGain();
 			}
@@ -833,11 +916,18 @@ function adoptCc(link) {
 // connects only when Connect is pressed.
 const CONTROL_KEY = "cato-control";
 
+// The Cato's Admin Link this page connected to last, kept for as long as the
+// page is open and forgotten with the id above. Without getDevices() (Chrome
+// on Windows, unless a flag is set) it is the only way back to the Cato
+// when it comes back, after an upgrade say, short of the Bluetooth button.
+let knownDevice = null;
+
 function rememberControl(id) {
 	try {
 		if (id) {
 			localStorage.setItem(CONTROL_KEY, id);
 		} else {
+			knownDevice = null;
 			localStorage.removeItem(CONTROL_KEY);
 		}
 	} catch {
@@ -1016,14 +1106,22 @@ let lastLookFailed = "";
 async function findControl(asked = false) {
 	const id = rememberedControl();
 
-	if (!id || !BLUETOOTH || !navigator.bluetooth.getDevices) {
-		lastLookFailed = "no Cato remembered in this browser";
+	if (!id || !BLUETOOTH) {
+		lastLookFailed = BLUETOOTH ? "no Cato remembered in this browser" : "no Bluetooth in this browser";
 		return null;
 	}
-	const device = (await navigator.bluetooth.getDevices().catch(() => [])).find((known) => known.id === id);
+	// The browser's list first; else the one this page connected to, if it
+	// is the same Cato.
+	const listing = typeof navigator.bluetooth.getDevices === "function";
+	const listed = listing
+		? (await navigator.bluetooth.getDevices().catch(() => [])).find((known) => known.id === id)
+		: null;
+	const device = listed ?? (knownDevice?.id === id ? knownDevice : null);
 
 	if (!device || (!asked && !await keystore.get(device.id))) {
-		lastLookFailed = device ? "no key for the Cato in this browser" : "the browser no longer lists the Cato";
+		lastLookFailed = device ? "no key for the Cato in this browser"
+			: listing ? "the browser no longer lists the Cato"
+			: "the browser cannot list its Bluetooth devices: press the Bluetooth button";
 		return null;
 	}
 	// Not connected: heard first, so that Chrome on a Mac finds it again
@@ -1064,6 +1162,10 @@ async function findControl(asked = false) {
 
 // Settings: this browser's key for the board, thrown away on both sides.
 $("setting-forget-cato").addEventListener("click", async () => {
+	if (state.cc?.remote) {
+		log("In a helper session the Cato is someone else's: leave the session first.", "warn");
+		return;
+	}
 	if (!await ask("Forget the Cato in this browser?\n\nMyCato throws away its key for the Cato, and, if the " +
 		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, by " +
 		"entering the colours on the Cato's light or shaking it.", { action: "Forget", danger: true })) {
@@ -1192,6 +1294,10 @@ function stopReconnecting() {
  * and the page connects again only when Connect is pressed.
  */
 async function forgetDevice() {
+	// A helper's page: the user's page does this for its own Cato.
+	if (state.cc?.remote) {
+		return;
+	}
 	const id = state.cc?.device.id ?? rememberedControl();
 
 	unlink();
@@ -1473,7 +1579,8 @@ async function readSlots() {
 // ------------------------------------------------------------------ OTA ----
 
 async function refreshSlots() {
-	const images = await readSlots();
+	// In a helper's page, as the user's page read them: MCUmgr does not go over a session.
+	const images = state.cc?.remote ? await state.cc.images() : await readSlots();
 
 	state.images = images;
 	if (state.build) {
@@ -1586,7 +1693,10 @@ function showFirmwareStatus() {
 		text = (latest.chosen ? `${buildCalled()} is ready to install`.replace(/^t/, "T")
 			: "A newer firmware is available") + ". It changes the Cato's flash layout, so this " +
 			"once it has to be installed over USB: " + toUsb +
-			" Settings and paired devices are kept.";
+			" Settings and paired devices are kept." +
+			(latest.firmware?.loadAddress === QSPI_SLOT
+				? " Files kept on the Cato are erased: download any you want from the Files tab first."
+				: "");
 		kind = "update";
 		badge = latest.chosen ? "Build chosen" : "Update available";
 	} else if (latest.chosen) {
@@ -1982,13 +2092,18 @@ function updateControls() {
 	showConnectButton();
 	// Usable while an upgrade waits for the board to restart: where the
 	// browser cannot reconnect by itself (Chrome on a Mac), the user can.
-	ui.connect.disabled = (state.busy && !state.expectDisconnect) || !BLUETOOTH;
+	// In a helper's page the Cato is the user's: Leave, on the helper bar, ends it.
+	ui.connect.disabled = (state.busy && !state.expectDisconnect) || !BLUETOOTH || Boolean(helper?.guest);
 	// Shown only for a board connected now that can take the latest build
 	// over Bluetooth and does not have it (bleUpgradeBlocker); disabled while
 	// anything is under way.
 	const bleBlocker = bleUpgradeBlocker();
 	ui.upgradeBle.hidden = Boolean(bleBlocker);
-	ui.upgradeUsb.hidden = !usbOffered();
+	// In a helper's page the Cato is elsewhere: no USB, and Bluetooth upgrades are asked for.
+	const remote = Boolean(state.cc?.remote);
+
+	ui.upgradeUsb.hidden = !usbOffered() || remote;
+	ui.upgradeBle.textContent = remote ? `Ask ${helper.peer} to install it` : "Upgrade over Bluetooth";
 	// Beside it, with Developer mode on (index.html): the way back.
 	ui.revertUsb.hidden = ui.upgradeUsb.hidden;
 	ui.revertUsb.disabled = state.busy;
@@ -2013,6 +2128,7 @@ function updateControls() {
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
 	gestures.setAvailable(connected, state.busy);
+	start.setAvailable(connected, state.busy);
 	buffers.setConnected(connected);
 	sleepMenu.setConnected(connected && !state.busy);
 }
@@ -2053,9 +2169,25 @@ ui.connect.addEventListener("click", async () => {
 	}
 });
 
-ui.upgradeBle.addEventListener("click", () => {
+ui.upgradeBle.addEventListener("click", async () => {
 	// Things may have changed since the button was last brought up to date.
 	if (state.busy || bleUpgradeBlocker()) {
+		updateControls();
+		return;
+	}
+	// In a helper's page the user's page installs it, once the user allows it.
+	if (state.cc?.remote) {
+		if (state.latest.chosen) {
+			log("Only the latest firmware can be installed from a helper session.", "warn");
+			return;
+		}
+		const version = state.latest.info.version;
+
+		log(`Asked ${helper.peer} to install firmware ${version}…`);
+		ui.upgradeBle.disabled = true;
+		const why = await helper.askFirmware(version);
+
+		log(why ? `Not installed: ${why}` : `${helper.peer}'s MyCato is installing firmware ${version}.`, why ? "warn" : "");
 		updateControls();
 		return;
 	}
