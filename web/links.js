@@ -42,6 +42,8 @@ const CC_NOTICE = { SESSION: 1, UNKNOWN: 2, ENROLLED: 3, REFUSED: 4, BUSY: 5, TA
 const ENROLLED_SHAKE = 1;
 // or (firmware 0.16.5) once the colours it shows, at random for this setup, are entered: whichever first.
 const ENROLLED_COLOURS = 2;
+// (firmware 0.16.6) Every place for a key is taken: the one used least recently goes once this one is kept.
+const ENROLLED_REPLACES = 4;
 // The answer to colours entered, unless they were right (then SHAKEN).
 const COLOURS_TOO_SOON = 1;
 // The services the tabs know from a Bluetooth connection, and what of them
@@ -440,7 +442,10 @@ export class ControlLink {
 			let confirmed = false;
 
 			try {
-				confirmed = await this.confirm({ done: watch.done, check: watch.check, count: answer[83] || 0 });
+				confirmed = await this.confirm({
+					done: watch.done, check: watch.check, count: answer[83] || 0,
+					replaces: Boolean(answer[82] & ENROLLED_REPLACES),
+				});
 			} finally {
 				watch.stop();
 			}

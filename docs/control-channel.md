@@ -272,7 +272,7 @@ When the oldest firmware MyCato still connects to has the Control service (a dec
 
 ## Testing
 
-1. **Key setup:** works with pairing on; is refused with pairing off and when 8 keys are used. A key from another Cato is refused. The first key is kept at once; any other only once the colours it shows for the setup are entered or the Cato is shaken; **Cancel**, or 3 minutes without either, keeps none. Wrong colours say so; a third in a row makes the next wait 30 s.
+1. **Key setup:** works with pairing on; is refused with pairing off. With 8 keys kept, a new one (once confirmed) takes the place of the one used least recently (firmware 0.16.6; before, it was refused). A key from another Cato is refused. The first key is kept at once; any other only once the colours it shows for the setup are entered or the Cato is shaken; **Cancel**, or 3 minutes without either, keeps none. Wrong colours say so; a third in a row makes the next wait 30 s.
 2. **Tampering:** a page that alters one byte, replays a frame or skips a counter is disconnected. The Cato logs why.
 3. **Windows:** the bletest scenario (re-pairing the usual identity while MyCato is open), and reconnecting after sleep, restart and out of range.
 4. **Mac and Android:** the same.

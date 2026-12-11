@@ -151,7 +151,12 @@ function colourEntry(check, count) {
  * resolves true once the Cato says it is confirmed, false if the user
  * cancels or time runs out.
  */
-export function confirmSetup({ done, check, count = 0 }) {
+export function confirmSetup({ done, check, count = 0, replaces = false }) {
+	// Said with either way of confirming: firmware that replaces a key also shows colours.
+	const full = replaces
+		? "\n\nEvery place for a MyCato key on this Cato is taken: once this browser is set up, the key " +
+			"used least recently is removed (the Connections tab shows which)."
+		: "";
 	const shake = "Turn the Cato quickly one way and back, twice, as if shaking your head " +
 		"(if you wear it, shake or nod your head).";
 	const message = check
@@ -160,11 +165,11 @@ export function confirmSetup({ done, check, count = 0 }) {
 			"then 2 seconds dark, over and over. They are not its usual blink pattern. " +
 			`Choose the same colours in the same order, then Check. Or shake it: ${shake}\n\n` +
 			"Its light turns green, and MyCato connects. This shows that whoever is setting up can see the Cato " +
-			"or has it with them. Nothing is kept if you cancel, or if 3 minutes go by."
+			"or has it with them. Nothing is kept if you cancel, or if 3 minutes go by." + full
 		: "Shake the Cato to finish setting up\n\n" +
 			`Its light is flashing white. ${shake} Its light turns green, and MyCato connects.\n\n` +
 			"This shows that whoever is setting up has the Cato with them. Nothing is kept if you cancel, " +
-			"or if 3 minutes go by.";
+			"or if 3 minutes go by." + full;
 
 	return ask(message, { action: null, nodes: check ? [colourEntry(check, count)] : [], until: done })
 		.then((answer) => answer === true);
