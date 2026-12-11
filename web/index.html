@@ -2587,9 +2587,17 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives and This browser's key for the Cato here, and adds the Roles tab.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade on the Upgrade tab, shows the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives, This browser's key for the Cato and Let MyCato's diagnostics in here, and adds the Roles tab.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
+		</div>
+		<div class="setting developer-hidden">
+			<div>
+				<label for="setting-diagnose">Let MyCato's diagnostics in</label>
+				<p class="note">While your Cato is connected to this page, MyCato's diagnostics (AULI's own account) may join without asking, as a helper who only reads: your Cato's settings and console, and MyCato's log and settings, as a problem report holds them. They change nothing unless you give them control, and the bar at the top shows while they are in, with End session. Only with Developer mode on.</p>
+				<p id="setting-diagnose-note" class="note" role="status"></p>
+			</div>
+			<input id="setting-diagnose" type="checkbox">
 		</div>
 		<p id="settings-note" class="note"></p>
 	</div>

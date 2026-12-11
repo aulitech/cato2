@@ -1,0 +1,12 @@
+{
+	"name": "cato2-diagnose",
+	"private": true,
+	"description": "MyCato's diagnostics: joins a Cato user's MyCato that lets them in, reads, and writes what it found to a file. npm install, then node diagnose.mjs",
+	"type": "module",
+	"bin": {
+		"cato-diagnose": "diagnose.mjs"
+	},
+	"dependencies": {
+		"puppeteer-core": "26.1.0"
+	}
+}

@@ -9,6 +9,10 @@
 // Cloudflare dashboard › Realtime › TURN Server), signed-in pages also get
 // credentials for Cloudflare's TURN relay, good for RELAY_TTL_S: the way
 // through when the two browsers cannot reach each other directly.
+//
+// HELPER_DIAGNOSTICS_ACCOUNTS: the verified email addresses, separated by
+// commas, of the accounts MyCato's diagnostics sign in with
+// (tools/diagnose). Without it, no diagnostics.
 
 import { getStore } from "@netlify/blobs";
 import { account, env, handle, json, readJson } from "../lib/common.mjs";
@@ -49,9 +53,9 @@ function blobStore() {
 
 			return found ? { value: found.data, etag: found.etag } : null;
 		},
-		async set(key, value, { onlyIfNew, onlyIfMatch, expires }) {
+		async set(key, value, { onlyIfNew, onlyIfMatch, expires, diag = false }) {
 			const condition = onlyIfNew ? { onlyIfNew: true } : onlyIfMatch ? { onlyIfMatch } : {};
-			const result = await store.setJSON(key, value, { ...condition, metadata: { expires } });
+			const result = await store.setJSON(key, value, { ...condition, metadata: { expires, diag } });
 
 			return result?.modified !== false;
 		},
@@ -59,8 +63,11 @@ function blobStore() {
 		async keys() {
 			const { blobs } = await store.list();
 
-			return Promise.all(blobs.map(async ({ key }) =>
-				({ key, expires: (await store.getMetadata(key))?.metadata?.expires })));
+			return Promise.all(blobs.map(async ({ key }) => {
+				const metadata = (await store.getMetadata(key))?.metadata;
+
+				return { key, expires: metadata?.expires, diag: metadata?.diag === true };
+			}));
 		},
 	};
 }
@@ -68,5 +75,7 @@ function blobStore() {
 export default handle(async (req) => {
 	const body = await readJson(req, BODY_MAX);
 
-	return json(await helperAction(body, { store: blobStore(), who: account, relay }));
+	const diagnostics = (env("HELPER_DIAGNOSTICS_ACCOUNTS") || "").split(",");
+
+	return json(await helperAction(body, { store: blobStore(), who: account, relay, diagnostics }));
 });

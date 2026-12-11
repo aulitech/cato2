@@ -639,6 +639,8 @@ var helper = initHelper({
 	note: (text) => termNote(text),
 	updated: () => updateControls(),
 	busy: () => state.busy,
+	// What a report holds, for MyCato's diagnostics (helper.js).
+	collect: () => collectDiagnostics(),
 	// Start steps a helper begins run on the Start tab, shown: it is always the first.
 	showStart: () => layout.home(),
 	afterFactoryReset: () => forgetDevice(),
@@ -661,6 +663,9 @@ var helper = initHelper({
 		return "";
 	},
 });
+
+// tools/diagnose drives a diagnostics account's MyCato through this.
+window.mycatoDiagnostics = helper.diagnostics;
 
 const historyTab = initHistory({
 	repo: REPO,

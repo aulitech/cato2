@@ -1477,13 +1477,14 @@ invitations in Netlify Blobs):
 
 | Action | By | Does |
 | --- | --- | --- |
-| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (Start tab) for 10 minutes; gives a 10-character code and a secret |
+| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (Start tab) for 10 minutes (with `diag: true`, 30, for MyCato's diagnostics); gives a 10-character code and a secret |
 | `look` | helper, signed in | the offer and names |
 | `answer` | helper, signed in | adds the answer and the helper's name and email from their account token; only the first is taken (a conditional write) |
 | `wait` | user (secret) | the answer and the helper, once there |
 | `allow`, `cancel` | user (secret) | deletes the invitation |
 | `decline` | user (secret) | drops offer and answer; kept 2 minutes, for the helper's `status` |
 | `status` | helper | `waiting`, `seen`, `declined` or `gone` |
+| `diagnose` | a diagnostics account | the diagnostics invitations waiting, newest first: code, Cato's name, user's name |
 | `ice` | either, signed in | ICE servers: Cloudflare's TURN relay, with credentials good for 6 hours, where `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_API_TOKEN` are set; otherwise STUN only |
 
 The link is `<page>#helper=<code>`. Each side gathers its candidates before
@@ -1500,7 +1501,9 @@ or stop it) and `firmware` (install the latest); the user's page `answer`,
 `link` (the Cato came or went), `changed`, `status`, `o` (orientation
 readings), `console`, `control` (holder, turn, asking, taking),
 `startView` (the Start steps' texts, and the step running) and `progress`
-(an upgrade's). Either sends `media` (which of microphone, camera and screen
+(an upgrade's), and for MyCato's diagnostics `part` (a large answer, in
+pieces of 60,000 characters, before the `answer` that says how many). Either
+sends `media` (which of microphone, camera and screen
 are on, and their streams' ids), `sdp` and `candidate`: media tracks join
 the same connection, renegotiated over the data channel ("perfect
 negotiation", the helper's page the polite side). Both ping every 4 s and
@@ -1519,6 +1522,33 @@ for a held turn to end. The side without control has its tabs read-only
 page leaves out Files, Mic and Roles. Its Upgrade tab asks the user's page
 to install the latest firmware, which it does once the user allows it.
 Each change, approval and handover goes on the user's Activity list.
+
+**MyCato's diagnostics** let the team look at a Cato without its user doing
+anything. With Developer mode on and Settings' *Let MyCato's diagnostics in*
+ticked (`cato-diagnose` in the browser's storage), the user's page keeps an
+invitation of its own out while its Cato is connected (`invite` with `diag`),
+asks the site about it every 20 s, and makes it again 2 minutes before it
+ends, and takes it back when the setting, Developer mode or the Cato goes,
+or the user invites someone. The setting or Developer mode going also ends a
+diagnostics session under way. Only the accounts in `HELPER_DIAGNOSTICS_ACCOUNTS`
+(verified email addresses) may `diagnose`, `look` or `answer` such an
+invitation, and the site marks their answer `diag`, which the user's page
+lets in without asking, with the user keeping control: a session that only
+reads, unless the user gives control. Such a session may also send `diag`,
+which the user's page answers with what a problem report holds (MyCato's
+version, settings and log, the browser, the Cato's console). The other end is
+`tools/diagnose`, a MyCato in Chrome (puppeteer-core) signed in as one of
+those accounts, driven through `window.mycatoDiagnostics`:
+
+```sh
+cd tools/diagnose && npm install
+node diagnose.mjs login                 # once: sign in, in a Chrome window of its own
+node diagnose.mjs list                  # the Catos waiting
+node diagnose.mjs collect Cato_CB2E     # everything, to ~/.mycato/diagnostics/<cato>-<time>.json
+node diagnose.mjs run Cato_CB2E "link info" "crash"
+```
+
+`--preview` uses the preview site, which has its own sign-in.
 
 ## Reporting a problem (Help tab)
 
@@ -1599,6 +1629,7 @@ them.
 | `ANTHROPIC_API_KEY` | Claude |
 | `CLAUDE_MODEL` | optional, `claude-opus-5-5` by default |
 | `ACCOUNT_NOT_BEFORE` | optional, a date such as `2026-12-01T00:00:00Z`: sign-ins from before it are refused and not renewed, so those users sign in again |
+| `HELPER_DIAGNOSTICS_ACCOUNTS` | optional: verified email addresses, separated by commas, of the accounts MyCato's diagnostics sign in with (see [Helper sessions](#helper-sessions)) |
 
 MyCato is served at `cng.auli.tech` (from `main`) and `preview.cng.auli.tech`
 (from `preview`). A GitHub OAuth App takes one callback host, so each has its
