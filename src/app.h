@@ -81,6 +81,7 @@ enum changed_topic {
 	CHANGED_MIC = BIT(9),
 	CHANGED_TAP = BIT(10),
 	CHANGED_GESTURE = BIT(11), /* a gesture seen while watching (gesture.c) */
+	CHANGED_START = BIT(12),   /* the Start tab's names and steps (start.c) */
 };
 void control_changed(uint32_t topics);
 /* (CHANGED_TAP: a tap gesture detected, or the Tapper settings changed.) */

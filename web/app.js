@@ -25,6 +25,7 @@ import { initMenu } from "./menu.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
 import { initGestures } from "./gestures.js";
+import { initStart } from "./start.js";
 import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
@@ -418,6 +419,7 @@ const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
 const gestures = initGestures({ shell });
+const start = initStart({ shell, orientation, controls });
 // ------------------------------------------------------- Help: reports ---
 
 /** The board's console as the page shows it, the upgrade log and the page's own log. */
@@ -817,6 +819,7 @@ function adoptCc(link) {
 			controls.changed(mask);
 			tv.changed(mask);
 			gestures.changed(mask);
+			start.changed(mask);
 			if (mask & links.CHANGED.MIC) {
 				mic.refreshGain();
 			}
@@ -2043,6 +2046,7 @@ function updateControls() {
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
 	gestures.setAvailable(connected, state.busy);
+	start.setAvailable(connected, state.busy);
 	buffers.setConnected(connected);
 	sleepMenu.setConnected(connected && !state.busy);
 }

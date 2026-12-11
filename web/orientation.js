@@ -325,6 +325,9 @@ export function initOrientation({ setForward }) {
 	let streaming = false;
 	let forward = null; // the axis pointing at the screen, once the board has said
 	let place = {}; // left, top, width, height: what the user chose, if anything
+	// Others reading the orientation (the Start tab): the stream runs while
+	// there is one, as it does while the panel shows.
+	const listeners = new Set();
 
 	try {
 		place = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
@@ -362,6 +365,11 @@ export function initOrientation({ setForward }) {
 		if (q && open) {
 			view.sample(q);
 		}
+		if (q) {
+			for (const listener of listeners) {
+				listener(q);
+			}
+		}
 	}
 
 	// Another Bluetooth operation, such as a console command, may be under way:
@@ -381,13 +389,13 @@ export function initOrientation({ setForward }) {
 
 	let syncing = Promise.resolve();
 
-	// Starts or stops the stream to match: wanted while the panel is showing.
-	// One at a time, each deciding afresh, so quick opening and closing ends
-	// with the stream as the panel is.
+	// Starts or stops the stream to match: wanted while the panel is showing
+	// or someone listens. One at a time, each deciding afresh, so quick
+	// opening and closing ends with the stream as the panel is.
 	function sync() {
 		syncing = syncing.then(async () => {
 			const target = source;
-			const wanted = open;
+			const wanted = open || listeners.size > 0;
 
 			if (!target || streaming === wanted) {
 				return;
@@ -540,6 +548,23 @@ export function initOrientation({ setForward }) {
 	showState();
 
 	return {
+		/**
+		 * Has listener([x, y, z, w]) called with each orientation the board
+		 * sends, the stream running meanwhile. Returns what stops it.
+		 */
+		listen(listener) {
+			listeners.add(listener);
+			sync();
+			return () => {
+				if (listeners.delete(listener)) {
+					sync();
+				}
+			};
+		},
+		/** Whether the connected Cato's firmware has the orientation stream. */
+		get streams() {
+			return Boolean(source);
+		},
 		/**
 		 * Call with the board axis that points at the screen, as the board
 		 * reports it; null when it is not known (disconnected, old firmware).

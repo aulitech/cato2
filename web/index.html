@@ -977,6 +977,37 @@ dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
+/* Start tab (start.js): big buttons, one step at a time, what to do next in large type. */
+.start-big { min-height: 44px; padding: 8px 18px; font-size: 15px; }
+.start-step { margin: 6px 0 0; min-height: 1.4em; font-size: 18px; font-weight: 600; }
+.start-done { color: var(--accent); font-weight: 600; }
+/* A step brought to the top of the view (start.js) keeps a little room above its heading. */
+#panel-start .card-subhead { scroll-margin-top: 8px; }
+/* The countdown under the instruction: seconds left, large; or how long until it gives up, small. */
+.start-count { margin: 2px 0 0; min-height: 1.2em; display: flex; align-items: baseline; gap: 10px; }
+.start-count-big { font-size: 48px; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.start-count-big:empty { display: none; }
+.start-count-small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The circles to look at during a check: over the page, not in the way of the pointer. */
+.start-target { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
+.start-target[hidden] { display: none; }
+.start-dot { position: absolute; left: 50%; display: flex; align-items: center; gap: 16px; transform: translate(-28px, -50%); }
+.start-dot[data-at="middle"] { top: 36%; }
+.start-dot[data-at="below"] { top: calc(36% + clamp(180px, 28vh, 300px)); }
+.start-dot[data-at="left"], .start-dot[data-at="right"] { top: calc(36% + clamp(180px, 28vh, 300px) / 2); }
+.start-dot[data-at="left"] { left: calc(50% - clamp(140px, 22vw, 360px)); }
+/* What to do shows on the inner side, towards the middle. */
+.start-dot[data-at="right"] { left: calc(50% + clamp(140px, 22vw, 360px)); flex-direction: row-reverse; transform: translate(calc(-100% + 28px), -50%); }
+.start-dot[hidden] { display: none; }
+.start-dot-ring { flex: none; width: 56px; height: 56px; box-sizing: border-box; border: 5px solid var(--accent); border-radius: 50%;
+	background: radial-gradient(circle, var(--accent) 0 7px, transparent 8px); opacity: 0.35; }
+.start-dot.on .start-dot-ring { opacity: 1; box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent); }
+.start-dot-text { display: none; flex-direction: column; gap: 4px; max-width: min(360px, 40vw); padding: 8px 12px; border-radius: 8px;
+	background: color-mix(in srgb, var(--panel) 92%, transparent); }
+.start-dot.on .start-dot-text { display: flex; }
+.start-dot-say { font-size: 18px; font-weight: 600; }
+.start-dot-count { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.start-dot-count:empty { display: none; }
 dialog.ask .row { justify-content: flex-end; margin-top: 14px; }
 .ask-link { margin-right: auto; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
 .ask-link:hover, .ask-link:focus-visible { background: var(--inset); }
@@ -1452,6 +1483,68 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 
 <div id="workspace">
 	<main id="controls">
+		<section class="card" data-card="start">
+			<div class="card-head">
+				<h2>Start</h2>
+				<span id="start-live" class="note" role="status"></span>
+			</div>
+			<div class="card-body">
+				<p class="note">Five steps to set up a Cato for the person who wears it. Do them in order; each can be done again.</p>
+
+				<h3 class="card-subhead"><span>1. Who is here</span> <span id="start-names-done" class="start-done"></span></h3>
+				<div class="row">
+					<label for="start-user">Your name</label>
+					<input id="start-user" class="grow" type="text" maxlength="40" autocomplete="name" disabled>
+				</div>
+				<div class="row">
+					<label for="start-helper">Helping you</label>
+					<input id="start-helper" class="grow" type="text" maxlength="40" autocomplete="off"
+					       placeholder="Name of the person helping, if anyone" disabled>
+				</div>
+				<div class="row">
+					<button id="start-names-save" class="primary start-big" disabled>Save names</button>
+				</div>
+				<p id="start-names-message" class="message" role="status"></p>
+
+				<h3 class="card-subhead"><span>2. Quiet the Cato</span> <span id="start-quiet-done" class="start-done"></span></h3>
+				<p class="note">While the Cato is put on and set up, it should not move the pointer, type or click. This turns all of that off for every paired device, and leaves only the Cato's orientation on. Switch the pointer on again afterwards, on the Pointer tab.</p>
+				<div class="row">
+					<button id="start-quiet" class="primary start-big" disabled>Turn off pointer, keys and clicks</button>
+				</div>
+				<p id="start-quiet-message" class="message" role="status"></p>
+
+				<h3 class="card-subhead"><span>3. Put the Cato on</span> <span id="start-fit-done" class="start-done"></span></h3>
+				<p class="note">Put the Cato on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Then sit as you will use it, facing the screen, and press <b>Check the fit</b>. MyCato shows a green circle near the middle of its window, away from the screen's edges, and asks you to look at it and keep still, shake and nod your head a little, and keep still again. It tells you whether the Cato stayed in place.</p>
+				<div class="row">
+					<button id="start-fit" class="primary start-big" disabled>Check the fit</button>
+				</div>
+				<p id="start-fit-step" class="start-step" aria-live="polite"></p>
+				<p id="start-fit-count" class="start-count" aria-hidden="true"></p>
+				<p id="start-fit-message" class="message" role="status"></p>
+
+				<h3 class="card-subhead"><span>4. Face the screen</span> <span id="start-screen-done" class="start-done"></span></h3>
+				<p class="note">Shows the Cato where your screen is, for the pointer and the gestures. Wearing the Cato, press <b>Find my screen</b> and follow what it says: look at the upper green circle and keep still, then look down to the lower circle and hold there. Both are well away from the screen's edges.</p>
+				<div class="row">
+					<button id="start-screen" class="primary start-big" disabled>Find my screen</button>
+				</div>
+				<p id="start-screen-step" class="start-step" aria-live="polite"></p>
+				<p id="start-screen-count" class="start-count" aria-hidden="true"></p>
+				<p id="start-screen-message" class="message" role="status"></p>
+
+				<h3 class="card-subhead"><span>5. Pointer speed</span> <span id="start-pointer-done" class="start-done"></span></h3>
+				<p class="note">Sets how far the pointer moves for each turn of your head, across and up and down, and its acceleration, from how you look between circles at your usual pace, for every paired device. Measured from the Cato's orientation alone: the pointer can stay off. Wearing the Cato, press <b>Measure</b> and follow what it says: look at each green circle in turn and keep still on it, moving between them as you normally would. Keep MyCato's window large.</p>
+				<div class="row">
+					<button id="start-pointer" class="primary start-big" disabled>Measure</button>
+				</div>
+				<p id="start-pointer-step" class="start-step" aria-live="polite"></p>
+				<p id="start-pointer-count" class="start-count" aria-hidden="true"></p>
+				<p id="start-pointer-message" class="message" role="status"></p>
+
+				<button id="start-cancel" class="start-big" hidden>Stop</button>
+				<p id="start-none" class="note" hidden></p>
+			</div>
+		</section>
+
 		<section class="card" data-card="device">
 			<div class="card-head">
 				<h2>General</h2>
@@ -2323,6 +2416,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<p class="note buffers-key">hid sent/no buffer · ≤ most in use · ms: admin waits · * Admin Link · amber: all in use · red: lost</p>
 	</div>
 </aside>
+
+<!-- Where to look during the Start tab's checks (start.js): near the middle of the
+     window, away from the screen's edges, which a head mouse would reach. -->
+<div id="start-target" class="start-target" hidden aria-hidden="true">
+	<div class="start-dot" data-at="middle"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+	<div class="start-dot" data-at="below"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+	<div class="start-dot" data-at="left"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+	<div class="start-dot" data-at="right"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+</div>
 
 <dialog id="gesture-tune-dialog" class="tune" aria-labelledby="gesture-tune-title" aria-describedby="gesture-tune-how">
 	<h2 id="gesture-tune-title"></h2>
