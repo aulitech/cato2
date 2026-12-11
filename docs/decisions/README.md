@@ -1,0 +1,85 @@
+# Design decisions
+
+Each file here records one decision: what we faced, what we chose, what it
+costs, and what we turned down. Read them to learn why the Cato and MyCato
+work the way they do before changing that.
+
+Records 1 to 31 were written on 2026-12-11 from the commit history, the pull
+requests and [the Control channel design note](../control-channel.md). Dates
+are when each decision was first made.
+
+| # | Decision | Date | Part | Status |
+| --- | --- | --- | --- | --- |
+| [1](0001-zephyr-and-mcuboot-behind-the-uf2-bootloader.md) | Zephyr, with MCUboot behind the UF2 bootloader | 2026-11-23 | firmware | Accepted |
+| [2](0002-own-signing-key-kept-outside-the-repository.md) | Our own signing key, kept outside the repository | 2026-11-24 | firmware, CI | Accepted |
+| [3](0003-who-may-pair.md) | Who may pair: encrypted links, a few bonds, no PIN | 2026-11-24 | firmware | Accepted (changed by firmware 0.8.1) |
+| [4](0004-mycato-is-a-web-app.md) | MyCato is a web app | 2026-11-24 | MyCato | Accepted |
+| [5](0005-two-versions-and-the-preview-branch.md) | Two version numbers, and work through the preview branch | 2026-11-25 | process | Accepted |
+| [6](0006-hid-settings-per-paired-device.md) | Mouse and keyboard settings for each paired device | 2026-11-28 | firmware, MyCato | Accepted |
+| [7](0007-guard-every-race.md) | Guard every race, and say which are left open | 2026-11-28 | firmware, MyCato | Accepted (standing rule) |
+| [8](0008-flash-layout-2-no-softdevice.md) | Flash layout 2: no SoftDevice | 2026-11-28 | firmware | Superseded by [26](0026-flash-layout-3-upgrade-slot-on-qspi.md) |
+| [9](0009-files-on-the-qspi-flash.md) | Files on the QSPI flash, stored only when checked | 2026-11-28 | firmware, MyCato | Accepted (area reduced by layout 3) |
+| [10](0010-roles-shape-the-page.md) | Roles shape the page; they do not lock the Cato | 2026-11-29 | MyCato | Accepted |
+| [11](0011-build-variants-and-the-release-catalog.md) | Build variants, and a catalog of releases | 2026-12-01 | firmware, CI, MyCato | Accepted |
+| [12](0012-sign-in-with-site-signed-tokens.md) | Sign-in with GitHub or Google, and tokens the site signs | 2026-12-01 | MyCato, Netlify Functions | Accepted |
+| [13](0013-problem-reports.md) | Problem reports: public issues, private files and email | 2026-12-01 | MyCato, Netlify Functions | Accepted |
+| [14](0014-the-admin-link.md) | The Admin Link: MyCato's own unpaired way to the Cato | 2026-12-02 | firmware, MyCato | Accepted |
+| [15](0015-confirming-a-new-browser.md) | Confirming a new browser: shake the Cato or enter its colours | 2026-12-02 | firmware, MyCato | Accepted |
+| [16](0016-one-mycato-at-a-time.md) | One MyCato at a time; a second takes over only by consent | 2026-12-02 | firmware, MyCato | Accepted |
+| [17](0017-usb-is-only-the-update-drive.md) | USB is only for the update drive | 2026-12-03 | firmware, MyCato | Accepted |
+| [18](0018-change-notices-say-what-changed-not-to-what.md) | Change notices say which topics changed, not the new values | 2026-12-05 | firmware, MyCato | Accepted |
+| [19](0019-back-off-from-broken-links.md) | Back off from devices whose pairing is gone | 2026-12-05 | firmware, MyCato | Accepted |
+| [20](0020-watchdog-and-crash-log.md) | A watchdog, and one crash log | 2026-12-06 | firmware | Accepted |
+| [21](0021-no-downgrade-compatibility-until-2.md) | Stored settings: no downgrades until 2.0.0 | 2026-12-06 | firmware | Accepted |
+| [22](0022-say-cato.md) | Call it "the Cato", never "the board" | 2026-12-06 | docs, MyCato, firmware messages | Accepted |
+| [23](0023-mycato-on-ios-wraps-the-web-app.md) | MyCato on iOS wraps the web app | 2026-12-07 | MyCato (mobile/) | Accepted |
+| [24](0024-what-bluetooth-may-drop.md) | What the Cato may drop when Bluetooth is busy | 2026-12-08 | firmware | Accepted |
+| [25](0025-pointer-sync-both-ways.md) | Synced pointer settings change both ways | 2026-12-09 | firmware, MyCato | Accepted |
+| [26](0026-flash-layout-3-upgrade-slot-on-qspi.md) | Flash layout 3: the upgrade slot on the QSPI flash | 2026-12-11 | firmware, MyCato | Accepted; supersedes [8](0008-flash-layout-2-no-softdevice.md) |
+| [27](0027-the-start-tab.md) | The Start tab walks a new user through setup | 2026-12-11 | firmware, MyCato | Accepted |
+| [28](0028-helper-sessions.md) | Helper sessions: browser to browser, through the user's page | 2026-12-11 | MyCato, Netlify Functions | Accepted |
+| [29](0029-cloudflare-turn-relay.md) | Cloudflare's TURN relay when browsers cannot connect directly | 2026-12-11 | MyCato, Netlify Functions | Accepted |
+| [30](0030-helper-control-and-approvals.md) | Helper sessions: one side in control, checks on every command | 2026-12-11 | MyCato | Accepted |
+| [31](0031-helper-audio-video-and-screen.md) | Helper sessions: audio, video and screen on the same connection | 2026-12-11 | MyCato | Accepted |
+
+## Adding a record
+
+Add one in the same pull request as the change, whenever a change:
+
+- picks one design over others someone might reasonably have chosen;
+- sets a rule others must follow (a format, a limit, a security check);
+- reverses or replaces an earlier record.
+
+Small fixes and features that follow an existing record need none.
+
+1. Copy the template below into `NNNN-short-title.md`, numbered after the
+   last record.
+2. Add a row to the table above.
+3. Never rewrite a record's decision afterwards. If it changes, write a new
+   record and set the old one's status to "Superseded by [N](...)". Small
+   amendments may be added to the record with their date.
+
+```markdown
+# N. Title, stated as the decision
+
+- **Status:** Proposed | Accepted | Superseded by [N](NNNN-....md)
+- **Date:** YYYY-MM-DD
+- **Part:** firmware | MyCato | Netlify Functions | CI | process | docs
+- **Source:** commit or pull request, design note
+
+## Context
+
+What made a decision necessary: the problem, the constraints.
+
+## Decision
+
+What we chose, concretely.
+
+## Alternatives considered
+
+What else was weighed, and why it lost. (Leave out if none.)
+
+## Consequences
+
+What follows, good and bad, and anything left open.
+```
