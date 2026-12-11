@@ -69,20 +69,17 @@
 };
 
 /*
- * The board's 2 MB QSPI flash holds a file system (src/files.c), all of it.
+ * The board's 2 MB QSPI flash holds the Bluetooth upgrade's download (slot 1,
+ * dts/mcuboot_partitions.dtsi) and, after it, a file system (src/files.c).
  * The chip is put in deep power-down whenever it is not in use.
  */
 &p25q16h {
 	zephyr,pm-device-runtime-auto;
 
 	partitions {
-		compatible = "fixed-partitions";
-		#address-cells = <1>;
-		#size-cells = <1>;
-
-		files_partition: partition@0 {
+		files_partition: partition@e1000 {
 			label = "files";
-			reg = <0x00000000 0x00200000>;
+			reg = <0x000e1000 0x0011f000>;
 		};
 	};
 };

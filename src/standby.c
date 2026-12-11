@@ -80,8 +80,8 @@ static bool page_blank(const struct flash_area *fa, off_t off)
 /* Whether the slot may be erased now. */
 static bool may_erase(void)
 {
-	return boot_is_img_confirmed() && mcuboot_swap_type() == BOOT_SWAP_TYPE_NONE &&
-	       !link_transfer_active();
+	return storage_layout_settled() && boot_is_img_confirmed() &&
+	       mcuboot_swap_type() == BOOT_SWAP_TYPE_NONE && !link_transfer_active();
 }
 
 /* Returns true when the slot is blank, false when it stopped for a transfer. */

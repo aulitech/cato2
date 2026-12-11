@@ -163,6 +163,12 @@ const state = {
 // layout is known by where its firmware runs from, which "version" says;
 // firmware from before it did has the layout that kept the SoftDevice.
 const LEGACY_SLOT = 0x33000;
+// Where the firmware runs from in each flash layout, oldest first: the one
+// that kept the SoftDevice, then slot 0 at 0x6000, then (firmware 0.16.8)
+// at 0x7000, with the upgrade slot on the QSPI flash.
+const LAYOUT_SLOTS = [LEGACY_SLOT, 0x6000, 0x7000];
+// Moving to this layout erases the files (the QSPI flash is shared out anew).
+const QSPI_SLOT = 0x7000;
 
 /** Whether a firmware file is for the flash layout the connected board has. */
 function fitsBoard(firmware) {
@@ -170,10 +176,15 @@ function fitsBoard(firmware) {
 		firmware.loadAddress === state.slot;
 }
 
-/** The published build is for the layout this board has since moved on from. */
+/** The published build is for a layout this board has since moved on from. */
 function boardIsAhead() {
-	return Boolean(state.latest) && !fitsBoard(state.latest.firmware) &&
-		state.latest.firmware.loadAddress === LEGACY_SLOT;
+	if (!state.latest || fitsBoard(state.latest.firmware)) {
+		return false;
+	}
+	const build = LAYOUT_SLOTS.indexOf(state.latest.firmware.loadAddress);
+	const board = LAYOUT_SLOTS.indexOf(state.slot);
+
+	return build >= 0 && board >= 0 && build < board;
 }
 
 /** The image the connected board runs, once its image list has been read. */
@@ -1602,7 +1613,10 @@ function showFirmwareStatus() {
 		text = (latest.chosen ? `${buildCalled()} is ready to install`.replace(/^t/, "T")
 			: "A newer firmware is available") + ". It changes the Cato's flash layout, so this " +
 			"once it has to be installed over USB: " + toUsb +
-			" Settings and paired devices are kept.";
+			" Settings and paired devices are kept." +
+			(latest.firmware?.loadAddress === QSPI_SLOT
+				? " Files kept on the Cato are erased: download any you want from the Files tab first."
+				: "");
 		kind = "update";
 		badge = latest.chosen ? "Build chosen" : "Update available";
 	} else if (latest.chosen) {

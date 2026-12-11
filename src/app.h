@@ -29,6 +29,18 @@ void hid_disconnected(struct bt_conn *conn);
  * when a connection is free.
  */
 int control_init(void);
+
+/*
+ * Carries the settings and the flash over from earlier flash layouts, once,
+ * before the settings are read (storage_layout.c).
+ */
+void storage_follow_layout(void);
+
+/*
+ * Whether the settings are in the store of this flash layout: until then
+ * slot 1 may hold their only copy, and must not be erased or written.
+ */
+bool storage_layout_settled(void);
 int control_set_prompt(const char *prompt);
 void control_advertise(void);
 bool control_owns(struct bt_conn *conn);
