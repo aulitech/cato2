@@ -322,7 +322,11 @@ export function parseControlKeys(lines) {
 	if (!summary) {
 		throw new Error("Unexpected reply to control keys");
 	}
+	// Firmware 0.16.6: the key that goes when one is set up with every place taken.
+	const oldest = lines.map((line) => /^least recently used: (\d+)$/.exec(line)).find(Boolean);
+
 	return {
+		oldest: oldest ? Number(oldest[1]) : null,
 		keys: lines.slice(0, -1).map((line) => /^(\d+)\s+([0-9a-f]{8})\s+"(.*)"$/.exec(line))
 			.filter(Boolean)
 			.map((match) => ({ index: Number(match[1]), id: match[2], label: match[3] })),

@@ -717,6 +717,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 		const list = $("cc-keys-list");
 
+		const full = state.used >= state.max;
+
 		$("cc-keys").hidden = false;
 		list.replaceChildren();
 		for (const key of state.keys) {
@@ -725,7 +727,15 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 			row.insertCell().textContent = key.index;
 			row.insertCell().textContent = key.label || "MyCato";
-			row.insertCell().textContent = key.id === controlKeyId() ? "this browser" : "";
+			const notes = [];
+
+			if (key.id === controlKeyId()) {
+				notes.push("this browser");
+			}
+			if (full && key.index === state.oldest) {
+				notes.push("used least recently: replaced by the next browser set up");
+			}
+			row.insertCell().textContent = notes.join("; ");
 			remove.textContent = "Remove";
 			remove.className = "small";
 			remove.addEventListener("click", () => removeKey(key));

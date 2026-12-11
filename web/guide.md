@@ -48,7 +48,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - Press the Cato's white button once, to wake it.
 - If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (Upgrade tab).
 - Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (Upgrade tab).
-- The Cato keeps keys for up to eight browsers. If all are used, remove one on the Connections tab.
+- The Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. You can also remove one yourself on the Connections tab.
 - After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery, orientation and sleep
@@ -112,7 +112,7 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 
 **Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
 
-**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by entering the Cato's colours or shaking it, the next time it connects. If no browser is left, the next one to connect is let in straight away. The Cato keeps up to eight.
+**MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by entering the Cato's colours or shaking it, the next time it connects. If no browser is left, the next one to connect is let in straight away. The Cato keeps up to eight: with all eight used, the one used least recently is marked, and it is the one replaced when another browser is set up.
 
 ## HID tab
 

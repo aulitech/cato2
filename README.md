@@ -620,7 +620,15 @@ microphone, and (firmware 0.9.4) a note of what changed on the Cato (paired
 devices, devices connecting, broken links, MyCato keys, the name, a tab's
 settings), on which MyCato reads again what it shows: at most one small
 frame a second, none during a transfer, and no polling. `control` shows the identity and what it is doing; `control keys`
-lists the MyCato keys and `control keys remove <n|all>` forgets them. The
+lists the MyCato keys, and which was used least recently, and
+`control keys remove <n|all>` forgets them. The Cato keeps up to 8. With all
+8 places taken, a browser setting up is no longer refused (firmware 0.16.6):
+once its colours are entered or the Cato is shaken, its key takes the place
+of the one used least recently, the one whose last session began longest
+ago (`app/ccu` keeps the order). MyCato says so before the setup, and the
+Connections tab marks the key that would go. A key is only ever replaced
+by one confirmed like this, so a stranger in range cannot push browsers
+out. The
 design, and why, is in `docs/control-channel.md`; the firmware in
 `src/control.c`. Computers and phones try to pair with the identity anyway
 (it shows the mouse service too, the GATT database being one for both
