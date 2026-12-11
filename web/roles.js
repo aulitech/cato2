@@ -39,10 +39,10 @@ const BUILT_IN = [
 	{
 		id: "standard",
 		name: "Standard",
-		// Everything but the technical tabs, all read and write; Help and
+		// Start and everything but the technical tabs, all read and write; Help and
 		// Upgrade also with no board, as in Full access; no console.
 		tabs: {
-			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
+			start: "write", device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", firmware: "write",
 			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
@@ -52,8 +52,8 @@ const BUILT_IN = [
 	{
 		id: "limited",
 		name: "Limited",
-		// General, Pointer, TV and Help, all read and write; Help also with no Cato.
-		tabs: { device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
+		// Start, General, Pointer, TV and Help, all read and write; Help also with no Cato.
+		tabs: { start: "write", device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
 		connectedOnly: { help: false },
 		console: false,
 	},

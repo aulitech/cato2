@@ -27,6 +27,7 @@ target_sources(app PRIVATE
   src/sleep.c
   src/stale.c
   src/standby.c
+  src/start.c
   src/storage_layout.c
   src/tap.c
 )

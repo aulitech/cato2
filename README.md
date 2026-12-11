@@ -786,6 +786,31 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
   going once round within 3 s.
   Anything else in a burst is `other`, with its swings.
 
+### Start
+
+`start.c` keeps what MyCato's Start tab sets up, under `start/` in the
+settings: the name of the person who wears the Cato, the name of whoever
+helped, and which of the tab's steps are done. The Cato does nothing with them
+itself. `start` shows them (`user "<name>"`, `helper "<name>"`, `done: <steps>`
+or `done: none`); `start user [name]` and `start helper [name]` set a name, or
+clear it given none (at most 63 bytes of UTF-8, no quotes or backslashes;
+the shell takes printable ASCII only, so other bytes, and `%`, come as `%XX`,
+which MyCato does); `start done
+<names|quiet|fit|screen|pointer> [off]` marks a step; `start reset` forgets it all.
+Each change tells MyCato (changed topic bit 12). A factory reset forgets them
+with the other settings.
+
+The tab's other steps use commands that were there already: for every paired
+device, `hid air off` and `hid disable` for every report but `orientation`
+(quiet), `hid air forward <axis>` (the screen), and `hid air speed <x> <y>`
+and `hid air accel <deg/s>` (the pointer). The checks themselves use only the
+orientation stream, not the pointer. Speed is the pixels between two circles
+on the page (points on a Mac, device pixels elsewhere) over the degrees the
+head turned looking from one to the other, about the vertical across and
+about a level axis up and down; acceleration is Σ rate² dt / Σ rate dt over those turns, the rate at
+which the firmware's gain (speed × rate / accel) lands them on the circles. The fit and the screen are
+worked out in MyCato from the orientation stream (`web/start.js`).
+
 ### Files
 
 The Cato's QSPI flash holds a LittleFS file system, mounted at `/lfs`: the
