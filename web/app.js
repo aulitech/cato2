@@ -638,6 +638,28 @@ var helper = initHelper({
 	consoleWrite: (text) => consoleWrite(text),
 	note: (text) => termNote(text),
 	updated: () => updateControls(),
+	busy: () => state.busy,
+	// Start steps a helper begins run on the Start tab, shown: it is always the first.
+	showStart: () => layout.home(),
+	afterFactoryReset: () => forgetDevice(),
+	/** A helper asked for firmware version: "" once its upgrade has begun here, or why not. */
+	installFirmware: (version) => {
+		if (state.busy) {
+			return "Something else is using the connection.";
+		}
+		if (!state.latest || state.latest.chosen || state.latest.info.version !== version) {
+			return `This MyCato would install ${state.latest ? `firmware ${state.latest.info.version}` : "nothing"}, ` +
+				`not ${version}.`;
+		}
+		const blocker = bleUpgradeBlocker();
+
+		if (blocker) {
+			return blocker;
+		}
+		ui.usbPanel.hidden = true;
+		upgrade(state.latest.firmware);
+		return "";
+	},
 });
 
 const historyTab = initHistory({
@@ -1267,6 +1289,10 @@ function stopReconnecting() {
  * and the page connects again only when Connect is pressed.
  */
 async function forgetDevice() {
+	// A helper's page: the user's page does this for its own Cato.
+	if (state.cc?.remote) {
+		return;
+	}
 	const id = state.cc?.device.id ?? rememberedControl();
 
 	unlink();
@@ -2068,7 +2094,11 @@ function updateControls() {
 	// anything is under way.
 	const bleBlocker = bleUpgradeBlocker();
 	ui.upgradeBle.hidden = Boolean(bleBlocker);
-	ui.upgradeUsb.hidden = !usbOffered();
+	// In a helper's page the Cato is elsewhere: no USB, and Bluetooth upgrades are asked for.
+	const remote = Boolean(state.cc?.remote);
+
+	ui.upgradeUsb.hidden = !usbOffered() || remote;
+	ui.upgradeBle.textContent = remote ? `Ask ${helper.peer} to install it` : "Upgrade over Bluetooth";
 	// Beside it, with Developer mode on (index.html): the way back.
 	ui.revertUsb.hidden = ui.upgradeUsb.hidden;
 	ui.revertUsb.disabled = state.busy;
@@ -2134,9 +2164,25 @@ ui.connect.addEventListener("click", async () => {
 	}
 });
 
-ui.upgradeBle.addEventListener("click", () => {
+ui.upgradeBle.addEventListener("click", async () => {
 	// Things may have changed since the button was last brought up to date.
 	if (state.busy || bleUpgradeBlocker()) {
+		updateControls();
+		return;
+	}
+	// In a helper's page the user's page installs it, once the user allows it.
+	if (state.cc?.remote) {
+		if (state.latest.chosen) {
+			log("Only the latest firmware can be installed from a helper session.", "warn");
+			return;
+		}
+		const version = state.latest.info.version;
+
+		log(`Asked ${helper.peer} to install firmware ${version}…`);
+		ui.upgradeBle.disabled = true;
+		const why = await helper.askFirmware(version);
+
+		log(why ? `Not installed: ${why}` : `${helper.peer}'s MyCato is installing firmware ${version}.`, why ? "warn" : "");
 		updateControls();
 		return;
 	}

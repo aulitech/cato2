@@ -23,16 +23,28 @@
 //   - each command carries the number of the turn of control it was sent in,
 //     and one from an earlier turn is refused, so nothing sent just before
 //     control moved is run after;
-//   - some commands only the user may run (USER_ONLY), from their own page;
+//   - the user gives the helper a role (roles.js), and a command the helper's
+//     role does not let them change on any tab is refused (COMMAND_TABS);
+//   - some commands run only once the user allows each, there and then
+//     (ASK_USER); a few never go over a session (USER_ONLY);
 //   - the side without control has its tabs read-only (roles.js).
+//
+// The user's page lists what the helper did (the Helper page's Activity).
+// Either side may turn on its microphone and camera, and the user may share
+// their screen: media tracks on the same connection, renegotiated over the
+// data channel ("perfect negotiation", the helper's page the polite one).
+// Start steps 3 to 5 run on the user's page, on the helper's say-so while
+// they have control, and the user's page shows the helper their progress;
+// so does a firmware upgrade, which the helper may ask for and the user's
+// page runs, once the user allows it.
 //
 // "hid peer" chooses, for everyone, the device the hid commands are about. A
 // helper's page holds the user's page's turn at it for each of its own
 // (controls.js peerGuard), at most HOLD_MS, and both follow the device the
 // Cato has chosen. Taking control back waits for a held turn to end.
 //
-// Not carried: MCUmgr (upgrades, files) and the microphone, whose tabs a
-// helper's page leaves out, and typing in the console.
+// Not carried: MCUmgr (files; upgrades run on the user's page) and the Cato's
+// microphone, whose tabs a helper's page leaves out, and typing in the console.
 
 import { ShellError } from "./shell.js";
 import { StandIn, batteryBytes, standInServer, view } from "./links.js";
@@ -63,14 +75,38 @@ const READS = [
 	/^gesture$/, /^gesture watch \d+$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
 	/^link (stats|info|buffers)$/,
 ];
-// Commands only the user may run, from their own page, whoever has control.
-const USER_ONLY = [
-	/^factory_reset\b/, /^bootloader\b/, /^reboot\b/, /^bonds remove\b/, /^control keys remove\b/,
-	/^files\b/, /^imu reg write\b/, /^crash clear\b/, /^sleep (off|nap)\b/, /^mic\s/,
+// Commands that never go over a session: the user runs them on their own page.
+const USER_ONLY = [/^bootloader\b/, /^files\b/, /^mic\s/];
+// Commands a helper's run only once the user allows each: what each does, for the asking.
+const ASK_USER = [
+	[/^factory_reset\b/, () => "reset your Cato to its factory settings. It forgets every paired device, " +
+		"and this computer's key, so you then connect it again yourself"],
+	[/^bonds remove all\b/, () => "forget every paired device"],
+	[/^bonds remove (\d+)/, (m) => `forget paired device ${m[1]}`],
+	[/^control keys remove (\d+)/, (m) => `remove MyCato key ${m[1]}`],
+	[/^reboot\b/, () => "restart your Cato"],
+	[/^sleep off\b/, () => "switch your Cato off (the reset button wakes it)"],
+	[/^sleep nap\b/, () => "put your Cato to nap (carrying it a few steps wakes it)"],
+	[/^imu reg write\b/, () => "write to one of the motion sensor's registers"],
+	[/^crash clear\b/, () => "clear the crash log"],
 ];
-// Tabs a helper's page leaves out: what goes over MCUmgr or the microphone,
-// which a session does not carry, and roles, which are the user's.
-const HELPER_HIDES = ["files", "mic", "firmware", "roles"];
+// The tabs whose controls send a command: the helper's role must let them
+// change one of them. A command not here needs a role with the console.
+const COMMAND_TABS = [
+	[/^name\b/, ["device"]], [/^blink\b/, ["blink"]], [/^imu\b/, ["imu"]],
+	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid air\b/, ["pointer", "start"]],
+	[/^hid peer\b/, ["hid", "pointer", "start"]], [/^hid (enable|disable)\b/, ["hid", "start"]],
+	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures"]], [/^tv\b/, ["tv"]],
+	[/^start\b/, ["start"]], [/^(sleep|reboot|factory_reset|crash)\b/, ["device"]],
+];
+const APPROVE_MS = 60000; // the user's say on one of those, at most
+// Tabs a helper's page leaves out: what goes over MCUmgr or the Cato's
+// microphone, which a session does not carry, and roles, which are the user's.
+const HELPER_HIDES = ["files", "mic", "roles"];
+const HELPER_ROLE = "standard"; // the role a helper is offered first
+const START_STEPS = ["fit", "screen", "pointer"];
+const START_PARTS = ["step", "count", "message", "done"];
+const ACTIVITY_MAX = 200;
 
 const $ = (id) => document.getElementById(id);
 
@@ -96,12 +132,26 @@ async function post(body) {
 	return data;
 }
 
+/** What a command asks of the user, or "" if it needs no asking. */
+export function askingFor(command) {
+	const clean = String(command).trim().replace(/\s+/g, " ");
+
+	for (const [pattern, describe] of ASK_USER) {
+		const match = pattern.exec(clean);
+
+		if (match) {
+			return describe(match);
+		}
+	}
+	return "";
+}
+
 /**
  * Why a helper's command may not run, or "": command as sent, in the turn of
  * control term; control is the user's page's { holder, term }; user, the
- * Cato's user's name.
+ * Cato's user's name; grant, the helper's role ({ name, levels, console }).
  */
-export function refusal(command, term, control, user = "") {
+export function refusal(command, term, control, user = "", grant = null) {
 	if (typeof command !== "string" || !command.trim() || command.length > COMMAND_MAX ||
 	    /[\u0000-\u001f\u007f]/.test(command)) {
 		return "That is not a command.";
@@ -116,6 +166,13 @@ export function refusal(command, term, control, user = "") {
 	}
 	if (control.holder !== "helper" || term !== control.term) {
 		return `${user || "The Cato's user"} has control: ask for it first.`;
+	}
+	if (grant) {
+		const tabs = COMMAND_TABS.find(([pattern]) => pattern.test(clean))?.[1];
+
+		if (tabs ? !tabs.some((tab) => grant.levels[tab] === "write") : !grant.console) {
+			return `Your role (${grant.name}) does not let you change that.`;
+		}
 	}
 	return "";
 }
@@ -413,6 +470,24 @@ export function initHelper(deps) {
 		barAsk: $("helper-bar-ask"),
 		barKeep: $("helper-bar-keep"),
 		barEnd: $("helper-bar-end"),
+		barAllow: $("helper-bar-allow"),
+		barRefuse: $("helper-bar-refuse"),
+		barMic: $("helper-bar-mic"),
+		barCamera: $("helper-bar-camera"),
+		barScreen: $("helper-bar-screen"),
+		barActivity: $("helper-bar-activity"),
+		role: $("helper-role"),
+		sessionBox: $("helper-session"),
+		sessionText: $("helper-session-text"),
+		roleNow: $("helper-role-now"),
+		activity: $("helper-activity"),
+		media: $("helper-media"),
+		videoMain: $("helper-video-main"),
+		videoSmall: $("helper-video-small"),
+		videoSelf: $("helper-video-self"),
+		mediaLabel: $("helper-media-label"),
+		mediaSize: $("helper-media-size"),
+		audio: $("helper-audio"),
 	};
 
 	// The user's page: an invitation out ({ pc, dc, code, secret, expires,
@@ -474,20 +549,38 @@ export function initHelper(deps) {
 			readOnly: !controlFor(mine),
 			hide: session.role === "guest" ? HELPER_HIDES : [],
 			console: session.role === "host",
+			// In the helper's page, the role the user gave them.
+			levels: session.role === "guest" ? session.grant?.levels ?? null : null,
 		});
+		if (session.role === "guest") {
+			start.setRemote?.(session.peer, controlFor("helper") ? (step) => guestStart(session, step) : null);
+		}
 	}
 
 	function showBar() {
 		const s = session;
 
 		ui.bar.hidden = !s;
-		for (const button of [ui.barGive, ui.barTake, ui.barAsk, ui.barKeep]) {
+		for (const button of [ui.barGive, ui.barTake, ui.barAsk, ui.barKeep, ui.barAllow, ui.barRefuse]) {
 			button.hidden = true;
 		}
+		ui.barScreen.hidden = s?.role !== "host";
+		ui.barActivity.hidden = s?.role !== "host";
 		if (!s) {
 			return;
 		}
+		showMediaButtons(s);
 		const { holder, asking, taking } = s.control;
+
+		// The user's say on something the helper asked for comes before anything else.
+		if (s.role === "host" && s.approval) {
+			ui.barText.textContent = s.approval.text;
+			ui.barAllow.textContent = s.approval.yes;
+			ui.barRefuse.textContent = s.approval.no;
+			ui.barAllow.hidden = false;
+			ui.barRefuse.hidden = false;
+			return;
+		}
 
 		if (s.role === "host") {
 			ui.barEnd.textContent = "End session";
@@ -526,6 +619,9 @@ export function initHelper(deps) {
 			}
 			if (!s.linked) {
 				ui.barText.textContent += ` The Cato is not connected to ${s.peer}'s MyCato right now.`;
+			}
+			if (s.progress) {
+				ui.barText.textContent += ` ${s.progress}`;
 			}
 		}
 	}
@@ -620,6 +716,7 @@ export function initHelper(deps) {
 
 			ui.askText.textContent = `Let ${who} in? They will see your Cato's settings and can change ` +
 				"them when you give them control. You can take control back, or end the session, at any time.";
+			fillRoles(ui.role, HELPER_ROLE);
 			ui.askBox.hidden = false;
 			ui.inviteBox.hidden = true;
 			hostNote("");
@@ -720,10 +817,19 @@ export function initHelper(deps) {
 		startHost(mine);
 	}
 
+	/** A select of the roles there are, with chosen selected (or the first). */
+	function fillRoles(select, chosen) {
+		const choices = roles.choices();
+
+		select.replaceChildren(...choices.map(({ id, name }) => new Option(name, id)));
+		select.value = choices.some(({ id }) => id === chosen) ? chosen : choices[0].id;
+	}
+
 	function startHost(mine) {
 		const channel = new Channel(mine.pc, mine.dc);
+		const roleId = ui.role.value || HELPER_ROLE;
 
-		session = {
+		session = lastHosted = {
 			role: "host",
 			pc: mine.pc,
 			channel,
@@ -737,6 +843,12 @@ export function initHelper(deps) {
 			linked: Boolean(deps.cato()),
 			sentLink: deps.cato(), // the Cato the helper was last told of
 			decoder: new TextDecoder(),
+			roleId,
+			grant: roles.grant(roleId),
+			approval: null, // the user's say being asked: { text, yes, no, resolve, timer }
+			approvals: [], // and those waiting their turn
+			activity: [],
+			observers: [],
 		};
 		channel.onmessage = onHostMessage;
 		channel.onclose = (reason) => endSession(reason);
@@ -745,9 +857,140 @@ export function initHelper(deps) {
 		hostNote("");
 		showHostButtons();
 		deps.note(`${session.peer} joined: a helper session`);
+		did(session, `${session.peer} joined, with the role ${session.grant.name}.`);
+		startMedia(session);
 		watchCato();
+		watchStart(session);
+		watchProgress(session);
 		sendHello();
 		changedHands();
+		showSession();
+	}
+
+	// ------------------------------------------------- activity, approvals ---
+
+	/** One line of what went on, for the user's Activity list. */
+	function did(s, text, outcome = "") {
+		s.activity.unshift({ at: new Date(), text, outcome });
+		s.activity.length = Math.min(s.activity.length, ACTIVITY_MAX);
+		showActivity(s);
+	}
+
+	function showActivity(s) {
+		ui.activity.replaceChildren(...s.activity.map(({ at, text, outcome }) => {
+			const item = document.createElement("li");
+			const time = document.createElement("span");
+
+			time.className = "note";
+			time.textContent = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+			item.append(time, ` ${text}`, outcome ? ` – ${outcome}` : "");
+			return item;
+		}));
+	}
+
+	// The user's last session, its activity kept to read once it has ended.
+	let lastHosted = null;
+
+	/** The Helper page, for the user: the helper in now, or the last one, and what they did. */
+	function showSession() {
+		const s = session?.role === "host" ? session : session ? null : lastHosted;
+
+		ui.sessionBox.hidden = !s;
+		if (s) {
+			const who = `${s.peer}${s.helper.email && s.helper.email !== s.peer ? ` (${s.helper.email})` : ""}`;
+
+			ui.sessionText.textContent = s === session ? `${who} is in this session.` : `Your last session was with ${who}.`;
+			ui.roleNow.parentElement.hidden = s !== session;
+			fillRoles(ui.roleNow, s.roleId);
+			showActivity(s);
+		}
+	}
+
+	/** Asks the user, in the bar, whether to let something happen: resolves true or false. */
+	function askUser(s, text, yes = "Allow", no = "Refuse") {
+		return new Promise((resolve) => {
+			s.approvals.push({ text, yes, no, resolve, timer: null });
+			nextApproval(s);
+		});
+	}
+
+	function nextApproval(s) {
+		if (s.approval || !s.approvals.length || session !== s) {
+			return;
+		}
+		s.approval = s.approvals.shift();
+		s.approval.timer = setTimeout(() => answerApproval(s, false), APPROVE_MS);
+		alertTitle(`${s.peer} is asking`);
+		showBar();
+	}
+
+	function answerApproval(s, yes) {
+		const approval = s.approval;
+
+		if (!approval) {
+			return;
+		}
+		clearTimeout(approval.timer);
+		s.approval = null;
+		alertTitle("");
+		approval.resolve(yes);
+		showBar();
+		nextApproval(s);
+	}
+
+	function setRole(s, roleId) {
+		s.roleId = roleId;
+		s.grant = roles.grant(roleId);
+		s.channel.send({ t: "grant", grant: s.grant });
+		did(s, `Role changed to ${s.grant.name}.`);
+	}
+
+	// ----------------------------------- Start steps and upgrades, shown ---
+
+	/** The Start tab's steps 3 to 5 as they show here, for the helper's page. */
+	function watchStart(s) {
+		const card = document.querySelector('.card[data-card="start"]');
+		let timer = null;
+		const send = () => {
+			timer = null;
+			const parts = {};
+
+			for (const step of START_STEPS) {
+				for (const part of START_PARTS) {
+					const element = $(`start-${step}-${part}`);
+
+					if (element) {
+						parts[element.id] = [element.textContent, element.className, element.hidden];
+					}
+				}
+			}
+			s.channel.send({ t: "startView", parts, running: start.running ?? null });
+		};
+		const observer = new MutationObserver(() => {
+			timer ??= setTimeout(send, 150);
+		});
+
+		if (card) {
+			observer.observe(card, { subtree: true, childList: true, characterData: true, attributes: true,
+				attributeFilter: ["class", "hidden"] });
+			s.observers.push(observer);
+		}
+		s.sendStart = send;
+	}
+
+	/** A firmware upgrade's progress here, for the helper's page. */
+	function watchProgress(s) {
+		const box = $("upgrade-progress");
+		const text = $("progress-text");
+		const observer = new MutationObserver(() => {
+			s.channel.send({ t: "progress", active: Boolean(box && !box.hidden), text: text?.textContent ?? "" });
+		});
+
+		if (box && text) {
+			observer.observe(box, { attributes: true, attributeFilter: ["hidden"] });
+			observer.observe(text, { subtree: true, childList: true, characterData: true });
+			s.observers.push(observer);
+		}
 	}
 
 	async function sendHello() {
@@ -766,6 +1009,7 @@ export function initHelper(deps) {
 			linked: Boolean(cc),
 			status: cc?.status ?? null,
 			control: s.control,
+			grant: s.grant,
 			version: self.MYCATO_VERSION,
 		});
 	}
@@ -842,22 +1086,47 @@ export function initHelper(deps) {
 		case "control":
 			if (message.op === "ask" && s.control.holder === "user" && !s.control.asking) {
 				s.control.asking = true;
+				did(s, `${s.peer} asked for control.`);
 				sendControl();
 				changedHands();
 			} else if (message.op === "give" && s.control.holder === "helper") {
+				did(s, `${s.peer} gave control back.`);
 				handBack(s);
 			}
 			break;
+		case "start":
+			hostStart(s, message);
+			break;
+		case "firmware":
+			hostFirmware(s, message);
+			break;
 		default:
+			onMediaMessage(s, message);
 			break;
 		}
 	}
 
+	/** Whether the helper may change what a tab does: control, in this turn, and their role. */
+	function helperMay(s, tab, term) {
+		if (s.control.holder !== "helper" || term !== s.control.term) {
+			return `${s.user || "The Cato's user"} has control: ask for it first.`;
+		}
+		if (s.grant.levels[tab] !== "write") {
+			return `Your role (${s.grant.name}) does not let you do that.`;
+		}
+		return "";
+	}
+
 	async function hostRun(s, { id, command, quiet, timeout, term, fire }) {
-		const why = refusal(command, term, s.control, s.user);
+		const why = refusal(command, term, s.control, s.user, s.grant);
 		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
+		const clean = typeof command === "string" ? command.trim().replace(/\s+/g, " ") : "";
+		const reads = READS.some((pattern) => pattern.test(clean));
 
 		if (why) {
+			if (!reads) {
+				did(s, clean || "(not a command)", "refused");
+			}
 			reply({ error: why, refused: true });
 			return;
 		}
@@ -865,18 +1134,95 @@ export function initHelper(deps) {
 			reply({ error: "The Cato is not connected." });
 			return;
 		}
+		if (deps.busy()) {
+			reply({ error: "The Cato is busy installing firmware: try again once it is done." });
+			return;
+		}
+		const asking = askingFor(clean);
+
+		if (asking) {
+			if (!await askUser(s, `${s.peer} wants to ${asking}.`)) {
+				did(s, clean, "you refused");
+				reply({ error: `${s.user || "The Cato's user"} did not allow it.`, refused: true });
+				return;
+			}
+			// Control may have moved while the user was deciding.
+			const now = refusal(command, term, s.control, s.user, s.grant);
+
+			if (now || session !== s) {
+				reply({ error: now || "The helper session has ended.", refused: true });
+				return;
+			}
+		}
 		try {
+			let lines = [];
+
 			if (fire) {
 				await shell.fire(command);
-				reply({ lines: [] });
 			} else {
 				const ms = Math.min(Math.max(Number(timeout) || 4000, 1000), RUN_TIMEOUT_MAX_MS);
 
-				reply({ lines: await shell.run(command, { quiet: Boolean(quiet), timeout: ms }) });
+				lines = await shell.run(command, { quiet: Boolean(quiet), timeout: ms });
+			}
+			if (!reads) {
+				did(s, clean, asking ? "you allowed it" : "");
+			}
+			reply({ lines });
+			if (/^factory_reset\b/.test(clean)) {
+				// The Cato no longer knows this browser: as when the user resets it.
+				deps.afterFactoryReset?.();
 			}
 		} catch (err) {
+			if (!reads) {
+				did(s, clean, `failed: ${err.message}`);
+			}
 			reply({ error: err.message, shell: err instanceof ShellError });
 		}
+	}
+
+	/** The helper starts or stops Start step 3, 4 or 5 here, on the user's screen. */
+	function hostStart(s, { id, step, term }) {
+		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
+
+		if (!step) {
+			start.stop();
+			reply({ ok: true });
+			return;
+		}
+		const why = !START_STEPS.includes(step) ? "There is no such step." : helperMay(s, "start", term);
+
+		if (why) {
+			reply({ error: why });
+			return;
+		}
+		deps.showStart();
+		if (!start.begin(step)) {
+			reply({ error: "The Start tab cannot start it now: another step may be under way." });
+			return;
+		}
+		did(s, `Started Start step ${START_STEPS.indexOf(step) + 3}.`);
+		reply({ ok: true });
+	}
+
+	/** The helper asks for the latest firmware: installed here, once the user allows it. */
+	async function hostFirmware(s, { id, version, term }) {
+		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
+		const why = helperMay(s, "firmware", term);
+
+		if (why) {
+			reply({ error: why });
+			return;
+		}
+		if (!await askUser(s, `${s.peer} asks you to install firmware ${version} on your Cato. It takes a few ` +
+			"minutes, and your Cato restarts at the end.", "Install", "Not now")) {
+			did(s, `Asked to install firmware ${version}.`, "you said not now");
+			reply({ error: `${s.user || "The Cato's user"} said not now.` });
+			return;
+		}
+		const cannot = deps.installFirmware(version);
+
+		did(s, `Asked to install firmware ${version}.`, cannot ? `could not: ${cannot}` : "installing");
+		reply(cannot ? { error: cannot } : { ok: true });
 	}
 
 	/** The helper's turn at "hid peer": this page's own wait until it is over. */
@@ -922,6 +1268,7 @@ export function initHelper(deps) {
 		const s = session;
 
 		if (s?.role === "host" && s.control.holder === "user") {
+			did(s, `You gave ${s.peer} control.`);
 			Object.assign(s.control, { holder: "helper", term: s.control.term + 1, asking: false });
 			sendControl();
 			changedHands();
@@ -947,6 +1294,7 @@ export function initHelper(deps) {
 		if (s?.role !== "host" || s.control.holder !== "helper" || s.control.taking) {
 			return;
 		}
+		did(s, "You took control back.");
 		if (s.holds.size) {
 			s.control.taking = true;
 			sendControl();
@@ -1114,6 +1462,8 @@ export function initHelper(deps) {
 			linked: false,
 			kept: false,
 			hello: false,
+			grant: null, // the role the user gave this helper
+			progress: "", // a firmware upgrade's, on the user's page
 		};
 
 		s.send = (message) => channel.send(message);
@@ -1144,12 +1494,15 @@ export function initHelper(deps) {
 		start.setRemote?.(s.peer);
 		ui.page.close();
 		guestNote("");
+		startMedia(s);
 		changedHands();
 	}
 
 	async function guestRun(s, command, { quiet = false, timeout = 4000, fire = false }) {
+		// The user may be asked first, and has a minute to answer.
+		const asking = askingFor(command) ? APPROVE_MS : 0;
 		const answer = await s.request({ t: "run", command, quiet, timeout, fire, term: s.control.term },
-			(fire ? 4000 : timeout) + RUN_SLACK_MS);
+			(fire ? 4000 : timeout) + asking + RUN_SLACK_MS);
 
 		if (answer.error) {
 			throw answer.shell ? new ShellError(answer.error) : new Error(answer.error);
@@ -1168,6 +1521,34 @@ export function initHelper(deps) {
 			return await task();
 		} finally {
 			s.send({ t: "release", id });
+		}
+	}
+
+	/** Asks the user's page to start Start step 3, 4 or 5 (or, null, to stop it). */
+	async function guestStart(s, step) {
+		try {
+			const answer = await s.request({ t: "start", step, term: s.control.term });
+
+			if (answer.error && step) {
+				const message = $(`start-${step}-message`);
+
+				if (message) {
+					message.textContent = answer.error;
+				}
+			}
+		} catch (err) {
+			deps.note(err.message);
+		}
+	}
+
+	/** Asks the user's page to install the latest firmware: "" once it has begun, or why not. */
+	async function askFirmware(s, version) {
+		try {
+			const answer = await s.request({ t: "firmware", version, term: s.control.term }, APPROVE_MS + RUN_SLACK_MS);
+
+			return answer.error || "";
+		} catch (err) {
+			return err.message;
 		}
 	}
 
@@ -1203,6 +1584,7 @@ export function initHelper(deps) {
 			s.peer = message.user || s.peer;
 			s.cato = message.cato || s.cato;
 			Object.assign(s.control, message.control || {});
+			s.grant = message.grant || null;
 			start.setRemote?.(s.peer);
 			if (message.linked) {
 				attach(s, message.cato, message.status);
@@ -1248,9 +1630,246 @@ export function initHelper(deps) {
 				deps.consoleWrite(message.text);
 			}
 			break;
+		case "grant":
+			s.grant = message.grant || null;
+			changedHands();
+			break;
+		case "startView":
+			for (const [id, [text, className, hidden]] of Object.entries(message.parts || {})) {
+				const element = /^start-(fit|screen|pointer)-(step|count|message|done)$/.test(id) ? $(id) : null;
+
+				if (element) {
+					element.textContent = text;
+					element.className = className;
+					element.hidden = Boolean(hidden);
+				}
+			}
+			start.setRemoteRunning?.(message.running);
+			break;
+		case "progress":
+			s.progress = message.active ? `Installing firmware on ${s.peer}'s Cato: ${message.text}` : "";
+			showBar();
+			break;
 		default:
+			onMediaMessage(s, message);
 			break;
 		}
+	}
+
+	// ------------------------------------------- microphone, camera, screen ---
+
+	const MEDIA_KINDS = ["mic", "camera", "screen"];
+	let mediaBig = false;
+
+	/** Media on the session's connection: negotiated again over the data channel when tracks come. */
+	function startMedia(s) {
+		const m = {
+			local: { mic: null, camera: null, screen: null }, // this side's tracks on
+			senders: {},
+			streams: { mic: new MediaStream(), camera: new MediaStream(), screen: new MediaStream() },
+			remote: { on: {}, ids: {} }, // what the other side says it has on, and its streams' ids
+			remoteStreams: new Map(), // id -> MediaStream
+			self: null, // this side's camera, for its own view
+			makingOffer: false,
+			ignoreOffer: false,
+			polite: s.role === "guest",
+		};
+
+		s.media = m;
+		s.pc.addEventListener("negotiationneeded", async () => {
+			try {
+				m.makingOffer = true;
+				await s.pc.setLocalDescription();
+				s.channel.send({ t: "sdp", description: s.pc.localDescription.toJSON() });
+			} catch (err) {
+				console.warn("helper: offering media", err);
+			} finally {
+				m.makingOffer = false;
+			}
+		});
+		s.pc.addEventListener("icecandidate", (event) => {
+			if (event.candidate && session === s) {
+				s.channel.send({ t: "candidate", candidate: event.candidate.toJSON() });
+			}
+		});
+		s.pc.addEventListener("track", (event) => {
+			const [stream] = event.streams;
+
+			if (stream) {
+				m.remoteStreams.set(stream.id, stream);
+				event.track.addEventListener("unmute", () => renderMedia(s));
+				event.track.addEventListener("mute", () => renderMedia(s));
+				renderMedia(s);
+			}
+		});
+	}
+
+	async function onMediaMessage(s, message) {
+		const m = s.media;
+
+		if (!m || session !== s) {
+			return;
+		}
+		try {
+			if (message.t === "sdp" && message.description) {
+				const description = message.description;
+				const collision = description.type === "offer" &&
+					(m.makingOffer || s.pc.signalingState !== "stable");
+
+				m.ignoreOffer = !m.polite && collision;
+				if (m.ignoreOffer) {
+					return;
+				}
+				await s.pc.setRemoteDescription(description);
+				if (description.type === "offer") {
+					await s.pc.setLocalDescription();
+					s.channel.send({ t: "sdp", description: s.pc.localDescription.toJSON() });
+				}
+			} else if (message.t === "candidate" && message.candidate) {
+				try {
+					await s.pc.addIceCandidate(message.candidate);
+				} catch (err) {
+					if (!m.ignoreOffer) {
+						throw err;
+					}
+				}
+			} else if (message.t === "media") {
+				m.remote = { on: message.on || {}, ids: message.ids || {} };
+				renderMedia(s);
+			}
+		} catch (err) {
+			console.warn("helper: media", err);
+		}
+	}
+
+	/** Turns this side's microphone, camera or (the user's) screen on or off. */
+	async function toggleMedia(kind) {
+		const s = session;
+		const m = s?.media;
+
+		if (!m) {
+			return;
+		}
+		const on = m.local[kind];
+
+		if (on) {
+			m.local[kind] = null;
+			on.stop();
+			await m.senders[kind]?.replaceTrack(null).catch(() => {});
+		} else {
+			let stream;
+
+			try {
+				stream = kind === "screen"
+					? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 10 } }, audio: false })
+					: await navigator.mediaDevices.getUserMedia(kind === "mic"
+						? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
+						: { video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } } });
+			} catch (err) {
+				const what = { mic: "the microphone", camera: "the camera", screen: "the screen" }[kind];
+
+				deps.note(err.name === "NotAllowedError" ? `${what} was not allowed`
+					: err.name === "NotReadableError" ? `${what} is in use by something else`
+					: `could not use ${what}: ${err.message}`);
+				return;
+			}
+			const [track] = stream.getTracks();
+
+			if (session !== s || !track) {
+				stream.getTracks().forEach((t) => t.stop());
+				return;
+			}
+			m.local[kind] = track;
+			// The browser's own "Stop sharing", or the camera unplugged.
+			track.addEventListener("ended", () => {
+				if (m.local[kind] === track) {
+					toggleMedia(kind);
+				}
+			});
+			if (m.senders[kind]) {
+				await m.senders[kind].replaceTrack(track);
+			} else {
+				m.senders[kind] = s.pc.addTrack(track, m.streams[kind]);
+			}
+		}
+		m.self = m.local.camera ? new MediaStream([m.local.camera]) : null;
+		s.channel.send({
+			t: "media",
+			on: Object.fromEntries(MEDIA_KINDS.map((k) => [k, Boolean(m.local[k])])),
+			ids: Object.fromEntries(MEDIA_KINDS.map((k) => [k, m.streams[k].id])),
+		});
+		renderMedia(s);
+	}
+
+	function showVideo(element, stream) {
+		if (element.srcObject !== stream) {
+			element.srcObject = stream;
+		}
+		element.hidden = !stream;
+		if (stream) {
+			element.play().catch(() => {});
+		}
+	}
+
+	function renderMedia(s) {
+		const m = s?.media;
+
+		if (!m || session !== s) {
+			showVideo(ui.videoMain, null);
+			showVideo(ui.videoSmall, null);
+			showVideo(ui.videoSelf, null);
+			ui.audio.srcObject = null;
+			ui.media.hidden = true;
+			return;
+		}
+		const theirs = (kind) => (m.remote.on[kind] ? m.remoteStreams.get(m.remote.ids[kind]) ?? null : null);
+		const screen = theirs("screen");
+		const camera = theirs("camera");
+		const mic = theirs("mic");
+
+		showVideo(ui.videoMain, screen || camera);
+		showVideo(ui.videoSmall, screen && camera ? camera : null);
+		showVideo(ui.videoSelf, m.self);
+		if (ui.audio.srcObject !== mic) {
+			ui.audio.srcObject = mic;
+		}
+		if (mic) {
+			ui.audio.play().catch(() => {});
+		}
+		ui.media.hidden = !screen && !camera && !m.self;
+		ui.media.classList.toggle("big", mediaBig);
+		ui.mediaLabel.textContent = screen ? `${s.peer}'s screen` : camera ? s.peer : `${s.peer}'s camera is off`;
+		showMediaButtons(s);
+	}
+
+	function showMediaButtons(s) {
+		const m = s?.media;
+		const label = { mic: ["Microphone", "Mute"], camera: ["Camera", "Camera off"], screen: ["Share screen", "Stop sharing"] };
+
+		for (const kind of MEDIA_KINDS) {
+			const button = ui[`bar${kind === "mic" ? "Mic" : kind === "camera" ? "Camera" : "Screen"}`];
+			const on = Boolean(m?.local[kind]);
+
+			button.textContent = label[kind][on ? 1 : 0];
+			button.setAttribute("aria-pressed", String(on));
+		}
+		const heard = m?.remote.on.mic;
+
+		ui.barMic.title = heard ? `${s.peer}'s microphone is on` : "";
+	}
+
+	function stopMedia(s) {
+		const m = s.media;
+
+		if (!m) {
+			return;
+		}
+		for (const kind of MEDIA_KINDS) {
+			m.local[kind]?.stop();
+			m.local[kind] = null;
+		}
+		s.media = null;
+		renderMedia(null);
 	}
 
 	function ask() {
@@ -1275,7 +1894,19 @@ export function initHelper(deps) {
 		session = null;
 		s.channel.end(reason);
 		controls.setFollowPeer(false);
+		stopMedia(s);
 		if (s.role === "host") {
+			for (const observer of s.observers) {
+				observer.disconnect();
+			}
+			for (const approval of [s.approval, ...s.approvals].filter(Boolean)) {
+				clearTimeout(approval.timer);
+				approval.resolve(false);
+			}
+			s.approval = null;
+			s.approvals = [];
+			alertTitle("");
+			did(s, reason === "left" ? `${s.peer} left.` : reason === "gone" ? "The connection was lost." : "You ended the session.");
 			for (const hold of s.holds.values()) {
 				clearTimeout(hold.timer);
 				hold.resolve();
@@ -1305,6 +1936,7 @@ export function initHelper(deps) {
 		}
 		showHostButtons();
 		changedHands();
+		showSession();
 	}
 
 	function end() {
@@ -1344,6 +1976,27 @@ export function initHelper(deps) {
 	ui.barTake.addEventListener("click", take);
 	ui.barAsk.addEventListener("click", ask);
 	ui.barEnd.addEventListener("click", end);
+	ui.barAllow.addEventListener("click", () => session?.role === "host" && answerApproval(session, true));
+	ui.barRefuse.addEventListener("click", () => session?.role === "host" && answerApproval(session, false));
+	ui.barMic.addEventListener("click", () => toggleMedia("mic"));
+	ui.barCamera.addEventListener("click", () => toggleMedia("camera"));
+	ui.barScreen.addEventListener("click", () => toggleMedia("screen"));
+	ui.barActivity.addEventListener("click", () => {
+		showGuestPart(false);
+		showHostButtons();
+		showSession();
+		showPage();
+	});
+	ui.roleNow.addEventListener("change", () => {
+		if (session?.role === "host" && ui.roleNow.value !== session.roleId) {
+			setRole(session, ui.roleNow.value);
+		}
+	});
+	ui.mediaSize.addEventListener("click", () => {
+		mediaBig = !mediaBig;
+		ui.mediaSize.textContent = mediaBig ? "Smaller" : "Bigger";
+		renderMedia(session);
+	});
 	// Closing the page leaves the invitation as it is; opening it again shows it.
 	ui.page.addEventListener("close", () => {
 		if (joining && !joining.pc) {
@@ -1356,6 +2009,7 @@ export function initHelper(deps) {
 			showGuestPart(false);
 		}
 		showHostButtons();
+		showSession();
 	});
 	setInterval(showExpiry, 1000);
 	// A page out of view has its timers slowed: on coming back, asked at once.
@@ -1421,6 +2075,14 @@ export function initHelper(deps) {
 					s.channel.send({ t: "console", text });
 				}
 			}
+		},
+		/** In a helper's page: asks the user's page to install firmware version; "" once begun, or why not. */
+		askFirmware(version) {
+			return session?.role === "guest" ? askFirmware(session, version) : Promise.resolve("Not in a helper session.");
+		},
+		/** In a helper's page: the Cato's user's name. */
+		get peer() {
+			return session?.peer ?? "";
 		},
 		/** Whether this page is a helper's, in a session. */
 		get guest() {

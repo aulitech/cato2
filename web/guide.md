@@ -322,7 +322,7 @@ A helper somewhere else, a family member, carer or therapist, can see your Cato'
 1. Connect your Cato.
 2. Open the menu (the button at the end of the top row) and choose **Helper**.
 3. Press **Invite a helper**, then **Copy link**, and send the link to your helper by message or email. It works once, for 10 minutes.
-4. Your helper opens the link and signs in with Google or GitHub. MyCato then shows you their name and email address: press **Let them in**, or **Decline**. If you are in another window, the page's title says someone is waiting.
+4. Your helper opens the link and signs in with Google or GitHub. MyCato then shows you their name and email address. Choose **Their role**, which decides what they can change (Standard to begin with), then press **Let them in**, or **Decline**. If you are in another window, the page's title says someone is waiting.
 
 **Who has control.** One of you has control at a time, and you start with it. A bar under the top row says who has it, with the buttons for changing that:
 
@@ -330,7 +330,17 @@ A helper somewhere else, a family member, carer or therapist, can see your Cato'
 - Whoever has control can press **Give control** (or **Give control back**) to hand it over.
 - You can press **Take control back** at any time. If your helper is in the middle of a change, it finishes first, which takes a few seconds at most.
 
-Whoever does not have control sees the tabs read-only. Your helper can always read your Cato's settings, its battery and orientation, and its console, but can change settings only while they have control. Some things only you can do, from your own MyCato: firmware upgrades, files, the microphone, forgetting paired devices or MyCato keys, restarting, putting the Cato to sleep, and resetting it. Start steps 3 to 5 measure how you turn your head towards your own screen, so you do those from your MyCato too.
+Whoever does not have control sees the tabs read-only. Your helper can always read your Cato's settings, its battery and orientation, and its console, but can change settings only while they have control, and only on the tabs their role lets them change. You can change their role on the Helper page (menu › **Helper**) at any time.
+
+**Asking you first.** Some things happen only once you allow each one: restarting the Cato, switching it off or putting it to nap, forgetting paired devices or MyCato keys, resetting it to its factory settings, and a few technical ones. The bar says what your helper wants to do: press **Allow** or **Refuse**. If you do neither for a minute, it is refused. Files and the Cato's microphone stay yours alone.
+
+**Firmware.** Your helper can ask you to install the latest firmware. The bar asks you, with **Install** and **Not now**. Your MyCato does the installing, and your helper sees how far it has got.
+
+**Start steps 3 to 5.** These measure how you turn your head towards your own screen, so they run on your screen even when your helper starts them. While your helper has control, they can start one, and see its countdown and instructions as you do. You follow the circles on your screen.
+
+**Talking and seeing each other.** Press **Microphone** or **Camera** in the bar to turn yours on, and again to turn it off. Your helper's camera shows in a small window in the corner of the page, with your own below it; **Bigger** makes it larger. **Share screen** lets your helper see your screen, to see the Start circles say; your browser asks which screen or window. Nothing is recorded.
+
+**What your helper did.** The Helper page's **Activity** list, also opened from the bar, shows each change your helper made, what you allowed or refused, and who had control when. It stays there after the session ends, until you invite someone else.
 
 **Ending.** You press **End session**, or your helper presses **Leave**. Closing either page ends it too. Your helper never gets your browser's key for the Cato, so once the session ends they cannot reach it.
 
