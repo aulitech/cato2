@@ -25,9 +25,11 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   Adafruit UF2 bootloader, so the first flash is drag-and-drop, or one button
   in MyCato
 - **No SoftDevice** – the 152 KB it took goes to the firmware, and MCUboot is
-  cut down to 20 KB
-- **Files** – a file system on the Cato's 2 MB QSPI flash, shared safely by
-  the firmware, the shell and MyCato over Bluetooth
+  cut down to 24 KB
+- **Room to grow** – the upgrade slot is on the QSPI flash, so the running
+  firmware has 900 KB of the chip's own flash (it uses about 423 KB)
+- **Files** – a file system on the Cato's QSPI flash (1148 KB of its 2 MB),
+  shared safely by the firmware, the shell and MyCato over Bluetooth
 - **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
   Mic tab records, plays, shows and saves as WAV files
 - **TV remote** – the Cato pairs with a TV as its Bluetooth keyboard and
@@ -319,7 +321,7 @@ made with, and where in flash the firmware runs from, which tells the
 Cato_1A2B:~$ version
 firmware 0.12.0
 build standard: mic tv
-image slot at 0x6000
+image slot at 0x7000
 ```
 
 The `build` line names the [build](#builds-variants) and its optional parts
@@ -786,7 +788,9 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
 
 ### Files
 
-The Cato's 2 MB QSPI flash holds a LittleFS file system, mounted at `/lfs`.
+The Cato's QSPI flash holds a LittleFS file system, mounted at `/lfs`: the
+last 1148 KB of its 2 MB, after the upgrade slot ([flash layout](#flash-layout),
+firmware 0.16.8; all 2 MB before).
 The firmware reads and writes it (`files_read()` and `files_write()` in
 `src/files.c`), the shell lists and removes files, and MyCato's **Files** tab
 sends, downloads and deletes them over Bluetooth. The flash chip sleeps
@@ -796,7 +800,7 @@ whenever it is idle.
 Cato_1A2B:~$ files
 1482  config.json
 60000  recording.bin
-2 files, 2019328 of 2097152 bytes free
+2 files, 1097728 of 1175552 bytes free
 Cato_1A2B:~$ files crc config.json
 1482 bytes, crc32 5d0c9a41
 Cato_1A2B:~$ files rm recording.bin
@@ -1279,7 +1283,7 @@ MyCato's **Upgrade** tab says whether the Cato already has the most
 recent build of `main` (see [Published builds](#published-builds-the-catalog)), or
 the build chosen with **Select different version** on the same tab, and installs it with one button: **Upgrade over Bluetooth**, or **Upgrade over
 USB** for a new Cato or one that does not accept the Bluetooth upgrade. A
-Cato with the [earlier flash layout](#catos-with-the-earlier-layout) is
+Cato with an [earlier flash layout](#catos-with-earlier-layouts) is
 offered the upgrade over USB only, which it needs once. **Upgrade over
 Bluetooth** shows only while a Cato is connected, its images have been read,
 and the build to install is for its flash layout and is not what it already
@@ -1351,7 +1355,9 @@ for good once an upload has begun, until the Cato restarts. Uploads no
 longer erase as they go (`CONFIG_IMG_ERASE_PROGRESSIVELY` off): MCUmgr finds
 the slot blank and only writes, or, if it is not (an upgrade within 30 s of a
 restart), erases it all before answering the first request, for which MyCato
-waits up to 90 s.
+waits up to 90 s. Since firmware 0.16.8 the slot is on the QSPI flash, whose
+erases and writes do not hold up the processor or the radio, as the chip's
+own flash does: a page there takes about 20 ms to erase, not 85.
 
 `link info` shows each link's interval, latency, supervision timeout, radio
 mode (and `weak: +8 dBm` on a weak link), MTU and packet sizes, the Admin Link
@@ -1672,72 +1678,105 @@ to that file's path.
 
 ## Flash layout
 
+Since firmware 0.16.8 the upgrade slot is on the QSPI flash, and the running
+image has nearly all of the chip's own flash.
+
 | Address | Size | Contents |
 | --- | --- | --- |
 | `0x00000` | 4 KB | MBR (the UF2 bootloader's) |
-| `0x01000` | 20 KB | MCUboot |
-| `0x06000` | 460 KB | Slot 0 – running image |
-| `0x79000` | 460 KB | Slot 1 – OTA download |
-| `0xEC000` | 32 KB | Settings storage |
+| `0x01000` | 24 KB | MCUboot |
+| `0x07000` | 900 KB | Slot 0 – running image |
+| `0xE8000` | 48 KB | Settings storage |
 | `0xF4000` | 48 KB | Adafruit UF2 bootloader |
 
-Defined in `dts/mcuboot_partitions.dtsi`, shared by the app and MCUboot.
+| QSPI flash | Size | Contents |
+| --- | --- | --- |
+| `0x000000` | 900 KB | Slot 1 – OTA download, as large as slot 0 |
+| `0x0E1000` | 1148 KB | [Files](#files) |
 
-The separate 2 MB QSPI flash chip is all one partition, for the
-[files](#files) (`app.overlay`).
+Defined in `dts/mcuboot_partitions.dtsi`, shared by the app and MCUboot
+(the files partition is in `app.overlay`).
 
 There is no SoftDevice: Zephyr has its own Bluetooth stack, and the UF2
 bootloader starts whatever follows the MBR when it finds none. MCUboot is
-built with nothing it does not need (`sysbuild/mcuboot.conf`), which makes it
-about 16.5 KB, and has 20 KB. The build fails if it outgrows that.
+built with nothing it does not need (`sysbuild/mcuboot.conf`) but the QSPI
+driver, for slot 1, which makes it about 20.8 KB of its 24 KB. The build
+fails if it outgrows that. Both slots have 4 KB pages, as MCUboot's swap
+(swap using move) needs: `CONFIG_NORDIC_QSPI_NOR_FLASH_LAYOUT_PAGE_SIZE` is
+4096 in MCUboot and in the firmware.
 
-The firmware (the standard build) is about 422 KB of slot 0's 460 KB. Since
-firmware 0.16.7 it is built with link-time optimisation (`CONFIG_LTO`), which
+The settings have twelve pages, 16 KB more than before; the last eight are
+where layout 2 had them all. A Cato's live settings take about 1 KB, and at
+most a few (five bonds and eight MyCato keys).
+
+The firmware (the standard build) is about 423 KB of slot 0's 900 KB. It is
+built with link-time optimisation (`CONFIG_LTO`, firmware 0.16.7), which
 saved about 24 KB, and without three built-in shell commands nobody used
 (`date`, `app`, `resize`), about 3 KB more. Measured but not worth it:
 shorter assertion messages (0.5 KB, at the cost of file and line in crash
 reports), no start-up banner (0.2 KB), and no floating point in `printf`
-(nothing: the C library comes prebuilt). Most of the rest is Zephyr and its
+(nothing: the C library comes prebuilt). Most of it is Zephyr and its
 Bluetooth host (about 160 KB) and Nordic's controller library (about
 110 KB), the multirole variant that two advertising sets at once need. To
-see where it goes: `ninja -C build/cato2 rom_report`. The next step, when
-this runs out, is moving slot 1 to the QSPI flash: slot 0 could then grow to
-about 900 KB, but MCUboot, which has to read it there, can only be replaced
-over USB.
-
-### Catos with the earlier layout
-
-Firmware up to 0.4.0 kept the SoftDevice: MCUboot was at `0x27000` (48 KB) and
-the slots at `0x33000` and `0x8F000` (368 KB each). The settings had 36 KB
-from `0xEB000`, one page lower than now, of which their store used the first
-32 KB.
-
-The settings follow the layout by themselves. Seven of the store's eight pages
-are where they were; the firmware copies the eighth, the old first page, to
-the new last one the first time it starts, checks the copy, and only then
-erases the original, which is now the end of slot 1. A power cut part way
-through is picked up on the next start. A word in the UICR (`CUSTOMER[0]`)
-records that it is done.
-
-A Cato moves to the present layout by one upgrade over USB, which keeps its
-settings and paired devices. It cannot be done over Bluetooth, which replaces
-the firmware and leaves MCUboot and the slots where they are. `version` says
-where a Cato's firmware runs from (`image slot at 0x6000`; firmware that does
-not say is at `0x33000`), and MyCato reads it: for a Cato on the earlier
-layout it offers the upgrade over USB only. Other tools do not check. A build
-for one layout sent over Bluetooth to a Cato with the other does not start,
-and MCUboot puts the previous firmware back on the next reset.
-
-Do not write a `usb-upgrade.uf2` from 0.4.0 or earlier onto a Cato with the
-present layout. MCUboot stays at `0x01000` and finds half of its slot
-overwritten, so the Cato does not start until a current `usb-upgrade.uf2` is
-written the same way.
+see where it goes: `ninja -C build/cato2 rom_report`.
 
 The UF2 bootloader keeps flash from `0xEA000` up for the application's data
-and refuses a file that writes there, so `usb-upgrade.uf2` must not. After
-refusing a file it takes no other until it is reset: press the reset button
-once (the firmware already on the Cato starts), or send the firmware by the
-bootloader's serial protocol with `adafruit-nrfutil dfu serial`.
+and refuses a file that writes there, so `usb-upgrade.uf2` must not. Slot 0
+ends below that, at `0xE8000`, so the file erases its last two pages
+(`0xE6000` to `0xE8000`): the last, where MCUboot keeps its notes on the
+slot, and the one below it, which a swap moves the image through. No image
+reaches them: the firmware is at most 891.8 KB (`CONFIG_ROM_END_OFFSET`, which
+leaves room for the signature too), and the signed image at most 892 KB,
+over USB or Bluetooth alike. After refusing a file the bootloader
+takes no other until it is reset: press the reset button once (the firmware
+already on the Cato starts), or send the firmware by the bootloader's serial
+protocol with `adafruit-nrfutil dfu serial`.
+
+### Catos with earlier layouts
+
+| Layout | Firmware | MCUboot | Slot 0 | Slot 1 | Settings |
+| --- | --- | --- | --- | --- | --- |
+| legacy | up to 0.4.0 | `0x27000`, 48 KB, after the SoftDevice | `0x33000`, 368 KB | `0x8F000`, 368 KB | 36 KB from `0xEB000` |
+| 2 | 0.4.1 to 0.16.7 | `0x01000`, 20 KB | `0x06000`, 460 KB | `0x79000`, 460 KB | 32 KB from `0xEC000` (first 36 KB from `0xEB000`) |
+| 3 | 0.16.8 | `0x01000`, 24 KB | `0x07000`, 900 KB | QSPI `0x000000`, 900 KB | 48 KB from `0xE8000` |
+
+A Cato moves to a new layout by one upgrade over USB, which writes MCUboot
+too, and keeps its settings and paired devices. It cannot be done over
+Bluetooth, which replaces the firmware and leaves MCUboot and the slots where
+they are. `version` says where a Cato's firmware runs from (`image slot at
+0x7000`; firmware that does not say is at `0x33000`), and MyCato reads it and
+the address in each build's manifest: it offers a build for a newer layout
+over USB only, and one for an older layout not at all. Since 0.16.8 the
+firmware also refuses, over Bluetooth, an upload of firmware older than
+0.16.8 (`src/storage_layout.c`), which other MCUmgr tools might send.
+
+The settings follow the layout by themselves, the first time the firmware
+starts on it, before they are read (`src/storage_layout.c`). A power cut
+part way through is picked up on the next start, and a word in the UICR
+records each step once it is done:
+
+- **Legacy to 2** (`CUSTOMER[0]`): seven of the store's eight pages were where
+  they are in layout 2; the firmware copies the eighth, the old first page, to
+  the new last one, checks the copy, and only then erases the original.
+- **2 to 3** (`CUSTOMER[3]`): the new store holds the old one, as its last
+  eight pages, but its ring of sectors is longer, so the settings are first
+  copied out, entry by entry (with the ids of Zephyr's NVS settings store),
+  to a list at the start of slot 1 on the QSPI flash (where layout 2's files
+  were), which counts only once its header and CRC are written. The new
+  store is then erased and written from the list, and read back. Until then
+  the list may be the settings' only copy, so the firmware refuses Bluetooth
+  uploads and erases of slot 1, and does not erase the standby slot.
+- **Clean-up** (`CUSTOMER[4]`): the firmware then erases, on the QSPI
+  flash, the start of slot 1 (the list), its end and the start of the files, which
+  then find no file system and make a new one. (`CUSTOMER[1]` and `[2]` were
+  used by a test build, never released, and are not used again.) **Files kept on the Cato are lost**
+  in the move to layout 3: MyCato says so before the upgrade.
+
+Do not write a `usb-upgrade.uf2` from an older layout onto a Cato with a newer
+one. MCUboot stays where it is and finds its slot overwritten, or an older
+MCUboot looks for the slots where they no longer are; MyCato's Upgrade over
+USB will not offer such a build. A current `usb-upgrade.uf2` written the same
+way puts it right.
 
 ### Back to the legacy firmware
 

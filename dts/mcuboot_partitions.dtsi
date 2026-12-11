@@ -1,29 +1,44 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Flash layout: MCUboot chain-loaded by the stock Adafruit UF2 bootloader.
+ * Flash layout (firmware 0.16.8): MCUboot chain-loaded by the stock Adafruit
+ * UF2 bootloader, the running image filling the chip, and the download for a
+ * Bluetooth upgrade on the 2 MB QSPI flash.
  *
+ * Internal flash (1 MB):
  *   0x00000  MBR (the UF2 bootloader's, left in place)
- *   0x01000  MCUboot
- *   0x06000  slot 0: running image
- *   0x79000  slot 1: OTA download
- *   0xec000  settings storage
+ *   0x01000  MCUboot, 24 KB
+ *   0x07000  slot 0: running image, 900 KB
+ *   0xe8000  settings storage, 48 KB
  *   0xf4000  Adafruit UF2 bootloader
+ *
+ * QSPI flash (2 MB):
+ *   0x000000  slot 1: Bluetooth (OTA) download, 900 KB, as large as slot 0
+ *   0x0e1000  files (app.overlay), the rest
  *
  * There is no SoftDevice: Zephyr has its own Bluetooth stack. The UF2
  * bootloader starts whatever follows the MBR when it finds none, so MCUboot
  * takes the SoftDevice's place, and writing usb-upgrade.uf2 to a board that
  * still has one overwrites it.
  *
- * MCUboot is built to be small (sysbuild/mcuboot.conf) and has the least
- * whole number of pages it fits in, with some to spare. The settings have the
- * eight pages their store uses and no more. They used to start a page lower,
- * at 0xeb000, with a ninth page that was never written: the firmware carries
- * them across the first time it starts (see storage_follow_layout() in
- * src/main.c), so they survive the move.
+ * MCUboot reads the QSPI flash too, for slot 1, and has 24 KB for its driver
+ * (sysbuild/mcuboot.conf). The settings have twelve pages, of which the
+ * last eight are where layout 2 had them all.
+ *
+ * The UF2 bootloader refuses to write from 0xea000 up, which it keeps for
+ * the application's data. Slot 0 ends below that, so the USB file can erase
+ * its end, where MCUboot keeps its notes on the slot (sysbuild.cmake).
+ *
+ * Earlier layouts, which the firmware carries the settings over from (src/
+ * storage_layout.c): MCUboot 20 KB at 0x1000, slot 0 at 0x6000 and slot 1 at
+ * 0x79000 (460 KB each, both internal), and the settings in 32 KB at 0xec000
+ * (before that, a page lower, at 0xeb000). A Cato moves to this layout only
+ * over USB, which writes MCUboot too: MyCato will not send firmware built for
+ * one layout to a Cato with another over Bluetooth, and the firmware refuses
+ * an upload from before this layout (storage_layout.c).
  *
  * Included by both the application and the MCUboot overlay so the two images
- * always agree on the layout. sysbuild.cmake names the ends of the slots too.
+ * always agree on the layout.
  */
 
 /delete-node/ &code_partition;
@@ -33,22 +48,30 @@
 	partitions {
 		mcuboot_partition: partition@1000 {
 			label = "mcuboot";
-			reg = <0x00001000 0x00005000>;
+			reg = <0x00001000 0x00006000>;
 		};
 
-		slot0_partition: partition@6000 {
+		slot0_partition: partition@7000 {
 			label = "image-0";
-			reg = <0x00006000 0x00073000>;
+			reg = <0x00007000 0x000e1000>;
 		};
 
-		slot1_partition: partition@79000 {
-			label = "image-1";
-			reg = <0x00079000 0x00073000>;
-		};
-
-		storage_partition: partition@ec000 {
+		storage_partition: partition@e8000 {
 			label = "storage";
-			reg = <0x000ec000 0x00008000>;
+			reg = <0x000e8000 0x0000c000>;
+		};
+	};
+};
+
+&p25q16h {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		slot1_partition: partition@0 {
+			label = "image-1";
+			reg = <0x00000000 0x000e1000>;
 		};
 	};
 };

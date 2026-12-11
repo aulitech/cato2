@@ -200,7 +200,7 @@ Watching runs the motion sensor faster, which uses a little more battery. It sto
 
 ## Files tab
 
-The Cato has 2 MB of storage of its own. This tab shows the files on it.
+The Cato has about 1.1 MB of storage of its own for files (firmware 0.16.8 or later; 2 MB before, until the space for upgrades moved there). This tab shows the files on it.
 
 - **Send a file…** copies a file from your computer to the Cato.
 - **Download** saves a file to your computer, and **Delete** removes it from the Cato.
@@ -262,7 +262,7 @@ Installs new firmware on the Cato. The tab says whether your Cato is up to date.
 
 **Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
 
-**Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware).
+**Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware). It is also needed once when firmware changes how the Cato's memory is laid out, as 0.16.8 does: MyCato then offers only this. Settings and paired devices are kept, but files kept on the Cato are erased by the move to 0.16.8, so download any you want first.
 
 **With the Cato connected**, MyCato does it all: press **Upgrade over USB**, and plug the Cato into this computer with a USB cable that carries data if MyCato asks. MyCato puts the Cato into update mode itself and installs the firmware as soon as its drive appears. The first time on a computer, press **Choose the drive** when the drive named **AULI-UPDAT** appears, pick it, and allow access; after that MyCato finds it by itself. Then the Cato restarts with the new firmware, and MyCato reconnects to it.
 
