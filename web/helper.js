@@ -39,8 +39,11 @@ import { StandIn, batteryBytes, standInServer, view } from "./links.js";
 import { SITE } from "./native.js";
 
 const API = `${SITE}/api/helper`;
-// STUN only: finds the way between the two browsers, carries nothing.
-const ICE_SERVERS = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+// Without a relay (not signed in, or none set up on the site): STUN finds the
+// way between the two browsers, and carries nothing. Signed in, the site
+// gives Cloudflare's TURN relay too (/api/helper "ice"), for when the two
+// cannot reach each other directly.
+const STUN_ONLY = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 const GATHER_MS = 5000; // finding the ways to reach this browser, at most
 const POLL_MS = 1500; // asking the site whether the other side has answered
 const CONNECT_MS = 30000; // for the connection to open, once the helper is let in
@@ -115,6 +118,39 @@ export function refusal(command, term, control, user = "") {
 		return `${user || "The Cato's user"} has control: ask for it first.`;
 	}
 	return "";
+}
+
+/** What a candidate's type means, for the note when connecting fails. */
+const WAYS = { host: "this network", srflx: "the internet", prflx: "the internet", relay: "the relay" };
+
+/**
+ * The ways each side offered of being reached, and how far the checks got:
+ * for the note and the page's log when connecting fails.
+ */
+async function triedWays(pc) {
+	const local = new Set();
+	const remote = new Set();
+	const pairs = [];
+
+	try {
+		for (const report of (await pc.getStats()).values()) {
+			if (report.type === "local-candidate") {
+				local.add(report.candidateType);
+			} else if (report.type === "remote-candidate") {
+				remote.add(report.candidateType);
+			} else if (report.type === "candidate-pair") {
+				pairs.push(report.state);
+			}
+		}
+	} catch {
+		// none to say
+	}
+	const ways = (types) => [...new Set([...types].map((type) => WAYS[type] || type))].join(", ") || "none";
+
+	console.warn("helper: could not connect", {
+		ice: pc.iceConnectionState, gathering: pc.iceGatheringState, local: [...local], remote: [...remote], pairs,
+	});
+	return `Ways tried: from here ${ways(local)}; from there ${ways(remote)}.`;
 }
 
 /** Waits for the browser to find its ways of being reached, at most GATHER_MS. */
@@ -398,6 +434,24 @@ export function initHelper(deps) {
 		ui.guestNote.textContent = text;
 	}
 
+	/** The ICE servers to use: with the relay when signed in and the site has one. */
+	async function iceServers() {
+		const signedIn = await account.fresh().catch(() => account.get());
+
+		if (signedIn) {
+			try {
+				const { iceServers: servers } = await post({ action: "ice", token: signedIn.token });
+
+				if (Array.isArray(servers) && servers.length) {
+					return servers;
+				}
+			} catch {
+				// directly, then
+			}
+		}
+		return STUN_ONLY;
+	}
+
 	function showPage() {
 		if (!ui.page.open) {
 			ui.page.showModal();
@@ -494,7 +548,7 @@ export function initHelper(deps) {
 		}
 		ui.invite.disabled = true;
 		hostNote("Making an invitation…");
-		const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+		const pc = new RTCPeerConnection({ iceServers: await iceServers() });
 		const dc = pc.createDataChannel("mycato", { ordered: true });
 		const mine = { pc, dc, code: null, secret: null, expires: 0, poller: null, answer: null, helper: null };
 
@@ -518,7 +572,9 @@ export function initHelper(deps) {
 
 			ui.link.value = `${base}#${LINK_PARAM}=${made.code}`;
 			ui.inviteBox.hidden = false;
-			hostNote("Send this link to your helper, by message or email. It works once.");
+			hostNote("Send this link to your helper, by message or email. It works once." +
+				(account.get() ? "" : " Signing in first (Settings › Account) lets the session go through " +
+					"MyCato's relay where a direct connection is blocked."));
 			showExpiry();
 			mine.poller = setInterval(() => poll(mine), POLL_MS);
 		} catch (err) {
@@ -647,9 +703,11 @@ export function initHelper(deps) {
 			await opened(mine.dc, CONNECT_MS);
 		} catch {
 			if (invitation === mine) {
+				const tried = await triedWays(mine.pc);
+
 				dropInvitation();
-				hostNote(`Could not connect to ${mine.helper.name}. One of your networks may block direct ` +
-					"connections between browsers (some workplace and school networks do).");
+				hostNote(`Could not connect to ${mine.helper.name}. One of your networks may block ` +
+					`connections between browsers (some workplace and school networks do). ${tried}`);
 			}
 			return;
 		}
@@ -981,7 +1039,7 @@ export function initHelper(deps) {
 		ui.join.hidden = true;
 		guestNote("Connecting…");
 		const signedIn = await account.fresh().catch(() => account.get());
-		const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+		const pc = new RTCPeerConnection({ iceServers: await iceServers() });
 		const channelCame = new Promise((resolve) => {
 			pc.addEventListener("datachannel", (event) => resolve(event.channel), { once: true });
 		});
@@ -1030,10 +1088,12 @@ export function initHelper(deps) {
 		}
 		joining = null;
 		if (!dc) {
+			const tried = state === "declined" ? "" : await triedWays(pc);
+
 			pc.close();
 			guestNote(state === "declined" ? `${mine.user || "They"} did not let you in.`
-				: "Could not connect. One of your networks may block direct connections between browsers " +
-				  "(some workplace and school networks do), or the invitation ended.");
+				: "Could not connect. One of your networks may block connections between browsers " +
+				  `(some workplace and school networks do), or the invitation ended. ${tried}`);
 			return;
 		}
 		startGuest(mine, pc, dc);

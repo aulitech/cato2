@@ -307,6 +307,7 @@ is public.
 | `GITHUB_REPORT_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2-reports` (Contents: read and write) | report files and `contact.json` |
 | `GITHUB_ISSUES_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2` (Issues: read and write only) | report issues |
 | `ANTHROPIC_API_KEY` | Netlify, per context | the Help tab's Claude |
+| `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_KEY_API_TOKEN` | Netlify, all contexts; a TURN key from Cloudflare's dashboard › Realtime › TURN Server (its `uid` and `secret`, shown once) | the relay for helper sessions (`/api/helper`); free for the first 1,000 GB a month, then $0.05 per GB |
 | `REPORT_REPO`, `REPORT_FILES_REPO` | Netlify, all contexts (not secret: `aulitech/cato2`, `aulitech/cato2-reports`) | where reports go |
 
 The README's [Setting it up](README.md#setting-it-up) has every server

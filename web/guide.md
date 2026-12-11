@@ -334,7 +334,7 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 
 **Ending.** You press **End session**, or your helper presses **Leave**. Closing either page ends it too. Your helper never gets your browser's key for the Cato, so once the session ends they cannot reach it.
 
-**If it does not connect.** The two browsers connect directly. Some workplace and school networks block that: try another network, a phone's hotspot say.
+**If it does not connect.** The two browsers connect directly where they can. Where a network blocks that (some workplace and school networks do), the session goes through MyCato's relay instead, if you are both signed in (Settings › Account). If it still does not connect, the Helper page says which ways were tried: try another network, a phone's hotspot say.
 
 **For the helper.** Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards with the Bluetooth button.
 
