@@ -129,10 +129,12 @@ export function initRoles() {
 		: ["read", "write"].includes(role.tabs[tab]) ? role.tabs[tab]
 		: tab === "roles" && !(tab in role.tabs) ? "write" : "none";
 	// A helper session (helper.js) narrows the role: the side without
-	// control reads only, and a helper's page leaves some tabs out.
-	let session = { readOnly: false, hide: [], console: true };
+	// control reads only, and a helper's page leaves some tabs out. In a
+	// helper's page, the role is the one the user gave them (levels), not
+	// this browser's.
+	let session = { readOnly: false, hide: [], console: true, levels: null };
 	const level = (role, tab) => {
-		const base = roleLevel(role, tab);
+		const base = session.levels ? session.levels[tab] ?? "none" : roleLevel(role, tab);
 
 		return session.hide.includes(tab) ? "none" : session.readOnly && base === "write" ? "read" : base;
 	};
@@ -389,8 +391,24 @@ export function initRoles() {
 		 * when it ends.
 		 */
 		setSession(narrowed) {
-			session = { readOnly: false, hide: [], console: true, ...narrowed };
+			session = { readOnly: false, hide: [], console: true, levels: null, ...narrowed };
 			apply();
+		},
+		/** The roles there are, to give a helper: [{ id, name }], Full access first. */
+		choices() {
+			store = load();
+			return [{ id: FULL, name: "Full access" }, ...[...BUILT_IN, ...store.roles].map(({ id, name }) => ({ id, name }))];
+		},
+		/** What a role gives: { levels: { tab: "none" | "read" | "write" }, console }, Full access if none such. */
+		grant(id) {
+			store = load();
+			const role = [...BUILT_IN, ...store.roles].find((entry) => entry.id === id) || null;
+
+			return {
+				name: role ? role.name : "Full access",
+				levels: Object.fromEntries(cards.map((card) => [card.dataset.card, roleLevel(role, card.dataset.card)])),
+				console: !role || Boolean(role.console),
+			};
 		},
 	};
 }

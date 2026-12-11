@@ -1494,19 +1494,31 @@ page's log say which ways were tried.
 **In a session** each side sends JSON messages: the helper's page `run`
 (a command, with the turn of control it was sent in), `hold`/`release` (its
 turn at `hid peer`, at most 10 s), `stream` (orientation on or off),
-`images` and `control` (`ask`, `give`); the user's page `answer`, `hello`,
+`images`, `control` (`ask`, `give`), `start` (begin Start step 3, 4 or 5,
+or stop it) and `firmware` (install the latest); the user's page `answer`,
+`hello`, `grant` (the helper's role: each tab's level, and the console),
 `link` (the Cato came or went), `changed`, `status`, `o` (orientation
-readings), `console` and `control` (holder, turn, asking, taking). Both ping
-every 4 s and end after 20 s without a word.
+readings), `console`, `control` (holder, turn, asking, taking),
+`startView` (the Start steps' texts, and the step running) and `progress`
+(an upgrade's). Either sends `media` (which of microphone, camera and screen
+are on, and their streams' ids), `sdp` and `candidate`: media tracks join
+the same connection, renegotiated over the data channel ("perfect
+negotiation", the helper's page the polite side). Both ping every 4 s and
+end after 20 s without a word.
 
 The user's page runs each command in its own shell queue, after checking it:
-reads (`version`, `hid`, `bonds`, ...) always run; `factory_reset`,
-`bootloader`, `reboot`, `bonds remove`, `control keys remove`, `files`,
-`imu reg write`, `crash clear`, `sleep off|nap` and `mic <gain>` never do;
-anything else only while the helper has control, in the current turn. Taking
-control back waits for a held turn to end. The side without control has its
-tabs read-only (`roles.js`), and the helper's page leaves out Files, Mic,
-Upgrade and Roles: MCUmgr and the microphone do not go over a session.
+reads (`version`, `hid`, `bonds`, ...) always run; `bootloader`, `files` and
+`mic <gain>` never do; anything else only while the helper has control, in
+the current turn, and when the helper's role lets them change one of the
+tabs that send it (`COMMAND_TABS` in `helper.js`; a command on none needs a
+role with the console). `factory_reset`, `reboot`, `bonds remove`,
+`control keys remove`, `sleep off|nap`, `imu reg write` and `crash clear`
+also wait for the user's Allow, a minute at most. Taking control back waits
+for a held turn to end. The side without control has its tabs read-only
+(`roles.js`; the helper's page has the role it was given), and the helper's
+page leaves out Files, Mic and Roles. Its Upgrade tab asks the user's page
+to install the latest firmware, which it does once the user allows it.
+Each change, approval and handover goes on the user's Activity list.
 
 ## Reporting a problem (Help tab)
 

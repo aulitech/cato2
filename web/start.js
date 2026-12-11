@@ -262,6 +262,8 @@ export function initStart({ shell, orientation, controls }) {
 	const buttons = [ui.save, ui.quiet, ui.fit, ui.screen, ui.pointer];
 	let available = false; // connected, and not busy with an upgrade
 	let remote = null; // in a helper's page (helper.js): the Cato's user's name
+	let remoteRun = null; // there: (step, or null to stop) => asks the user's page
+	let remoteRunning = null; // there: the step the user's page is running
 	let supported = true; // the firmware has "start"
 	let running = null; // the step under way: "names", "quiet", "fit" or "screen"
 	let edited = false; // the names typed in differ from the Cato's
@@ -319,20 +321,24 @@ export function initStart({ shell, orientation, controls }) {
 	function update() {
 		for (const button of buttons) {
 			// Steps 3 to 5 watch the wearer turn towards their own screen: not from a helper's.
-			button.disabled = !available || Boolean(running) ||
-				(remote !== null && CHECKS.some((step) => ui[step] === button));
+			button.disabled = !available || Boolean(running) || Boolean(remoteRunning) ||
+				(remote !== null && !remoteRun && CHECKS.some((step) => ui[step] === button));
 		}
 		ui.remote.hidden = remote === null;
 		ui.remote.textContent = remote === null ? ""
-			: `Steps 3 to 5 measure how the Cato turns against ${remote}'s own screen, so ${remote} does ` +
-			  "them from their MyCato.";
+			: remoteRun
+				? `Steps 3 to 5 run on ${remote}'s screen, and measure how the Cato turns towards it: ` +
+				  `${remote} follows the circles there. Their countdowns show here too.`
+				: `Steps 3 to 5 run on ${remote}'s screen. Ask for control to start them from here.`;
 		ui.save.disabled ||= !supported;
 		ui.user.disabled = !available || !supported || running === "names";
 		ui.helper.disabled = ui.user.disabled;
-		ui.stop.hidden = !CHECKS.includes(running);
+		const under = running ?? remoteRunning;
+
+		ui.stop.hidden = !CHECKS.includes(under);
 		// Beside the check's own button, where the eye already is.
 		if (!ui.stop.hidden) {
-			ui[running].after(ui.stop);
+			ui[under].after(ui.stop);
 		}
 		ui.none.hidden = supported;
 		ui.none.textContent = "This Cato's firmware cannot keep the names or the steps done. " +
@@ -624,6 +630,11 @@ export function initStart({ shell, orientation, controls }) {
 
 	/** Runs a check with the orientation watched, and Stop to end it. */
 	function check(step, task) {
+		// In a helper's page: the user's page runs it, on the user's screen.
+		if (remote !== null) {
+			remoteRun?.(step);
+			return Promise.resolve();
+		}
 		return run(step, async () => {
 			if (!orientation.streams) {
 				throw new Error("This Cato's firmware does not send its orientation. Upgrade it on the Upgrade tab.");
@@ -641,7 +652,14 @@ export function initStart({ shell, orientation, controls }) {
 		});
 	}
 
+	// Steps 3 to 5, by name: their buttons, or a helper (begin()).
+	const steps = {};
+
 	ui.stop.addEventListener("click", () => {
+		if (remote !== null) {
+			remoteRun?.(null);
+			return;
+		}
 		if (stopRun) {
 			const step = running;
 
@@ -652,7 +670,7 @@ export function initStart({ shell, orientation, controls }) {
 
 	// ------------------------------------------------------------- 3. fit ---
 
-	ui.fit.addEventListener("click", () => check("fit", async ({ latest, still, holdLeft, until }) => {
+	steps.fit = () => check("fit", async ({ latest, still, holdLeft, until }) => {
 		look("middle");
 		instruct("fit", "Look at the green circle and keep still…");
 		const before = await until(() => still(), () => holdLeft());
@@ -683,7 +701,7 @@ export function initStart({ shell, orientation, controls }) {
 		instruct("fit", "The Cato stays in place.");
 		await markDone("fit");
 		say("fit", `Its tilt changed by ${Math.round(moved)}° at most. Next: face the screen.`);
-	}));
+	});
 
 	// ---------------------------------------------------------- 4. screen ---
 
@@ -694,7 +712,7 @@ export function initStart({ shell, orientation, controls }) {
 			"its sides faces forward, then check the fit and try again.",
 	};
 
-	ui.screen.addEventListener("click", () => check("screen", async ({ latest, still, holdLeft, until }) => {
+	steps.screen = () => check("screen", async ({ latest, still, holdLeft, until }) => {
 		look("middle", "below");
 		instruct("screen", "Look at the green circle and keep still…");
 		const at = await until(() => still(), () => holdLeft());
@@ -720,7 +738,7 @@ export function initStart({ shell, orientation, controls }) {
 		say("screen", `The Cato's ${side.axis.toUpperCase()} side faces your screen, for every paired device.` +
 		    (side.square < SQUARE ? " The Cato sits at a slant, so this is the side nearest to facing it." : "") +
 		    " The Orientation panel (the cube in the top row) shows it. Next: pointer speed.");
-	}));
+	});
 
 	// --------------------------------------------------------- 5. pointer ---
 
@@ -731,7 +749,7 @@ export function initStart({ shell, orientation, controls }) {
 		return { x: ring.left + ring.width / 2, y: ring.top + ring.height / 2 };
 	}
 
-	ui.pointer.addEventListener("click", () => check("pointer", async ({ still, holdLeft, until, record }) => {
+	steps.pointer = () => check("pointer", async ({ still, holdLeft, until, record }) => {
 		/** Looks at a circle and keeps still there; the turn to it is recorded. */
 		async function lookAt(at, also, text) {
 			const asked = performance.now();
@@ -775,7 +793,11 @@ export function initStart({ shell, orientation, controls }) {
 		    (accel ? `, and acceleration at ${accel}°/s` : "") + ", for every paired device. " +
 		    "Switch the pointer on, and fine-tune it, on the Pointer tab." +
 		    (speedX === SPEED_MAX || speedY === SPEED_MAX ? " A speed is at its highest: the turns were very small." : ""));
-	}));
+	});
+
+	for (const step of CHECKS) {
+		ui[step].addEventListener("click", () => steps[step]());
+	}
 
 	window.addEventListener("tab-shown", reload);
 	document.addEventListener("visibilitychange", reload);
@@ -788,13 +810,47 @@ export function initStart({ shell, orientation, controls }) {
 				reload();
 			}
 		},
-		/** In a helper's page, the Cato's user's name; null otherwise. */
-		setRemote(name) {
+		/**
+		 * In a helper's page: the Cato's user's name, and run(step | null),
+		 * which asks their page to run a step or stop it (null while the helper
+		 * may not); null, null otherwise.
+		 */
+		setRemote(name, run = null) {
 			remote = name ?? null;
+			remoteRun = remote === null ? null : run;
+			if (remote === null) {
+				remoteRunning = null;
+			}
 			if (remote !== null && CHECKS.includes(running)) {
 				stopRun?.();
 			}
 			update();
+		},
+		/** In a helper's page: the step the user's page is running, or null. */
+		setRemoteRunning(step) {
+			remoteRunning = CHECKS.includes(step) ? step : null;
+			update();
+		},
+		/** The step under way, or null. */
+		get running() {
+			return running;
+		},
+		/** For a helper: starts step 3, 4 or 5 here; false if it cannot now. */
+		begin(step) {
+			if (!CHECKS.includes(step) || !available || running || remote !== null) {
+				return false;
+			}
+			steps[step]();
+			return true;
+		},
+		/** For a helper: stops the step under way. */
+		stop() {
+			if (stopRun) {
+				const step = running;
+
+				stopRun();
+				say(step, "Stopped.");
+			}
 		},
 		/** Whether the link may be used: connected, and not busy with an upgrade. */
 		setAvailable(connected, busy) {

@@ -684,6 +684,18 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #page-helper .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 #page-helper button.big { padding: 10px 18px; font-size: 15px; }
 .helper-box { display: flex; flex-direction: column; gap: 10px; }
+.helper-bar-media { display: inline-flex; gap: 8px; }
+.helper-bar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.helper-activity { margin: 0; padding-left: 0; list-style: none; max-height: 40vh; overflow: auto; font-size: 13px; }
+.helper-activity li { padding: 3px 0; border-bottom: 1px solid var(--border); }
+.helper-media { position: fixed; right: 16px; bottom: 16px; z-index: 50; width: 320px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg, #000); box-shadow: 0 6px 24px rgb(0 0 0 / 0.35); }
+.helper-media.big { width: min(720px, calc(100vw - 32px)); }
+.helper-media[hidden], .helper-media video[hidden] { display: none; }
+.helper-media video { display: block; width: 100%; border-radius: 6px; background: #000; }
+#helper-video-small, #helper-video-self { position: absolute; width: 28%; right: 12px; border: 1px solid var(--border); }
+#helper-video-small { top: 12px; }
+#helper-video-self { bottom: 44px; transform: scaleX(-1); }
+.helper-media-foot { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; }
 #helper-link { width: 100%; padding: 8px; font: 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 
 /* Other versions, on the Upgrade tab (history.js): the catalog, a release to a group. */
@@ -1492,8 +1504,27 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<button id="helper-bar-keep" hidden>Keep control</button>
 	<button id="helper-bar-take" class="primary" hidden>Take control back</button>
 	<button id="helper-bar-ask" class="primary" hidden>Ask for control</button>
+	<button id="helper-bar-allow" class="primary" hidden>Allow</button>
+	<button id="helper-bar-refuse" hidden>Refuse</button>
+	<span class="helper-bar-media">
+		<button id="helper-bar-mic" aria-pressed="false">Microphone</button>
+		<button id="helper-bar-camera" aria-pressed="false">Camera</button>
+		<button id="helper-bar-screen" aria-pressed="false" hidden>Share screen</button>
+	</span>
+	<button id="helper-bar-activity" hidden>Activity</button>
 	<button id="helper-bar-end">End session</button>
 </div>
+<!-- The other side's camera or screen, and this side's own camera. -->
+<div id="helper-media" class="helper-media" hidden>
+	<video id="helper-video-main" autoplay playsinline muted hidden></video>
+	<video id="helper-video-small" autoplay playsinline muted hidden></video>
+	<video id="helper-video-self" autoplay playsinline muted hidden></video>
+	<div class="helper-media-foot">
+		<span id="helper-media-label" class="note grow"></span>
+		<button id="helper-media-size" class="small">Bigger</button>
+	</div>
+</div>
+<audio id="helper-audio" autoplay hidden></audio>
 
 <p id="unsupported" hidden>
 	This browser has no Web Bluetooth. Use Chrome or Edge on a computer or
@@ -1561,7 +1592,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<p id="start-pointer-count" class="start-count" aria-hidden="true"></p>
 				<p id="start-pointer-message" class="message" role="status"></p>
 
-				<button id="start-cancel" class="start-big" hidden>Stop</button>
+				<button id="start-cancel" class="start-big" data-read hidden>Stop</button>
 				<p id="start-none" class="note" hidden></p>
 				<p id="start-remote" class="note" hidden></p>
 			</div>
@@ -2581,12 +2612,20 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			</div>
 			<div id="helper-let-in" class="helper-box" hidden>
 				<p id="helper-let-in-text"></p>
+				<label class="row">Their role <select id="helper-role"></select></label>
+				<p class="note">What they can change while they have control: the same as the role would give someone using this browser. Some things they can do only once you allow each.</p>
 				<div class="row">
 					<button id="helper-allow" class="primary big">Let them in</button>
 					<button id="helper-decline" class="big">Decline</button>
 				</div>
 			</div>
 			<p id="helper-host-note" class="note" role="status"></p>
+			<div id="helper-session" class="helper-box" hidden>
+				<p id="helper-session-text"></p>
+				<label class="row">Their role <select id="helper-role-now"></select></label>
+				<h3>Activity</h3>
+				<ol id="helper-activity" class="helper-activity"></ol>
+			</div>
 		</div>
 		<div id="helper-guest" hidden>
 			<p id="helper-guest-text"></p>
