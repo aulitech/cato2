@@ -34,7 +34,7 @@ CONTRIBUTING.md in the same pull request.
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
 | `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`) | not versioned |
 | `brand/` | logos for use outside the site (made by `tools/icons`) | not versioned |
-| `docs/` | design notes (`docs/control-channel.md`) | not versioned |
+| `docs/` | design notes (`docs/control-channel.md`) and [design decisions](docs/decisions/README.md), one file each | not versioned |
 
 ## GitHub workflow
 
@@ -408,6 +408,11 @@ There is no automated test suite in the repository.
   README. Update that list when you test something new.
 - Update the documents a change affects in the same pull request: the
   README, `web/guide.md`, `docs/control-channel.md` and this file.
+- **Design decisions:** a change that picks one design over reasonable
+  others, sets a rule others must follow, or reverses an earlier decision
+  adds a record to [`docs/decisions/`](docs/decisions/README.md) in the same
+  pull request. A decision that changes gets a new record; the old one is
+  marked superseded, not rewritten.
 - **Words:** call the device **the Cato** (or its name, `Cato_1A2B`), never
   "the board", in the documents, MyCato's text and the firmware's messages.
 
