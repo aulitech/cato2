@@ -211,6 +211,8 @@ published builds. The README's [First flash](README.md#first-flash-usb) and
 
 MyCato is plain HTML, CSS and JavaScript modules in `web/`, with no build
 step, no bundler and no npm packages. Netlify publishes the folder as it is.
+The server functions have one dependency, `@netlify/blobs`, in the
+repository's `package.json`; Netlify installs it before bundling them.
 
 - **Run it locally:**
   ```sh
@@ -221,9 +223,9 @@ step, no bundler and no npm packages. Netlify publishes the folder as it is.
 - **Service worker:** `web/sw.js` caches the app under its version. While
   developing, tick DevTools › Application › Service workers › *Update on
   reload*, or you will see old files.
-- **Server functions** (sign-in, Claude, sending reports) need the site's
-  secrets and OAuth callbacks registered for the site's own host, so they
-  don't run locally. Test them on the preview site once merged. Without them,
+- **Server functions** (sign-in, Claude, sending reports, helper
+  invitations) need the site's secrets and OAuth callbacks registered for the
+  site's own host, so they don't run locally. Test them on the preview site once merged. Without them,
   the Help tab says what's missing and the rest of MyCato works.
 - **Third-party code:** `web/vendor/` (xterm.js, with its licence; and
   `capacitor.js`, MIT, from `mobile/node_modules/@capacitor/core/dist/`, loaded only
@@ -248,6 +250,12 @@ One Netlify site serves MyCato: **auli-ng**, team **AuliTech**
 `aulitech/cato2` on GitHub and builds on every push. `netlify.toml` sets
 everything: publish `web/`, functions in `netlify/functions`, `/api/*`
 redirected to them, and headers. There is no build command.
+
+Helper sessions (`/api/helper`) keep their invitations in **Netlify Blobs**,
+store `helper-sessions`, for 10 minutes at most. Blobs needs no setup and no
+secret of its own; the function only needs `SESSION_SECRET`, to check the
+helper's sign-in. Deploy previews have no secrets, so helper sessions, like
+sign-in, work only on the preview branch deploy and in production.
 
 | Deploy context | From | Address | Server functions |
 | --- | --- | --- | --- |

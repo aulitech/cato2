@@ -38,12 +38,26 @@ to us. The app keeps its own settings in your browser: appearance, the arrangeme
 brand you chose, the board's battery history for 30 days, and your sign-in if you sign in. Clearing the site's
 data in your browser removes them.</p>
 
+<h2>Helper sessions</h2>
+<p>From <strong>Helper</strong> in the menu you can invite someone elsewhere to help with your Cato. While an
+invitation is open (10 minutes at most), our server keeps your Cato's name, your name from the Start tab, the
+technical details the two browsers need to reach each other (which include each one's IP addresses), and, once
+your helper answers, their name and email address from their sign-in, so that you can see who they are before
+letting them in. All of it is deleted when you let them in, decline (a declined invitation is kept two minutes
+more, so the helper hears so), cancel, or when the invitation ends.</p>
+<p>Once your helper is in, the two browsers talk directly, encrypted end to end: your Cato's settings and
+readings, and what each of you does, never pass through our server and are not kept. To find a way between the
+two browsers, each asks a STUN server, Cloudflare's or Google's, what address it has: they see that request, as
+they would for any video call. Your helper sees your Cato's settings, its battery and orientation, and its
+console, and can change settings only while you give them control; they never get your browser's key for the
+Cato, and cannot reach it once the session ends.</p>
+
 <h2>Firmware and hosting</h2>
 <p>The app is served by Netlify, and its firmware catalog and files come from GitHub. Like any website,
 they see your IP address and the requests your browser makes, under their own privacy policies.</p>
 
 <h2>Signing in</h2>
-<p>You only need to sign in to send a problem report. You can sign in with GitHub or with Google. MyCato then
+<p>You only need to sign in to send a problem report, or to join someone's helper session. You can sign in with GitHub or with Google. MyCato then
 receives your name (and, for GitHub, your username) and your email addresses that GitHub or Google has
 verified, and nothing else: not your password, your repositories, your contacts or your files. The access
 GitHub or Google grants is used once, to read those details, and then thrown away.</p>
@@ -84,7 +98,8 @@ see everything before it is sent, and choose what goes with it.</p>
 <p>If you sign in with Google, MyCato receives your name and, if Google has verified it, your email address,
 through Google's <code>openid</code>, <code>email</code> and <code>profile</code> permissions. If you sign in with GitHub, it
 receives your name, username and verified email addresses (<code>user:email</code>). These are used only to
-let you send reports, to put on a report the addresses you choose, and so that the team can reply to you. They
+let you send reports, to put on a report the addresses you choose, so that the team can reply to you, and, when
+you join a helper session, to show the person who invited you who you are. They
 are not used for advertising, not sold, and not shared with anyone outside Auli.Tech except as part of a report
 you send: your name in the public report, and your email address kept privately for the team alone, as
 described above. MyCato never receives access to your Google Drive,
@@ -102,6 +117,8 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 <h2>How long it is kept</h2>
 <ul>
 	<li>Your sign-in: in your browser until you sign out. Our server keeps nothing of it.</li>
+	<li>A helper invitation: until it is used, cancelled or declined, and never more than 10 minutes. Nothing of the
+		session itself is kept.</li>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
 	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>

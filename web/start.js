@@ -249,6 +249,7 @@ export function initStart({ shell, orientation, controls }) {
 	const ui = {
 		live: $("start-live"),
 		none: $("start-none"),
+		remote: $("start-remote"),
 		user: $("start-user"),
 		helper: $("start-helper"),
 		save: $("start-names-save"),
@@ -260,6 +261,7 @@ export function initStart({ shell, orientation, controls }) {
 	};
 	const buttons = [ui.save, ui.quiet, ui.fit, ui.screen, ui.pointer];
 	let available = false; // connected, and not busy with an upgrade
+	let remote = null; // in a helper's page (helper.js): the Cato's user's name
 	let supported = true; // the firmware has "start"
 	let running = null; // the step under way: "names", "quiet", "fit" or "screen"
 	let edited = false; // the names typed in differ from the Cato's
@@ -316,8 +318,14 @@ export function initStart({ shell, orientation, controls }) {
 
 	function update() {
 		for (const button of buttons) {
-			button.disabled = !available || Boolean(running);
+			// Steps 3 to 5 watch the wearer turn towards their own screen: not from a helper's.
+			button.disabled = !available || Boolean(running) ||
+				(remote !== null && CHECKS.some((step) => ui[step] === button));
 		}
+		ui.remote.hidden = remote === null;
+		ui.remote.textContent = remote === null ? ""
+			: `Steps 3 to 5 measure how the Cato turns against ${remote}'s own screen, so ${remote} does ` +
+			  "them from their MyCato.";
 		ui.save.disabled ||= !supported;
 		ui.user.disabled = !available || !supported || running === "names";
 		ui.helper.disabled = ui.user.disabled;
@@ -779,6 +787,14 @@ export function initStart({ shell, orientation, controls }) {
 			if (mask & CHANGED.START) {
 				reload();
 			}
+		},
+		/** In a helper's page, the Cato's user's name; null otherwise. */
+		setRemote(name) {
+			remote = name ?? null;
+			if (remote !== null && CHECKS.includes(running)) {
+				stopRun?.();
+			}
+			update();
 		},
 		/** Whether the link may be used: connected, and not busy with an upgrade. */
 		setAvailable(connected, busy) {

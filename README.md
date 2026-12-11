@@ -1466,6 +1466,45 @@ erases that area once. The Cato starts with default settings and no paired
 devices, so remove ("forget") the old Cato on phones and computers and pair
 again.
 
+## Helper sessions
+
+A helper elsewhere uses a Cato through its user's MyCato (`web/helper.js`),
+browser to browser over a WebRTC data channel. The Cato stays connected to
+the user's page, and its Admin Link key never leaves it.
+
+**Finding each other** (`POST /api/helper`, `netlify/lib/helper.mjs`,
+invitations in Netlify Blobs):
+
+| Action | By | Does |
+| --- | --- | --- |
+| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (Start tab) for 10 minutes; gives a 10-character code and a secret |
+| `look` | helper, signed in | the offer and names |
+| `answer` | helper, signed in | adds the answer and the helper's name and email from their account token; only the first is taken (a conditional write) |
+| `wait` | user (secret) | the answer and the helper, once there |
+| `allow`, `cancel` | user (secret) | deletes the invitation |
+| `decline` | user (secret) | drops offer and answer; kept 2 minutes, for the helper's `status` |
+| `status` | helper | `waiting`, `seen`, `declined` or `gone` |
+
+The link is `<page>#helper=<code>`. ICE uses STUN only (Cloudflare's and
+Google's), with each side's candidates gathered before its half is sent.
+
+**In a session** each side sends JSON messages: the helper's page `run`
+(a command, with the turn of control it was sent in), `hold`/`release` (its
+turn at `hid peer`, at most 10 s), `stream` (orientation on or off),
+`images` and `control` (`ask`, `give`); the user's page `answer`, `hello`,
+`link` (the Cato came or went), `changed`, `status`, `o` (orientation
+readings), `console` and `control` (holder, turn, asking, taking). Both ping
+every 4 s and end after 20 s without a word.
+
+The user's page runs each command in its own shell queue, after checking it:
+reads (`version`, `hid`, `bonds`, ...) always run; `factory_reset`,
+`bootloader`, `reboot`, `bonds remove`, `control keys remove`, `files`,
+`imu reg write`, `crash clear`, `sleep off|nap` and `mic <gain>` never do;
+anything else only while the helper has control, in the current turn. Taking
+control back waits for a held turn to end. The side without control has its
+tabs read-only (`roles.js`), and the helper's page leaves out Files, Mic,
+Upgrade and Roles: MCUmgr and the microphone do not go over a session.
+
 ## Reporting a problem (Help tab)
 
 MyCato's **Help** tab turns what a user says or types about a problem, an

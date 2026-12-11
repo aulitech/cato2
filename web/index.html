@@ -675,6 +675,16 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #account-emails { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
 .account-buttons { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .account-buttons [hidden] { display: none; }
+/* Helper sessions (helper.js) */
+.helper-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 14%, transparent); font-size: 14px; }
+.helper-bar[hidden], .helper-bar [hidden], #page-helper [hidden] { display: none; }
+.helper-bar button { padding: 8px 14px; font-size: 14px; }
+#page-helper .page-body > div { display: flex; flex-direction: column; gap: 12px; }
+#page-helper .page-body p { margin: 0; }
+#page-helper .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+#page-helper button.big { padding: 10px 18px; font-size: 15px; }
+.helper-box { display: flex; flex-direction: column; gap: 10px; }
+#helper-link { width: 100%; padding: 8px; font: 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 
 /* Other versions, on the Upgrade tab (history.js): the catalog, a release to a group. */
 #history > summary { display: none; }
@@ -1467,12 +1477,23 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</button>
 	<div id="menu" role="menu" hidden>
 		<button role="menuitem" data-page="settings">Settings</button>
+		<button role="menuitem" data-page="helper">Helper</button>
 		<button role="menuitem" data-page="guide">User guide</button>
 		<button role="menuitem" data-page="about">About</button>
 		<!-- A real link, in the page itself: Google's sign-in asks the home page to link the privacy policy. -->
 		<a role="menuitem" href="privacy.html" target="_blank" rel="noopener">Privacy</a>
 	</div>
 </header>
+
+<!-- A helper session (helper.js): who is in, who has control, and the buttons to change that. -->
+<div id="helper-bar" class="helper-bar" role="status" hidden>
+	<span id="helper-bar-text" class="grow"></span>
+	<button id="helper-bar-give" class="primary" hidden>Give control</button>
+	<button id="helper-bar-keep" hidden>Keep control</button>
+	<button id="helper-bar-take" class="primary" hidden>Take control back</button>
+	<button id="helper-bar-ask" class="primary" hidden>Ask for control</button>
+	<button id="helper-bar-end">End session</button>
+</div>
 
 <p id="unsupported" hidden>
 	This browser has no Web Bluetooth. Use Chrome or Edge on a computer or
@@ -1542,6 +1563,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 
 				<button id="start-cancel" class="start-big" hidden>Stop</button>
 				<p id="start-none" class="note" hidden></p>
+				<p id="start-remote" class="note" hidden></p>
 			</div>
 		</section>
 
@@ -2539,6 +2561,45 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<input id="setting-developer" type="checkbox">
 		</div>
 		<p id="settings-note" class="note"></p>
+	</div>
+</dialog>
+
+<dialog id="page-helper" class="page" aria-labelledby="helper-title">
+	<div class="page-head"><h2 id="helper-title">Helper</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+	<div class="page-body">
+		<div id="helper-host">
+			<p>A helper, somewhere else, can see your Cato's settings in their own MyCato, and change them when you give them control. Your Cato stays connected to this computer, and you can take control back, or end the session, at any time.</p>
+			<p class="note">You send them a link that works once, for 10 minutes. They sign in with Google or GitHub, and you see their name and email address before you let them in. The two browsers then talk directly; nothing about your Cato goes through MyCato's site.</p>
+			<button id="helper-invite" class="primary big">Invite a helper</button>
+			<div id="helper-invite-box" class="helper-box" hidden>
+				<input id="helper-link" type="text" readonly aria-label="Link for your helper">
+				<div class="row">
+					<button id="helper-copy" class="primary big">Copy link</button>
+					<button id="helper-cancel" class="big">Cancel</button>
+					<span id="helper-expires" class="note"></span>
+				</div>
+			</div>
+			<div id="helper-let-in" class="helper-box" hidden>
+				<p id="helper-let-in-text"></p>
+				<div class="row">
+					<button id="helper-allow" class="primary big">Let them in</button>
+					<button id="helper-decline" class="big">Decline</button>
+				</div>
+			</div>
+			<p id="helper-host-note" class="note" role="status"></p>
+		</div>
+		<div id="helper-guest" hidden>
+			<p id="helper-guest-text"></p>
+			<div id="helper-sign-in" class="row" hidden>
+				<button id="helper-sign-in-google" class="primary big">Sign in with Google</button>
+				<button id="helper-sign-in-github" class="primary big">Sign in with GitHub</button>
+			</div>
+			<div class="row">
+				<button id="helper-join" class="primary big" hidden>Join</button>
+				<button id="helper-not-now" class="big">Not now</button>
+			</div>
+			<p id="helper-guest-note" class="note" role="status"></p>
+		</div>
 	</div>
 </dialog>
 

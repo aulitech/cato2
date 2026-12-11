@@ -26,6 +26,7 @@ import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
 import { initGestures } from "./gestures.js";
 import { initStart } from "./start.js";
+import { initHelper } from "./helper.js";
 import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
@@ -344,11 +345,13 @@ initMenu({
 });
 
 // Which tabs the role chosen in Settings shows, and which it may change.
-initRoles();
+const roles = initRoles();
 
 function consoleWrite(data) {
 	term.write(data);
 	layout.output(data);
+	// With a helper in, their console shows it too (helper is set up further on).
+	helper?.consoleOut(data);
 }
 
 // The control cards run shell commands over the same stream as the console.
@@ -604,6 +607,39 @@ const account = initAccount();
 
 initReport({ account, collect: collectDiagnostics });
 
+// Helper sessions: someone elsewhere uses this page's Cato, or this page a Cato elsewhere.
+// A var, so that consoleWrite(), above, finds it unset (not in its dead zone) before here.
+var helper = initHelper({
+	shell,
+	account,
+	controls,
+	roles,
+	start,
+	cato: () => (state.cc && !state.cc.remote ? state.cc : null),
+	images: () => state.images,
+	startNames: async () => {
+		const lines = await shell.run("start", { quiet: true, timeout: 3000 });
+		const user = lines.map((line) => /^user "(.*)"$/.exec(line)).find(Boolean);
+
+		return { user: user ? user[1] : "" };
+	},
+	adopt: (link) => adoptCc(link),
+	releaseOwn: () => {
+		const { cc } = state;
+
+		state.autoLink = false;
+		state.linkWait = false;
+		stopReconnecting();
+		state.cc = null;
+		cc?.close();
+		linksChanged();
+		updateControls();
+	},
+	consoleWrite: (text) => consoleWrite(text),
+	note: (text) => termNote(text),
+	updated: () => updateControls(),
+});
+
 const historyTab = initHistory({
 	repo: REPO,
 	mirror: FIRMWARE_DIR,
@@ -678,6 +714,7 @@ function linksChanged() {
 	const was = { ...carriers };
 
 	Object.assign(carriers, { console: link, smp: link, linked: isLinked });
+	helper?.linkChanged();
 
 	if (link !== was.smp) {
 		// What was asked over the old link is not answered over the new.
@@ -801,12 +838,15 @@ function adoptCc(link) {
 	state.cc = link;
 	state.linkWait = false;
 	state.controlBusyUntil = 0;
-	rememberControl(link.device.id);
-	knownDevice = link.device;
-	// A different Cato from the last one: start it on the first tab.
-	if (link.device.id !== lastCato()) {
-		rememberLastCato(link.device.id);
-		layout.home();
+	// A helper's stand-in for the user's Cato (helper.js) is not this browser's to remember.
+	if (!link.remote) {
+		rememberControl(link.device.id);
+		knownDevice = link.device;
+		// A different Cato from the last one: start it on the first tab.
+		if (link.device.id !== lastCato()) {
+			rememberLastCato(link.device.id);
+			layout.home();
+		}
 	}
 	link.onshell = (bytes) => {
 		if (state.cc === link && carriers.console === link) {
@@ -820,6 +860,7 @@ function adoptCc(link) {
 			tv.changed(mask);
 			gestures.changed(mask);
 			start.changed(mask);
+			helper?.changed(mask);
 			if (mask & links.CHANGED.MIC) {
 				mic.refreshGain();
 			}
@@ -1094,6 +1135,10 @@ async function findControl(asked = false) {
 
 // Settings: this browser's key for the board, thrown away on both sides.
 $("setting-forget-cato").addEventListener("click", async () => {
+	if (state.cc?.remote) {
+		log("In a helper session the Cato is someone else's: leave the session first.", "warn");
+		return;
+	}
 	if (!await ask("Forget the Cato in this browser?\n\nMyCato throws away its key for the Cato, and, if the " +
 		"Cato is connected, the Cato's key for this browser too. Connecting again sets up a new key, by " +
 		"entering the colours on the Cato's light or shaking it.", { action: "Forget", danger: true })) {
@@ -1503,7 +1548,8 @@ async function readSlots() {
 // ------------------------------------------------------------------ OTA ----
 
 async function refreshSlots() {
-	const images = await readSlots();
+	// In a helper's page, as the user's page read them: MCUmgr does not go over a session.
+	const images = state.cc?.remote ? await state.cc.images() : await readSlots();
 
 	state.images = images;
 	if (state.build) {
@@ -2015,7 +2061,8 @@ function updateControls() {
 	showConnectButton();
 	// Usable while an upgrade waits for the board to restart: where the
 	// browser cannot reconnect by itself (Chrome on a Mac), the user can.
-	ui.connect.disabled = (state.busy && !state.expectDisconnect) || !BLUETOOTH;
+	// In a helper's page the Cato is the user's: Leave, on the helper bar, ends it.
+	ui.connect.disabled = (state.busy && !state.expectDisconnect) || !BLUETOOTH || Boolean(helper?.guest);
 	// Shown only for a board connected now that can take the latest build
 	// over Bluetooth and does not have it (bleUpgradeBlocker); disabled while
 	// anything is under way.

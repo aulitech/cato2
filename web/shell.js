@@ -38,6 +38,9 @@ export class ShellRunner {
 		this.decoder = new TextDecoder();
 		this.active = null;
 		this.queue = Promise.resolve();
+		// In a helper's page (helper.js): (command, { quiet, timeout, fire })
+		// => Promise<lines>, run by the user's page on its Cato instead.
+		this.via = null;
 	}
 
 	/** Every chunk received from the board goes through here. */
@@ -103,6 +106,13 @@ export class ShellRunner {
 	 * With quiet, the exchange is kept out of the console.
 	 */
 	run(command, { quiet = false, timeout = 4000 } = {}) {
+		if (this.via) {
+			const via = this.via;
+			const result = this.queue.then(() => via(command, { quiet, timeout }));
+
+			this.queue = result.catch(() => {});
+			return result;
+		}
 		const result = this.queue.then(() => new Promise((resolve, reject) => {
 			const active = { text: "", echo: echoOf(command), quiet, resolve, reject, timer: null };
 
@@ -125,7 +135,10 @@ export class ShellRunner {
 	 * reply is awaited.
 	 */
 	fire(command) {
-		const result = this.queue.then(() => this.send(`${CLEAR_LINE}${command}\r`));
+		const via = this.via;
+		const result = this.queue.then(() => (via
+			? via(command, { fire: true })
+			: this.send(`${CLEAR_LINE}${command}\r`)));
 
 		this.queue = result.catch(() => {});
 		return result;

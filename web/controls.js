@@ -764,9 +764,17 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	// never about a device chosen in between (by the Start tab going through
 	// every device, say), everything here that chooses one, or acts on the one
 	// chosen, takes its turn. Inside a turn, loadHidNow(), not loadHid().
+	//
+	// In a helper session (helper.js) the turn is also the other page's: a
+	// helper's page has the user's page hold its turns for the length of each
+	// of its own (peerGuard), and both pages show whatever device the Cato has
+	// chosen (followPeer), rather than each choosing its own back.
 	let peerTurn = Promise.resolve();
+	let peerGuard = null; // (task) => Promise, in a helper's page
+	let followPeer = false;
 	const withPeer = (task) => {
-		const run = peerTurn.then(() => task());
+		const guard = peerGuard;
+		const run = peerTurn.then(() => (guard ? guard(task) : task()));
 
 		peerTurn = run.catch(() => {});
 		return run;
@@ -964,8 +972,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			const mine = knownBonds.find(isMe);
 			const wanted = hidPeer || (mine && mine.index);
 
-			// Someone else may have chosen another device since.
-			if (wanted && wanted !== hid.peer.index &&
+			// Someone else may have chosen another device since (in a helper
+			// session, the other page: then followed).
+			if (!followPeer && wanted && wanted !== hid.peer.index &&
 			    knownBonds.some((bond) => bond.index === wanted)) {
 				await shell.run(`hid peer ${wanted}`);
 				hid = parseHid(await shell.run("hid"));
@@ -2098,6 +2107,16 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		/** Sets, for every paired device, the board axis that points at the screen. */
 		async setForwardAll(axis) {
 			await eachPeer(() => shell.run(`hid air forward ${axis}`, { quiet: true }));
+		},
+		/** Runs task in this page's turn at "hid peer" (helper.js holds it for a helper). */
+		peerTurn: withPeer,
+		/** In a helper's page: how each turn is held on the user's page too. */
+		setPeerGuard(guard) {
+			peerGuard = guard;
+		},
+		/** In a helper session: show the device the Cato has chosen, not choose one back. */
+		setFollowPeer(on) {
+			followPeer = on;
 		},
 		/** Sets the board axis that points at the screen, for the pointer. */
 		setForward(axis) {
