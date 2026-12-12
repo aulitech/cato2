@@ -504,7 +504,7 @@ keyboard LEDs 0x00
 air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s
 air sync off
 air synced with none
-link: interval 15.00 ms, latency 22, timeout 6000 ms, 2M, MTU 498, packets 251 out 251 in
+link: interval 15.00 ms, latency 22, timeout 6000 ms, 2M, MTU 498, packets up to 251 bytes out, 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
 
@@ -1524,7 +1524,7 @@ to install the latest firmware, which it does once the user allows it.
 Each change, approval and handover goes on the user's Activity list.
 
 **MyCato's diagnostics** let the team look at a Cato without its user doing
-anything. With Developer mode on and Settings' *Let MyCato's diagnostics in*
+anything. With Developer mode on and Settings' *Allow remote diagnostics*
 ticked (`cato-diagnose` in the browser's storage), the user's page keeps an
 invitation of its own out while its Cato is connected (`invite` with `diag`),
 asks the site about it every 20 s, and makes it again 2 minutes before it

@@ -241,8 +241,8 @@ repository's `package.json`; Netlify installs it before bundling them.
   [`mobile/README.md`](mobile/README.md) (`npx cap sync ios` copies `web/`
   in).
 - **MyCato's diagnostics:** `tools/diagnose` (`npm install` there) joins a
-  Cato user's MyCato that has Developer mode on and *Let MyCato's diagnostics
-  in* ticked, reads, and leaves. `node diagnose.mjs login` once, signing in
+  Cato user's MyCato that has Developer mode on and *Allow remote
+  diagnostics* ticked, reads, and leaves. `node diagnose.mjs login` once, signing in
   with an account named in `HELPER_DIAGNOSTICS_ACCOUNTS`; then `list`,
   `collect [cato]` (a JSON file in `~/.mycato/diagnostics`, holding a user's
   settings and logs: keep it private) and `run <cato> <command>...`. Add

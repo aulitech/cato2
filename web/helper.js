@@ -46,8 +46,8 @@
 // Not carried: MCUmgr (files; upgrades run on the user's page) and the Cato's
 // microphone, whose tabs a helper's page leaves out, and typing in the console.
 //
-// Diagnostics: with Developer mode on and Settings' Let MyCato's diagnostics
-// in, the user's page keeps an invitation of its own out while its Cato is
+// Diagnostics: with Developer mode on and Settings' Allow remote diagnostics
+// on, the user's page keeps an invitation of its own out while its Cato is
 // connected (diag), made again before it ends. Only the site's diagnostics
 // accounts can find or answer it (netlify/lib/helper.mjs), and the page lets
 // one in without asking: a session like any other, the user in control, so
@@ -77,7 +77,7 @@ const STREAM_BACKLOG_MAX = 64 * 1024; // orientation readings are dropped while 
 const COMMAND_MAX = 256; // the Cato's command line
 const LINK_PARAM = "helper"; // the link: <page>#helper=<code>
 const DIAG_SIGN_IN = "diagnostics-sign-in"; // <page>#diagnostics-sign-in: tools/diagnose's sign-in
-const DIAG_SETTING = "cato-diagnose"; // Let MyCato's diagnostics in, kept in this browser
+const DIAG_SETTING = "cato-diagnose"; // Allow remote diagnostics, kept in this browser
 const DIAG_TICK_MS = 5000; // whether this page should have its diagnostics invitation out
 const DIAG_POLL_MS = 20000; // asking the site whether the diagnostics have answered it
 const DIAG_RENEW_MS = 2 * 60 * 1000; // made again when this little of it is left
