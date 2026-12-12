@@ -13,8 +13,8 @@
 // or cancels it, and kept a little once declined, for the helper to hear so;
 // never longer than INVITE_TTL_MS.
 //
-// Diagnostics: a user's MyCato in Developer mode, with Let MyCato's
-// diagnostics in, keeps an invitation of its own out while its Cato is
+// Diagnostics: a user's MyCato in Developer mode, with Allow remote
+// diagnostics on, keeps an invitation of its own out while its Cato is
 // connected (diag: true, DIAG_TTL_MS). Only the accounts the site names
 // (HELPER_DIAGNOSTICS_ACCOUNTS: verified email addresses) may list those
 // ("diagnose") or answer them, and an answer from one is marked so, for the

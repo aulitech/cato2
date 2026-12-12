@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 //
 // MyCato's diagnostics, from a terminal. A Cato user's MyCato with Developer
-// mode on and Settings' "Let MyCato's diagnostics in" keeps an invitation out
+// mode on and Settings' "Allow remote diagnostics" keeps an invitation out
 // for the site's diagnostics accounts (HELPER_DIAGNOSTICS_ACCOUNTS) while
 // its Cato is connected. This joins it as a helper, through a MyCato of its
 // own signed in as such an account (Chrome, run by puppeteer-core), reads,
@@ -121,7 +121,7 @@ const call = (page, name, ...args) =>
 function pick(waiting, which) {
 	if (!waiting.length) {
 		throw new Error("No Cato is waiting. On the user's MyCato: Developer mode on, Settings › " +
-			"Let MyCato's diagnostics in, and the Cato connected.");
+			"Allow remote diagnostics, and the Cato connected.");
 	}
 	if (!which) {
 		const catos = new Set(waiting.map(({ cato }) => cato));
