@@ -14,7 +14,9 @@
  * does its own security:
  *
  * - Key setup, once per browser: an ECDH (P-256) exchange, for at most
- *   KEYS_MAX browsers. Both sides derive the same long-term key. Unless it
+ *   KEYS_MAX browsers; with every place taken, the key used least recently
+ *   gives up its place once the new one is confirmed. Both sides derive
+ *   the same long-term key. Unless it
  *   is the first (the Cato has no key yet), the Cato then shows CHALLENGE_LEN
  *   colours chosen at random for this setup alone (not its blink pattern),
  *   and waits for one of two things: the user entering them in MyCato, in
@@ -178,13 +180,15 @@ enum notice {
 
 #define ENROLLED_SHAKE   BIT(0)
 #define ENROLLED_COLOURS BIT(1) /* firmware 0.16.5: or by entering its colours */
+#define ENROLLED_REPLACES BIT(2) /* firmware 0.16.6: every place is taken, so the key
+				  * used least recently goes once this one is kept */
 
 #define COLOURS_WRONG   0
 #define COLOURS_TOO_SOON 1 /* not checked: wrong answers before were too many */
 
 enum refused {
 	REFUSED_PAIRING_OFF = 1, /* no longer sent: key setup is always allowed */
-	REFUSED_FULL = 2,
+	REFUSED_FULL = 2, /* no longer sent (0.16.6): a full Cato replaces its least recently used key */
 	REFUSED_BAD = 3,
 	REFUSED_FAILED = 4,
 	REFUSED_LINK_SMALL = 5,
@@ -209,6 +213,15 @@ struct stored_key {
 static K_MUTEX_DEFINE(keys_lock);
 static struct stored_key keys[KEYS_MAX];
 static bool key_used[KEYS_MAX];
+/*
+ * When each key was last used: a count that only goes up, set as a session
+ * opens with the key and when it is kept. With every place taken, a key set
+ * up (and confirmed) takes the place of the one used least recently. Kept
+ * in a setting of its own, all at once, so that a session's start rewrites
+ * only this, and only when the key is not the last used already. 0: not
+ * used since firmware 0.16.6, the first to go.
+ */
+static uint32_t key_seq[KEYS_MAX];
 
 static int keys_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
@@ -235,9 +248,68 @@ static int keys_set(const char *name, size_t len, settings_read_cb read_cb, void
 
 SETTINGS_STATIC_HANDLER_DEFINE(control_keys, "app/cc", NULL, keys_set, NULL, NULL);
 
+static int seq_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg)
+{
+	uint32_t seq[KEYS_MAX];
+	ssize_t rc;
+
+	if (len != sizeof(seq)) {
+		return -EINVAL;
+	}
+	rc = read_cb(cb_arg, seq, sizeof(seq));
+	if (rc < 0) {
+		return rc;
+	}
+	k_mutex_lock(&keys_lock, K_FOREVER);
+	memcpy(key_seq, seq, sizeof(seq));
+	k_mutex_unlock(&keys_lock);
+	return 0;
+}
+
+/* "app/ccu", not under "app/cc": that one's names are the keys' places. */
+SETTINGS_STATIC_HANDLER_DEFINE(control_key_seq, "app/ccu", NULL, seq_set, NULL, NULL);
+
+/* With keys_lock held: the newest count among the keys kept. */
+static uint32_t seq_newest_locked(void)
+{
+	uint32_t newest = 0;
+
+	for (int i = 0; i < KEYS_MAX; i++) {
+		if (key_used[i]) {
+			newest = MAX(newest, key_seq[i]);
+		}
+	}
+	return newest;
+}
+
+/* With keys_lock held: the place of the key used least recently, or -1 with none. */
+static int key_oldest_locked(void)
+{
+	int oldest = -1;
+
+	for (int i = 0; i < KEYS_MAX; i++) {
+		if (key_used[i] && (oldest < 0 || key_seq[i] < key_seq[oldest])) {
+			oldest = i;
+		}
+	}
+	return oldest;
+}
+
+/* With keys_lock held: the key in this place used just now. */
+static void key_touch_locked(int slot)
+{
+	uint32_t newest = seq_newest_locked();
+
+	if (key_seq[slot] == newest && newest != 0) {
+		return; /* the last used already: nothing to write */
+	}
+	key_seq[slot] = newest + 1;
+	(void)settings_save_one("app/ccu", key_seq, sizeof(key_seq));
+}
+
 static int key_save(int slot)
 {
-	char name[16];
+	char name[24]; /* room for any int, so that no compiler warns */
 
 	snprintf(name, sizeof(name), "app/cc/%d", slot);
 	control_changed(CHANGED_KEYS);
@@ -255,6 +327,19 @@ static int keys_count(void)
 	}
 	k_mutex_unlock(&keys_lock);
 	return n;
+}
+
+/* The key with this id used just now, as a session opens with it. */
+static void key_touch(const uint8_t id[KEY_ID_LEN])
+{
+	k_mutex_lock(&keys_lock, K_FOREVER);
+	for (int i = 0; i < KEYS_MAX; i++) {
+		if (key_used[i] && memcmp(keys[i].id, id, KEY_ID_LEN) == 0) {
+			key_touch_locked(i);
+			break;
+		}
+	}
+	k_mutex_unlock(&keys_lock);
 }
 
 /* The long-term key with this id, into ltk (if not NULL), and its label. */
@@ -276,24 +361,49 @@ static bool key_find(const uint8_t id[KEY_ID_LEN], uint8_t ltk[LTK_LEN], char la
 	return found;
 }
 
-/* Keeps a key; fails when every place is taken. */
-static int key_add(const struct stored_key *key)
+/*
+ * Keeps a key: in a free place, or, with every place taken, in that of the
+ * key used least recently, whose label goes into replaced ("" if none was).
+ * Decided here, under the lock, not when the setup began: a key removed
+ * meanwhile leaves a place free.
+ */
+static int key_add(const struct stored_key *key, char replaced[LABEL_MAX + 1])
 {
-	int err = -ENOSPC;
+	struct stored_key old;
+	bool was_used;
+	int slot = -1;
+	int err;
 
+	replaced[0] = '\0';
 	k_mutex_lock(&keys_lock, K_FOREVER);
-	for (int i = 0; i < KEYS_MAX; i++) {
+	for (int i = 0; i < KEYS_MAX && slot < 0; i++) {
 		if (!key_used[i]) {
-			keys[i] = *key;
-			key_used[i] = true;
-			err = key_save(i);
-			if (err) {
-				key_used[i] = false;
-			}
-			break;
+			slot = i;
 		}
 	}
+	if (slot < 0) {
+		slot = key_oldest_locked();
+	}
+	old = keys[slot];
+	was_used = key_used[slot];
+	keys[slot] = *key;
+	key_used[slot] = true;
+	err = key_save(slot);
+	if (err) {
+		/* Nothing changed: the key that was there, if any, stays. */
+		keys[slot] = old;
+		key_used[slot] = was_used;
+	} else {
+		if (was_used) {
+			strcpy(replaced, old.label);
+			if (!replaced[0]) {
+				strcpy(replaced, "MyCato");
+			}
+		}
+		key_touch_locked(slot);
+	}
 	k_mutex_unlock(&keys_lock);
+	memset(&old, 0, sizeof(old));
 	return err;
 }
 
@@ -766,7 +876,8 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	 * meanwhile.
 	 */
 	first = keys_count() == 0;
-	msg[1 + PUB_LEN + KEY_ID_LEN] = first ? 0 : ENROLLED_SHAKE | ENROLLED_COLOURS;
+	msg[1 + PUB_LEN + KEY_ID_LEN] = first ? 0 : ENROLLED_SHAKE | ENROLLED_COLOURS |
+					(keys_count() >= KEYS_MAX ? ENROLLED_REPLACES : 0);
 	msg[1 + PUB_LEN + KEY_ID_LEN + 1] = first ? 0 : CHALLENGE_LEN;
 	if (!first && challenge_new(challenge)) {
 		memset(&cc.pending_key, 0, sizeof(cc.pending_key));
@@ -813,8 +924,10 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 static void pending_confirm(void)
 {
 	struct stored_key key;
+	char replaced[LABEL_MAX + 1];
 	bool was;
 	bool shaken;
+	int err;
 	k_spinlock_key_t spin = k_spin_lock(&lock);
 
 	was = cc.pending;
@@ -833,8 +946,11 @@ static void pending_confirm(void)
 	if (!shaken) {
 		/* The hello is refused before this; never kept unconfirmed all the same. */
 		LOG_WRN("Key for \"%s\" not kept: not confirmed", key.label);
-	} else if (key_add(&key)) {
-		LOG_WRN("Key for \"%s\" not kept: no room", key.label);
+	} else if ((err = key_add(&key, replaced)) != 0) {
+		LOG_WRN("Key for \"%s\" not kept (err %d)", key.label, err);
+	} else if (replaced[0]) {
+		LOG_INF("Key for \"%s\" kept, in place of \"%s\", used least recently",
+			key.label, replaced);
 	} else {
 		LOG_INF("Key for \"%s\" kept", key.label);
 	}
@@ -931,6 +1047,10 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 		smp_reassembly_drop(&transport);
 		wake_tx();
 		link_keep_awake();
+		if (!pending_match) {
+			/* The pending key is marked as used when it is kept (key_add()). */
+			key_touch(&p[2]);
+		}
 		LOG_INF("Control session open");
 		return;
 	}
@@ -944,10 +1064,6 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 
 		if (bt_gatt_get_mtu(conn) < MTU_MIN) {
 			refuse(REFUSED_LINK_SMALL);
-			return;
-		}
-		if (keys_count() >= KEYS_MAX) {
-			refuse(REFUSED_FULL);
 			return;
 		}
 		key = k_spin_lock(&lock);
@@ -2050,6 +2166,8 @@ static int cmd_control(const struct shell *sh, size_t argc, char **argv)
 
 static int cmd_control_keys(const struct shell *sh, size_t argc, char **argv)
 {
+	int oldest;
+
 	k_mutex_lock(&keys_lock, K_FOREVER);
 	for (int i = 0; i < KEYS_MAX; i++) {
 		if (key_used[i]) {
@@ -2057,7 +2175,12 @@ static int cmd_control_keys(const struct shell *sh, size_t argc, char **argv)
 				    keys[i].id[1], keys[i].id[2], keys[i].id[3], keys[i].label);
 		}
 	}
+	oldest = key_oldest_locked();
 	k_mutex_unlock(&keys_lock);
+	if (oldest >= 0) {
+		/* With every place taken, the next key set up takes its place. */
+		shell_print(sh, "least recently used: %d", oldest + 1);
+	}
 	shell_print(sh, "%d of %d keys used", keys_count(), KEYS_MAX);
 	return 0;
 }

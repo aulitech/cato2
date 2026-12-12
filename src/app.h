@@ -29,6 +29,18 @@ void hid_disconnected(struct bt_conn *conn);
  * when a connection is free.
  */
 int control_init(void);
+
+/*
+ * Carries the settings and the flash over from earlier flash layouts, once,
+ * before the settings are read (storage_layout.c).
+ */
+void storage_follow_layout(void);
+
+/*
+ * Whether the settings are in the store of this flash layout: until then
+ * slot 1 may hold their only copy, and must not be erased or written.
+ */
+bool storage_layout_settled(void);
 int control_set_prompt(const char *prompt);
 void control_advertise(void);
 bool control_owns(struct bt_conn *conn);
@@ -69,6 +81,7 @@ enum changed_topic {
 	CHANGED_MIC = BIT(9),
 	CHANGED_TAP = BIT(10),
 	CHANGED_GESTURE = BIT(11), /* a gesture seen while watching (gesture.c) */
+	CHANGED_START = BIT(12),   /* the Start tab's names and steps (start.c) */
 };
 void control_changed(uint32_t topics);
 /* (CHANGED_TAP: a tap gesture detected, or the Tapper settings changed.) */

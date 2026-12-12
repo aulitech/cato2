@@ -2450,7 +2450,7 @@ static void print_link(struct bt_conn *conn, void *user_data)
 		return;
 	}
 
-	shell_print(sh, "link: interval %u.%02u ms, latency %u, %s, MTU %u, packets %u out %u in",
+	shell_print(sh, "link: interval %u.%02u ms, latency %u, %s, MTU %u, packets up to %u bytes out, %u in",
 		    info.le.interval_us / 1000, (info.le.interval_us % 1000) / 10,
 		    info.le.latency,
 		    info.le.phy->tx_phy == BT_GAP_LE_PHY_2M ? "2M" : "1M",
