@@ -288,7 +288,7 @@ Installs new firmware on the Cato. The tab says whether your Cato is up to date.
 
 MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pick **AULI_CATO**, that is the everyday drive of a Cato with the first Cato firmware: it is plugged in but not in update mode, and MyCato reminds you to double-tap. Any other drive is not the Cato's. If no drive appears, try another cable; if the browser will not let you choose it, your computer may block USB drives: ask your IT department. A Cato with the first Cato firmware starts afresh after this upgrade: forget it in your computer's Bluetooth settings and pair again.
 
-**Select different version**, beside the line naming the latest firmware, lists every published version, newest first:
+**Select different version**, beside the line naming the latest firmware, lists the latest version, and the latest preview build when **Show preview builds** is ticked. **Previous releases**, below them, opens every earlier version, newest first:
 
 - Each version has its **release notes**. Press the arrows on the notes to read them larger.
 - Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the Cato**.

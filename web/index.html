@@ -712,7 +712,8 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .build-summary { cursor: pointer; list-style: none; padding: 4px 0; scroll-margin-top: 8px; }
 .build-summary::-webkit-details-marker { display: none; }
 .build-summary > .row::before { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform 0.12s; margin-right: 2px; }
-.build-release[open] > .build-summary > .row::before { transform: rotate(45deg); }
+.build-release[open] > .build-summary > .row::before, .build-previous[open] > .build-summary > .row::before { transform: rotate(45deg); }
+.build-previous-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 0 12px; }
 .build-release:not([open]) { padding-bottom: 4px; }
 .build-notes { margin: 4px 0 8px 12px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .build-notes-head { padding: 3px 6px 3px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
