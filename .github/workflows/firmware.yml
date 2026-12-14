@@ -122,9 +122,13 @@ jobs:
           else
             channel=preview; tag=firmware-preview
           fi
+          mkdir elf
           for v in $(jq -r '.[].id' "$RUNNER_TEMP/variants.json"); do
             cp "build-$v/cato.zip" "out/$v-cato.zip"
             cp "build-$v/usb-upgrade.uf2" "out/$v-usb-upgrade.uf2"
+            # For turning a crash log's code addresses into functions; kept
+            # with the run, not the release.
+            cp "build-$v/app/zephyr/zephyr.elf" "elf/$v-zephyr.elf"
           done
           jq --arg version "$version" --arg commit "$GITHUB_SHA" --arg channel "$channel" \
              --arg built "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{
@@ -141,6 +145,11 @@ jobs:
         with:
           name: firmware
           path: out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elf
+          path: elf
 
       - name: Publish the release
         env:

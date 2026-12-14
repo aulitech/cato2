@@ -199,6 +199,26 @@ when there is none), `crash clear` clears it, and `crash test
 <fault|hang|work>` crashes on purpose, to try it. MyCato's General tab shows
 it in Developer mode.
 
+When the system work queue was late (firmware 0.17.2 and later), the log also
+says what it was waiting for, and the code addresses on the stacks:
+
+```
+reason: watchdog: the system work queue did not run for 8 s
+thread: idle
+work queue waiting on 0x20004f10, a mutex held by "hid_sensor_tid"
+work queue code: 0x0002a1c3 0x00031b4f ...
+holder code: 0x0004e2a9 0x00019d01 ...
+```
+
+The addresses are return addresses, newest first, with some left over from
+earlier calls. The build's ELF turns them into functions. CI keeps each
+build's ELF as the run's `elf` artifact:
+
+```sh
+gh run download <run id> -n elf -D elf
+arm-zephyr-eabi-addr2line -fipe elf/standard-zephyr.elf 0x0002a1c3 0x00031b4f
+```
+
 The watchdog cannot be stopped once started, not even by a software reset:
 MCUboot (`CONFIG_BOOT_WATCHDOG_FEED`) and the UF2 bootloader (0.6.1 and later)
 feed it while they run, so upgrades are not cut short, and sleep stops it
