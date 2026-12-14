@@ -601,14 +601,50 @@ static const enum link_sender report_sender[INPUT_COUNT] = {
 };
 
 /*
+ * Every input report goes out through send_lock, and the system work queue
+ * waits for it SEND_LOCK_WORK_MS at most (firmware 0.17.3).
+ *
+ * Nordic's HID service holds a lock of its own through each send, and a
+ * thread other than the system work queue waits there, with no time limit,
+ * for a free send buffer: the sensor thread does, with air mouse on and every
+ * buffer taken. A work item sending a report (the 6D position, Tapper) then
+ * waited for that lock on the system work queue, and the work queue is where
+ * Zephyr sends the notifications it packs together for hosts that take
+ * several at once (CONFIG_BT_GATT_NOTIFY_MULTIPLE): those were never sent, no
+ * buffer came free, and the watchdog restarted the Cato (Cato_A67E, firmware
+ * 0.17.2's crash log). Now a work item that cannot have send_lock within
+ * SEND_LOCK_WORK_MS gives up, as if no buffer were free, and the work queue
+ * runs on. The wait is not none: the work queue's priority is above the
+ * sensor thread's, and may find it in the middle of an ordinary send, which,
+ * lifted to the work queue's priority while it holds the lock, ends at once.
+ */
+#define SEND_LOCK_WORK_MS 50
+
+static K_MUTEX_DEFINE(send_lock);
+
+/* Takes send_lock: on the system work queue within SEND_LOCK_WORK_MS or not at all. */
+static bool send_lock_take(void)
+{
+	const bool work_queue = k_current_get() == k_work_queue_thread_get(&k_sys_work_q);
+
+	return k_mutex_lock(&send_lock, work_queue ? K_MSEC(SEND_LOCK_WORK_MS) : K_FOREVER) == 0;
+}
+
+/*
  * Sends an input report to one host. Fails if it has not subscribed to it, or
- * if no send buffer is free. "link buffers" counts both those sent and those
+ * if no send buffer is free (-EAGAIN also when the system work queue waited
+ * too long for send_lock). "link buffers" counts both those sent and those
  * that found no buffer.
  */
 static int send_to(struct bt_conn *conn, uint8_t index, const uint8_t *data, uint8_t len)
 {
-	int err = bt_hids_inp_rep_send(report_route[index].service, conn, report_route[index].index,
-				       data, len, NULL);
+	int err = -EAGAIN;
+
+	if (send_lock_take()) {
+		err = bt_hids_inp_rep_send(report_route[index].service, conn,
+					   report_route[index].index, data, len, NULL);
+		k_mutex_unlock(&send_lock);
+	}
 
 	if (err == 0) {
 		link_sent(report_sender[index]);
@@ -1019,9 +1055,15 @@ static void d6d_send(struct k_work *work)
 	int hid_err;
 
 	d6d_value(value);
-	/* To every subscriber; nobody subscribed is not an error. */
-	hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value, sizeof(value),
-				       NULL);
+	/* To every subscriber; nobody subscribed is not an error. send_lock not
+	 * had in time counts as no buffer free.
+	 */
+	hid_err = -EAGAIN;
+	if (send_lock_take()) {
+		hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value,
+					       sizeof(value), NULL);
+		k_mutex_unlock(&send_lock);
+	}
 	if (hid_err == 0) {
 		link_sent(LINK_6D);
 	} else if (out_of_buffers(hid_err)) {
