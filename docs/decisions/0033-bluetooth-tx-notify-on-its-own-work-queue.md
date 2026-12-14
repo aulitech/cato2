@@ -1,6 +1,6 @@
 # 33. Bluetooth's sent-packet work on a work queue of its own
 
-- **Status:** Accepted
+- **Status:** Superseded by [34](0034-hid-sends-through-one-gate.md)
 - **Date:** 2026-12-14
 - **Part:** Firmware
 - **Source:** firmware 0.17.1
