@@ -104,6 +104,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 	// Releases shown open, by tag and commit; at first only the topmost one.
 	const opened = new Set();
 	let firstShown = false;
+	let previousOpen = false; // Previous releases, folded at first
 	let choosing = 0; // counts choices, so that an overtaken download is dropped
 
 	try {
@@ -235,10 +236,27 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 
 		showBoard();
 		ui.list.replaceChildren();
-		for (const release of releases || []) {
-			if (release.prerelease && !showPreview) {
-				continue;
-			}
+		// The latest release from main, and the latest preview when previews
+		// are shown, are listed; every other release folds under Previous
+		// releases.
+		const shown = (releases || []).filter((release) => showPreview || !release.prerelease);
+		const latest = [shown.find((release) => !release.prerelease), shown.find((release) => release.prerelease)];
+		const previous = document.createElement("details");
+		const previousHead = document.createElement("summary");
+		const previousTitle = document.createElement("div");
+		const previousList = document.createElement("div");
+
+		previous.className = "build-previous";
+		previousHead.className = "row spread build-summary";
+		previousTitle.className = "row";
+		previousList.className = "build-previous-list";
+		previousHead.append(previousTitle);
+		previous.append(previousHead, previousList);
+		previous.open = previousOpen;
+		previous.addEventListener("toggle", () => {
+			previousOpen = previous.open;
+		});
+		for (const release of shown) {
 			const group = document.createElement("details");
 			const head = document.createElement("summary");
 			const key = `${release.tag}/${release.catalog.commit}`;
@@ -289,7 +307,15 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 					opened.delete(key);
 				}
 			});
-			ui.list.append(group);
+			(latest.includes(release) ? ui.list : previousList).append(group);
+		}
+		if (previousList.children.length) {
+			const count = document.createElement("span");
+
+			count.className = "note";
+			count.textContent = `${previousList.children.length} ${previousList.children.length === 1 ? "version" : "versions"}`;
+			previousTitle.append(Object.assign(document.createElement("strong"), { textContent: "Previous releases" }), count);
+			ui.list.append(previous);
 		}
 		if (releases && !ui.list.children.length) {
 			const empty = document.createElement("p");
