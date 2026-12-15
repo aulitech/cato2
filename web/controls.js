@@ -25,6 +25,17 @@ const HID_REPORTS = [["mouse", "Mouse"], ["keyboard", "Keyboard"], ["accel", "Ac
 		     ["gyro", "Gyroscope"], ["orientation", "Orientation"], ["consumer", "Consumer control"]];
 
 const LIVE_INTERVAL_MS = 400;
+// A pointer dead zone below this, in °/s, is under the gyroscope's own drift:
+// the pointer creeps while the user keeps still (Cato_A67E at 0.3 °/s with a
+// floor of 10 counts/s ran into a corner and stayed there).
+const DEADZONE_DRIFT = 1;
+
+/** Shows the Pointer tab's warning while the dead zone is below DEADZONE_DRIFT. */
+function deadzoneWarning() {
+	const value = Number($("air-deadzone").value);
+
+	$("air-deadzone-warning").hidden = $("air-deadzone").value === "" || !(value < DEADZONE_DRIFT);
+}
 
 /**
  * @param shell   ShellRunner
@@ -897,6 +908,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	airSetting("air-ceiling", () => `hid air ceiling ${Math.round(Number($("air-ceiling").value) || 0)}`);
 	// In tenths (firmware 0.11.1; whole numbers before).
 	airSetting("air-deadzone", () => `hid air deadzone ${Math.round(Number($("air-deadzone").value) * 10) / 10}`);
+	// Below DEADZONE_DRIFT, the gyroscope's drift gets past the dead zone by itself.
+	$("air-deadzone").addEventListener("input", deadzoneWarning);
 	// Until fixed axes have been chosen once, start from the firmware's defaults.
 	const manualAxes = () =>
 		`hid air axes ${$("air-axis-x").value || "-z"} ${$("air-axis-y").value || "-x"}`;
@@ -1026,6 +1039,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			$("air-speed-y").value = hid.air.speedY;
 			$("air-accel").value = hid.air.accel;
 			$("air-deadzone").value = hid.air.deadzone;
+			deadzoneWarning();
 			$("air-limits").hidden = hid.air.floor === undefined;
 			if (hid.air.floor !== undefined) {
 				$("air-floor").value = hid.air.floor;

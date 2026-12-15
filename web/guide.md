@@ -154,7 +154,7 @@ With the pointer enabled, turning the Cato moves the mouse pointer, like a prese
 
 - **Speed X** and **Y**: how far the pointer moves for each degree you turn the Cato, sideways (X) and up and down (Y).
 - **Acceleration**: with it, slow turns move the pointer a little, for precise work, and fast turns move it a lot, to cross the screen. The number is the turning speed at which the pointer moves at the set speed. 0 turns acceleration off.
-- **Dead zone**: turns slower than this are ignored, so a small tremor or shake does not move the pointer. Raise it if the pointer drifts or jitters. It goes in tenths of a degree per second, such as 1.5.
+- **Dead zone**: turns slower than this are ignored, so a small tremor or shake does not move the pointer. Raise it if the pointer drifts or jitters. It goes in tenths of a degree per second, such as 1.5; 2 is the usual. Below 1, the sensor's own drift can move the pointer while you keep still, and the tab warns you.
 - **Floor** and **Ceiling**, in counts a second: once you turn faster than the dead zone, the pointer moves at least as fast as the floor, so slow turns are not too slow; and never faster than the ceiling, however fast you turn. 0 means none. The floor stays below the ceiling.
 - **Directions**: **Automatic, from gravity** works however the Cato is held or worn, as long as it knows where your screen is. Show it in the **Orientation** panel: a screen is drawn beside the Cato, and pressing the dot on another side moves it there. **Fixed gyroscope axes** lets you choose by hand which turn moves the pointer which way.
 
@@ -364,7 +364,7 @@ The menu button at the end of the top row opens:
 
 **The pointer does not move when I turn the Cato.** On the Pointer tab, choose your computer under **Device** and press **Enable pointer**; its light comes on. Then check the Pointer tab's settings, and in the Orientation panel that the screen is on the side you face.
 
-**The pointer drifts or jitters.** Let the Cato rest still for a second so it can correct itself. If it still drifts, raise the **Dead zone** on the Pointer tab.
+**The pointer drifts or jitters.** Let the Cato rest still for a second so it can correct itself. If it still drifts, raise the **Dead zone** on the Pointer tab, to 2 °/s or more. A dead zone below 1 °/s with a **Floor** above 0 can push the pointer into a corner and keep it there.
 
 **The pointer moves the wrong way.** Use **Automatic, from gravity** on the Pointer tab, and show where your screen is in the Orientation panel.
 
