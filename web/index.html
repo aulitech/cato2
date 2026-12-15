@@ -1906,6 +1906,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 							<input id="air-deadzone" type="number" min="0" max="20" step="0.1" disabled>
 							<span class="note">°/s</span>
 						</div>
+						<p class="note sync-warning" id="air-deadzone-warning" role="status" hidden>Below 1 °/s, the sensor's own drift can move the pointer while you keep still, and push it into a corner. 2 °/s is the usual.</p>
 						<div class="row">
 							<label for="air-speed-x">Speed X</label>
 							<input id="air-speed-x" type="number" min="1" max="200" disabled>
