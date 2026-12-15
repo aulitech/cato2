@@ -42,6 +42,8 @@ are when each decision was first made.
 | [30](0030-helper-control-and-approvals.md) | Helper sessions: one side in control, checks on every command | 2026-12-11 | MyCato | Accepted |
 | [31](0031-helper-audio-video-and-screen.md) | Helper sessions: audio, video and screen on the same connection | 2026-12-11 | MyCato | Accepted |
 | [32](0032-mycato-diagnostics.md) | MyCato's diagnostics join by themselves, and only read | 2026-12-11 | MyCato, Netlify Functions, tools | Accepted |
+| [33](0033-bluetooth-tx-notify-on-its-own-work-queue.md) | Bluetooth's sent-packet work on a work queue of its own | 2026-12-14 | Firmware | Superseded by [34](0034-hid-sends-through-one-gate.md) |
+| [34](0034-hid-sends-through-one-gate.md) | HID reports go out through one gate the work queue waits for briefly | 2026-12-14 | Firmware | Accepted |
 
 ## Adding a record
 

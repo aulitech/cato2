@@ -19,6 +19,13 @@
  *   even that runs, the reset's cause still says "watchdog".
  * - A CPU lockup (a fault within a fault): the reset's cause says so.
  *
+ * When the system work queue is late, the record also says what it was
+ * waiting for (firmware 0.17.2): the kernel object it is pended on and, if
+ * that is a mutex, which thread holds it, with the code addresses found on
+ * each one's stack (return addresses, newest first, and some stale ones). The
+ * build's zephyr.elf turns them into functions: arm-zephyr-eabi-addr2line -fipe
+ * zephyr.elf <addresses>. CI keeps each build's ELF as an artifact.
+ *
  * The record is kept in RAM that survives the reset (CRASH_RECORD); at the
  * next start crash_report() logs it and keeps it as the crash log, in the
  * settings ("crash/log"): the latest crash only, the log cleared immediately
@@ -41,6 +48,7 @@
 #include <zephyr/init.h>
 #include <zephyr/irq.h>
 #include <zephyr/kernel.h>
+#include <zephyr/linker/linker-defs.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/logging/log_ctrl.h>
 #include <zephyr/settings/settings.h>
@@ -51,7 +59,7 @@
 
 LOG_MODULE_REGISTER(crash, LOG_LEVEL_INF);
 
-#define CRASH_MAGIC 0xc4a54ed2 /* ...d1 before the watchdog: a different record */
+#define CRASH_MAGIC 0xc4a54ed3 /* ...d2 before the work queue's wait: a different record */
 
 /*
  * Kept high in RAM, clear of the memory that this firmware, MCUboot and the
@@ -65,6 +73,7 @@ LOG_MODULE_REGISTER(crash, LOG_LEVEL_INF);
 #define LOW_LATE_MS    60000
 #define LOW_EVERY_MS   5000
 #define LFCLK_HZ       32768
+#define STACK_PCS      10 /* code addresses kept from each stack */
 
 /* Reasons beside Zephyr's own (K_ERR_*, below 0x100). */
 enum {
@@ -82,6 +91,11 @@ struct crash_record {
 	uint32_t cfsr;      /* the fault's status (SCB->CFSR), 0 if none */
 	uint32_t uptime_s;  /* how long after starting */
 	char thread[16];
+	/* The system work queue late: what it waited for, and who held it. */
+	uint32_t wait_obj;  /* the object it was pended on, 0 if none */
+	char holder[16];    /* the thread holding it, if a mutex */
+	uint32_t work_pcs[STACK_PCS];
+	uint32_t holder_pcs[STACK_PCS];
 };
 
 /* The crash log as kept: the latest crash. */
@@ -93,6 +107,10 @@ struct crash_log {
 	uint32_t uptime_s;
 	char thread[16];
 	char version[24]; /* the firmware that crashed */
+	uint32_t wait_obj;
+	char holder[16];
+	uint32_t work_pcs[STACK_PCS];
+	uint32_t holder_pcs[STACK_PCS];
 } __packed;
 
 static void record(uint32_t reason, uint32_t pc, uint32_t lr, uint32_t cfsr)
@@ -107,7 +125,86 @@ static void record(uint32_t reason, uint32_t pc, uint32_t lr, uint32_t cfsr)
 	rec->uptime_s = k_uptime_get_32() / 1000;
 	strncpy(rec->thread, name ? name : "?", sizeof(rec->thread) - 1);
 	rec->thread[sizeof(rec->thread) - 1] = '\0';
+	rec->wait_obj = 0;
+	rec->holder[0] = '\0';
+	memset(rec->work_pcs, 0, sizeof(rec->work_pcs));
+	memset(rec->holder_pcs, 0, sizeof(rec->holder_pcs));
 	rec->magic = CRASH_MAGIC;
+}
+
+/*
+ * The code addresses on a thread's stack that is not running: from where it
+ * was switched out (its saved stack pointer) up, each word that is a Thumb
+ * address in the firmware's code. Return addresses, newest first, among some
+ * left over from earlier calls.
+ */
+static void stack_pcs(const struct k_thread *thread, uint32_t pcs[STACK_PCS])
+{
+	const uintptr_t low = thread->stack_info.start;
+	const uintptr_t high = low + thread->stack_info.size;
+	uintptr_t sp = thread->callee_saved.psp;
+	int n = 0;
+
+	if (sp < low || sp >= high) {
+		return;
+	}
+	for (uintptr_t at = ROUND_UP(sp, 4); at + 4 <= high && n < STACK_PCS; at += 4) {
+		const uint32_t word = *(const uint32_t *)at;
+
+		if ((word & 1) && word >= (uintptr_t)__text_region_start &&
+		    word < (uintptr_t)__text_region_end) {
+			pcs[n++] = word;
+		}
+	}
+}
+
+struct holder_find {
+	const struct k_thread *wanted;
+	bool found;
+};
+
+static void holder_check(const struct k_thread *thread, void *user_data)
+{
+	struct holder_find *find = user_data;
+
+	if (thread == find->wanted) {
+		find->found = true;
+	}
+}
+
+/*
+ * The system work queue late: what it is pended on and, if that is a mutex's
+ * wait queue, which thread holds the mutex, with both stacks' code addresses.
+ * A wait queue that is not a mutex's gives an owner that is no thread, and is
+ * left at that.
+ */
+static void record_work_wait(void)
+{
+	struct crash_record *rec = CRASH_RECORD;
+	const struct k_thread *work = k_work_queue_thread_get(&k_sys_work_q);
+	_wait_q_t *wait = work->base.pended_on;
+
+	stack_pcs(work, rec->work_pcs);
+	if (wait == NULL) {
+		return;
+	}
+	rec->wait_obj = (uint32_t)(uintptr_t)wait;
+
+	const struct k_mutex *mutex = CONTAINER_OF(wait, struct k_mutex, wait_q);
+	struct holder_find find = { .wanted = mutex->owner };
+
+	if (find.wanted == NULL || find.wanted == work) {
+		return;
+	}
+	k_thread_foreach_unlocked(holder_check, &find);
+	if (!find.found) {
+		return;
+	}
+	const char *name = k_thread_name_get((k_tid_t)find.wanted);
+
+	strncpy(rec->holder, name ? name : "?", sizeof(rec->holder) - 1);
+	rec->holder[sizeof(rec->holder) - 1] = '\0';
+	stack_pcs(find.wanted, rec->holder_pcs);
 }
 
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
@@ -150,6 +247,7 @@ static void feed_timer_fn(struct k_timer *timer)
 	}
 	if (now - (uint32_t)atomic_get(&work_seen_ms) > WORK_LATE_MS) {
 		record(REASON_WATCHDOG_WORK, 0, 0, 0);
+		record_work_wait();
 		feeding = false;
 		return;
 	}
@@ -260,8 +358,25 @@ static const char *fault_kind(uint32_t cfsr)
  *   reason: CPU fault: bus fault (an address that is not there)
  *   thread: BT RX
  *   pc 0x00012345, lr 0x00023456, cfsr 0x00008200
+ * and, the system work queue late, what it waited for:
+ *   work queue waiting on 0x20001234, a mutex held by "hid_sensor_tid"
+ *   work queue code: 0x0001a2b3 0x...
+ *   holder code: 0x0002c4d5 0x...
  * or "no crash logged". MyCato's General tab shows it as it is.
  */
+static void print_pcs(const struct shell *sh, const char *label, const uint32_t pcs[STACK_PCS])
+{
+	char line[16 + STACK_PCS * 11];
+	int len = snprintf(line, sizeof(line), "%s:", label);
+
+	for (int i = 0; i < STACK_PCS && pcs[i] != 0 && len < (int)sizeof(line); i++) {
+		len += snprintf(&line[len], sizeof(line) - len, " 0x%08x", pcs[i]);
+	}
+	if (pcs[0] != 0) {
+		shell_print(sh, "%s", line);
+	}
+}
+
 static void print_log(const struct shell *sh, const struct crash_log *log)
 {
 	const char *kind = log->reason == K_ERR_CPU_EXCEPTION ? fault_kind(log->cfsr) : NULL;
@@ -272,6 +387,21 @@ static void print_log(const struct shell *sh, const struct crash_log *log)
 	if (log->pc || log->lr || log->cfsr) {
 		shell_print(sh, "pc 0x%08x, lr 0x%08x, cfsr 0x%08x", log->pc, log->lr, log->cfsr);
 	}
+	if (log->wait_obj != 0) {
+		if (log->holder[0] != '\0') {
+			shell_print(sh, "work queue waiting on 0x%08x, a mutex held by \"%s\"",
+				    log->wait_obj, log->holder);
+		} else {
+			shell_print(sh, "work queue waiting on 0x%08x", log->wait_obj);
+		}
+	}
+	/* Copied out of the packed log, to be read aligned. */
+	uint32_t pcs[STACK_PCS];
+
+	memcpy(pcs, log->work_pcs, sizeof(pcs));
+	print_pcs(sh, "work queue code", pcs);
+	memcpy(pcs, log->holder_pcs, sizeof(pcs));
+	print_pcs(sh, "holder code", pcs);
 }
 
 struct log_read {
@@ -288,6 +418,7 @@ static int log_loaded(const char *key, size_t len, settings_read_cb read_cb, voi
 	    read_cb(cb_arg, &read->log, sizeof(read->log)) == sizeof(read->log)) {
 		read->log.thread[sizeof(read->log.thread) - 1] = '\0';
 		read->log.version[sizeof(read->log.version) - 1] = '\0';
+		read->log.holder[sizeof(read->log.holder) - 1] = '\0';
 		read->found = true;
 	}
 	return 0;
@@ -374,6 +505,10 @@ void crash_report(void)
 		log.cfsr = rec->cfsr;
 		log.uptime_s = rec->uptime_s;
 		memcpy(log.thread, rec->thread, sizeof(log.thread));
+		log.wait_obj = rec->wait_obj;
+		memcpy(log.holder, rec->holder, sizeof(log.holder));
+		memcpy(log.work_pcs, rec->work_pcs, sizeof(log.work_pcs));
+		memcpy(log.holder_pcs, rec->holder_pcs, sizeof(log.holder_pcs));
 	} else if (cause & RESET_WATCHDOG) {
 		log.reason = REASON_WATCHDOG;
 	} else if (cause & RESET_CPU_LOCKUP) {
