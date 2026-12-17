@@ -36,7 +36,7 @@ are when each decision was first made.
 | [24](0024-what-bluetooth-may-drop.md) | What the Cato may drop when Bluetooth is busy | 2026-12-08 | firmware | Accepted |
 | [25](0025-pointer-sync-both-ways.md) | Synced pointer settings change both ways | 2026-12-09 | firmware, MyCato | Accepted |
 | [26](0026-flash-layout-3-upgrade-slot-on-qspi.md) | Flash layout 3: the upgrade slot on the QSPI flash | 2026-12-11 | firmware, MyCato | Accepted; supersedes [8](0008-flash-layout-2-no-softdevice.md) |
-| [27](0027-the-start-tab.md) | The Start tab walks a new user through setup | 2026-12-11 | firmware, MyCato | Accepted |
+| [27](0027-the-start-tab.md) | The Start tab walks a new user through setup | 2026-12-11 | firmware, MyCato | Accepted (changed by [35](0035-upgrade-and-names-on-the-general-tab.md)) |
 | [28](0028-helper-sessions.md) | Helper sessions: browser to browser, through the user's page | 2026-12-11 | MyCato, Netlify Functions | Accepted |
 | [29](0029-cloudflare-turn-relay.md) | Cloudflare's TURN relay when browsers cannot connect directly | 2026-12-11 | MyCato, Netlify Functions | Accepted |
 | [30](0030-helper-control-and-approvals.md) | Helper sessions: one side in control, checks on every command | 2026-12-11 | MyCato | Accepted |
@@ -44,6 +44,8 @@ are when each decision was first made.
 | [32](0032-mycato-diagnostics.md) | MyCato's diagnostics join by themselves, and only read | 2026-12-11 | MyCato, Netlify Functions, tools | Accepted |
 | [33](0033-bluetooth-tx-notify-on-its-own-work-queue.md) | Bluetooth's sent-packet work on a work queue of its own | 2026-12-14 | Firmware | Superseded by [34](0034-hid-sends-through-one-gate.md) |
 | [34](0034-hid-sends-through-one-gate.md) | HID reports go out through one gate the work queue waits for briefly | 2026-12-14 | Firmware | Accepted |
+| [35](0035-upgrade-and-names-on-the-general-tab.md) | Upgrade and the names on the General tab; Start becomes Calibrate, Blink becomes LED | 2026-12-15 | MyCato | Accepted |
+| [36](0036-calibrate-checks-in-full-screen.md) | Calibrate's checks run in full screen | 2026-12-15 | MyCato | Accepted |
 
 ## Adding a record
 

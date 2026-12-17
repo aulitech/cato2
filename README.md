@@ -35,7 +35,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
 - **TV remote** – the Cato pairs with a TV as its Bluetooth keyboard and
   remote, and MyCato's TV tab presses any consumer control or key on it
 - **Builds** – the microphone and the TV remote are optional, and every
-  firmware version is published in a few builds; MyCato's Upgrade tab (Select different version) installs
+  firmware version is published in a few builds; MyCato's Upgrade (General tab, Select different version) installs
   any of them, from the catalog kept as GitHub releases
 
 The app blinks the RGB LED and adds shell commands to set the blink
@@ -808,7 +808,7 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
 
 ### Start
 
-`start.c` keeps what MyCato's Start tab sets up, under `start/` in the
+`start.c` keeps what MyCato's Calibrate tab (and the names on its General tab) sets up, under `start/` in the
 settings: the name of the person who wears the Cato, the name of whoever
 helped, and which of the tab's steps are done. The Cato does nothing with them
 itself. `start` shows them (`user "<name>"`, `helper "<name>"`, `done: <steps>`
@@ -1459,7 +1459,7 @@ Anything else is refused with a reminder to double-tap:
 
 The browser makes the user choose the drive once; later the page may look at
 it without asking. So a drive chosen before is noticed by itself when it
-appears (every two seconds while the Upgrade tab is in view, and when the
+appears (every two seconds while Upgrade, on the General tab, is in view, and when the
 page loads or the tab is opened): the tab says a Cato in update mode is
 plugged in and flags itself, and **Upgrade over USB** then installs straight
 away, or, pressed while waiting, carries on by itself when the drive
@@ -1497,7 +1497,7 @@ invitations in Netlify Blobs):
 
 | Action | By | Does |
 | --- | --- | --- |
-| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (Start tab) for 10 minutes (with `diag: true`, 30, for MyCato's diagnostics); gives a 10-character code and a secret |
+| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (General tab) for 10 minutes (with `diag: true`, 30, for MyCato's diagnostics); gives a 10-character code and a secret |
 | `look` | helper, signed in | the offer and names |
 | `answer` | helper, signed in | adds the answer and the helper's name and email from their account token; only the first is taken (a conditional write) |
 | `wait` | user (secret) | the answer and the helper, once there |
@@ -1515,12 +1515,12 @@ page's log say which ways were tried.
 **In a session** each side sends JSON messages: the helper's page `run`
 (a command, with the turn of control it was sent in), `hold`/`release` (its
 turn at `hid peer`, at most 10 s), `stream` (orientation on or off),
-`images`, `control` (`ask`, `give`), `start` (begin Start step 3, 4 or 5,
+`images`, `control` (`ask`, `give`), `start` (begin Calibrate step 2, 3 or 4,
 or stop it) and `firmware` (install the latest); the user's page `answer`,
 `hello`, `grant` (the helper's role: each tab's level, and the console),
 `link` (the Cato came or went), `changed`, `status`, `o` (orientation
 readings), `console`, `control` (holder, turn, asking, taking),
-`startView` (the Start steps' texts, and the step running) and `progress`
+`startView` (the Calibrate steps' texts, and the step running) and `progress`
 (an upgrade's), and for MyCato's diagnostics `part` (a large answer, in
 pieces of 60,000 characters, before the `answer` that says how many). Either
 sends `media` (which of microphone, camera and screen
@@ -1539,7 +1539,7 @@ role with the console). `factory_reset`, `reboot`, `bonds remove`,
 also wait for the user's Allow, a minute at most. Taking control back waits
 for a held turn to end. The side without control has its tabs read-only
 (`roles.js`; the helper's page has the role it was given), and the helper's
-page leaves out Files, Mic and Roles. Its Upgrade tab asks the user's page
+page leaves out Files, Mic and Roles. Its Upgrade (General tab) asks the user's page
 to install the latest firmware, which it does once the user allows it.
 Each change, approval and handover goes on the user's Activity list.
 
@@ -1699,7 +1699,7 @@ builds, and the **change history**: the commits that changed the firmware
 since the release before it (the previous preview, or the latest stable
 release), each linked. The catalog description is in them too, inside a
 `<!-- cato-catalog … -->` comment, where MyCato reads it through the GitHub
-API. MyCato's Upgrade tab (Select different version) shows the notes in a panel under each release, and
+API. MyCato's Upgrade (General tab, Select different version) shows the notes in a panel under each release, and
 larger in a viewer.
 
 A web page on another site may read the GitHub API, but not release
@@ -1711,7 +1711,7 @@ branch, as its only commit:
 | --- | --- |
 | `catalog/index.json` | the releases mirrored, with their descriptions |
 | `catalog/<tag>/<commit>/` | each one's files |
-| `firmware.json`, `cato.zip`, `usb-upgrade.uf2` | the newest stable `standard` build: "the latest firmware" of the Upgrade tab |
+| `firmware.json`, `cato.zip`, `usb-upgrade.uf2` | the newest stable `standard` build: "the latest firmware" of Upgrade |
 
 It runs after every build and whenever a release is published, edited or
 deleted on GitHub: **the releases are what to change**. Delete a release to
@@ -1772,7 +1772,7 @@ when its own files do:
 
 The patch number goes up with every commit that changes that part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what
-`firmware.json` and the Upgrade tab report; MyCato's is shown under
+`firmware.json` and Upgrade report; MyCato's is shown under
 **About** and names the cache of the installed app, so a new version replaces
 the old one's files.
 

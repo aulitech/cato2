@@ -242,7 +242,7 @@ export function initTv({ shell, onTv }) {
 		} catch (err) {
 			if (err instanceof ShellError && /not found|unknown/i.test(err.message)) {
 				supported = false;
-				message("This Cato's firmware has no TV remote. Install a build with it (Upgrade tab, Select different version) " +
+				message("This Cato's firmware has no TV remote. Install a build with it (General tab, Upgrade, Select different version) " +
 					"to use this tab.", true);
 			} else if (available) {
 				message(err.message, true);

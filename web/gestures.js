@@ -436,7 +436,7 @@ export function initGestures({ shell }) {
 					supported = false;
 					ui.none.hidden = false;
 					ui.body.hidden = true;
-					ui.none.textContent = "This Cato's firmware has no gestures. Upgrade it (Upgrade tab) to use this tab.";
+					ui.none.textContent = "This Cato's firmware has no gestures. Upgrade it (General tab, Upgrade) to use this tab.";
 					ui.state.textContent = "";
 				} else if (available) {
 					message(err.message, true);

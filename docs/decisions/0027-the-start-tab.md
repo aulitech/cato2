@@ -1,6 +1,6 @@
 # 27. The Start tab walks a new user through setup
 
-- **Status:** Accepted
+- **Status:** Accepted (changed by [35](0035-upgrade-and-names-on-the-general-tab.md): now Calibrate, the names on General)
 - **Date:** 2026-12-11
 - **Part:** firmware, MyCato
 - **Source:** commit df6dd7f (PR #85)

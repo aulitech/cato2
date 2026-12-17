@@ -31,11 +31,15 @@ LOG_MODULE_REGISTER(button, LOG_LEVEL_INF);
 #define DOUBLE_GAP_MS 500  /* from the first press's release to the second's press */
 #define WARN_MS       6000
 
-/* The warning: magenta, on and off. */
+/*
+ * The warning: magenta, on and off. With one colour, blink_code()'s pause
+ * is the only dark time, so it is the off time too (before firmware 0.18.1
+ * 20 ms: nearly steady).
+ */
 #define WARN_COLOURS  "m"
 #define WARN_ON_MS    400
 #define WARN_OFF_MS   400
-#define WARN_PAUSE_MS 20
+#define WARN_PAUSE_MS WARN_OFF_MS
 
 static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), button1_gpios);
 static const struct gpio_dt_spec ground = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), button1_ground_gpios);

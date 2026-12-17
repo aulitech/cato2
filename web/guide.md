@@ -17,10 +17,10 @@ MyCato can be installed like an app: use the install button in the browser's add
 **What is where on the page:**
 
 - **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
-- **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. When MyCato connects to a different Cato from last time, it shows the first tab, so drag the tab you want to start on to the front. If the tabs do not all fit, the row scrolls sideways.
+- **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
-While no Cato is connected, most tabs are hidden. Upgrade and Help still work, and so does Roles when Developer mode is on.
+While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on.
 
 Every change you make on a tab goes to the Cato straight away and the Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
 
@@ -33,9 +33,9 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 
 When it is connected, the Cato's name shows at the top and the Bluetooth button turns blue: press it again to disconnect.
 
-**How MyCato reaches the Cato.** By Bluetooth, through the Cato's Admin Link (firmware 0.7.3 or later): MyCato's own connection, to a second Bluetooth identity of the Cato's, which shows under the Cato's own name. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade tab).
+**How MyCato reaches the Cato.** By Bluetooth, through the Cato's Admin Link (firmware 0.7.3 or later): MyCato's own connection, to a second Bluetooth identity of the Cato's, which shows under the Cato's own name. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade, on the General tab).
 
-**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB on the Upgrade tab, then press the Bluetooth button.
+**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB (General tab, Upgrade), then press the Bluetooth button.
 
 **One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
@@ -46,8 +46,8 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 **If the Cato is not in the list, or the key cannot be set up:**
 
 - Press the Cato's white button once, to wake it.
-- If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (Upgrade tab).
-- Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (Upgrade tab).
+- If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (General tab, Upgrade).
+- Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (General tab, Upgrade).
 - The Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. You can also remove one yourself on the Connections tab.
 - After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
@@ -67,43 +67,77 @@ Nap and Sleep ask first. A Cato that wakes from either starts up again, as after
 
 **Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
 
-## Start tab
+## Calibrate tab
 
-Setting up a Cato for the person who wears it, in five steps. The Start tab is always the first tab. Do the steps in order; each shows **✓ Done** once it is done, and can be done again. What is done, and the names, are kept on the Cato, so any computer that connects to it shows them.
+Setting up a Cato for the person who wears it, in four steps, after entering their name at the top of the General tab. It comes after the General tab, which is always the first. Do the steps in order; each shows **✓ Done** once it is done, and can be done again. What is done, and the names, are kept on the Cato, so any computer that connects to it shows them.
 
-1. **Who is here.** Enter the name of the person who wears the Cato, and the name of the person helping, if anyone. Press **Save names**.
-2. **Quiet the Cato.** Press **Turn off pointer, keys and clicks**. For every paired device, the pointer is switched off and the Cato stops sending mouse, keyboard and other input, all but its orientation, so nothing moves, types or clicks while it is put on. MyCato says what it turned off for each device. Switch the pointer on again afterwards on the Pointer tab.
-3. **Put the Cato on.** Put it on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Sit as you will use it, facing the screen, and press **Check the fit**. A green circle shows near the middle of MyCato's window, with what to do beside it: look at the circle and keep still; shake your head a little, then nod a little, a few times, staying near the circle; look back at the circle and keep still. The movements are small, and the circle is well away from the screen's edges, so a head mouse does not open the Dock or a hot corner. If the Cato's tilt changed, it may have moved: fasten it more firmly and check again.
-4. **Face the screen.** Wearing the Cato, press **Find my screen**. Two green circles show, one under the other, near the middle of MyCato's window: look at the upper one and keep still, then look down at the lower one and hold there. MyCato works out which side of the Cato faces the screen, and sets it for every paired device: the pointer and the gestures go by it. The Orientation panel (the cube in the top row) shows it. If it says the movement was too small, or more of a turn to the side, try again looking straight down at the lower circle. Keep MyCato's window large, so that the circles are well apart.
-5. **Pointer speed.** Sets how far the pointer moves for each turn of your head, across and up and down, and its acceleration, for every paired device. Wearing the Cato, press **Measure**. Look at the circle on the left and keep still; then at the one on the right, moving at your usual pace, and keep still; then at the upper circle, and down at the lower one, the same way. MyCato knows how far apart the circles are on the screen and measures how far your head turned between them, so the pointer will move about as far as you look. The acceleration is set from how fast you moved: at your usual pace the pointer lands on what you look at, slower moves go less far, for precise work, and quicker ones further. MyCato says the settings it chose. Switch the pointer on, and fine-tune it, on the Pointer tab. The circles are on the screen of the computer MyCato runs on: for a device with a different screen, fine-tune it on the Pointer tab, or do this step again from that computer.
+1. **Quiet the Cato.** Press **Turn off pointer, keys and clicks**. For every paired device, the pointer is switched off and the Cato stops sending mouse, keyboard and other input, all but its orientation, so nothing moves, types or clicks while it is put on. MyCato says what it turned off for each device. Switch the pointer on again afterwards on the Pointer tab.
+2. **Put the Cato on.** Put it on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Sit as you will use it, facing the screen, and press **Check the fit**. A green circle shows near the middle of MyCato's window, with what to do beside it: look at the circle and keep still; shake your head a little, then nod a little, a few times, staying near the circle; look back at the circle and keep still. The movements are small, and the circle is well away from the screen's edges, so a head mouse does not open the Dock or a hot corner. If the Cato's tilt changed, it may have moved: fasten it more firmly and check again.
+3. **Face the screen.** Wearing the Cato, press **Find my screen**. Two green circles show, one under the other, near the middle of MyCato's window: look at the upper one and keep still, then look down at the lower one and hold there. MyCato works out which side of the Cato faces the screen, and sets it for every paired device: the pointer and the gestures go by it. The Orientation panel (the cube in the top row) shows it. If it says the movement was too small, or more of a turn to the side, try again looking straight down at the lower circle. Keep MyCato's window large, so that the circles are well apart.
+4. **Pointer speed.** Sets how far the pointer moves for each turn of your head, across and up and down, and its acceleration, for every paired device. Wearing the Cato, press **Measure**. Look at the circle on the left and keep still; then at the one on the right, moving at your usual pace, and keep still; then at the upper circle, and down at the lower one, the same way. MyCato knows how far apart the circles are on the screen and measures how far your head turned between them, so the pointer will move about as far as you look. The acceleration is set from how fast you moved: at your usual pace the pointer lands on what you look at, slower moves go less far, for precise work, and quicker ones further. MyCato says the settings it chose. Switch the pointer on, and fine-tune it, on the Pointer tab. The circles are on the screen of the computer MyCato runs on: for a device with a different screen, fine-tune it on the Pointer tab, or do this step again from that computer.
 
-Steps 3 to 5 go by the Cato's orientation alone: the pointer can stay off, and the computer need not be connected to the Cato as a mouse.
+Steps 2 to 4 run in full screen, showing only the step you are on. When one is done, the next shows, still in full screen, ready to start; after step 4, MyCato goes back to its window. If a step goes wrong or you press **Stop**, it stays, so you can try again. **Leave full screen**, under the step, or **Esc** goes back to the window at any time. A step your helper starts runs in full screen only if you are in it already, and on an iPhone the steps run in the window as it is. Steps 2 to 4 go by the Cato's orientation alone: the pointer can stay off, and the computer need not be connected to the Cato as a mouse.
 
-While a check runs, a large countdown, beside the circle and under what to do on the tab, says how many seconds are left: of keeping still on a circle (3 seconds; small movements and a slow sway are fine, but a turn of more than about 5° starts it again from 3), of shaking and nodding, or of holding your look down. While MyCato waits for you to move, it says instead how long until it gives up (a minute). **Stop** ends a check part way. The top of the tab says whether the Cato is moving or keeping still. The Start tab is in the Standard and Limited roles.
+While a check runs, a large countdown, beside the circle and under what to do on the tab, says how many seconds are left: of keeping still on a circle (3 seconds; small movements and a slow sway are fine, but a turn of more than about 5° starts it again from 3), of shaking and nodding, or of holding your look down. While MyCato waits for you to move, it says instead how long until it gives up (a minute). **Stop** ends a check part way. The top of the tab says whether the Cato is moving or keeping still. The Calibrate tab is in the Standard and Limited roles.
 
 ## General tab
 
 The basics of the Cato.
 
-- **Name.** The name the Cato shows to computers, phones and TVs. Type a new one (up to 26 characters) and press **Rename**. Computers remember names, so yours may show the old name for a while.
-- **Restart** restarts the Cato. Nothing is lost.
-- **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
-- **Refresh** reads everything again from the Cato.
-- **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one. **Refresh** reads it again and **Clear** empties it. The Cato always restarts by itself after a crash, so you only need this when reporting a problem.
+- **Your name** and **Helping you**, at the top: the name of the person who wears the Cato, and of the person helping, if anyone (up to 40 characters each). They are kept on the Cato, and a helper session shows them.
+- **Cato's name.** The name the Cato shows to computers, phones and TVs (up to 26 letters, digits, spaces and punctuation; accents are dropped). Computers remember names, so yours may show the old name for a while.
 
-## Blink tab
+Each name is saved when you leave its field (press another field, elsewhere on the page, or Enter). Quotes, backslashes and extra spaces are taken out first, and the field shows the name as saved. The round arrow beside a field puts back the name it had when you opened the General tab, and saves that.
+- **Restart** restarts the Cato. Nothing is lost.
+- **Upgrade** shows the firmware upgrade under it, and **Hide upgrade** hides it again (see Upgrade, below). A dot on the General tab means an upgrade is on offer.
+- **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
+- **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it. The Cato always restarts by itself after a crash, so you only need this when reporting a problem.
+
+## Upgrade
+
+Installs new firmware on the Cato. On the General tab, press **Upgrade** to show it; it also opens by itself when an upgrade starts, or when MyCato finds a Cato plugged in over USB. It works with no Cato connected too. It says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
+
+**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
+
+**Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware). It is also needed once when firmware changes how the Cato's memory is laid out, as 0.16.8 does: MyCato then offers only this. Settings and paired devices are kept, but files kept on the Cato are erased by the move to 0.16.8, so download any you want first.
+
+**With the Cato connected**, MyCato does it all: press **Upgrade over USB**, and plug the Cato into this computer with a USB cable that carries data if MyCato asks. MyCato puts the Cato into update mode itself and installs the firmware as soon as its drive appears. The first time on a computer, press **Choose the drive** when the drive named **AULI-UPDAT** appears, pick it, and allow access; after that MyCato finds it by itself. Then the Cato restarts with the new firmware, and MyCato reconnects to it.
+
+**With no Cato connected:**
+
+1. Press **Upgrade over USB**.
+2. Plug the Cato into this computer with a USB cable that carries data, and double-tap its white button (two quick presses). This puts it in update mode, and a drive named **AULI-UPDAT** or **XIAO-SENSE** appears.
+3. Press **Choose the drive**, pick that drive, and allow access if the browser asks. MyCato installs the firmware, and the Cato restarts by itself. The next time, MyCato finds the drive by itself as soon as it appears.
+
+MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pick **AULI_CATO**, that is the everyday drive of a Cato with the first Cato firmware: it is plugged in but not in update mode, and MyCato reminds you to double-tap. Any other drive is not the Cato's. If no drive appears, try another cable; if the browser will not let you choose it, your computer may block USB drives: ask your IT department. A Cato with the first Cato firmware starts afresh after this upgrade: forget it in your computer's Bluetooth settings and pair again.
+
+**Select different version**, beside the line naming the latest firmware, lists the latest version, and the latest preview build when **Show preview builds** is ticked. **Previous releases**, below them, opens every earlier version, newest first:
+
+- Each version has its **release notes**. Press the arrows on the notes to read them larger.
+- Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the Cato**.
+- **Choose** makes a build the one the Upgrade buttons install, also an older version. The list then folds away, and the line above it says what you chose. **Use the latest instead** goes back to the newest standard firmware.
+- **Show preview builds** also lists work in progress, for testing, in the Standard build only. Preview builds may have problems.
+
+Older versions that are no longer kept are listed, but cannot be chosen.
+
+With Developer mode on, **Revert to the legacy firmware over USB**, at the end of the **Select different version** list, puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
+
+## LED tab
 
 The Cato's coloured light (LED) blinks its colours, a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising): each colour for a second, then 2 seconds dark, over and over. MyCato shows the same colours beside the Cato's name at the top, so you can tell which Cato is which. For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks twice as fast: MyCato finds the Cato quickest then. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
 
 - **Pattern** is a row of 3 to 6 colours (a new Cato, or one reset to factory defaults, starts with 4 chosen at random), shown one after the other. Press the colour buttons to add one (red, green, blue, yellow, cyan, magenta or white), and **Delete last** to take one away. The same colour twice in a row shows as two blinks. A longer pattern is harder for someone else to guess.
 - Press **Apply** to send it to the Cato.
 
-At times the light shows something else instead, at full brightness:
+**What the light means**, at the bottom of the tab, shows each way the light blinks, as it blinks, with what it means. At times the light shows something else instead of your pattern, at full brightness:
 
 - **4 colours, brightly, a second each**: a browser is setting up its key with the Cato, and the Cato is waiting for those colours to be entered or for a shake (see Connecting). They are chosen at random for each setup, not your pattern. It turns **green** once either has happened.
 - **Fast red**: an upgrade is being sent to the Cato over Bluetooth.
 - **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
-- **Other colours, changing**: a file is being sent to or from the Cato (Files tab).
+- **Blue, white and cyan, changing**: a file is being sent to or from the Cato (Files tab).
+- **Magenta, blinking**: the Cato goes to sleep in 6 seconds (Button 1 pressed twice); press Button 1 once to keep it awake.
+
+The light is dark while the Cato sleeps: press Button 1 to wake it.
 
 ## IMU tab
 
@@ -214,11 +248,10 @@ Watching runs the motion sensor faster, which uses a little more battery. It sto
 
 ## Files tab
 
-The Cato has about 1.1 MB of storage of its own for files (firmware 0.16.8 or later; 2 MB before, until the space for upgrades moved there). This tab shows the files on it.
+The Cato has about 1.1 MB of storage of its own for files (firmware 0.16.8 or later; 2 MB before, until the space for upgrades moved there). This tab shows the files on it, read again each time the tab shows.
 
 - **Send a file…** copies a file from your computer to the Cato.
 - **Download** saves a file to your computer, and **Delete** removes it from the Cato.
-- **Refresh** reads the list again.
 
 File names on the Cato can use only letters, numbers, dots, dashes and underscores, up to 40 characters. Anything else in a name becomes an underscore.
 
@@ -233,7 +266,7 @@ The Cato has a microphone. This tab records from it.
 - **Play** plays the recording from where the line is on the waveform. Press the waveform to move the line.
 - **Save…** saves the recording to your computer as a WAV sound file, and **Load…** opens one (or any sound file the browser can play). Playing, saving and loading work with no Cato connected.
 
-The microphone is on only while this tab records. If the tab says the Cato has no microphone, its firmware was built without one: install the **Standard** build with **Select different version** on the Upgrade tab.
+The microphone is on only while this tab records. If the tab says the Cato has no microphone, its firmware was built without one: install the **Standard** build with **Select different version** in Upgrade, on the General tab.
 
 ## TV tab
 
@@ -253,7 +286,7 @@ Or, if the TV is already paired, choose it under **TV**.
 
 TVs differ in which keys they act on, which is why the brand matters. Samsung, Sony, TCL, Hisense and LG TVs with Bluetooth are supported; TCL and Hisense TVs running Roku cannot take Bluetooth remotes. Some TVs hide their on-screen keyboard while a keyboard is paired.
 
-If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build with **Select different version** on the Upgrade tab.
+If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build with **Select different version** in Upgrade, on the General tab.
 
 ## Help tab
 
@@ -270,40 +303,11 @@ To send a report you need to be signed in: under **Settings**, in **Account**, s
 
 The report itself is public on GitHub, so leave out what you would rather not share. The files you send with it and your email address are kept for the team only, and your email address never shows in the report. The tab says where reports go. More in the privacy page, linked at the bottom of the tab.
 
-## Upgrade tab
-
-Installs new firmware on the Cato. The tab says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
-
-**Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
-
-**Upgrade over USB** is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot connect to (firmware from before the Control channel, or the first Cato firmware). It is also needed once when firmware changes how the Cato's memory is laid out, as 0.16.8 does: MyCato then offers only this. Settings and paired devices are kept, but files kept on the Cato are erased by the move to 0.16.8, so download any you want first.
-
-**With the Cato connected**, MyCato does it all: press **Upgrade over USB**, and plug the Cato into this computer with a USB cable that carries data if MyCato asks. MyCato puts the Cato into update mode itself and installs the firmware as soon as its drive appears. The first time on a computer, press **Choose the drive** when the drive named **AULI-UPDAT** appears, pick it, and allow access; after that MyCato finds it by itself. Then the Cato restarts with the new firmware, and MyCato reconnects to it.
-
-**With no Cato connected:**
-
-1. Press **Upgrade over USB**.
-2. Plug the Cato into this computer with a USB cable that carries data, and double-tap its white button (two quick presses). This puts it in update mode, and a drive named **AULI-UPDAT** or **XIAO-SENSE** appears.
-3. Press **Choose the drive**, pick that drive, and allow access if the browser asks. MyCato installs the firmware, and the Cato restarts by itself. The next time, MyCato finds the drive by itself as soon as it appears.
-
-MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pick **AULI_CATO**, that is the everyday drive of a Cato with the first Cato firmware: it is plugged in but not in update mode, and MyCato reminds you to double-tap. Any other drive is not the Cato's. If no drive appears, try another cable; if the browser will not let you choose it, your computer may block USB drives: ask your IT department. A Cato with the first Cato firmware starts afresh after this upgrade: forget it in your computer's Bluetooth settings and pair again.
-
-**Select different version**, beside the line naming the latest firmware, lists the latest version, and the latest preview build when **Show preview builds** is ticked. **Previous releases**, below them, opens every earlier version, newest first:
-
-- Each version has its **release notes**. Press the arrows on the notes to read them larger.
-- Each version comes in a few **builds**: **Standard** has everything, **Remote** leaves out the microphone, and **Core** leaves out the microphone and the TV remote. The build on your Cato is marked **On the Cato**.
-- **Choose** makes a build the one the Upgrade buttons install, also an older version. The list then folds away, and the line above it says what you chose. **Use the latest instead** goes back to the newest standard firmware.
-- **Show preview builds** also lists work in progress, for testing, in the Standard build only. Preview builds may have problems.
-
-Older versions that are no longer kept are listed, but cannot be chosen.
-
-With Developer mode on, **Revert to the legacy firmware over USB**, at the end of the **Select different version** list, puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
-
 ## Roles tab
 
 A role decides how much of MyCato a person gets: which tabs they see, whether each tab can be changed or only looked at, which tabs work with no Cato connected, and whether the console is there. This is useful when setting up a Cato for someone else.
 
-The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but Blink, IMU, HID, Mic and Roles, and no console; and **Limited**, only the General, Pointer, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
+The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but LED, IMU, HID, Mic and Roles, and no console; and **Limited**, only the General, Pointer, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
 
 Roles are kept in this browser and only shape the page. They do not lock the Cato, and anyone can choose another role in Settings.
 
@@ -336,9 +340,9 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 
 **Firmware.** Your helper can ask you to install the latest firmware. The bar asks you, with **Install** and **Not now**. Your MyCato does the installing, and your helper sees how far it has got.
 
-**Start steps 3 to 5.** These measure how you turn your head towards your own screen, so they run on your screen even when your helper starts them. While your helper has control, they can start one, and see its countdown and instructions as you do. You follow the circles on your screen.
+**Calibrate steps 2 to 4.** These measure how you turn your head towards your own screen, so they run on your screen even when your helper starts them. While your helper has control, they can start one, and see its countdown and instructions as you do. You follow the circles on your screen.
 
-**Talking and seeing each other.** Press **Microphone** or **Camera** in the bar to turn yours on, and again to turn it off. Your helper's camera shows in a small window in the corner of the page, with your own below it; **Bigger** makes it larger. **Share screen** lets your helper see your screen, to see the Start circles say; your browser asks which screen or window. Nothing is recorded.
+**Talking and seeing each other.** Press **Microphone** or **Camera** in the bar to turn yours on, and again to turn it off. Your helper's camera shows in a small window in the corner of the page, with your own below it; **Bigger** makes it larger. **Share screen** lets your helper see your screen, to see the Calibrate circles say; your browser asks which screen or window. Nothing is recorded.
 
 **What your helper did.** The Helper page's **Activity** list, also opened from the bar, shows each change your helper made, what you allowed or refused, and who had control when. It stays there after the session ends, until you invite someone else.
 
@@ -355,7 +359,7 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 The menu button at the end of the top row opens:
 
 - **Helper**: invite someone elsewhere to help with your Cato (see Helper sessions).
-- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU, Connections and Upgrade tabs, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
+- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU and Connections tabs and in Upgrade, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
 - **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
@@ -372,11 +376,11 @@ The menu button at the end of the top row opens:
 
 **The battery reads full while charging.** It reads high while on USB. Unplug it for a true reading.
 
-**A tab says the Cato has no microphone (or no TV remote).** Its firmware is a build without that part. Install the Standard build with **Select different version** on the Upgrade tab.
+**A tab says the Cato has no microphone (or no TV remote).** Its firmware is a build without that part. Install the Standard build with **Select different version** in Upgrade, on the General tab.
 
 **The Upgrade over USB button does not show.** Use Chrome or Edge on a computer: other browsers cannot write to drives.
 
-**My Cato won't connect over Bluetooth.** Wake it with its white button. If it is still not there, its firmware is older than the Control channel: upgrade it over USB on the Upgrade tab.
+**My Cato won't connect over Bluetooth.** Wake it with its white button. If it is still not there, its firmware is older than the Control channel: upgrade it over USB (General tab, Upgrade).
 
 **I renamed the Cato but my computer shows the old name.** Computers remember names for a while. Forget the Cato in Bluetooth settings and pair again to see the new name at once.
 

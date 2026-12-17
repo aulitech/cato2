@@ -118,8 +118,9 @@ function formatSize(bytes) {
  *                   it, or throws if something else has it
  * @param pipeline   (task) => runs a transfer that keeps several requests in
  *                   flight, see pipeline() in app.js
+ * @param busy       () => whether something has the link reserved
  */
-export function initFiles({ shell, exclusive, pipeline }) {
+export function initFiles({ shell, exclusive, pipeline, busy }) {
 	const list = $("files-list");
 	const message = $("files-message");
 	const progress = $("files-progress");
@@ -534,7 +535,13 @@ export function initFiles({ shell, exclusive, pipeline }) {
 			await uploadFile(file);
 		}
 	});
-	$("files-refresh").addEventListener("click", () => act(async () => {}));
+	// The list is read again each time the tab is shown (no Refresh button
+	// since web app 0.23.1), unless the link is busy: a transfer reads it after.
+	window.addEventListener("tab-shown", ({ detail }) => {
+		if (detail === "files" && connected && !busy()) {
+			load().catch((err) => say(explain(err), true));
+		}
+	});
 
 	render();
 
