@@ -734,7 +734,7 @@ export function initMic({ shell, enqueue }) {
 					? "To record, press the Bluetooth button to disconnect, then again to connect, and choose the Cato again: " +
 					  "the browser has to be allowed to use its microphone service."
 					: "This Cato's firmware has no microphone stream. Install a build with the " +
-					  "microphone (Upgrade tab, Select different version) to record.");
+					  "microphone (General tab, Upgrade, Select different version) to record.");
 			}
 		},
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// Other versions, on the Upgrade tab: the firmware catalog, from which a
+// Other versions, in Upgrade, on the General tab: the firmware catalog, from which a
 // build is chosen to install.
 //
 // The catalog is the repository's GitHub releases. The firmware workflow
@@ -75,7 +75,7 @@ function catalogOf(body) {
  * @param repo          "owner/name"
  * @param mirror        the firmware branch's raw URL, ending in /
  * @param loadFirmware  (name, bytes) => firmware, as smp.loadFirmware
- * @param chooseBuild   (build or null) => void: what the Upgrade tab installs
+ * @param chooseBuild   (build or null) => void: what Upgrade (General tab) installs
  * @param installing    () => the key of the build chosen now, or null
  * @returns { setBoard(build, version) }
  */
@@ -199,7 +199,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 			message(releases.length ? "" : "No builds have been published yet.");
 		} catch (err) {
 			releases = releases || [];
-			message(`The catalog could not be read: ${err.message}. Check the internet connection, then Refresh.`, true);
+			message(`The catalog could not be read: ${err.message}. Check the internet connection, then close this list and open it again.`, true);
 		}
 		render();
 	}

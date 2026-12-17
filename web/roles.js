@@ -10,7 +10,7 @@
 // this browser, anyone at it can choose another in Settings, and a role with
 // the console can type any command. The board itself knows nothing of them.
 //
-// A tab that can only be read keeps what reads (its Refresh, what is marked
+// A tab that can only be read keeps what reads (what is in its head, what is marked
 // data-read) and has everything else made inert. Inert, not disabled: the
 // other modules go on enabling and disabling their controls as the connection
 // comes and goes, and none of that is disturbed or has to be put back.
@@ -20,9 +20,9 @@ import { ask } from "./dialog.js";
 // { active: <role id>, roles: [{ id, name, tabs: { <tab>: level }, connectedOnly: { <tab>: boolean }, console }] }
 const STORE_KEY = "cato-roles";
 // With the built-in role these tabs are active without a board too: setting up
-// roles needs none, and Upgrade lists the catalog and upgrades over USB a
-// Cato that cannot connect (firmware from before the Control channel).
-const FULL_OFFLINE = ["roles", "help", "firmware"];
+// roles needs none, and Upgrade (General tab) lists the catalog and upgrades
+// over USB a Cato that cannot connect (firmware from before the Control channel).
+const FULL_OFFLINE = ["roles", "help", "device"];
 const FULL = "full"; // the built-in role's id
 // Tabs hidden whatever the role (none for now).
 const SWITCHED_OFF = [];
@@ -39,20 +39,20 @@ const BUILT_IN = [
 	{
 		id: "standard",
 		name: "Standard",
-		// Start and everything but the technical tabs, all read and write; Help and
-		// Upgrade also with no board, as in Full access; no console.
+		// Calibrate and everything but the technical tabs, all read and write; Help and
+		// General (for Upgrade) also with no board, as in Full access; no console.
 		tabs: {
 			start: "write", device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
-			tv: "write", help: "write", firmware: "write",
+			tv: "write", help: "write",
 			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
-		connectedOnly: { help: false, firmware: false },
+		connectedOnly: { help: false, device: false },
 		console: false,
 	},
 	{
 		id: "limited",
 		name: "Limited",
-		// Start, General, Pointer, TV and Help, all read and write; Help also with no Cato.
+		// Calibrate, General (with Upgrade), Pointer, TV and Help, all read and write; Help also with no Cato.
 		tabs: { start: "write", device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
 		connectedOnly: { help: false },
 		console: false,
@@ -61,8 +61,9 @@ const BUILT_IN = [
 const BUILT_IN_IDS = new Set([FULL, ...BUILT_IN.map((role) => role.id)]);
 
 // Tabs that were renamed: what roles kept for them under the old name holds.
-// History went into Upgrade, as Other versions.
-const RENAMED = { builds: "firmware", history: "firmware" };
+// History went into Upgrade, as Other versions, and Upgrade into General
+// (web app 0.23.1): General's level stands, the old Upgrade one is dropped.
+const RENAMED = { builds: "device", history: "device", firmware: "device" };
 
 function renamed(byTab) {
 	for (const [old, name] of Object.entries(RENAMED)) {

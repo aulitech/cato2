@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
-// The Start tab: setting a Cato up for the person who wears it, one step at a
+// The Calibrate tab: setting a Cato up for the person who wears it, one step at a
 // time.
 //
-//  1. Who is here: the wearer's name and the helper's, kept in the Cato's
-//     settings ("start", src/start.c), so any MyCato that connects shows them.
+//  1. The names, at the top of the General tab since web app 0.23.1 (the Calibrate
+//     tab numbers the rest from 1): the wearer's name and the helper's, kept
+//     in the Cato's settings ("start", src/start.c), so any MyCato that
+//     connects shows them.
 //  2. Quiet: for every paired device, the pointer off and every HID report
 //     but Orientation, so nothing moves, types or clicks while it is put on.
 //  3. The fit: keep still, shake and nod, keep still again. The Cato's tilt
@@ -24,11 +26,11 @@
 //     more) is the rate at which the turns made would have brought the
 //     pointer exactly onto the circles. For every paired device.
 //
-// Steps 3 to 5 depend on nothing but the orientation stream: not on the
+// Steps 2 to 4 depend on nothing but the orientation stream: not on the
 // pointer, its settings, or a computer being connected as a mouse. What 4
 // and 5 find is then written to every paired device's pointer settings.
 //
-// Steps 3 to 5 go only by the Cato's orientation, streamed while they run
+// Steps 2 to 4 go only by the Cato's orientation, streamed while they run
 // (orientation.js), and the person looks only at circles near the middle of
 // MyCato's window, never at the screen's edges, where a head mouse would
 // open the Dock or a hot corner. Which steps are done is kept on the Cato.
@@ -36,13 +38,16 @@
 import { CHANGED } from "./links.js";
 import { rotationMatrix } from "./orientation.js";
 import { ShellError } from "./shell.js";
+import { autoSave, cleanPersonName } from "./namefield.js";
 
 const $ = (id) => document.getElementById(id);
 const DEG = 180 / Math.PI;
 
 export const STEPS = ["names", "quiet", "fit", "screen", "pointer"];
 const CHECKS = ["fit", "screen", "pointer"]; // the steps that watch the orientation
+const FULLSCREEN_SETTLE_MS = 600; // at most, for the window to take its full-screen size
 const NAME_BYTES = 63; // as in src/start.c
+const NAME_CHARS = 40; // the fields' maxlength
 
 const STILL_DEG = 5; // turning less than this from where it stopped is keeping still
 const DRIFT = 0.02; // where it stopped follows it this much a sample (50 a second): slow sway is still
@@ -252,24 +257,25 @@ export function initStart({ shell, orientation, controls }) {
 		remote: $("start-remote"),
 		user: $("start-user"),
 		helper: $("start-helper"),
-		save: $("start-names-save"),
 		quiet: $("start-quiet"),
 		fit: $("start-fit"),
 		screen: $("start-screen"),
 		pointer: $("start-pointer"),
 		stop: $("start-cancel"),
 	};
-	const buttons = [ui.save, ui.quiet, ui.fit, ui.screen, ui.pointer];
+	const buttons = [ui.quiet, ui.fit, ui.screen, ui.pointer];
 	let available = false; // connected, and not busy with an upgrade
 	let remote = null; // in a helper's page (helper.js): the Cato's user's name
 	let remoteRun = null; // there: (step, or null to stop) => asks the user's page
 	let remoteRunning = null; // there: the step the user's page is running
 	let supported = true; // the firmware has "start"
-	let running = null; // the step under way: "names", "quiet", "fit" or "screen"
-	let edited = false; // the names typed in differ from the Cato's
+	let running = null; // the step under way: "quiet", "fit", "screen" or "pointer"
+	const names = { user: "", helper: "" }; // as the Cato last said
 	let stopRun = null; // stops the check under way
 
-	const visible = () => $("panel-start")?.classList.contains("open") && !document.hidden;
+	// The names are on the General tab, the steps on this one.
+	const visible = () => ["start", "device"].some((tab) => $(`panel-${tab}`)?.classList.contains("open")) &&
+		!document.hidden;
 
 	function say(step, text = "", isError = false) {
 		const message = $(`start-${step}-message`);
@@ -314,24 +320,28 @@ export function initStart({ shell, orientation, controls }) {
 
 	function showDone(done) {
 		for (const step of STEPS) {
-			$(`start-${step}-done`).textContent = done.includes(step) ? "✓ Done" : "";
+			const mark = $(`start-${step}-done`);
+
+			// None for the names, on the General tab.
+			if (mark) {
+				mark.textContent = done.includes(step) ? "✓ Done" : "";
+			}
 		}
 	}
 
 	function update() {
 		for (const button of buttons) {
-			// Steps 3 to 5 watch the wearer turn towards their own screen: not from a helper's.
+			// Steps 2 to 4 watch the wearer turn towards their own screen: not from a helper's.
 			button.disabled = !available || Boolean(running) || Boolean(remoteRunning) ||
 				(remote !== null && !remoteRun && CHECKS.some((step) => ui[step] === button));
 		}
 		ui.remote.hidden = remote === null;
 		ui.remote.textContent = remote === null ? ""
 			: remoteRun
-				? `Steps 3 to 5 run on ${remote}'s screen, and measure how the Cato turns towards it: ` +
+				? `Steps 2 to 4 run on ${remote}'s screen, and measure how the Cato turns towards it: ` +
 				  `${remote} follows the circles there. Their countdowns show here too.`
-				: `Steps 3 to 5 run on ${remote}'s screen. Ask for control to start them from here.`;
-		ui.save.disabled ||= !supported;
-		ui.user.disabled = !available || !supported || running === "names";
+				: `Steps 2 to 4 run on ${remote}'s screen. Ask for control to start them from here.`;
+		ui.user.disabled = !available || !supported;
 		ui.helper.disabled = ui.user.disabled;
 		const under = running ?? remoteRunning;
 
@@ -342,7 +352,7 @@ export function initStart({ shell, orientation, controls }) {
 		}
 		ui.none.hidden = supported;
 		ui.none.textContent = "This Cato's firmware cannot keep the names or the steps done. " +
-			"Upgrade it on the Upgrade tab; the other steps work meanwhile.";
+			"Upgrade it on the General tab; the other steps work meanwhile.";
 	}
 
 	async function load() {
@@ -360,10 +370,13 @@ export function initStart({ shell, orientation, controls }) {
 			throw err;
 		}
 		supported = true;
-		// Not over what is being typed.
-		if (!edited) {
-			ui.user.value = start.user;
-			ui.helper.value = start.helper;
+		names.user = start.user;
+		names.helper = start.helper;
+		// Not over what is being typed: it is saved when left.
+		for (const field of ["user", "helper"]) {
+			if (document.activeElement !== ui[field]) {
+				ui[field].value = names[field];
+			}
 		}
 		showDone(start.done);
 		update();
@@ -414,7 +427,9 @@ export function initStart({ shell, orientation, controls }) {
 		running = step;
 		update();
 		say(step);
-		toTop(step);
+		if (!fullHere()) { // in full screen the step is all there is
+			toTop(step);
+		}
 		try {
 			await task();
 		} catch (err) {
@@ -432,36 +447,39 @@ export function initStart({ shell, orientation, controls }) {
 
 	// ----------------------------------------------------------- 1. names ---
 
-	for (const input of [ui.user, ui.helper]) {
-		input.addEventListener("input", () => {
-			edited = true;
-		});
-		input.addEventListener("keydown", (event) => {
-			if (event.key === "Enter") {
-				ui.save.click();
-			}
+	// On the General tab, each saved when left (namefield.js). The step is
+	// done once the wearer's name is in.
+	for (const field of ["user", "helper"]) {
+		autoSave({
+			input: ui[field],
+			reset: $(`start-${field}-reset`),
+			tab: "device",
+			saved: () => names[field],
+			clean: (text) => cleanPersonName(text, NAME_CHARS, NAME_BYTES),
+			save: async (name) => {
+				say("names");
+				try {
+					if (field === "user" && !name) {
+						throw new Error("Enter the name of the person who wears the Cato.");
+					}
+					const problem = nameProblem(name);
+
+					if (problem) {
+						throw new Error(problem);
+					}
+					await shell.run(name ? `start ${field} "${nameArgument(name)}"` : `start ${field}`, { quiet: true });
+					if (field === "user") {
+						await shell.run("start done names", { quiet: true });
+					}
+					await load();
+					say("names", field === "user" ? `Saved: ${name}.` : name ? `Saved: helped by ${name}.` : "Saved: no helper.");
+				} catch (err) {
+					say("names", available ? err.message : "The Cato disconnected. Connect it and try again.", true);
+					throw err;
+				}
+			},
 		});
 	}
-
-	ui.save.addEventListener("click", () => run("names", async () => {
-		const user = ui.user.value.trim();
-		const helper = ui.helper.value.trim();
-
-		if (!user) {
-			throw new Error("Enter the name of the person who wears the Cato.");
-		}
-		const problem = nameProblem(user) || nameProblem(helper);
-
-		if (problem) {
-			throw new Error(problem);
-		}
-		await shell.run(`start user "${nameArgument(user)}"`, { quiet: true });
-		await shell.run(helper ? `start helper "${nameArgument(helper)}"` : "start helper", { quiet: true });
-		edited = false;
-		await shell.run("start done names", { quiet: true });
-		await load();
-		say("names", helper ? `Saved on the Cato: ${user}, helped by ${helper}.` : `Saved on the Cato: ${user}.`);
-	}));
 
 	// ----------------------------------------------------------- 2. quiet ---
 
@@ -628,6 +646,84 @@ export function initStart({ shell, orientation, controls }) {
 		return { latest, still, holdLeft, until, end, record };
 	}
 
+	// The checks (steps 2 to 4) run in full screen: this tab alone, and of it
+	// only the step under way or next, so the circles are as far apart as
+	// they can be and nothing else is in view. A step done moves it on to the
+	// next, in full screen still; after the last, or with Leave full screen or
+	// Esc, it ends. Browsers allow it only from a press: a step a helper
+	// starts, or one on an iPhone, runs in the window as it is.
+	const panel = $("panel-start");
+	const targetHome = target.el.parentElement;
+	let fullStep = null; // the step shown in full screen, or null when not in it
+
+	const fullHere = () => (document.fullscreenElement ?? document.webkitFullscreenElement) === panel;
+
+	/** Shows only that step, in full screen; null shows them all again. */
+	function showFull(step) {
+		fullStep = step;
+		for (const block of panel.querySelectorAll(".start-block")) {
+			block.classList.toggle("off-full", step !== null && block.dataset.step !== step);
+		}
+		// The circles go where full screen shows them: inside this tab.
+		(step ? panel : targetHome).append(target.el);
+		panel.scrollTop = 0;
+	}
+
+	/** Asks for full screen for this tab: true once in, or already. False if it cannot be. */
+	function enterFullscreen() {
+		const request = panel.requestFullscreen ?? panel.webkitRequestFullscreen;
+
+		if (fullHere()) {
+			return Promise.resolve(true);
+		}
+		if (!request || document.fullscreenElement || document.webkitFullscreenElement) {
+			return Promise.resolve(false);
+		}
+		try {
+			return Promise.resolve(request.call(panel, { navigationUI: "hide" })).then(() => true, () => false);
+		} catch {
+			return Promise.resolve(false);
+		}
+	}
+
+	function leaveFullscreen() {
+		if (!fullHere()) {
+			return;
+		}
+		if (document.exitFullscreen) {
+			document.exitFullscreen().catch(() => {});
+		} else {
+			document.webkitExitFullscreen?.();
+		}
+	}
+
+	// However it ends (Leave full screen, Esc, the last step done): every step shows again.
+	for (const event of ["fullscreenchange", "webkitfullscreenchange"]) {
+		document.addEventListener(event, () => {
+			if (!fullHere() && fullStep !== null) {
+				showFull(null);
+				if (running) {
+					toTop(running);
+				}
+			}
+		});
+	}
+	$("start-full-exit").addEventListener("click", leaveFullscreen);
+
+	/** Until the window has its full-screen size: its resize, or a moment at most. */
+	function settled() {
+		return new Promise((resolve) => {
+			const done = () => {
+				clearTimeout(timer);
+				window.removeEventListener("resize", done);
+				requestAnimationFrame(() => resolve());
+			};
+			const timer = setTimeout(done, FULLSCREEN_SETTLE_MS);
+
+			window.addEventListener("resize", done, { once: true });
+		});
+	}
+
 	/** Runs a check with the orientation watched, and Stop to end it. */
 	function check(step, task) {
 		// In a helper's page: the user's page runs it, on the user's screen.
@@ -635,24 +731,50 @@ export function initStart({ shell, orientation, controls }) {
 			remoteRun?.(step);
 			return Promise.resolve();
 		}
+		if (running || !available) {
+			return Promise.resolve();
+		}
+		// Now, while the press that started it counts as one.
+		const was = fullHere();
+		const full = orientation.streams ? enterFullscreen() : Promise.resolve(false);
+
 		return run(step, async () => {
 			if (!orientation.streams) {
-				throw new Error("This Cato's firmware does not send its orientation. Upgrade it on the Upgrade tab.");
+				throw new Error("This Cato's firmware does not send its orientation. Upgrade it on the General tab.");
+			}
+			if (await full) {
+				showFull(step);
+				if (!was) {
+					await settled();
+				}
 			}
 
 			const watcher = watch(step);
+			let done = false;
 
 			stopRun = () => watcher.end(new Stopped());
 			try {
 				await task(watcher);
+				done = true;
 			} finally {
 				stopRun = null;
 				watcher.end(new Stopped());
+				// Done: on to the next step in full screen, or out of it after
+				// the last. Not done: this step again, to try once more.
+				if (done && fullHere()) {
+					const next = CHECKS[CHECKS.indexOf(step) + 1];
+
+					if (next) {
+						showFull(next);
+					} else {
+						leaveFullscreen();
+					}
+				}
 			}
 		});
 	}
 
-	// Steps 3 to 5, by name: their buttons, or a helper (begin()).
+	// Steps 2 to 4, by name: their buttons, or a helper (begin()).
 	const steps = {};
 
 	ui.stop.addEventListener("click", () => {
@@ -859,8 +981,10 @@ export function initStart({ shell, orientation, controls }) {
 			available = connected && !busy;
 			if (!connected) {
 				stopRun?.();
+				leaveFullscreen();
 				supported = true;
-				edited = false;
+				names.user = "";
+				names.helper = "";
 				ui.user.value = "";
 				ui.helper.value = "";
 				showDone([]);
