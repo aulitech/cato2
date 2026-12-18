@@ -89,8 +89,9 @@ self.addEventListener("fetch", (event) => {
 	// The server functions (reports, sign-in) are never kept: their answers
 	// are of the moment, and some carry a signed-in user's token.
 	// Nor a firmware build served from this computer (history.js): always the newest.
+	// Nor a download tried again past this worker ("direct", app.js download()).
 	if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/") ||
-	    url.pathname.startsWith("/local-build/")) {
+	    url.pathname.startsWith("/local-build/") || url.searchParams.has("direct")) {
 		return;
 	}
 

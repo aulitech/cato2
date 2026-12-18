@@ -1593,8 +1593,78 @@ async function refreshSlots() {
 
 
 
+// ----------------------------------------------- downloads, explained ---
+//
+// A download that gets no answer at all ("Failed to fetch": no connection,
+// or something on the computer blocking it) is tried once more, past the
+// service worker (sw.js leaves "direct" requests alone) and the browser's
+// cache. Each failure goes in Upgrade's log, in full, and the page's log;
+// the latest is also kept in this browser (DOWNLOAD_TROUBLE_KEY), so a report
+// or MyCato's diagnostics have it after a reload.
+
+const DOWNLOAD_TRIES = 2;
+const DOWNLOAD_RETRY_MS = 1500;
+const DOWNLOAD_TROUBLE_KEY = "cato-download-trouble";
+
+/** fetch() for a file to install, tried again as above. Throws, saying what to check, if no try gets an answer. */
+async function download(url, what) {
+	let last = null;
+
+	for (let attempt = 1; attempt <= DOWNLOAD_TRIES; attempt++) {
+		const target = new URL(url, location.href);
+
+		if (attempt > 1) {
+			target.searchParams.set("direct", String(Date.now()));
+		}
+		const started = performance.now();
+
+		try {
+			const response = await fetch(target.href, { cache: attempt > 1 ? "no-store" : "no-cache" });
+
+			if (!response.ok) {
+				log(`${what}: the server answered ${response.status} ${response.statusText}. ${target.href}`, "error");
+			} else if (last) {
+				log(`${what}: downloaded at try ${attempt}.`);
+			}
+			return response;
+		} catch (err) {
+			last = {
+				at: new Date().toISOString(),
+				what,
+				url: target.href,
+				attempt,
+				error: `${err.name}: ${err.message}`,
+				ms: Math.round(performance.now() - started),
+				online: navigator.onLine,
+				serviceWorker: navigator.serviceWorker?.controller?.scriptURL ?? null,
+				connection: navigator.connection?.effectiveType ?? null,
+				visibility: document.visibilityState,
+				mycato: self.MYCATO_VERSION,
+			};
+			// The service worker sees only this site's requests, and not "direct" ones.
+			last.throughWorker = Boolean(last.serviceWorker) && target.origin === location.origin && attempt === 1;
+			log(`${what}: no answer at try ${attempt} of ${DOWNLOAD_TRIES} (${last.error}, after ${last.ms} ms, ` +
+			    `${last.online ? "online" : "offline"}, ${last.throughWorker ? "through the service worker" : "straight to the server"}). ` +
+			    last.url, "error");
+			console.warn("Download failed", last);
+			try {
+				localStorage.setItem(DOWNLOAD_TROUBLE_KEY, JSON.stringify(last));
+			} catch {
+				// storage closed to this page: the logs have it
+			}
+			if (attempt < DOWNLOAD_TRIES) {
+				await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_RETRY_MS));
+			}
+		}
+	}
+	throw new Error(`${what} could not be downloaded: ${last.error}` +
+		(last.online ? "" : ", and this computer is offline") +
+		". Check the internet connection, and anything that blocks downloads (an ad blocker, VPN or " +
+		"firewall). Upgrade's log, under the buttons, has the details");
+}
+
 async function fetchFirmwareFile(name, base = FIRMWARE_DIR) {
-	const response = await fetch(base + name, { cache: "no-cache" });
+	const response = await download(base + name, name);
 
 	if (!response.ok) {
 		throw new Error(`Could not download ${name} (${response.status})`);
@@ -2589,7 +2659,7 @@ async function revertOnDrive(drive) {
 	ui.usbDrive.hidden = true;
 	showUsbResult(`Downloading the legacy firmware ${RECOVERY_VERSION}…`);
 
-	const response = await fetch(RECOVERY_FILE, { cache: "no-cache" });
+	const response = await download(RECOVERY_FILE, RECOVERY_FILE);
 
 	if (!response.ok) {
 		throw new Error(`${RECOVERY_FILE} could not be downloaded (${response.status})`);
