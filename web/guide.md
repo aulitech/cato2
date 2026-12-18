@@ -378,6 +378,8 @@ The menu button at the end of the top row opens:
 
 **A tab says the Cato has no microphone (or no TV remote).** Its firmware is a build without that part. Install the Standard build with **Select different version** in Upgrade, on the General tab.
 
+**An upgrade or revert says a file could not be downloaded.** MyCato tries twice, the second time straight to the server. If both fail, it got no answer at all: check the internet connection, and anything that blocks downloads, such as an ad blocker, a VPN or a firewall. The log under the Upgrade buttons says what happened at each try; a report from the Help tab includes it.
+
 **The Upgrade over USB button does not show.** Use Chrome or Edge on a computer: other browsers cannot write to drives.
 
 **My Cato won't connect over Bluetooth.** Wake it with its white button. If it is still not there, its firmware is older than the Control channel: upgrade it over USB (General tab, Upgrade).
