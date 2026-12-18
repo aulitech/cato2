@@ -1,0 +1,416 @@
+[
+  {
+    "tag": "firmware-preview",
+    "name": "Preview firmware 0.18.1",
+    "prerelease": true,
+    "published": "2026-12-18T02:09:38Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-preview",
+    "notes": "Preview firmware 0.18.1, built from the preview branch at 1349d1f1127ae1d2a873b5721604468864cf613a and signed with the project key. Replaced on every push to preview.\n\n## Summary\n\n**Merge pull request #104 from aulitech/revert-download-detail**\n\nWeb app 0.23.2: downloads tried twice, and a failure explained\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since preview 0.18.1\n\n- Web app 0.23.2: downloads tried twice, and a failure explained ([`49ef1bd`](https://github.com/aulitech/cato2/commit/49ef1bdaf3fa2b118dacb8a6ec533f88c2ddd509), 2026-12-17)",
+    "path": "catalog/firmware-preview/1349d1f",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.18.1",
+      "commit": "1349d1f1127ae1d2a873b5721604468864cf613a",
+      "built": "2026-12-18T02:09:30Z",
+      "channel": "preview",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.18.0",
+    "name": "Firmware 0.18.0",
+    "prerelease": false,
+    "published": "2026-12-15T00:57:24Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.18.0",
+    "notes": "Firmware 0.18.0, built from 710d67e6c8f3897cb937de3b310219212cc52e2e and signed with the project key.\n\n## Summary\n\n**Firmware 0.18.0, web app 0.23.0: no more restarts with air mouse on** ([#102](https://github.com/aulitech/cato2/pull/102))\n\n### What's fixed\n\n#### The Cato no longer restarts by itself with air mouse on\n- With the air mouse pointer on, and especially with a second device connected on a weak Bluetooth link, a Cato could restart by itself every minute or so.\n- The cause was two parts of the firmware waiting for each other while sending pointer movement. That's fixed: in testing, a Cato that used to restart within a minute ran without a restart.\n- Nothing to do but upgrade. It goes over Bluetooth as usual from 0.17.0, or once over USB from 0.16.5 or earlier, as described in 0.17.0's notes.\n\n#### A warning when the pointer's dead zone is very low\n- On the **Pointer** tab, a dead zone below 1 \u00b0/s now shows a warning. That low, the sensor's own drift can move the pointer while you keep still and push it into a corner. 2 \u00b0/s is the usual.\n- If your pointer creeps by itself, raise the **Dead zone** to 2 and set **Floor** to 0.\n\n#### For developers\n- When the Cato restarts because its system work queue was stuck, `crash` now also shows what it was waiting for, which thread held it, and code addresses from both stacks. Each firmware build's `zephyr.elf` is kept as the CI run's `elf` artifact to look them up (see the README).\n- Design decisions 33 and 34 record the investigation and the fix.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.17.0\n\n- Firmware 0.18.0, web app 0.23.0 for release ([`3cdf673`](https://github.com/aulitech/cato2/commit/3cdf67328c1ad7dee1e4212d43a9ad8f1029ba02), 2026-12-14)\n- Web app 0.22.1: warn when the pointer's dead zone is below 1 deg/s ([`88a2f56`](https://github.com/aulitech/cato2/commit/88a2f56bca781c76a00b9a07eb864c7c4fb1adcf), 2026-12-14)\n- Firmware 0.17.3: HID reports through one gate; no restart with air mouse ([`e4bca6f`](https://github.com/aulitech/cato2/commit/e4bca6f73156264e404e7157a29181286b2878ed), 2026-12-14)\n- Firmware 0.17.2: the crash log says what the work queue waited for ([`d1f2b63`](https://github.com/aulitech/cato2/commit/d1f2b63cfbed93be2076a584b85fef7adf3dfbaa), 2026-12-14)\n- Firmware 0.17.1: no watchdog restart with air mouse on ([`022991d`](https://github.com/aulitech/cato2/commit/022991d19afe02dd8bf42ebe059397c865e50cc1), 2026-12-14)",
+    "path": "catalog/firmware-v0.18.0/710d67e",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.18.0",
+      "commit": "710d67e6c8f3897cb937de3b310219212cc52e2e",
+      "built": "2026-12-15T00:57:14Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.17.0",
+    "name": "Firmware 0.17.0",
+    "prerelease": false,
+    "published": "2026-12-12T21:46:17Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.17.0",
+    "notes": "Firmware 0.17.0, built from f1a8fbbb72957b01e26f6ca8db9fb31ebd3c7cfa and signed with the project key.\n\n## Summary\n\n**Web app 0.22.0: a shorter list of versions on the Upgrade tab** ([#96](https://github.com/aulitech/cato2/pull/96))\n\n### What's new\n\n#### A shorter list of versions on the Upgrade tab\n- **Upgrade \u203a Select different version** now shows only the latest firmware, plus the latest preview build when **Show preview builds** is ticked.\n- Earlier versions are folded under **Previous releases**. Open it to see them all, newest first, with their release notes as before.\n\nThe firmware hasn't changed and stays at 0.17.0.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.16.5\n\n- Web app 0.22.0 for release ([`080ac1d`](https://github.com/aulitech/cato2/commit/080ac1d6df1bbc5f74e87a9cc5cf8537c1c87028), 2026-12-14)\n- Web app 0.21.1: older releases under Previous releases ([`e54f76e`](https://github.com/aulitech/cato2/commit/e54f76e9a32e058d98d88828f4c59a09014f0ae3), 2026-12-13)\n- Firmware 0.17.0, web app 0.21.0 for release ([`c508739`](https://github.com/aulitech/cato2/commit/c5087394742bfcd96bbf8121e8861821cd15d528), 2026-12-12)\n- Firmware 0.16.10, web app 0.20.8: clearer wording ([`d8dc372`](https://github.com/aulitech/cato2/commit/d8dc3721c28aed2611d52b88a99f467c35198473), 2026-12-12)\n- Web app 0.20.7: MyCato's diagnostics through the helper link ([`e1b1284`](https://github.com/aulitech/cato2/commit/e1b1284e4389eef9de780f7334eb7abde20335bc), 2026-12-11)\n- Web app 0.20.6: helper roles, approvals, media, Start and firmware ([`c16d2cd`](https://github.com/aulitech/cato2/commit/c16d2cd9fb6b333cc5c3f71d0d1dc2bf485b337d), 2026-12-11)\n- Web app 0.20.5: a relay for helper sessions ([`a180c00`](https://github.com/aulitech/cato2/commit/a180c0003636042149ff22bbad3b71e65a5668e6), 2026-12-11)\n- Web app 0.20.4: helper sessions ([`ba0e1e7`](https://github.com/aulitech/cato2/commit/ba0e1e7609232745051bd1eac9300866ea213a45), 2026-12-11)\n- Firmware 0.16.9, web app 0.20.3: Start tab ([`df6dd7f`](https://github.com/aulitech/cato2/commit/df6dd7fc72171bb1be3d915888ee3c15aec0212a), 2026-12-11)\n- Firmware 0.16.8, web app 0.20.2: upgrade slot on the QSPI flash, 900 KB for firmware ([`2b63527`](https://github.com/aulitech/cato2/commit/2b63527befd35c0e7fdaa4660e5927547c10e762), 2026-12-11)\n- Firmware 0.16.7: link-time optimisation and three fewer shell commands ([`4eeb2cd`](https://github.com/aulitech/cato2/commit/4eeb2cd9279c9040d08fc1c69d204feeffcc45c9), 2026-12-10)\n- Firmware 0.16.6, web app 0.20.1: a full Cato replaces its least recently used key ([`c13b4b5`](https://github.com/aulitech/cato2/commit/c13b4b5cef763157990a93f51c9c3ad0ab8b68af), 2026-12-10)\n- Web app 0.20.0 for release ([`02a40ae`](https://github.com/aulitech/cato2/commit/02a40ae2043c4b37f5c3288ff5140f09f20d5c1f), 2026-12-10)\n- Web app 0.19.6: reconnect on Windows after a Bluetooth upgrade ([`2742909`](https://github.com/aulitech/cato2/commit/274290955d334b2a236be49aa334520071ed24e9), 2026-12-10)",
+    "path": "catalog/firmware-v0.17.0/f1a8fbb",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.17.0",
+      "commit": "f1a8fbbb72957b01e26f6ca8db9fb31ebd3c7cfa",
+      "built": "2026-12-14T21:29:28Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.16.5",
+    "name": "Firmware 0.16.5",
+    "prerelease": false,
+    "published": "2026-12-10T23:12:02Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.16.5",
+    "notes": "Firmware 0.16.5, built from dd58b2b7e3f5dfe3ffca79e6fc16ed42e3aef01e and signed with the project key.\n\n## Summary\n\n**Firmware 0.16.5, web app 0.19.5** ([#71](https://github.com/aulitech/cato2/pull/71))\n\n### What's new\n\n#### Snooze, Nap and Sleep, from a moon in the top row\nThe Sleep tab is gone. Rest the pointer on the moon, the first button in the top row, or press it, to choose how the Cato rests:\n- **Snooze**: the Cato stays on and connected, but moves no pointer and sends nothing to your devices until you move it a little. Turn your head and it carries on. While it snoozes the moon is lit, and **Wake** carries on at once.\n- **Nap**: the Cato powers down until it is carried a few steps, or its reset button is pressed. Moving your head alone won't wake it.\n- **Sleep**: the Cato powers down as far as it can. Only its reset button wakes it.\n\nNap and Sleep ask first.\n\nUnder Snooze, the **Wake effort** slider sets how much you have to move to end a snooze: to the left, a small, slow turn; to the right, only a quick one. MyCato remembers it, and moving it while the Cato snoozes takes effect at once.\n\n#### Pointer sync works both ways\n- On the Pointer tab, choosing a device under **Sync** now keeps the two devices' pointer settings the same whichever one you change, and any other device synced with them. The **Always** box is gone.\n- While a device is synced, a warning under Sync names the devices that a change there also changes.\n- Choose **None** to stop syncing a device; any others stay synced with each other.\n\n#### A steadier Bluetooth link\n- MyCato's connection to the Cato no longer drops when the signal is weak for a moment: it waits for the signal to return instead of giving up after 2 seconds.\n- When a device's signal is weak, the Cato sends to it at full power, and goes back to its usual power, which saves battery, once the signal is strong again.\n- Every connection, MyCato's included, now rides out up to 6 seconds without a signal before counting as lost. Macs and iPads used to give up after 1 or 2 seconds.\n- MyCato finds the Cato sooner, both in the Bluetooth list and when reconnecting.\n- For 2 minutes after the Cato starts, and after MyCato connects or disconnects, the Cato's light blinks twice as fast: MyCato finds it quickest then.\n- After a Bluetooth upgrade, MyCato in Chrome on a Mac now reconnects to the Cato by itself. Before, it kept saying the Cato was out of range until you pressed the Bluetooth button.\n\n#### Setting up a new browser: match the colours\n- When a browser sets up a Cato that already knows another, the Cato's light shows 4 colours chosen at random for that setup alone. Press the same colours in the same order in MyCato, then **Check**. Shaking the Cato still works too.\n- The colours are never sent over Bluetooth. After three wrong tries in a row, MyCato asks you to wait a little before the next.\n- The first browser on a new or reset Cato is still let in straight away.\n\n#### Your Cato's colours, beside its name\n- The Cato's blink pattern now shows beside its name at the top of MyCato, so you can tell Catos apart.\n- A pattern is 3 to 6 colours, each for a second, then 2 seconds dark. The Step time setting is gone; an older pattern keeps its colours (up to 6).\n- A new Cato, or one reset to factory defaults, starts with 4 colours chosen at random.\n\n#### Charging shows in the battery gauge\n- While the Cato is charging, a lightning bolt shows in the battery gauge in the top row. It goes within a second of unplugging.\n\n#### Top row\n- The buttons are now in this order: sleep (moon), orientation, battery, console, Bluetooth, menu.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.15.0\n\n- Web app 0.19.5: reconnect on a Mac after a Bluetooth upgrade ([`2ad48f2`](https://github.com/aulitech/cato2/commit/2ad48f295ed23a31b957e06819d071e446d4d29f), 2026-12-10)\n- Firmware 0.16.5, web app 0.19.4: random colours confirm a new browser ([`b0c5fdc`](https://github.com/aulitech/cato2/commit/b0c5fdc4362a23ffccf14999e285479d9898c033), 2026-12-10)\n- Firmware 0.16.4, web app 0.19.3: a charging bolt in the battery gauge ([`0b3ba71`](https://github.com/aulitech/cato2/commit/0b3ba714a849d3802b52af48703c28247cafcf03), 2026-12-09)\n- Firmware 0.16.3, web app 0.19.2: the Admin Link found sooner, and the LED shows it ([`9d6981a`](https://github.com/aulitech/cato2/commit/9d6981a77b6d3f524f513cfed60330b6d440be8a), 2026-12-09)\n- Firmware 0.16.2, web app 0.19.1: wake effort, local builds, lighter motion sleep ([`f32876f`](https://github.com/aulitech/cato2/commit/f32876f99729f69747bf8abf06adee977a506d8e), 2026-12-09)\n- Firmware 0.16.1: a steadier Admin Link on a weak signal ([`878633b`](https://github.com/aulitech/cato2/commit/878633b11db53822a9a66954a8403d1e6ca29911), 2026-12-09)\n- Firmware 0.16.0, web app 0.19.0 ([`03e552d`](https://github.com/aulitech/cato2/commit/03e552dff3a7ca2465ce2f321534a42dcf3fc539), 2026-12-09)\n- Firmware 0.15.2, web app 0.18.2: Snooze, Nap and Sleep from the top row ([`cd1bcf4`](https://github.com/aulitech/cato2/commit/cd1bcf4f9185016b6e8cf3e0c89d4996a42f716e), 2026-12-09)\n- Firmware 0.15.1, web app 0.18.1: pointer sync both ways ([`cced1e6`](https://github.com/aulitech/cato2/commit/cced1e69bd1aaf3e83ffc405497f2fae5dc1d886), 2026-12-09)",
+    "path": "catalog/firmware-v0.16.5/dd58b2b",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.16.5",
+      "commit": "dd58b2b7e3f5dfe3ffca79e6fc16ed42e3aef01e",
+      "built": "2026-12-10T23:11:54Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.15.0",
+    "name": "Firmware 0.15.0",
+    "prerelease": false,
+    "published": "2026-12-09T12:46:18Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.15.0",
+    "notes": "Firmware 0.15.0, built from 4aae87db0caa02f06a0f346143453df240e45b25 and signed with the project key.\n\n## Summary\n\n**Firmware 0.15.0, web app 0.18.0** ([#67](https://github.com/aulitech/cato2/pull/67))\n\n### What's new\n\n#### MyCato connects from a Mac again\n- With firmware 0.14.1, MyCato in Chrome on a Mac could no longer connect to the Cato: the Cato asked for a Mac's name in a way that made the Mac try to pair on MyCato's connection, which the Cato never allows. This release fixes that.\n- A Mac that connected to a Cato on 0.14.1 may still try to pair once it has this fix. If MyCato still doesn't connect, turn the Mac's Bluetooth off and on, or restart the Mac.\n\n#### Link buffers panel (Developer mode)\n- The first row now shows, for each kind of report (mouse, keyboard, TV and media keys, sensor, position), how many were sent and how many found Bluetooth too busy, as sent/busy.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.14.1\n\n- Firmware 0.15.0, web app 0.18.0 ([`12ecd59`](https://github.com/aulitech/cato2/commit/12ecd590a94a2b02c291e4821015df02a9addb91), 2026-12-08)\n- Firmware 0.14.2, web app 0.17.2: Admin Link on a Mac again; HID reports sent ([`6acb46c`](https://github.com/aulitech/cato2/commit/6acb46c1538d8f06414cb08a86a02aef24290540), 2026-12-08)",
+    "path": "catalog/firmware-v0.15.0/4aae87d",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.15.0",
+      "commit": "4aae87db0caa02f06a0f346143453df240e45b25",
+      "built": "2026-12-09T12:46:12Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.14.1",
+    "name": "Firmware 0.14.1",
+    "prerelease": false,
+    "published": "2026-12-08T21:44:36Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.14.1",
+    "notes": "Firmware 0.14.1, built from 583832a86bc9606b9621e046a69e7d9a338fbaa6 and signed with the project key.\n\n## Summary\n\n**Firmware 0.14.1, web app 0.17.1** ([#63](https://github.com/aulitech/cato2/pull/63))\n\n### What's new\n\n#### TV shortcuts\n- The TV tab has **Shortcuts**: one button that presses a series of remote buttons for you, such as opening an app at a show.\n- A new shortcut starts, where the TV brand has Search, with Home, Search, the show's name and Enter. Add, move or remove steps: a remote button, typed text, a key, or a wait.\n- **Try it** before saving. A saved shortcut is a big button under the remote, and reads **Stop** while it runs.\n\n#### Button 1 puts the Cato to sleep\n- Button 1 is normally the blue button, subject to customization.\n- Press it twice quickly and the light blinks magenta for 6 s; press again to call it off. Then the Cato sleeps until button 1 is pressed again.\n\n#### Gestures tab\n- Each gesture has a **Tune\u2026** button that opens its settings in a large dialog. While it's open, it shows when the gesture is seen, so you can try it as you tune.\n\n#### Pointer tab\n- Each modifier key (Shift, Ctrl and so on) turns on and off with a press. The ones on stay lit until the action is done, then turn off.\n\n#### MyCato for iPhone and iPad\n- MyCato can now be built as an iOS app, with its own Bluetooth, since Safari has none. It has run on an iPad with a Cato. It isn't in the App Store yet.\n\n#### Smaller changes\n- The Help tab invites you to the user guide at the top.\n- Settings are in a new order, from Account and Role to Developer mode. Remembered USB drives, This browser's key and the details of an upgrade's transfer show only in Developer mode.\n- A MyCato that connects but never finishes setting up no longer keeps other MyCatos out until the Cato restarts: it's let go after 20 s.\n- When the Cato's Bluetooth is too busy to send a pointer movement straight away, the movement now follows a moment later instead of being lost, so the pointer goes as far as you moved.\n- In Developer mode, a **Link buffers** panel (the three-bar button beside orientation) shows how busy the Cato's Bluetooth is and how good each connection is: each device's name, signal strength and packets lost. Amber means busy, red means something was lost.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.13.0\n\n- Firmware 0.14.1, web app 0.17.1: pointer kept, link names, amber ([`ebe4af8`](https://github.com/aulitech/cato2/commit/ebe4af8720acd441f98e1b3860a8980677238672), 2026-12-08)\n- Firmware 0.14.0, web app 0.17.0 ([`cf2ee76`](https://github.com/aulitech/cato2/commit/cf2ee76711fa6957c20bcf6e61ce197125dae8f9), 2026-12-08)\n- Web app 0.16.13: the iOS app runs on an iPad with a Cato ([`14bba5a`](https://github.com/aulitech/cato2/commit/14bba5af5e4ee3f9e73351fe016f344c4e96192d), 2026-12-08)\n- Firmware 0.13.5, web app 0.16.12: see Bluetooth buffers and link quality ([`49e51ef`](https://github.com/aulitech/cato2/commit/49e51efcbdf21d7756c9937fd31716acc7eec093), 2026-12-08)\n- Firmware 0.13.4, web app 0.16.11: the holster button is button 1 ([`988564d`](https://github.com/aulitech/cato2/commit/988564d6abf380dc8919353df3376ccdd5b649d2), 2026-12-08)\n- Web app 0.16.10: the iOS app signs with AULI's Apple team ([`1638751`](https://github.com/aulitech/cato2/commit/1638751919545aba1ea4882980eea062c9b751cd), 2026-12-08)\n- Firmware 0.13.3, web app 0.16.8: no \"(The IMU chip's own.)\" ([`8ef219b`](https://github.com/aulitech/cato2/commit/8ef219b10d9cc59ab99aee17cac3e7a0c4afd47e), 2026-12-07)\n- Web app 0.16.7: MyCato as an iOS app (mobile/) ([`0de96d3`](https://github.com/aulitech/cato2/commit/0de96d31ebfb914f8242b8751e52d781dc72e479), 2026-12-07)\n- Firmware 0.13.2: an Admin Link connection that opens no session is let go ([`b0bb18a`](https://github.com/aulitech/cato2/commit/b0bb18a019b542643eca90c82d77e633ea81b7a4), 2026-12-07)\n- Firmware 0.13.1: the holster button's double press puts the Cato to sleep ([`d770cbe`](https://github.com/aulitech/cato2/commit/d770cbe71308ea0e7c7903e391fd9d6b2aaadffa), 2026-12-07)",
+    "path": "catalog/firmware-v0.14.1/583832a",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.14.1",
+      "commit": "583832a86bc9606b9621e046a69e7d9a338fbaa6",
+      "built": "2026-12-08T21:44:27Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.13.0",
+    "name": "Firmware 0.13.0",
+    "prerelease": false,
+    "published": "2026-12-07T13:37:16Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.13.0",
+    "notes": "Firmware 0.13.0, built from 8e77af7ac335800633ef3e73ecd2b154abcadc7f and signed with the project key.\n\n## Summary\n\n**Firmware 0.13.0, web app 0.16.0** ([#44](https://github.com/aulitech/cato2/pull/44))\n\n### What's new\n\n#### Setting up a new browser: shake the Cato\n- The first time a browser connects to a Cato, MyCato no longer asks you to compare blinking colours.\n- On a new Cato, or one reset to factory defaults, the first browser is let in straight away.\n- Any other browser asks you to shake the Cato: turn it quickly one way and back, twice. If you wear it, shake or nod your head. Its light flashes white while it waits and turns green once shaken, and MyCato connects by itself.\n- This means someone nearby can't let themselves in: whoever sets up has to have the Cato with them.\n\n#### Gestures tab\n- A new tab (with Full access) to try the gestures the Cato can recognise. Nothing happens on a gesture yet; it's for finding out which work well for you.\n- The motion chip's own: double tap, free fall, tilt, significant motion and steps.\n- From the Cato's movement, made for wearing it on your head: nod, shake, head tilt, flick, look and hold, double nod, double flick, circle, and roll and hold.\n- Each gesture's box lights up when it's seen, with a count and details, and a list shows what was seen.\n- **Sensitivity** settings tune how gestures are recognised, saved on the Cato.\n\n#### The Cato restarts itself if it stops working\n- A watchdog restarts the Cato if its firmware hangs or crashes.\n- With Developer mode on, the General tab shows the crash log: why the Cato last restarted by itself.\n\n#### Smaller changes\n- When MyCato connects to a different Cato from last time, it shows the first tab. Drag the tab you want to start on to the front.\n- The Limited role now includes the Pointer tab.\n- The speed graph is gone from the Pointer tab.\n- MyCato and the guide say \"Cato\" throughout, and the documentation has been checked for accuracy.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.12.0\n\n- Firmware 0.13.0, web app 0.16.0 ([`5950035`](https://github.com/aulitech/cato2/commit/5950035403b2a590a00a0dac41dddd5a5f106f4d), 2026-12-07)\n- Firmware 0.12.2, web app 0.15.2: shake to set up a key; Gestures tab ([`44df755`](https://github.com/aulitech/cato2/commit/44df755b741b546963802de611752571cb206439), 2026-12-07)\n- Firmware 0.12.1, web app 0.15.1: watchdog and crash log; \"Cato\" everywhere; docs reviewed ([`cfa7ae6`](https://github.com/aulitech/cato2/commit/cfa7ae6ac6787604e0f47fa6215634fdf117cf3c), 2026-12-06)",
+    "path": "catalog/firmware-v0.13.0/8e77af7",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.13.0",
+      "commit": "8e77af7ac335800633ef3e73ecd2b154abcadc7f",
+      "built": "2026-12-07T13:37:09Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.12.0",
+    "name": "Firmware 0.12.0",
+    "prerelease": false,
+    "published": "2026-12-06T17:28:57Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.12.0",
+    "notes": "Firmware 0.12.0, built from eb8da5e3361b4ef3d2c6d346012247f0875c113c and signed with the project key.\n\n## Summary\n\n**Firmware 0.12.0, MyCato 0.15.0: a Pointer tab you can work without clicking** ([#39](https://github.com/aulitech/cato2/pull/39))\n\n### Pointer tab\n\n- **Choose the device** the pointer settings are for, right on the tab, and **Sync** them from another device, once or always.\n- **Enable pointer** turns the Cato's pointer on and off. Ticking Mouse on the HID tab no longer turns the pointer on by itself.\n- **Mouse buttons**: click, double-click and hold with the primary and secondary buttons, and click, double-click and scroll with the middle one. Each button waits until you have pointed somewhere and kept still, then acts there.\n  - **Hand**: right- or left-handed, so primary and secondary are the right way round.\n  - **Modifier keys** (Control, Shift, Alt or Option, Windows or Command), left and right, held through the next action.\n  - **Focus**: for another window, the action waits until the pointer leaves MyCato, then clicks once to bring that window forward.\n  - **Lock** a button by choosing it near its bottom edge: it acts again each time you move and rest outside MyCato.\n- **Dwell**: rest the pointer on any control of the tab to work it, without clicking. Lists open as a menu you can dwell on too.\n- **Floor and ceiling**: the slowest and fastest the pointer may move.\n- **Dead zone** in tenths of a degree a second.\n- **Speed and acceleration graph**: see how fast the pointer moves for how fast you turn, and drag its handles to change the dead zone, speeds, acceleration, floor and ceiling.\n- Help at the top of the tab, which you can fold away.\n\n### Elsewhere\n\n- The device you are connected from is marked with a small laptop icon in lists of devices.\n- Settings from earlier versions carry over when the Cato is upgraded.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.11.0\n\n- Firmware 0.12.0, web app 0.15.0 ([`b45e14a`](https://github.com/aulitech/cato2/commit/b45e14afab2ddac533e63708839ecab41d080341), 2026-12-06)\n- Firmware 0.11.2, web app 0.14.2: pointer floor and ceiling, speed graph ([`a7bf1cf`](https://github.com/aulitech/cato2/commit/a7bf1cfaf62fab7e87dff54b0ae6df7c495ee7e6), 2026-12-06)\n- Firmware 0.11.1, web app 0.14.1: Pointer tab buttons, dwell, sync ([`f3593b3`](https://github.com/aulitech/cato2/commit/f3593b3822cf5c7f1cd9857cef205d0c18068162), 2026-12-06)",
+    "path": "catalog/firmware-v0.12.0/eb8da5e",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.12.0",
+      "commit": "eb8da5e3361b4ef3d2c6d346012247f0875c113c",
+      "built": "2026-12-06T17:28:48Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.11.0",
+    "name": "Firmware 0.11.0",
+    "prerelease": false,
+    "published": "2026-12-06T09:39:23Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.11.0",
+    "notes": "Firmware 0.11.0, built from 8e72063581e72fb1c6d476e4950bc503a10c1d94 and signed with the project key.\n\n## Summary\n\n**Firmware 0.11.0, MyCato 0.14.0: Tapper, taps that click, drag, scroll, type, control media or sleep** ([#34](https://github.com/aulitech/cato2/pull/34))\n\nFirmware 0.11.0 and MyCato 0.14.0.\n\n### Tapper: taps that do things\nTap the Cato one to four times to make it act for a computer, phone or TV. Set it up on MyCato's new **Tapper** tab.\n\n- **Your choice for each device and each number of taps (1 to 4):**\n  - **Left or right button:** click, double-click, or **hold until still**. Holding lets you drag with the Cato; the button lets go once you stop moving.\n  - **Middle button:** click, double-click, or **wheel until still**. Moving the Cato up and down scrolls.\n  - **Keys:** press the combination you want, for example Control-Shift-T, and MyCato shows it as keycaps. Up to six keys, with left and right modifiers told apart.\n  - **Media control:** play/pause, volume, next track and more.\n  - **Sleep:** until the Cato is moved, or until the reset button.\n- **Adjustable:** how long the Cato waits between taps, and how hard a tap must be.\n- **Live feedback:** while the Tapper tab is open, it shows each set of taps as you make them, with the direction of every tap, so you can find taps that work well for you.\n- **Battery:** the Cato listens for taps only while a device that uses them is connected, or while the tab is open.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n- **Remote** (`remote`): The TV remote without the microphone, which stays powered off. Smaller, and uses less memory. `remote-cato.zip` over Bluetooth, `remote-usb-upgrade.uf2` over USB.\n- **Core** (`core`): Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote. `core-cato.zip` over Bluetooth, `core-usb-upgrade.uf2` over USB.\n\nInstall from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.\n\n## Changes since 0.10.0\n\n- Firmware 0.11.0, web app 0.14.0 ([`a6f888a`](https://github.com/aulitech/cato2/commit/a6f888aa378d3923b85c3e8b017cb6949691415c), 2026-12-05)\n- Firmware 0.10.2, web app 0.13.2: Tapper's buttons, keys as keycaps, and sleep ([`6623270`](https://github.com/aulitech/cato2/commit/66232705eae03f5dd7f77925cc5faced04ccb3e3), 2026-12-05)\n- Firmware 0.10.1, web app 0.13.1: Tapper, one to four taps that click, type or control media ([`e56d254`](https://github.com/aulitech/cato2/commit/e56d2545ef411b43f8d05d9e9158a2238814f153), 2026-12-05)",
+    "path": "catalog/firmware-v0.11.0/8e72063",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.11.0",
+      "commit": "8e72063581e72fb1c6d476e4950bc503a10c1d94",
+      "built": "2026-12-06T09:39:17Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        },
+        {
+          "id": "remote",
+          "title": "Remote",
+          "description": "The TV remote without the microphone, which stays powered off. Smaller, and uses less memory.",
+          "features": [
+            "tv"
+          ],
+          "dfu": "remote-cato.zip",
+          "usb": "remote-usb-upgrade.uf2"
+        },
+        {
+          "id": "core",
+          "title": "Core",
+          "description": "Mouse, keyboard, sensors, files and upgrades only: no microphone and no TV remote.",
+          "features": [],
+          "dfu": "core-cato.zip",
+          "usb": "core-usb-upgrade.uf2"
+        }
+      ]
+    }
+  }
+]
