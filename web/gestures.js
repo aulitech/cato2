@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 //
-// Gestures tab: try out the gestures the Cato can recognise (src/gesture.c).
-// While the tab shows, the Cato watches for them ("gesture watch", renewed);
-// each one it sees is logged there, and it says so (CHANGED.GESTURE), when
-// the tab reads the log again ("gesture"). Nothing acts on a gesture yet:
-// this is for finding out which work, and how well.
+// Gestures tab: try out the gestures the Cato can recognise (src/gesture.c),
+// and choose what they do. While the tab shows, the Cato watches for them
+// ("gesture watch", renewed); each one it sees is logged there, and it says
+// so (CHANGED.GESTURE), when the tab reads the log again ("gesture"). Each
+// box's Does… sets what its gesture does for each paired device, the same
+// actions as Tapper's ("gesture acts", "gesture act", "gesture on|off";
+// firmware 0.19.1).
 
 import { CHANGED } from "./links.js";
-import { isMissing } from "./shell.js";
+import { isMissing, parseBonds } from "./shell.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,7 +17,10 @@ const WATCH_S = 30;
 const RENEW_MS = 20000;
 const FLASH_MS = 1500;
 
-/** The gestures, as the firmware names them, in the order of the tiles. */
+/**
+ * The gestures, as the firmware names them, in the order of the tiles. ways:
+ * the ways one can go, each its own trigger ("flick-left"), for Does….
+ */
 export const GESTURES = [
 	{ id: "double-tap", name: "Double tap", how: "Two quick taps on the Cato.", tunes: ["doubletap"] },
 	{ id: "free-fall", name: "Free fall", how: "Drop it a short way onto something soft.",
@@ -25,16 +30,16 @@ export const GESTURES = [
 	{ id: "step", name: "Steps", how: "Walk while wearing or carrying it.", tunes: [] },
 	{ id: "nod", name: "Nod", how: "Down and back up, like yes.", tunes: ["speed", "size", "pause"] },
 	{ id: "shake", name: "Shake", how: "Side to side, past the middle, like no.", tunes: ["speed", "size", "pause"] },
-	{ id: "head-tilt", name: "Head tilt", how: "Ear towards a shoulder, then back.", tunes: ["tilt", "roll"] },
-	{ id: "flick", name: "Flick", how: "A quick turn and straight back: up, down, left or right.",
+	{ id: "head-tilt", ways: ["left", "right"], name: "Head tilt", how: "Ear towards a shoulder, then back.", tunes: ["tilt", "roll"] },
+	{ id: "flick", ways: ["up", "down", "left", "right"], name: "Flick", how: "A quick turn and straight back: up, down, left or right.",
 		tunes: ["flick", "speed", "size", "pause"] },
-	{ id: "look-hold", name: "Look and hold", how: "A turn, then stay still. Pointing and stopping looks the same.",
+	{ id: "look-hold", ways: ["up", "down", "left", "right"], name: "Look and hold", how: "A turn, then stay still. Pointing and stopping looks the same.",
 		tunes: ["hold", "speed", "size"] },
 	{ id: "double-nod", name: "Double nod", how: "Nod twice.", tunes: ["speed", "size", "pause"] },
-	{ id: "double-flick", name: "Double flick", how: "Two flicks the same way, close together.",
+	{ id: "double-flick", ways: ["up", "down", "left", "right"], name: "Double flick", how: "Two flicks the same way, close together.",
 		tunes: ["flick", "speed", "size", "pause"] },
-	{ id: "circle", name: "Circle", how: "Draw a circle with your nose (or the Cato's front).", tunes: ["circle"] },
-	{ id: "roll-hold", name: "Roll and hold", how: "Ear towards a shoulder, and stay there a second or more.",
+	{ id: "circle", ways: ["clockwise", "anticlockwise"], name: "Circle", how: "Draw a circle with your nose (or the Cato's front).", tunes: ["circle"] },
+	{ id: "roll-hold", ways: ["left", "right"], name: "Roll and hold", how: "Ear towards a shoulder, and stay there a second or more.",
 		tunes: ["roll", "tilt"] },
 ];
 
@@ -68,6 +73,42 @@ export const TUNES = {
 	falltime: { label: "Free fall for", unit: "ms", min: 20, max: 150, step: 5,
 		hint: "Longer needs a longer drop." },
 };
+
+/** A gesture's triggers, as "gesture act" takes them, with a label for each. */
+export function triggersOf(gesture) {
+	return gesture.ways
+		? gesture.ways.map((way) => ({ id: `${gesture.id}-${way}`, label: way[0].toUpperCase() + way.slice(1) }))
+		: [{ id: gesture.id, label: gesture.name }];
+}
+
+/**
+ * "gesture acts" (firmware 0.19.1): each paired device and the actions it has,
+ * others none, "-" before those switched off:
+ * "1  80:A9:97:09:B1:31 (public)  nod=click:left  -flick-left=keys:00:50".
+ */
+export function parseActs(lines) {
+	return lines.filter((line) => line.trim()).map((line) => {
+		const m = /^(\d+)\s+(\S+ \(\w+\))((?:\s+\S+=\S+)*)\s*$/.exec(line);
+
+		if (!m) {
+			throw new Error("The Cato's gesture actions were not understood");
+		}
+		const actions = {};
+		const off = new Set();
+
+		for (const pair of m[3].trim().split(/\s+/).filter(Boolean)) {
+			const [name, text] = pair.split("=");
+			const trigger = name.replace(/^-/, "");
+			const [kind, ...rest] = text.split(":");
+
+			actions[trigger] = { kind, value: rest.join(":") };
+			if (name.startsWith("-")) {
+				off.add(trigger);
+			}
+		}
+		return { index: Number(m[1]), address: m[2], actions, off };
+	});
+}
 
 /** The gestures a tuned value changes, by name, for its "also" note. */
 function sharedBy(id) {
@@ -121,10 +162,12 @@ export function parseTune(line) {
 }
 
 /**
- * @param shell  the ShellRunner
+ * @param shell           the ShellRunner
+ * @param actionControls  Tapper's action row (controls.js)
+ * @param describeAction  an action in a few words (controls.js)
  * @returns { setAvailable(connected, busy), changed(mask) }
  */
-export function initGestures({ shell }) {
+export function initGestures({ shell, actionControls, describeAction }) {
 	const ui = {
 		card: document.querySelector('[data-card="gestures"]'),
 		state: $("gesture-state"),
@@ -152,36 +195,217 @@ export function initGestures({ shell }) {
 		const el = document.createElement("div");
 		const title = document.createElement("div");
 		const count = document.createElement("span");
-		const how = document.createElement("p");
 		const last = document.createElement("p");
+		const buttons = document.createElement("div");
 
 		el.className = "gesture-tile";
 		el.dataset.gesture = gesture.id;
+		el.title = gesture.how;
 		title.className = "gesture-name";
 		title.textContent = gesture.name;
 		count.className = "gesture-count";
-		count.textContent = "0";
+		count.textContent = ""; // none seen: no count
 		title.append(count);
-		how.className = "note";
-		how.textContent = gesture.how;
 		last.className = "gesture-last";
-		el.append(title, how, last);
+		buttons.className = "gesture-buttons";
+		const does = Object.assign(document.createElement("p"), { className: "gesture-does" });
+		const doesOpen = Object.assign(document.createElement("button"), {
+			className: "small", textContent: "Does…",
+			title: `Choose what ${gesture.name} does`, disabled: true,
+		});
+
+		doesOpen.addEventListener("click", () => openActs(gesture));
+		buttons.append(doesOpen);
 		if (gesture.tunes.length) {
 			const open = Object.assign(document.createElement("button"), {
-				className: "small gesture-tune-open", textContent: "Tune…",
+				className: "small", textContent: "Tune…",
 				title: `Make ${gesture.name} easier or harder to set off`,
 			});
 
 			open.addEventListener("click", () => openTune(gesture));
-			el.append(open);
-		} else {
-			el.append(Object.assign(document.createElement("p"), {
-				className: "note gesture-fixed", textContent: "Set by the chip: nothing to tune.",
-			}));
+			buttons.append(open);
 		}
+		el.append(title, last, does, buttons);
 		ui.tiles.append(el);
-		tiles.set(gesture.id, { el, count, last });
+		tiles.set(gesture.id, { el, count, last, does, doesOpen });
 	}
+
+	// The Does… dialog: what one gesture does, for each paired device.
+	const actsDialog = {
+		el: $("gesture-act-dialog"),
+		title: $("gesture-act-title"),
+		how: $("gesture-act-how"),
+		devices: $("gesture-act-devices"),
+		note: $("gesture-act-note"),
+		done: $("gesture-act-done"),
+	};
+	let acts = null; // as the Cato last said, each device with its name; null: not read
+	let actsSupported = true;
+	let actsLoading = null;
+	let actsAgain = false;
+	let showingActs = null; // the gesture in the dialog
+
+	function actsSay(text, isError = false) {
+		actsDialog.note.textContent = text;
+		actsDialog.note.classList.toggle("error", isError);
+	}
+
+	/** Each box's line: what its gesture does, where switched on. */
+	function showDoes() {
+		for (const gesture of GESTURES) {
+			const tile = tiles.get(gesture.id);
+			const parts = [];
+
+			tile.doesOpen.hidden = !actsSupported;
+			for (const device of (actsSupported && acts) || []) {
+				for (const trigger of triggersOf(gesture)) {
+					const action = device.actions[trigger.id];
+
+					if (action && action.kind !== "none" && !device.off.has(trigger.id)) {
+						parts.push(`${gesture.ways ? `${trigger.label}: ` : ""}${describeAction(action)}` +
+							(acts.length > 1 ? ` (${device.name})` : ""));
+					}
+				}
+			}
+			tile.does.textContent = parts.length ? parts.join("; ") : "";
+			tile.does.hidden = !parts.length;
+		}
+	}
+
+	/** The dialog's devices, built afresh; the same control keeps the focus. */
+	function renderActs(gesture) {
+		const focused = actsDialog.devices.contains(document.activeElement) ? document.activeElement.id : null;
+
+		actsDialog.title.textContent = `${gesture.name}: what it does`;
+		actsDialog.how.textContent = gesture.ways
+			? `${gesture.how} Directions follow the pointer's forward direction (Orientation panel).`
+			: gesture.how;
+		if (!acts) {
+			actsDialog.devices.replaceChildren();
+			return;
+		}
+		if (!acts.length) {
+			actsDialog.devices.replaceChildren(Object.assign(document.createElement("p"), {
+				className: "note", textContent: "No paired devices yet: pair one (Connections tab) to give gestures something to do.",
+			}));
+			return;
+		}
+		actsDialog.devices.replaceChildren(...acts.map((device) => {
+			const box = document.createElement("div");
+			const head = document.createElement("div");
+			// On while none of the gesture's ways is off; it switches them all.
+			const isOn = triggersOf(gesture).every((trigger) => !device.off.has(trigger.id));
+			const on = Object.assign(document.createElement("input"), {
+				type: "checkbox", role: "switch", className: "switch", checked: isOn, id: `gesture-on-${device.index}`,
+				title: isOn ? `${gesture.name} acts for this device: press to switch it off, keeping its action`
+					: `${gesture.name} does nothing for this device: press to switch it on`,
+			});
+			const title = Object.assign(document.createElement("label"), {
+				htmlFor: on.id, className: "gesture-act-device", textContent: device.name,
+			});
+			const single = !gesture.ways;
+
+			box.className = "tap-device gesture-act-box";
+			head.className = "gesture-act-head";
+			on.addEventListener("change", () => sendAct(`gesture ${on.checked ? "on" : "off"} ${device.index} ${gesture.id}`));
+			head.append(on, title);
+			box.append(head, ...triggersOf(gesture).map((trigger) => {
+				const row = actionControls({
+					id: `gesture-act-${device.index}-${trigger.id}`,
+					name: single ? `${gesture.name} for ${device.name}` : trigger.label,
+					action: device.actions[trigger.id] || { kind: "none", value: "" },
+					send: (args) => sendAct(`gesture act ${device.index} ${trigger.id} ${args}`),
+				});
+
+				// One action: the title says whose; its label is for screen readers only.
+				row.classList.toggle("single", single);
+				return row;
+			}));
+			return box;
+		}));
+		for (const control of actsDialog.devices.querySelectorAll("input, select, button")) {
+			control.disabled = !available;
+		}
+		if (focused) {
+			$(focused)?.focus();
+		}
+	}
+
+	/** The actions, read again; one asked for while a read is under way follows it. */
+	function loadActs() {
+		if (actsLoading) {
+			actsAgain = true;
+			return actsLoading;
+		}
+		actsLoading = (async () => {
+			try {
+				const list = parseActs(await shell.run("gesture acts", { quiet: true }));
+				const names = new Map(parseBonds(await shell.run("bonds", { quiet: true })).bonds
+					.map((bond) => [bond.address, bond.name]));
+
+				acts = list.map((device) => ({ ...device, name: names.get(device.address) || device.address }));
+				actsSupported = true;
+			} catch (err) {
+				if (!isMissing(err)) {
+					throw err;
+				}
+				// Firmware before 0.19.1: gestures do nothing.
+				actsSupported = false;
+				acts = null;
+			}
+			showDoes();
+			if (showingActs) {
+				renderActs(showingActs);
+			}
+		})().finally(() => {
+			actsLoading = null;
+			if (actsAgain) {
+				actsAgain = false;
+				if (available) {
+					loadActs().catch(() => {});
+				}
+			}
+		});
+		return actsLoading;
+	}
+
+	async function sendAct(command) {
+		actsSay("");
+		try {
+			await shell.run(command, { quiet: true });
+			actsSay("Saved.");
+		} catch (err) {
+			actsSay(err.message, true);
+		} finally {
+			await loadActs().catch(() => {});
+		}
+	}
+
+	function openActs(gesture) {
+		showingActs = gesture;
+		actsSay("");
+		renderActs(gesture);
+		actsDialog.el.showModal();
+		actsDialog.done.focus();
+		loadActs().catch((err) => actsSay(err.message, true));
+	}
+
+	actsDialog.done.addEventListener("click", () => actsDialog.el.close());
+	// A click on the backdrop, outside the box, closes it too.
+	actsDialog.el.addEventListener("click", (event) => {
+		if (event.target === actsDialog.el) {
+			const box = actsDialog.el.getBoundingClientRect();
+
+			if (event.clientX < box.left || event.clientX > box.right ||
+			    event.clientY < box.top || event.clientY > box.bottom) {
+				actsDialog.el.close();
+			}
+		}
+	});
+	actsDialog.el.addEventListener("close", () => {
+		showingActs = null;
+		actsDialog.devices.replaceChildren();
+	});
 
 	// The Tune dialog: one gesture's values, large, with what is seen of it meanwhile.
 	const dialog = {
@@ -470,6 +694,7 @@ export function initGestures({ shell }) {
 			// What was logged before this look is not counted again.
 			seen = null;
 			load().then(renew);
+			loadActs().catch((err) => message(err.message, true));
 			renewTimer = setInterval(renew, RENEW_MS);
 		} else if (!showing && renewTimer) {
 			clearInterval(renewTimer);
@@ -486,7 +711,7 @@ export function initGestures({ shell }) {
 	ui.clear.addEventListener("click", async () => {
 		counts = new Map();
 		for (const tile of tiles.values()) {
-			tile.count.textContent = "0";
+			tile.count.textContent = "";
 			tile.last.textContent = "";
 			tile.el.classList.remove("seen");
 		}
@@ -513,6 +738,12 @@ export function initGestures({ shell }) {
 			available = connected && !busy;
 			ui.clear.disabled = !available;
 			ui.defaults.disabled = !available;
+			for (const tile of tiles.values()) {
+				tile.doesOpen.disabled = !available;
+			}
+			for (const control of actsDialog.devices.querySelectorAll("input, select, button")) {
+				control.disabled = !available;
+			}
 			for (const list of inputs.values()) {
 				for (const input of list) {
 					input.disabled = !available;
@@ -522,6 +753,12 @@ export function initGestures({ shell }) {
 				supported = true;
 				seen = null;
 				ui.state.textContent = "";
+				acts = null;
+				actsSupported = true;
+				showDoes();
+				if (actsDialog.el.open) {
+					actsDialog.el.close();
+				}
 			}
 			if (available !== was) {
 				if (!available && renewTimer) {

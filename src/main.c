@@ -521,8 +521,15 @@ SHELL_CMD_ARG_REGISTER(bootloader, NULL,
 		       "only when plugged into USB, unless forced",
 		       cmd_bootloader, 1, 1);
 
-/* Settings subtrees that belong to the application; "bt" is Bluetooth's. */
-static const char *const own_subtrees[] = { "app", "blink", "imu", "hid", "mic", "tv" };
+/*
+ * Settings subtrees that belong to the application, each loaded at start-up;
+ * "bt" is Bluetooth's, loaded once it is enabled. One left out is saved but
+ * never read back: "tap", "gesture" and "start" were, until firmware 0.19.1.
+ * "crash" is read by crash.c itself.
+ */
+static const char *const own_subtrees[] = {
+	"app", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "start",
+};
 
 /* Written to GPREGRET2 across the restart that follows erasing foreign storage. */
 #define STORAGE_ERASED_MAGIC 0xA5

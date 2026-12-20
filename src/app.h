@@ -373,6 +373,36 @@ int imu_tap_set(bool on, uint8_t threshold);
 void tap_detected(char axis, bool negative);
 
 /*
+ * tap.c: an action, for taps and gestures alike. kind: none (0), click,
+ * double-click, hold, wheel, keys, consumer control, sleep. codes: the buttons
+ * (bit 0 left, 1 right, 2 middle) for a click, double-click or hold, with
+ * modifiers, if any, the keyboard modifier keys (bit 0 left Ctrl to bit 7
+ * right GUI) held from just before it until it is done; the keys for keys
+ * (with modifiers); the usage, little endian, for a consumer control; 0 (until
+ * moved) or 1 (until reset) for sleep.
+ */
+#define TAP_KEYS_MAX 6
+struct tap_action {
+	uint8_t kind;
+	uint8_t modifiers;
+	uint8_t codes[TAP_KEYS_MAX];
+} __packed;
+
+/*
+ * tap.c: an action from a command's words, argv[0] the first ("click left",
+ * "keys 02 04", "none"...: see there): 0, or -EINVAL. tap_action_print(): as
+ * "tap" lists it ("click:left", "none"...).
+ */
+int tap_action_parse(size_t argc, char **argv, struct tap_action *action);
+void tap_action_print(char *out, size_t size, const struct tap_action *action);
+/*
+ * tap.c: a gesture was seen: each connected device with gestures on carries
+ * out its own action for this trigger (gesture_action()), on Tapper's thread,
+ * as taps are. Ignored while a hold or the wheel is under way. Any thread.
+ */
+void tap_gesture(uint8_t trigger);
+
+/*
  * imu.c: the chip's own gestures, for the Gestures tab while it watches:
  * double tap, free fall, tilt, significant motion and the step counter,
  * each passed to gesture_chip_event(). Taps are on meanwhile too, and the
@@ -392,6 +422,16 @@ int imu_gestures_tune(uint32_t double_tap, uint32_t fall, uint32_t fall_time);
  * x to z, negative for minus). gesture_chip_event(): from imu.c.
  */
 bool gesture_watching(void);
+/*
+ * gesture.c: whether the motion stream's gestures are wanted: watched, or
+ * set to act for a connected device. The sensor thread runs for them.
+ */
+bool gesture_listening(void);
+/*
+ * gesture.c: this device's action for a gesture trigger, if it has gestures
+ * on: true, and *action (maybe none). For tap.c, which holds its own lock.
+ */
+bool gesture_action(const bt_addr_le_t *addr, uint8_t trigger, struct tap_action *action);
 void gesture_sample(const float turn_dps[3], const float up[3], int8_t forward, float dt,
 		    uint32_t now);
 void gesture_chip_event(const char *name, const char *detail);

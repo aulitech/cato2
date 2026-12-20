@@ -779,8 +779,8 @@ taps only). Settings are kept under `tap/` and a device's go with its bond.
 
 ### Gestures
 
-`gesture.c` recognises gestures while MyCato's Gestures tab tries them out;
-nothing acts on them yet. `gesture watch <s>` (0 stops, up to 600) looks for
+`gesture.c` recognises gestures while MyCato's Gestures tab tries them out,
+and while a connected device has them act for it (below). `gesture watch <s>` (0 stops, up to 600) looks for
 them that long; `gesture` shows the watch, the pointer's forward axis the
 gestures go by, the steps counted, and the last 16 seen, oldest first, each
 as `<number> <ms ago> <name> <detail>`; `gesture clear` forgets them. Each
@@ -811,6 +811,38 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
   and ends). `circle` is the direction of turning, faster than `circle`,
   going once round within 3 s.
   Anything else in a burst is `other`, with its swings.
+
+**Gesture actions** (firmware 0.19.1). Each paired device can have gestures
+act for it, each with an action of the same kinds as Tapper's, carried out
+the same way, on Tapper's thread (`tap_gesture()` in `tap.c`): every
+connected device that has an action for a gesture carries out its own at once.
+A trigger is a gesture and, where it has one, its way: `double-tap`,
+`free-fall`, `tilt`, `significant-motion`, `step`, `nod`, `double-nod`,
+`shake`, `head-tilt-left|right`, `flick-up|down|left|right`,
+`double-flick-up|down|left|right`, `look-hold-up|down|left|right`,
+`roll-hold-left|right` (as it starts) and `circle-clockwise|anticlockwise`
+(`gesture triggers` lists them).
+
+- `gesture acts` – each paired device and its actions, as `tap` lists them,
+  those set only, `-` before those switched off:
+  `1  80:A9:97:09:B1:31 (public)  nod=click:left  -flick-left=keys:00:50`
+- `gesture act <bond> <trigger> <action>` – the action as `tap set` takes it
+  (`none`, `click left`, `keys 00 28`, `consumer volup`, `sleep motion`...),
+  on once set.
+- `gesture on|off <bond> <trigger>` – switch one action on or off, keeping
+  it; a gesture's name without its way (`flick`) switches all its ways.
+
+Detection runs only as needed: the motion stream while a connected device,
+its link encrypted, has a head gesture set and on, which runs the
+sensors as the air mouse does; the chip's gestures while one has a chip
+gesture set. While a hold or the wheel is under way, gestures set nothing off:
+moving the head to drag or scroll would. The settings are kept under
+`gesture/peer/<slot>` and go with the bond.
+
+Until firmware 0.19.1 the `tap`, `gesture` and `start` settings were saved
+but not read back at start-up, so a restart put Tapper, the gesture tuning
+and Calibrate's steps back to their defaults. They are loaded with the rest
+now (`own_subtrees` in `src/main.c`).
 
 ### Start
 

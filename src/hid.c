@@ -1612,7 +1612,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 		float gyro_dps[3];
 		/* Snoozing needs the samples too, to see the Cato moved. */
 		bool wanted = control_orientation_wanted() || atomic_get(&motion_watchers) != 0 ||
-			      atomic_get(&shake_watching) || gesture_watching() ||
+			      atomic_get(&shake_watching) || gesture_listening() ||
 			      atomic_get(&snoozing);
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
@@ -1686,7 +1686,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 				}
 				shake_update(turn_dps, dt, (uint32_t)now);
 			}
-			if (up_known && gesture_watching()) {
+			if (up_known && gesture_listening()) {
 				gesture_sample(turn_dps, up, gesture_forward(), dt, (uint32_t)now);
 			}
 

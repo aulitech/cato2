@@ -748,12 +748,15 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .gesture-tile .note { margin: 4px 0 0; font-size: 12px; }
 .gesture-name { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
 .gesture-count { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
-.gesture-last { margin: 4px 0 0; min-height: 1.2em; font-size: 12px; color: var(--text); }
+.gesture-last { margin: 4px 0 0; font-size: 12px; color: var(--text); }
+.gesture-last:empty { display: none; }
 .gesture-tile.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
 .gesture-log { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .gesture-log li { margin: 2px 0; }
-.gesture-tune-open { margin-top: 8px; }
-.gesture-tile .gesture-fixed { margin: 6px 0 0; font-size: 11px; }
+.gesture-buttons { display: flex; gap: 6px; margin-top: 6px; }
+.gesture-does { margin: 4px 0 0; font-size: 12px; }
+.gesture-seen { margin-top: 4px; }
+.gesture-seen summary { cursor: pointer; font-weight: 600; }
 
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
 #tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
@@ -1056,6 +1059,18 @@ dialog.tune .gesture-tune-field label { display: block; font-size: 16px; font-we
 dialog.tune .gesture-tune-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 dialog.tune .gesture-tune-line input, dialog.tune .gesture-tune-line select { width: 8em; height: 44px; font-size: 20px; padding: 4px 10px; }
 dialog.tune .gesture-tune-line .note { font-size: 16px; }
+/* Does… (gestures.js): a switch just left of each device's name; actions flush left, in line. */
+input.switch { appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: var(--border); cursor: pointer; transition: background-color 0.15s; }
+input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+input.switch:checked { background: var(--accent); }
+input.switch:checked::before { transform: translateX(18px); }
+input.switch:disabled { opacity: 0.5; cursor: default; }
+input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+dialog.tune .gesture-act-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+dialog.tune .gesture-act-device { font-size: 16px; font-weight: 600; cursor: pointer; }
+dialog.tune .gesture-act-box .tap-action { justify-content: flex-start; margin: 6px 0 0; }
+dialog.tune .gesture-act-box .tap-action > label { flex: none; width: 7em; min-width: 0; }
+dialog.tune .gesture-act-box .tap-action.single > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 dialog.tune .gesture-hint { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 dialog.tune .tune-note { min-height: 1.4em; font-size: 14px; }
 dialog.tune .row { justify-content: flex-end; margin-top: 8px; }
@@ -2182,20 +2197,19 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<div class="card-head">
 				<h2>Gestures</h2>
 				<span id="gesture-state" class="note" role="status"></span>
-				<button id="gesture-clear" class="small" disabled>Clear</button>
+				<button id="gesture-defaults" class="small" title="Every gesture's Tune settings back to their defaults" disabled>Defaults</button>
+				<button id="gesture-clear" class="small" title="Forget the gestures seen" disabled>Clear</button>
 			</div>
 			<div class="card-body">
 				<p id="gesture-none" class="note" hidden></p>
 				<div id="gesture-body">
-					<p class="note">Try the gestures the Cato can recognise. While this tab shows, the Cato looks for them: a box lights up when its gesture is seen, with how many times, and the list underneath says what was seen. Nothing happens on a gesture yet; this is for finding out which ones work for you. Up and down, left and right, go by the pointer's forward direction (set it in the Orientation panel).</p>
-					<div class="row">
-						<span class="note">To make a gesture easier or harder to set off, press <b>Tune…</b> in its box. Changes are saved on the Cato and work at once.</span>
-						<button id="gesture-defaults" class="small" disabled>Defaults</button>
-						<span id="gesture-tune-message" class="message" role="status"></span>
-					</div>
+					<p class="note">Make a gesture with the Cato on and its box lights up. <b>Does…</b> gives it an action; <b>Tune…</b> makes it easier or harder to set off.</p>
+					<p id="gesture-tune-message" class="message" role="status"></p>
 					<div id="gesture-tiles" class="gesture-tiles"></div>
-					<h3 class="card-subhead">Seen</h3>
-					<ol id="gesture-log" class="gesture-log" aria-live="polite"></ol>
+					<details class="gesture-seen">
+						<summary>Seen</summary>
+						<ol id="gesture-log" class="gesture-log" aria-live="polite"></ol>
+					</details>
 				</div>
 				<p id="gesture-message" class="message"></p>
 			</div>
@@ -2594,6 +2608,17 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<p id="gesture-tune-note" class="message tune-note" role="status"></p>
 	<div class="row">
 		<button id="gesture-tune-done" class="primary">Done</button>
+	</div>
+</dialog>
+
+<dialog id="gesture-act-dialog" class="tune" aria-labelledby="gesture-act-title" aria-describedby="gesture-act-how">
+	<h2 id="gesture-act-title"></h2>
+	<p id="gesture-act-how" class="tune-how"></p>
+	<div id="gesture-act-devices"></div>
+	<p class="gesture-hint">Gestures do nothing while a hold or the wheel is under way, so dragging or scrolling with your head sets nothing off.</p>
+	<p id="gesture-act-note" class="message tune-note" role="status"></p>
+	<div class="row">
+		<button id="gesture-act-done" class="primary">Done</button>
 	</div>
 </dialog>
 

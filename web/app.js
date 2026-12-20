@@ -421,7 +421,7 @@ const REPO = "aulitech/cato2";
 const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
-const gestures = initGestures({ shell });
+const gestures = initGestures({ shell, actionControls: controls.actionControls, describeAction: controls.describeAction });
 const start = initStart({ shell, orientation, controls });
 // ------------------------------------------------------- Help: reports ---
 
