@@ -104,19 +104,31 @@ static void count_host(struct bt_conn *conn, void *data)
 	}
 }
 
+/* A device that can be used: connected, and its link encrypted. */
+static void count_secured(struct bt_conn *conn, void *data)
+{
+	struct bt_conn_info info;
+
+	if (!control_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
+	    info.state == BT_CONN_STATE_CONNECTED && bt_conn_get_security(conn) >= BT_SECURITY_L2) {
+		(*(int *)data)++;
+	}
+}
+
 static void adv_work_handler(struct k_work *work)
 {
 	struct bt_data ad[AD_MAX];
 	size_t n = build_ad(ad);
 	int hosts = 0;
+	int secured = 0;
 	int err;
 
-	/*
-	 * Four devices at most: the other connections are MyCato's (control.c).
-	 * None while a device with a stale pairing keeps connecting (stale.c).
-	 */
+	/* Four devices at most: the other connections are MyCato's (control.c). */
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
-	if (hosts >= HOSTS_MAX || stale_paused()) {
+	/* Here, on every connection change: the LED is dimmer while any device is connected. */
+	bt_conn_foreach(BT_CONN_TYPE_LE, count_secured, &secured);
+	blink_connected(secured > 0);
+	if (hosts >= HOSTS_MAX) {
 		(void)bt_le_adv_stop();
 		blink_advertising(false);
 		return;
@@ -258,6 +270,8 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	stale_secured(conn);
 	/* A device counts as connected once it can be used: its link encrypted. */
 	control_changed(CHANGED_DEVICES);
+	/* And the LED dims for it (adv_work_handler()). */
+	k_work_submit(&adv_work);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
@@ -659,6 +673,8 @@ int main(void)
 	(void)battery_init();
 	/* The board works without its files: the failure is logged there. */
 	(void)files_init();
+	/* The names of devices once linked (stale.c), before any can connect. */
+	stale_init();
 	link_init();
 
 	k_work_init(&adv_work, adv_work_handler);

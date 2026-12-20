@@ -848,6 +848,7 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 .led-pattern { opacity: 0.55; animation-name: led-rgb; animation-duration: 5s; }
 .led-fast { animation-duration: 2.5s; }
+.led-snooze { opacity: 0.15; animation-name: led-rgb; animation-duration: 5s; }
 @keyframes led-rgb {
 	0% { color: #e5484d; } 16% { color: var(--off); }
 	20% { color: #30a46c; } 36% { color: var(--off); }
@@ -1809,6 +1810,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<li><span class="led led-full" aria-hidden="true"></span><span><b>Blue ×4, brighter each time</b>: four devices connected, no room for more</span></li>
 					<li><span class="led led-setup" aria-hidden="true"></span><span><b>4 bright colours</b>: a browser is setting up; enter them or shake the Cato</span></li>
 					<li><span class="led led-green" aria-hidden="true"></span><span><b>Green</b>: setup confirmed</span></li>
+					<li><span class="led led-snooze" aria-hidden="true"></span><span><b>Any of these, dim</b>: snoozing; move your head to carry on</span></li>
 					<li><span class="led led-sleep" aria-hidden="true"></span><span><b>Magenta blinks</b>: going to sleep in 6 s; press Button 1 to stay awake</span></li>
 					<li><span class="led led-upgrade" aria-hidden="true"></span><span><b>Fast red</b>: an upgrade is being sent over Bluetooth</span></li>
 					<li><span class="led led-install" aria-hidden="true"></span><span><b>Pulsing yellow</b>: installing firmware, about 40 s</span></li>
@@ -2218,7 +2220,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<div id="files-progress-text" class="note"></div>
 				</div>
 				<p class="note">
-					Files kept on the Cato's own 2 MB of storage, for the firmware
+					Files kept on the Cato's own storage, for the firmware
 					and for you. A file is checked when it arrives and only then put
 					in place, so one that is cut short never replaces what was there.
 				</p>

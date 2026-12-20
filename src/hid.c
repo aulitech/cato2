@@ -1448,6 +1448,7 @@ void hid_snooze(bool on, uint32_t wake_dps)
 		atomic_set(&snooze_wake_dps, wake_dps ? wake_dps : SNOOZE_WAKE_DEFAULT_DPS);
 	}
 	atomic_set(&snoozing, on);
+	blink_snooze_changed();
 	control_changed(CHANGED_HID);
 }
 
@@ -1474,6 +1475,7 @@ static void snooze_update(const float turn_dps[3])
 		snooze_over = 0;
 		atomic_set(&snoozing, 0);
 		LOG_INF("Snooze over: the Cato was moved");
+		blink_snooze_changed();
 		control_changed(CHANGED_HID);
 	}
 }

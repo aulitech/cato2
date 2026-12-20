@@ -28,7 +28,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   cut down to 24 KB
 - **Room to grow** – the upgrade slot is on the QSPI flash, so the running
   firmware has 900 KB of the chip's own flash (it uses about 423 KB)
-- **Files** – a file system on the Cato's QSPI flash (1148 KB of its 2 MB),
+- **Files** – a file system on the Cato's QSPI flash (1148 KB, after the upgrade slot),
   shared safely by the firmware, the shell and MyCato over Bluetooth
 - **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
   Mic tab records, plays, shows and saves as WAV files
@@ -248,7 +248,10 @@ brightness the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
 runs only while a dimmed step is lit, as it keeps the 16 MHz clock running;
 all else is plain GPIO, at full brightness. Not advertising (four devices
 connected), it blinks blue four times at a quarter, half, three quarters and
-full brightness, 300 ms on and 100 ms off, then rests 500 ms. Above both:
+full brightness, 300 ms on and 100 ms off, then rests 500 ms. While a
+device is connected (its link encrypted), nothing shows brighter than 25%,
+and while the Cato snoozes, 10%; the four blue blinks are scaled to that
+(firmware 0.18.3, `blink_connected()` from `main.c`). Above both:
 
 | LED | When |
 | --- | --- |
@@ -470,17 +473,18 @@ own name, read from it before it is dropped (`src/stale.c`, firmware 0.9.3):
 ```
 
 A device that keeps its name to itself (a Mac does, to a Cato it cannot
-encrypt with) is named from the bonds removed before: the Cato remembers the
-address and name of the last ten (`app/removed`, kept across restarts but not
-a factory reset). That names computers, which come back from their fixed
-(public) address; a phone comes back from a private address that changes,
-which only the removed bond's keys could match, so it stays unnamed.
+encrypt with) is named from when its link last worked. Once a link is
+encrypted, the Cato saves the device's address and name: the name given on
+MyCato's Connections tab, else the one the device gives. It keeps the last 16
+in a file of its own (`.links`), which outlasts a factory reset, the usual
+reason links break. Neither the Files tab nor the shell can see it. That
+names computers and TVs, which come back from their fixed address; a phone
+comes back from a private address that changes, which only the lost bond's
+keys could match, so it stays unnamed.
 
-Three failures from one device within ten seconds stop the usual identity
-advertising for 30 s, which ends the loop; each further loop doubles the
-pause, up to 5 minutes, and after a quiet spell as long the pauses start
-short again. Devices already connected, and MyCato's Admin Link, which
-advertises on its own, carry on meanwhile.
+Each try is refused, and no more: the Cato goes on advertising, so other
+devices can find and pair with it while one keeps trying. Only the old key is
+refused: once the Cato is forgotten on that device, it pairs as new.
 
 ### HID: mouse, keyboard, consumer control and sensors
 
@@ -834,8 +838,7 @@ worked out in MyCato from the orientation stream (`web/start.js`).
 ### Files
 
 The Cato's QSPI flash holds a LittleFS file system, mounted at `/lfs`: the
-last 1148 KB of its 2 MB, after the upgrade slot ([flash layout](#flash-layout),
-firmware 0.16.8; all 2 MB before).
+1148 KB after the upgrade slot ([flash layout](#flash-layout)).
 The firmware reads and writes it (`files_read()` and `files_write()` in
 `src/files.c`), the shell lists and removes files, and MyCato's **Files** tab
 sends, downloads and deletes them over Bluetooth. The flash chip sleeps
@@ -999,7 +1002,9 @@ Powered down, Bluetooth and USB stop, and waking restarts the firmware.
   go still goes, so nothing stays held) until the Cato is turned faster than
   the wake rate, 10 deg/s unless given (2 to 100), for 3 samples in a row;
   `off` ends it at once. The motion stream runs while snoozing, to see the
-  movement. MyCato's own commands (`hid mouse`, `tv`) still go. `sleep`
+  movement. MyCato's own commands (`hid mouse`, `tv`) still go. The LED
+  shows at a tenth of full brightness at most meanwhile (firmware
+  0.18.3; `src/blink.c`). `sleep`
   alone (firmware 0.18.2) says `snooze on` or `snooze off`, whatever is
   paired; `hid` says it too, once a paired device is chosen. The change is
   announced like any other HID change (`src/hid.c`).

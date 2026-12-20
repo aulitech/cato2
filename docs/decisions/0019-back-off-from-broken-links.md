@@ -1,6 +1,6 @@
 # 19. Back off from devices whose pairing is gone
 
-- **Status:** Accepted
+- **Status:** Superseded by [39](0039-refuse-broken-links-without-pausing.md)
 - **Date:** 2026-12-05
 - **Part:** firmware, MyCato
 - **Source:** commit 2b8e228 (PR #25)
