@@ -730,11 +730,15 @@ export function initMic({ shell, enqueue }) {
 				if (connection !== token) {
 					return;
 				}
+				// Only a service or stream the Cato does not have means a build
+				// without the microphone; anything else is said as it is.
 				message(err.name === "SecurityError"
 					? "To record, press the Bluetooth button to disconnect, then again to connect, and choose the Cato again: " +
 					  "the browser has to be allowed to use its microphone service."
-					: "This Cato's firmware has no microphone stream. Install a build with the " +
-					  "microphone (General tab, Upgrade, Select different version) to record.");
+					: err.name === "NotFoundError"
+						? "This Cato's firmware has no microphone stream. Install a build with the " +
+						  "microphone (General tab, Upgrade, Select different version) to record."
+						: `Could not open the microphone stream (${err.message}). Disconnect and connect again to retry.`);
 			}
 		},
 

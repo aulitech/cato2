@@ -37,7 +37,7 @@
 
 import { CHANGED } from "./links.js";
 import { rotationMatrix } from "./orientation.js";
-import { ShellError } from "./shell.js";
+import { isMissing } from "./shell.js";
 import { autoSave, cleanPersonName } from "./namefield.js";
 
 const $ = (id) => document.getElementById(id);
@@ -361,7 +361,7 @@ export function initStart({ shell, orientation, controls }) {
 		try {
 			start = parseStart(await shell.run("start", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				supported = false;
 				showDone([]);
 				update();

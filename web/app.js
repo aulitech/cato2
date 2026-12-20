@@ -14,7 +14,7 @@ import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
 import { initFace } from "./face.js";
-import { parseControlKeys, ShellError, ShellRunner } from "./shell.js";
+import { isMissing, parseControlKeys, ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
 import * as links from "./links.js";
@@ -271,8 +271,8 @@ async function readSlot() {
 			: { name: "standard", features: ["mic", "tv"], assumed: true };
 		historyTab.setBoard(state.build, runningImage()?.version ?? null);
 	} catch (err) {
-		if (!(err instanceof ShellError)) {
-			// No answer: not known, and nothing is held back on a guess.
+		if (!isMissing(err)) {
+			// No answer, or an error: not known, and nothing is held back on a guess.
 			return;
 		}
 		// Firmware from before the command existed.

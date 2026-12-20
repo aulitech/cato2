@@ -7,7 +7,7 @@
 // this is for finding out which work, and how well.
 
 import { CHANGED } from "./links.js";
-import { ShellError } from "./shell.js";
+import { isMissing } from "./shell.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -432,7 +432,7 @@ export function initGestures({ shell }) {
 				ui.body.hidden = false;
 				show(status);
 			} catch (err) {
-				if (err instanceof ShellError && /not found|unknown/i.test(err.message)) {
+				if (isMissing(err)) {
 					supported = false;
 					ui.none.hidden = false;
 					ui.body.hidden = true;

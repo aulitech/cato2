@@ -16,6 +16,18 @@ const CLEAR_LINE = "\x15";
 export class ShellError extends Error {}
 
 /**
+ * Whether a command failed because this firmware does not have it, as
+ * Zephyr's shell says: a command it does not know, a group of commands
+ * given no subcommand it knows, or more words than the command takes.
+ * Anything else the command says in red is a real error, not a missing
+ * feature: "hid" with no device chosen, say.
+ */
+export function isMissing(err) {
+	return err instanceof ShellError &&
+		/command not found|Please specify a subcommand|wrong parameter count/i.test(err.message);
+}
+
+/**
  * Matches the board's echo of a command: its characters, then the end of the
  * line. A long command wraps in the board's idea of the terminal, which puts
  * line ends and cursor movements between the characters.
@@ -25,6 +37,30 @@ function echoOf(command) {
 	const characters = [...command].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 
 	return new RegExp(`${characters.join(between)}${between}\\r?\\n`, "g");
+}
+
+/**
+ * Whether the command's own output is in the shell's error colour. Log
+ * lines are left out: the firmware's logs go to the same console, errors in
+ * red, and one from elsewhere arriving mid-command is not the command failing.
+ * A colour set on a line with no text applies to the next line with some.
+ */
+function failed(raw) {
+	let red = false;
+
+	for (const line of raw.split(/\r?\n/).slice(0, -1)) {
+		const text = line.replace(ANSI, "").trim();
+
+		red ||= line.includes(ERROR_COLOUR);
+		if (!text) {
+			continue;
+		}
+		if (red && !LOG_LINE.test(text)) {
+			return true;
+		}
+		red = false;
+	}
+	return false;
 }
 
 export class ShellRunner {
@@ -82,7 +118,7 @@ export class ShellRunner {
 			.map((line) => line.trimEnd())
 			.filter((line) => line !== "" && !LOG_LINE.test(line));
 
-		this.finish(active, raw.includes(ERROR_COLOUR)
+		this.finish(active, failed(raw)
 			? new ShellError(lines.join(" ") || "Command failed")
 			: null, lines);
 	}
