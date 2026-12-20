@@ -22,7 +22,7 @@
 //    clears such leftovers itself when it starts.
 
 import { ask } from "./dialog.js";
-import { ShellError } from "./shell.js";
+import { isMissing, ShellError } from "./shell.js";
 import * as smp from "./smp.js";
 
 const $ = (id) => document.getElementById(id);
@@ -156,7 +156,7 @@ export function initFiles({ shell, exclusive, pipeline, busy }) {
 		if (/\(rc 11\)/.test(err.message)) {
 			return "The Cato does not allow that file to be transferred.";
 		}
-		if (err instanceof ShellError && /not found/i.test(err.message)) {
+		if (isMissing(err)) {
 			return "This Cato's firmware has no file storage. Upgrade it to use Files.";
 		}
 		return err.message;

@@ -47,6 +47,7 @@ are when each decision was first made.
 | [35](0035-upgrade-and-names-on-the-general-tab.md) | Upgrade and the names on the General tab; Start becomes Calibrate, Blink becomes LED | 2026-12-15 | MyCato | Accepted |
 | [36](0036-calibrate-checks-in-full-screen.md) | Calibrate's checks run in full screen | 2026-12-15 | MyCato | Accepted |
 | [37](0037-downloads-tried-twice-and-explained.md) | Downloads for upgrades are tried twice, and a failure is explained | 2026-12-17 | MyCato | Accepted |
+| [38](0038-a-feature-is-missing-only-when-its-command-is.md) | A feature is missing only when the shell says its command is | 2026-12-20 | MyCato, firmware | Accepted |
 
 ## Adding a record
 

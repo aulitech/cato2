@@ -5,7 +5,7 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
+import { isMissing, parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
 import { autoSave, cleanCatoName } from "./namefield.js";
 import { COLOURS, PATTERN_MAX, PATTERN_MIN, colourOf, patternValid, swatch } from "./colours.js";
@@ -373,7 +373,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 			$("crash-log").textContent = text ? text[0].toUpperCase() + text.slice(1) : "No crash logged.";
 		} catch (err) {
-			if (!(err instanceof ShellError)) {
+			if (!isMissing(err)) {
 				throw err;
 			}
 			$("crash-log").textContent = "This Cato's firmware keeps no crash log.";
@@ -702,7 +702,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			broken = parseBroken(await shell.run("bonds broken", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				$("broken").hidden = true; // firmware before 0.9.3
 				return;
 			}
@@ -757,7 +757,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			state = parseControlKeys(await shell.run("control keys", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				// Firmware without the Control channel.
 				$("cc-keys").hidden = true;
 				return;
@@ -1006,9 +1006,30 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		return results;
 	}
 
-	/** Whether the Cato snoozes, for the Sleep button: undefined on firmware without Snooze. */
+	/**
+	 * Whether the Cato snoozes, for the Sleep button: undefined on firmware
+	 * without Snooze. "sleep" alone says (firmware 0.18.2), whatever is
+	 * paired; before, only "hid", which fails until a paired device is chosen
+	 * (none paired, or several and none chosen). Snooze is there all the same
+	 * then: only firmware that does not know "hid" at all, or answers it
+	 * without a snooze line, has none.
+	 */
 	async function loadSnooze() {
-		onSnooze(parseHid(await shell.run("hid", { quiet: true })).snooze);
+		const sleep = await shell.run("sleep", { quiet: true }).catch(() => []);
+		const said = sleep.map((line) => /^snooze (on|off)$/.exec(line)).find(Boolean);
+
+		if (said) {
+			onSnooze(said[1] === "on");
+			return;
+		}
+		try {
+			onSnooze(parseHid(await shell.run("hid", { quiet: true })).snooze);
+		} catch (err) {
+			if (!(err instanceof ShellError) || isMissing(err)) {
+				throw err;
+			}
+			onSnooze(false); // there, but not known: not snoozing, as it starts
+		}
 	}
 
 	/** The HID and Pointer tabs as the Cato has them now, in a turn of its own. */
@@ -1326,7 +1347,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			read = parsePanel(await shell.run("tap panel", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				// Firmware from before the buttons.
 				$("mouse-panel").hidden = true;
 				panel = null;
@@ -1941,7 +1962,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			tap = parseTap(await shell.run("tap", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				tapSupported = false;
 				$("tap-settings").hidden = true;
 				$("tap-none").hidden = false;

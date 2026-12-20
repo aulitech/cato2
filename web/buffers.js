@@ -12,7 +12,7 @@
 // when the Cato is back. It keeps reading during an upgrade, when the buffers
 // are busiest: each reading is a few hundred bytes, after the upgrade's own.
 
-import { ShellError } from "./shell.js";
+import { isMissing } from "./shell.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -215,7 +215,7 @@ export function initBuffers({ shell }) {
 			}
 		} catch (err) {
 			if (mine === gen) {
-				if (err instanceof ShellError) {
+				if (isMissing(err)) {
 					supported = false;
 				} else if (connected) {
 					say(`Could not read: ${err.message}`, true);

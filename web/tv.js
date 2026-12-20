@@ -13,7 +13,7 @@
 // sends depends on the brand chosen. Any other consumer control, or key, can
 // be sent from the row under the remote.
 
-import { parseBonds, ShellError } from "./shell.js";
+import { isMissing, parseBonds } from "./shell.js";
 import { CHANGED } from "./links.js";
 import { initTvShortcuts } from "./tvshortcuts.js";
 
@@ -240,7 +240,7 @@ export function initTv({ shell, onTv }) {
 			bonds = parseBonds(await shell.run("bonds", { quiet: true })).bonds;
 			showStatus(parseTv(lines));
 		} catch (err) {
-			if (err instanceof ShellError && /not found|unknown/i.test(err.message)) {
+			if (isMissing(err)) {
 				supported = false;
 				message("This Cato's firmware has no TV remote. Install a build with it (General tab, Upgrade, Select different version) " +
 					"to use this tab.", true);

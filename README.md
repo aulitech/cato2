@@ -999,9 +999,10 @@ Powered down, Bluetooth and USB stop, and waking restarts the firmware.
   go still goes, so nothing stays held) until the Cato is turned faster than
   the wake rate, 10 deg/s unless given (2 to 100), for 3 samples in a row;
   `off` ends it at once. The motion stream runs while snoozing, to see the
-  movement. MyCato's own commands (`hid mouse`, `tv`) still go. `hid` says
-  `snooze on` or `snooze off`, and the change is announced like any other
-  HID change (`src/hid.c`).
+  movement. MyCato's own commands (`hid mouse`, `tv`) still go. `sleep`
+  alone (firmware 0.18.2) says `snooze on` or `snooze off`, whatever is
+  paired; `hid` says it too, once a paired device is chosen. The change is
+  announced like any other HID change (`src/hid.c`).
 
 **In MyCato** the sleep button (the moon) in the top row has these as
 **Snooze** (`sleep snooze`; **Wake** while snoozing, and the moon lit),
