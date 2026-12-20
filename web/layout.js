@@ -13,12 +13,14 @@ const MIN_SIZE = 160;
 const $ = (id) => document.getElementById(id);
 
 // The tab that always comes first, when the role in use shows it: it cannot
-// be dragged, nor another put before it.
-const FIRST = "start";
+// be dragged, nor another put before it. General since web app 0.23.1
+// (Start, now Calibrate, before).
+const FIRST = "device";
 
 // Tabs that were renamed: a remembered order or tab follows the new name.
-// History went into Upgrade, as Other versions.
-const RENAMED = { builds: "firmware", history: "firmware" };
+// History went into Upgrade, as Other versions, and Upgrade into General
+// (web app 0.23.1).
+const RENAMED = { builds: "device", history: "device", firmware: "device" };
 
 function load() {
 	let layout;
@@ -169,13 +171,20 @@ function initTabs(layout, persist) {
 	function home() {
 		const first = [...tablist.children].find((tab) => !tab.hidden);
 
-		if (!first) {
+		if (first) {
+			show(first.dataset.tab);
+		}
+	}
+
+	/** A tab the role in use shows: chosen now if a Cato is connected, else the one that comes back with it. */
+	function show(name) {
+		if (!tabs.has(name) || tabs.get(name).hidden) {
 			return;
 		}
 		if (live) {
-			select(first.dataset.tab);
+			select(name);
 		} else {
-			layout.tab = first.dataset.tab;
+			layout.tab = name;
 			persist();
 		}
 	}
@@ -305,14 +314,14 @@ function initTabs(layout, persist) {
 	select(tabs.has(layout.tab) ? layout.tab : tablist.firstElementChild.dataset.tab);
 
 	// News on a tab that is not showing would go unseen: a firmware upgrade on
-	// offer puts a dot on its tab.
+	// offer puts a dot on the General tab, where Upgrade is.
 	const badge = $("firmware-badge");
 
 	// With no board connected that also makes it a tab that can be chosen.
 	// Losing the dot does not shut it if it is showing (an upgrade over USB
 	// ends that way, with its outcome on the tab): it is shut on leaving it.
 	new MutationObserver(() => {
-		const tab = tabs.get("firmware");
+		const tab = tabs.get("device");
 
 		tab.classList.toggle("flagged", /available|found|update mode/i.test(badge.textContent));
 		if (!live) {
@@ -324,7 +333,7 @@ function initTabs(layout, persist) {
 		}
 	}).observe(badge, { childList: true, characterData: true, subtree: true });
 
-	return { setLive, home };
+	return { setLive, home, show };
 }
 
 // ---------------------------------------------------------------- Console ---
@@ -552,5 +561,7 @@ export function initLayout({ term, sendInput }) {
 		setConnected: tabs.setLive,
 		/** Back to the first tab: a different Cato has connected. */
 		home: tabs.home,
+		/** Shows a tab by its name (its card's data-card), if the role in use has it. */
+		show: tabs.show,
 	};
 }

@@ -33,7 +33,7 @@
 // Either side may turn on its microphone and camera, and the user may share
 // their screen: media tracks on the same connection, renegotiated over the
 // data channel ("perfect negotiation", the helper's page the polite one).
-// Start steps 3 to 5 run on the user's page, on the helper's say-so while
+// Calibrate steps 2 to 4 run on the user's page, on the helper's say-so while
 // they have control, and the user's page shows the helper their progress;
 // so does a firmware upgrade, which the helper may ask for and the user's
 // page runs, once the user allows it.
@@ -978,9 +978,9 @@ export function initHelper(deps) {
 		did(s, `Role changed to ${s.grant.name}.`);
 	}
 
-	// ----------------------------------- Start steps and upgrades, shown ---
+	// ------------------------------- Calibrate steps and upgrades, shown ---
 
-	/** The Start tab's steps 3 to 5 as they show here, for the helper's page. */
+	/** The Calibrate tab's steps 2 to 4 as they show here, for the helper's page. */
 	function watchStart(s) {
 		const card = document.querySelector('.card[data-card="start"]');
 		let timer = null;
@@ -1246,7 +1246,7 @@ export function initHelper(deps) {
 		}
 	}
 
-	/** The helper starts or stops Start step 3, 4 or 5 here, on the user's screen. */
+	/** The helper starts or stops Calibrate step 2, 3 or 4 here, on the user's screen. */
 	function hostStart(s, { id, step, term }) {
 		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
 
@@ -1263,17 +1263,17 @@ export function initHelper(deps) {
 		}
 		deps.showStart();
 		if (!start.begin(step)) {
-			reply({ error: "The Start tab cannot start it now: another step may be under way." });
+			reply({ error: "The Calibrate tab cannot start it now: another step may be under way." });
 			return;
 		}
-		did(s, `Started Start step ${START_STEPS.indexOf(step) + 3}.`);
+		did(s, `Started Calibrate step ${START_STEPS.indexOf(step) + 2}.`);
 		reply({ ok: true });
 	}
 
 	/** The helper asks for the latest firmware: installed here, once the user allows it. */
 	async function hostFirmware(s, { id, version, term }) {
 		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
-		const why = helperMay(s, "firmware", term);
+		const why = helperMay(s, "device", term);
 
 		if (why) {
 			reply({ error: why });
@@ -1592,7 +1592,7 @@ export function initHelper(deps) {
 		}
 	}
 
-	/** Asks the user's page to start Start step 3, 4 or 5 (or, null, to stop it). */
+	/** Asks the user's page to start Calibrate step 2, 3 or 4 (or, null, to stop it). */
 	async function guestStart(s, step) {
 		try {
 			const answer = await s.request({ t: "start", step, term: s.control.term });

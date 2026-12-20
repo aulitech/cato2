@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// Release notes, as GitHub keeps them (Markdown), shown under Other versions on the Upgrade tab
+// Release notes, as GitHub keeps them (Markdown), shown under Other versions in Upgrade, on the General tab
 // (history.js): in a panel under each release, and larger in a viewer.
 //
 // The notes are written by whoever edits a release, so they are shown with a

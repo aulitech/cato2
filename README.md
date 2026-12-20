@@ -28,14 +28,14 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   cut down to 24 KB
 - **Room to grow** – the upgrade slot is on the QSPI flash, so the running
   firmware has 900 KB of the chip's own flash (it uses about 423 KB)
-- **Files** – a file system on the Cato's QSPI flash (1148 KB of its 2 MB),
+- **Files** – a file system on the Cato's QSPI flash (1148 KB, after the upgrade slot),
   shared safely by the firmware, the shell and MyCato over Bluetooth
 - **Microphone** – the PDM microphone streamed over Bluetooth, which MyCato's
   Mic tab records, plays, shows and saves as WAV files
 - **TV remote** – the Cato pairs with a TV as its Bluetooth keyboard and
   remote, and MyCato's TV tab presses any consumer control or key on it
 - **Builds** – the microphone and the TV remote are optional, and every
-  firmware version is published in a few builds; MyCato's Upgrade tab (Select different version) installs
+  firmware version is published in a few builds; MyCato's Upgrade (General tab, Select different version) installs
   any of them, from the catalog kept as GitHub releases
 
 The app blinks the RGB LED and adds shell commands to set the blink
@@ -248,7 +248,10 @@ brightness the PWM (PWM1) keeps each LED low for half of a 1 ms period. It
 runs only while a dimmed step is lit, as it keeps the 16 MHz clock running;
 all else is plain GPIO, at full brightness. Not advertising (four devices
 connected), it blinks blue four times at a quarter, half, three quarters and
-full brightness, 300 ms on and 100 ms off, then rests 500 ms. Above both:
+full brightness, 300 ms on and 100 ms off, then rests 500 ms. While a
+device is connected (its link encrypted), nothing shows brighter than 25%,
+and while the Cato snoozes, 10%; the four blue blinks are scaled to that
+(firmware 0.18.3, `blink_connected()` from `main.c`). Above both:
 
 | LED | When |
 | --- | --- |
@@ -470,17 +473,18 @@ own name, read from it before it is dropped (`src/stale.c`, firmware 0.9.3):
 ```
 
 A device that keeps its name to itself (a Mac does, to a Cato it cannot
-encrypt with) is named from the bonds removed before: the Cato remembers the
-address and name of the last ten (`app/removed`, kept across restarts but not
-a factory reset). That names computers, which come back from their fixed
-(public) address; a phone comes back from a private address that changes,
-which only the removed bond's keys could match, so it stays unnamed.
+encrypt with) is named from when its link last worked. Once a link is
+encrypted, the Cato saves the device's address and name: the name given on
+MyCato's Connections tab, else the one the device gives. It keeps the last 16
+in a file of its own (`.links`), which outlasts a factory reset, the usual
+reason links break. Neither the Files tab nor the shell can see it. That
+names computers and TVs, which come back from their fixed address; a phone
+comes back from a private address that changes, which only the lost bond's
+keys could match, so it stays unnamed.
 
-Three failures from one device within ten seconds stop the usual identity
-advertising for 30 s, which ends the loop; each further loop doubles the
-pause, up to 5 minutes, and after a quiet spell as long the pauses start
-short again. Devices already connected, and MyCato's Admin Link, which
-advertises on its own, carry on meanwhile.
+Each try is refused, and no more: the Cato goes on advertising, so other
+devices can find and pair with it while one keeps trying. Only the old key is
+refused: once the Cato is forgotten on that device, it pairs as new.
 
 ### HID: mouse, keyboard, consumer control and sensors
 
@@ -683,7 +687,9 @@ an 11.25 ms connection interval, queues several reports per connection event,
 and packs reports into one packet for hosts that support multiple-value
 notifications. What gets through is up to the host. macOS kept a 15 ms
 interval and took about 120 reports per second in total: one sensor at 100 Hz,
-or all three at about 40 Hz each.
+or all three at about 40 Hz each. That was a Cato that said it was a
+keyboard; since firmware 0.18.4 it says mouse (appearance 962), and a Mac
+gives it a 7.5 ms interval, with a latency of 44.
 
 The Device Information Service carries the chip's unique ID as the serial
 number, and the pid.codes test IDs (`1209:0001`) as vendor and product:
@@ -808,7 +814,7 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
 
 ### Start
 
-`start.c` keeps what MyCato's Start tab sets up, under `start/` in the
+`start.c` keeps what MyCato's Calibrate tab (and the names on its General tab) sets up, under `start/` in the
 settings: the name of the person who wears the Cato, the name of whoever
 helped, and which of the tab's steps are done. The Cato does nothing with them
 itself. `start` shows them (`user "<name>"`, `helper "<name>"`, `done: <steps>`
@@ -834,8 +840,7 @@ worked out in MyCato from the orientation stream (`web/start.js`).
 ### Files
 
 The Cato's QSPI flash holds a LittleFS file system, mounted at `/lfs`: the
-last 1148 KB of its 2 MB, after the upgrade slot ([flash layout](#flash-layout),
-firmware 0.16.8; all 2 MB before).
+1148 KB after the upgrade slot ([flash layout](#flash-layout)).
 The firmware reads and writes it (`files_read()` and `files_write()` in
 `src/files.c`), the shell lists and removes files, and MyCato's **Files** tab
 sends, downloads and deletes them over Bluetooth. The flash chip sleeps
@@ -927,7 +932,8 @@ channel's short audio queue is dropped (and counted) instead.
 ### TV remote
 
 The Cato can be a TV's remote: it pairs with the TV as a Bluetooth keyboard
-(its appearance, which every TV's pairing menu lists) and is sent keys there,
+(the appearance every TV's pairing menu lists, which the Cato takes on only
+while pairing is open for a TV; it is a mouse the rest of the time) and is sent keys there,
 on the TV's own connection, while MyCato or a terminal stays connected on
 another and says what to press. MyCato's **TV** tab is a remote whose buttons
 are held on the TV for as long as they are held on the page, so the TV
@@ -948,7 +954,7 @@ Cato_1A2B:~$ tv tap key f5
   whether pairing is open, and what is held down
 - `tv pair [seconds|stop]` – let a TV pair, for 120 s by default (10 to 600).
   It puts HID and the keyboard appearance
-  in the advertising packet itself, and closes when the first device pairs,
+  in the advertising packet itself, and in the GAP Appearance a TV reads, and closes when the first device pairs,
   which becomes the TV. Needs a free bond and a free connection
 - `tv peer <number|none>` – choose the TV among the bonds (`bonds`) instead;
   this switches the consumer control and keyboard reports on for it, which is
@@ -999,9 +1005,12 @@ Powered down, Bluetooth and USB stop, and waking restarts the firmware.
   go still goes, so nothing stays held) until the Cato is turned faster than
   the wake rate, 10 deg/s unless given (2 to 100), for 3 samples in a row;
   `off` ends it at once. The motion stream runs while snoozing, to see the
-  movement. MyCato's own commands (`hid mouse`, `tv`) still go. `hid` says
-  `snooze on` or `snooze off`, and the change is announced like any other
-  HID change (`src/hid.c`).
+  movement. MyCato's own commands (`hid mouse`, `tv`) still go. The LED
+  shows at a tenth of full brightness at most meanwhile (firmware
+  0.18.3; `src/blink.c`). `sleep`
+  alone (firmware 0.18.2) says `snooze on` or `snooze off`, whatever is
+  paired; `hid` says it too, once a paired device is chosen. The change is
+  announced like any other HID change (`src/hid.c`).
 
 **In MyCato** the sleep button (the moon) in the top row has these as
 **Snooze** (`sleep snooze`; **Wake** while snoozing, and the moon lit),
@@ -1200,8 +1209,9 @@ link asks for an 11.25 ms interval, the 2 Mbit PHY, 251-byte radio packets, a
 498-byte ATT MTU, several notifications per packet where the host takes
 them, and a 6 s supervision timeout, the time without a packet before a link
 counts as lost (`prj.conf`; 4 s until firmware 0.16.1). Apple hosts refuse
-that request whole, for its interval, and keep a 15 ms interval with a 1 s
-(iPad) or 2 s (Mac) timeout. So 8 s after a link connects, a timeout still
+that request whole, for its interval, and keep their own with a 1 s
+(iPad) or 2 s (Mac) timeout: 15 ms for a keyboard, 7.5 ms on a Mac for a
+mouse, which the Cato has said it is since firmware 0.18.4. So 8 s after a link connects, a timeout still
 under 6 s is asked for again, keeping the host's own interval and latency;
 Macs and iPads take that (firmware 0.16.1).
 
@@ -1459,7 +1469,7 @@ Anything else is refused with a reminder to double-tap:
 
 The browser makes the user choose the drive once; later the page may look at
 it without asking. So a drive chosen before is noticed by itself when it
-appears (every two seconds while the Upgrade tab is in view, and when the
+appears (every two seconds while Upgrade, on the General tab, is in view, and when the
 page loads or the tab is opened): the tab says a Cato in update mode is
 plugged in and flags itself, and **Upgrade over USB** then installs straight
 away, or, pressed while waiting, carries on by itself when the drive
@@ -1497,7 +1507,7 @@ invitations in Netlify Blobs):
 
 | Action | By | Does |
 | --- | --- | --- |
-| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (Start tab) for 10 minutes (with `diag: true`, 30, for MyCato's diagnostics); gives a 10-character code and a secret |
+| `invite` | user | keeps the WebRTC offer, the Cato's name and the user's (General tab) for 10 minutes (with `diag: true`, 30, for MyCato's diagnostics); gives a 10-character code and a secret |
 | `look` | helper, signed in | the offer and names |
 | `answer` | helper, signed in | adds the answer and the helper's name and email from their account token; only the first is taken (a conditional write) |
 | `wait` | user (secret) | the answer and the helper, once there |
@@ -1515,12 +1525,12 @@ page's log say which ways were tried.
 **In a session** each side sends JSON messages: the helper's page `run`
 (a command, with the turn of control it was sent in), `hold`/`release` (its
 turn at `hid peer`, at most 10 s), `stream` (orientation on or off),
-`images`, `control` (`ask`, `give`), `start` (begin Start step 3, 4 or 5,
+`images`, `control` (`ask`, `give`), `start` (begin Calibrate step 2, 3 or 4,
 or stop it) and `firmware` (install the latest); the user's page `answer`,
 `hello`, `grant` (the helper's role: each tab's level, and the console),
 `link` (the Cato came or went), `changed`, `status`, `o` (orientation
 readings), `console`, `control` (holder, turn, asking, taking),
-`startView` (the Start steps' texts, and the step running) and `progress`
+`startView` (the Calibrate steps' texts, and the step running) and `progress`
 (an upgrade's), and for MyCato's diagnostics `part` (a large answer, in
 pieces of 60,000 characters, before the `answer` that says how many). Either
 sends `media` (which of microphone, camera and screen
@@ -1539,7 +1549,7 @@ role with the console). `factory_reset`, `reboot`, `bonds remove`,
 also wait for the user's Allow, a minute at most. Taking control back waits
 for a held turn to end. The side without control has its tabs read-only
 (`roles.js`; the helper's page has the role it was given), and the helper's
-page leaves out Files, Mic and Roles. Its Upgrade tab asks the user's page
+page leaves out Files, Mic and Roles. Its Upgrade (General tab) asks the user's page
 to install the latest firmware, which it does once the user allows it.
 Each change, approval and handover goes on the user's Activity list.
 
@@ -1699,7 +1709,7 @@ builds, and the **change history**: the commits that changed the firmware
 since the release before it (the previous preview, or the latest stable
 release), each linked. The catalog description is in them too, inside a
 `<!-- cato-catalog … -->` comment, where MyCato reads it through the GitHub
-API. MyCato's Upgrade tab (Select different version) shows the notes in a panel under each release, and
+API. MyCato's Upgrade (General tab, Select different version) shows the notes in a panel under each release, and
 larger in a viewer.
 
 A web page on another site may read the GitHub API, but not release
@@ -1711,7 +1721,7 @@ branch, as its only commit:
 | --- | --- |
 | `catalog/index.json` | the releases mirrored, with their descriptions |
 | `catalog/<tag>/<commit>/` | each one's files |
-| `firmware.json`, `cato.zip`, `usb-upgrade.uf2` | the newest stable `standard` build: "the latest firmware" of the Upgrade tab |
+| `firmware.json`, `cato.zip`, `usb-upgrade.uf2` | the newest stable `standard` build: "the latest firmware" of Upgrade |
 
 It runs after every build and whenever a release is published, edited or
 deleted on GitHub: **the releases are what to change**. Delete a release to
@@ -1772,7 +1782,7 @@ when its own files do:
 
 The patch number goes up with every commit that changes that part, and the minor number with every pull request to `main` (the major
 number instead, when the change calls for it). The firmware's version is what
-`firmware.json` and the Upgrade tab report; MyCato's is shown under
+`firmware.json` and Upgrade report; MyCato's is shown under
 **About** and names the cache of the installed app, so a new version replaces
 the old one's files.
 

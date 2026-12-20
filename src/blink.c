@@ -29,6 +29,11 @@
  * transfer, at full brightness. MCUboot pulses it yellow itself while it
  * swaps images (mcuboot_hooks/swap_led.c).
  *
+ * While a device is connected (its link encrypted: blink_connected(), from
+ * main.c), all of it is at a quarter of full brightness at most; while the Cato
+ * snoozes (hid.c), at a tenth at most. The four blue blinks are scaled to
+ * that, so they still rise.
+ *
  * Half brightness is the PWM's (PWM1, which nothing else uses): each LED
  * low for half of a 1 ms period. The PWM keeps the 16 MHz clock running, so
  * it runs only while a dimmed step is lit; everything else is plain GPIO.
@@ -98,6 +103,10 @@ LOG_MODULE_REGISTER(blink, LOG_LEVEL_INF);
  * FULL_ON_MS with FULL_OFF_MS between, then FULL_REST_MS dark.
  */
 static const uint16_t full_levels[] = { DIM_TOP / 4, DIM_TOP / 2, DIM_TOP * 3 / 4, DIM_TOP };
+
+/* The brightest anything shows while a device is connected, and while snoozing. */
+#define CONNECTED_LEVEL (DIM_TOP / 4)
+#define SNOOZE_LEVEL    (DIM_TOP / 10)
 #define FULL_ON_MS   300
 #define FULL_OFF_MS  100
 #define FULL_REST_MS 500
@@ -123,6 +132,8 @@ static const struct gpio_dt_spec leds[] = {
 static K_MUTEX_DEFINE(lock);
 static K_SEM_DEFINE(changed, 0, 1);
 static char pattern[PATTERN_MAX_LEN + 1] = PATTERN_DEFAULT;
+/* Guarded by the lock: blink_connected(). */
+static bool connected;
 
 /* Guarded by the lock, like the one above. */
 static char code[CODE_MAX_LEN + 1]; /* blink_code(): shown instead, while set */
@@ -355,9 +366,12 @@ static void blink_thread(void *p1, void *p2, void *p3)
 		int64_t quiet_ms;
 		uint32_t ms;
 		uint16_t level = DIM_TOP;
+		uint16_t most;
 		int lit;
 
 		k_mutex_lock(&lock, K_FOREVER);
+		/* The snooze read here, not passed in: its latest state, whatever the order of changes. */
+		most = hid_snoozing() ? SNOOZE_LEVEL : connected ? CONNECTED_LEVEL : DIM_TOP;
 		if (upgrade_on && k_uptime_get() - upgrade_seen_ms >= UPGRADE_QUIET_MS) {
 			/* Its end was never reported. */
 			upgrade_on = false;
@@ -405,9 +419,13 @@ static void blink_thread(void *p1, void *p2, void *p3)
 			}
 			lit = step % 2 ? 0 : BLUE;
 			level = step % 2 ? 0 : full_levels[step / 2];
+			/* Still rising, up to the most. */
+			level = level * most / DIM_TOP;
 			ms = step % 2 == 0 ? FULL_ON_MS : step == 2 * n - 1 ? FULL_REST_MS : FULL_OFF_MS;
 		}
 		k_mutex_unlock(&lock);
+
+		level = MIN(level, most);
 
 		show(lit, level);
 
@@ -511,6 +529,25 @@ int blink_pattern_random(void)
 	apply_pattern(p);
 	LOG_INF("Blink pattern chosen at random: %s", p);
 	return settings_save_one("blink/pattern", p, strlen(p));
+}
+
+void blink_connected(bool on)
+{
+	bool was;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	was = connected;
+	connected = on;
+	k_mutex_unlock(&lock);
+	if (was != on) {
+		k_sem_give(&changed);
+	}
+}
+
+void blink_snooze_changed(void)
+{
+	/* Shown from the next step; this makes it now. */
+	k_sem_give(&changed);
 }
 
 void blink_admin_fast(bool fast)

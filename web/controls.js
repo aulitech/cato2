@@ -5,8 +5,9 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
+import { isMissing, parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
+import { autoSave, cleanCatoName } from "./namefield.js";
 import { COLOURS, PATTERN_MAX, PATTERN_MIN, colourOf, patternValid, swatch } from "./colours.js";
 
 const $ = (id) => document.getElementById(id);
@@ -209,7 +210,7 @@ const TAP_WATCH_RENEW_MS = 45000;
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive, onSnooze = () => {},
 	onPattern = () => {}, controlKeyId = () => null }) {
-	const cards = document.querySelectorAll("#controls .card:not([data-card='firmware'], [data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'], [data-card='start'])");
+	const cards = document.querySelectorAll("#controls .card:not([data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'], [data-card='start'])");
 	let connected = false;
 	let liveTimer = null;
 
@@ -263,19 +264,26 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		(document.body.classList.contains("developer") ? bond.address : `paired device ${bond.index}`);
 
 	function message(card, text = "", isError = false) {
-		const el = document.querySelector(`[data-card="${card}"] .message`);
+		// The card's own line, not one of a part with its own (General's names, Upgrade).
+		const el = document.querySelector(`[data-card="${card}"] .message:not([id])`) ??
+			document.querySelector(`[data-card="${card}"] .message`);
 
 		el.textContent = text;
 		el.classList.toggle("error", isError);
 	}
 
 	// Controls inside .developer-only stay disabled without Developer mode
-	// (Settings): what they show can be read, not changed.
+	// (Settings): what they show can be read, not changed. Those inside
+	// [data-own-state] are left to the module that owns them: on the General
+	// tab, the names (start.js) and Upgrade (app.js).
 	const developerMode = () => document.body.classList.contains("developer");
 
 	function setEnabled(enabled) {
 		for (const card of cards) {
 			for (const el of card.querySelectorAll("button, input, select")) {
+				if (el.closest("[data-own-state]")) {
+					continue;
+				}
 				el.disabled = !enabled || (!developerMode() && Boolean(el.closest(".developer-only")));
 			}
 		}
@@ -316,22 +324,47 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	// -------------------------------------------------------------- board ---
 
+	const NAME_MAX = 26; // CONFIG_BT_DEVICE_NAME_MAX
+	let catoName = ""; // as the Cato last said
+
 	async function loadName() {
 		const [name] = await shell.run("name");
 
-		$("name-input").value = name || "";
-		onName(name || "");
+		catoName = name || "";
+		// Not over what is being typed: it is saved when left.
+		if (document.activeElement !== $("name-input")) {
+			$("name-input").value = catoName;
+		}
+		onName(catoName);
 	}
 
-	$("name-apply").addEventListener("click", () => act("device", async () => {
-		const name = $("name-input").value.trim();
+	// Saved when left (namefield.js), as the Cato takes it.
+	autoSave({
+		input: $("name-input"),
+		reset: $("name-reset"),
+		tab: "device",
+		saved: () => catoName,
+		clean: (text) => cleanCatoName(text, NAME_MAX),
+		save: async (name) => {
+			const say = (text, isError = false) => {
+				$("name-message").textContent = text;
+				$("name-message").classList.toggle("error", isError);
+			};
 
-		if (!name) {
-			throw new Error("Enter a name");
-		}
-		await shell.run(`name ${quote(name)}`);
-		await loadName();
-	}, "Renamed. Other devices may show the old name for a while."));
+			say();
+			try {
+				if (!name) {
+					throw new Error("The Cato needs a name.");
+				}
+				await shell.run(`name ${quote(name)}`);
+				await loadName();
+				say("Saved. Other devices may show the old name for a while.");
+			} catch (err) {
+				say(connected ? err.message : "", true);
+				throw err;
+			}
+		},
+	});
 
 	// The crash log (firmware 0.12.1, "crash"): shown in Developer mode.
 	async function loadCrash() {
@@ -340,21 +373,26 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 			$("crash-log").textContent = text ? text[0].toUpperCase() + text.slice(1) : "No crash logged.";
 		} catch (err) {
-			if (!(err instanceof ShellError)) {
+			if (!isMissing(err)) {
 				throw err;
 			}
 			$("crash-log").textContent = "This Cato's firmware keeps no crash log.";
 		}
 	}
 
-	$("crash-refresh").addEventListener("click", () => act("device", loadCrash));
 	$("crash-clear").addEventListener("click", () => act("device", async () => {
 		await shell.run("crash clear");
 		await loadCrash();
 	}, "Crash log cleared."));
-	// Read when Developer mode comes on, as it shows then.
+	// Read when Developer mode comes on, as it shows then, and each time the
+	// General tab is shown (no Refresh button since web app 0.23.1).
 	window.addEventListener("developer-mode", () => {
 		if (connected && developerMode()) {
+			act("device", loadCrash);
+		}
+	});
+	window.addEventListener("tab-shown", ({ detail }) => {
+		if (detail === "device" && connected && developerMode()) {
 			act("device", loadCrash);
 		}
 	});
@@ -664,7 +702,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			broken = parseBroken(await shell.run("bonds broken", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				$("broken").hidden = true; // firmware before 0.9.3
 				return;
 			}
@@ -719,7 +757,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			state = parseControlKeys(await shell.run("control keys", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				// Firmware without the Control channel.
 				$("cc-keys").hidden = true;
 				return;
@@ -772,7 +810,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	// "hid peer" chooses the device the next hid commands are about, for
 	// everyone using the Cato at once. So that a command or a reading here is
-	// never about a device chosen in between (by the Start tab going through
+	// never about a device chosen in between (by the Calibrate tab going through
 	// every device, say), everything here that chooses one, or acts on the one
 	// chosen, takes its turn. Inside a turn, loadHidNow(), not loadHid().
 	//
@@ -968,9 +1006,30 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		return results;
 	}
 
-	/** Whether the Cato snoozes, for the Sleep button: undefined on firmware without Snooze. */
+	/**
+	 * Whether the Cato snoozes, for the Sleep button: undefined on firmware
+	 * without Snooze. "sleep" alone says (firmware 0.18.2), whatever is
+	 * paired; before, only "hid", which fails until a paired device is chosen
+	 * (none paired, or several and none chosen). Snooze is there all the same
+	 * then: only firmware that does not know "hid" at all, or answers it
+	 * without a snooze line, has none.
+	 */
 	async function loadSnooze() {
-		onSnooze(parseHid(await shell.run("hid", { quiet: true })).snooze);
+		const sleep = await shell.run("sleep", { quiet: true }).catch(() => []);
+		const said = sleep.map((line) => /^snooze (on|off)$/.exec(line)).find(Boolean);
+
+		if (said) {
+			onSnooze(said[1] === "on");
+			return;
+		}
+		try {
+			onSnooze(parseHid(await shell.run("hid", { quiet: true })).snooze);
+		} catch (err) {
+			if (!(err instanceof ShellError) || isMissing(err)) {
+				throw err;
+			}
+			onSnooze(false); // there, but not known: not snoozing, as it starts
+		}
 	}
 
 	/** The HID and Pointer tabs as the Cato has them now, in a turn of its own. */
@@ -1288,7 +1347,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			read = parsePanel(await shell.run("tap panel", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				// Firmware from before the buttons.
 				$("mouse-panel").hidden = true;
 				panel = null;
@@ -1774,6 +1833,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	// ---------------------------------------------------------- lifecycle ---
 
+	/** Reads everything again: when a Cato connects (app.js). */
 	async function refresh() {
 		await act("device", loadName);
 		if (developerMode()) {
@@ -1789,8 +1849,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		await act("pointer", loadPanel);
 		tapWatching();
 	}
-
-	$("refresh-all").addEventListener("click", refresh);
 
 	// ----------------------------------------------------------- tapper ---
 
@@ -1904,11 +1962,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		try {
 			tap = parseTap(await shell.run("tap", { quiet: true }));
 		} catch (err) {
-			if (err instanceof ShellError) {
+			if (isMissing(err)) {
 				tapSupported = false;
 				$("tap-settings").hidden = true;
 				$("tap-none").hidden = false;
-				$("tap-none").textContent = "This Cato's firmware has no Tapper. Upgrade it (Upgrade tab) to use this tab.";
+				$("tap-none").textContent = "This Cato's firmware has no Tapper. Upgrade it (General tab, Upgrade) to use this tab.";
 				$("tap-last").textContent = "";
 				return;
 			}

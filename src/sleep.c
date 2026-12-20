@@ -200,4 +200,16 @@ SHELL_STATIC_SUBCMD_SET_CREATE(sleep_cmds,
 	SHELL_SUBCMD_SET_END
 );
 
-SHELL_CMD_REGISTER(sleep, &sleep_cmds, "Snooze, or power down until motion or reset", NULL);
+/*
+ * "sleep" alone: whether the Cato is snoozing (firmware 0.18.2). "hid" says
+ * so too, but only once a paired device is chosen; MyCato's Sleep button
+ * needs it whatever is paired.
+ */
+static int cmd_sleep(const struct shell *sh, size_t argc, char **argv)
+{
+	shell_print(sh, "snooze %s", hid_snoozing() ? "on" : "off");
+	return 0;
+}
+
+SHELL_CMD_ARG_REGISTER(sleep, &sleep_cmds, "Whether the Cato snoozes; or snooze, or power down "
+		       "until motion or reset", cmd_sleep, 1, 0);

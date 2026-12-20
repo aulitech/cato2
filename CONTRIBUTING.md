@@ -190,7 +190,7 @@ Or install it from MyCato, over Bluetooth or USB (web app 0.19.1):
 2. Serve MyCato from this computer: Live Server ("Go Live", at
    <http://127.0.0.1:5500>), or `python3 -m http.server 8137 -d web`.
 3. Turn on Developer mode (Settings).
-4. On the Upgrade tab, press **Select different version**. The **Local build**
+4. On the General tab, press **Upgrade**, then **Select different version**. The **Local build**
    line shows the version and time of the last build. Press **Choose**.
 5. Press **Upgrade over Bluetooth** or **Upgrade over USB**.
 

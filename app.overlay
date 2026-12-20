@@ -69,7 +69,7 @@
 };
 
 /*
- * The board's 2 MB QSPI flash holds the Bluetooth upgrade's download (slot 1,
+ * The board's QSPI flash holds the Bluetooth upgrade's download (slot 1,
  * dts/mcuboot_partitions.dtsi) and, after it, a file system (src/files.c).
  * The chip is put in deep power-down whenever it is not in use.
  */

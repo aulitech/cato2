@@ -14,7 +14,7 @@ import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
 import { initFace } from "./face.js";
-import { parseControlKeys, ShellError, ShellRunner } from "./shell.js";
+import { isMissing, parseControlKeys, ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
 import * as links from "./links.js";
@@ -119,7 +119,7 @@ const ui = {
 	log: $("log"),
 };
 
-let softwareOpen = false; // the Upgrade tab was showing at the last look, see checkUsbMode()
+let softwareOpen = false; // Upgrade (General tab) was showing at the last look, see checkUsbMode()
 
 const state = {
 	packetSize: LARGE_WRITE, // the largest SMP packet a transfer sends
@@ -128,7 +128,7 @@ const state = {
 	flight: new Map(), // those sent and not yet answered, by sequence number
 	seq: 0,
 	pending: null, // { seq, resolve, reject, timer }
-	// The build the Upgrade tab installs: { info, firmware, base, download,
+	// The build Upgrade (General tab) installs: { info, firmware, base, download,
 	// chosen }. The published one (loadLatest()) unless another was chosen on
 	// Other versions, which gives chosen: { label } (see chooseBuild()).
 	latest: null,
@@ -202,7 +202,7 @@ function boardUpToDate() {
 	return Boolean(running?.hash && latest?.hash) && smp.toHex(running.hash) === smp.toHex(latest.hash);
 }
 
-/** How the build the Upgrade tab installs is called in what it says. */
+/** How the build Upgrade (General tab) installs is called in what it says. */
 function buildCalled() {
 	return state.latest?.chosen ? `the chosen build (${state.latest.chosen.label})` : "the latest firmware";
 }
@@ -271,8 +271,8 @@ async function readSlot() {
 			: { name: "standard", features: ["mic", "tv"], assumed: true };
 		historyTab.setBoard(state.build, runningImage()?.version ?? null);
 	} catch (err) {
-		if (!(err instanceof ShellError)) {
-			// No answer: not known, and nothing is held back on a guess.
+		if (!isMissing(err)) {
+			// No answer, or an error: not known, and nothing is held back on a guess.
 			return;
 		}
 		// Firmware from before the command existed.
@@ -410,7 +410,7 @@ async function exclusive(task) {
 	}
 }
 
-const files = initFiles({ shell, exclusive, pipeline });
+const files = initFiles({ shell, exclusive, pipeline, busy: () => state.busy });
 const mic = initMic({ shell, enqueue });
 // The firmware catalog is the repository's releases (.github/workflows/
 // firmware.yml), whose files the catalog workflow mirrors onto the "firmware"
@@ -641,8 +641,8 @@ var helper = initHelper({
 	busy: () => state.busy,
 	// What a report holds, for MyCato's diagnostics (helper.js).
 	collect: () => collectDiagnostics(),
-	// Start steps a helper begins run on the Start tab, shown: it is always the first.
-	showStart: () => layout.home(),
+	// Calibrate steps a helper begins run on the Calibrate tab, shown.
+	showStart: () => layout.show("start"),
 	afterFactoryReset: () => forgetDevice(),
 	/** A helper asked for firmware version: "" once its upgrade has begun here, or why not. */
 	installFirmware: (version) => {
@@ -1004,7 +1004,7 @@ async function openControl(device, enrol = true) {
 		if (err instanceof links.Refused && enrol) {
 			const why = {
 				"pairing-off": "The Cato is not accepting new browsers: its firmware has pairing switched off. " +
-					"Upgrade it over USB (Upgrade tab), then press the Bluetooth button: firmware 0.8.1 and later always accept them.",
+					"Upgrade it over USB (General tab, Upgrade), then press the Bluetooth button: firmware 0.8.1 and later always accept them.",
 				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
 					"in the console), then press the Bluetooth button.",
 				"not-confirmed": "Nothing was kept: the Cato's colours were not entered, nor was it shaken.",
@@ -1593,8 +1593,78 @@ async function refreshSlots() {
 
 
 
+// ----------------------------------------------- downloads, explained ---
+//
+// A download that gets no answer at all ("Failed to fetch": no connection,
+// or something on the computer blocking it) is tried once more, past the
+// service worker (sw.js leaves "direct" requests alone) and the browser's
+// cache. Each failure goes in Upgrade's log, in full, and the page's log;
+// the latest is also kept in this browser (DOWNLOAD_TROUBLE_KEY), so a report
+// or MyCato's diagnostics have it after a reload.
+
+const DOWNLOAD_TRIES = 2;
+const DOWNLOAD_RETRY_MS = 1500;
+const DOWNLOAD_TROUBLE_KEY = "cato-download-trouble";
+
+/** fetch() for a file to install, tried again as above. Throws, saying what to check, if no try gets an answer. */
+async function download(url, what) {
+	let last = null;
+
+	for (let attempt = 1; attempt <= DOWNLOAD_TRIES; attempt++) {
+		const target = new URL(url, location.href);
+
+		if (attempt > 1) {
+			target.searchParams.set("direct", String(Date.now()));
+		}
+		const started = performance.now();
+
+		try {
+			const response = await fetch(target.href, { cache: attempt > 1 ? "no-store" : "no-cache" });
+
+			if (!response.ok) {
+				log(`${what}: the server answered ${response.status} ${response.statusText}. ${target.href}`, "error");
+			} else if (last) {
+				log(`${what}: downloaded at try ${attempt}.`);
+			}
+			return response;
+		} catch (err) {
+			last = {
+				at: new Date().toISOString(),
+				what,
+				url: target.href,
+				attempt,
+				error: `${err.name}: ${err.message}`,
+				ms: Math.round(performance.now() - started),
+				online: navigator.onLine,
+				serviceWorker: navigator.serviceWorker?.controller?.scriptURL ?? null,
+				connection: navigator.connection?.effectiveType ?? null,
+				visibility: document.visibilityState,
+				mycato: self.MYCATO_VERSION,
+			};
+			// The service worker sees only this site's requests, and not "direct" ones.
+			last.throughWorker = Boolean(last.serviceWorker) && target.origin === location.origin && attempt === 1;
+			log(`${what}: no answer at try ${attempt} of ${DOWNLOAD_TRIES} (${last.error}, after ${last.ms} ms, ` +
+			    `${last.online ? "online" : "offline"}, ${last.throughWorker ? "through the service worker" : "straight to the server"}). ` +
+			    last.url, "error");
+			console.warn("Download failed", last);
+			try {
+				localStorage.setItem(DOWNLOAD_TROUBLE_KEY, JSON.stringify(last));
+			} catch {
+				// storage closed to this page: the logs have it
+			}
+			if (attempt < DOWNLOAD_TRIES) {
+				await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_RETRY_MS));
+			}
+		}
+	}
+	throw new Error(`${what} could not be downloaded: ${last.error}` +
+		(last.online ? "" : ", and this computer is offline") +
+		". Check the internet connection, and anything that blocks downloads (an ad blocker, VPN or " +
+		"firewall). Upgrade's log, under the buttons, has the details");
+}
+
 async function fetchFirmwareFile(name, base = FIRMWARE_DIR) {
-	const response = await fetch(base + name, { cache: "no-cache" });
+	const response = await download(base + name, name);
 
 	if (!response.ok) {
 		throw new Error(`Could not download ${name} (${response.status})`);
@@ -1994,7 +2064,7 @@ async function upgrade(firmware) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * A line in the Upgrade tab's log. kind "detail" is how the transfer went
+ * A line in Upgrade's log. kind "detail" is how the transfer went
  * (frames, request sizes, speed, the link's timing): shown only with Developer
  * mode on, and always in a report's upgrade log.
  */
@@ -2120,7 +2190,7 @@ function updateControls() {
 	// are dimmed (index.html).
 	document.body.classList.toggle("no-board", !connected);
 	// The tabs are for a board that is there: also while an upgrade waits for
-	// it to restart, which the Upgrade tab is showing the progress of.
+	// it to restart, which Upgrade (General tab) is showing the progress of.
 	layout.setConnected(connected || state.busy);
 	// No shell commands while an upgrade has the link busy.
 	controls.setConnected(connected && !state.busy);
@@ -2589,7 +2659,7 @@ async function revertOnDrive(drive) {
 	ui.usbDrive.hidden = true;
 	showUsbResult(`Downloading the legacy firmware ${RECOVERY_VERSION}…`);
 
-	const response = await fetch(RECOVERY_FILE, { cache: "no-cache" });
+	const response = await download(RECOVERY_FILE, RECOVERY_FILE);
 
 	if (!response.ok) {
 		throw new Error(`${RECOVERY_FILE} could not be downloaded (${response.status})`);
@@ -2696,7 +2766,7 @@ ui.revertUsb.addEventListener("click", revertOverUsb);
 
 // --------------------------------------- a Cato in update mode, noticed ---
 //
-// No browser says when a drive is plugged in, so while the Upgrade tab is in
+// No browser says when a drive is plugged in, so while Upgrade (General tab) is in
 // view the drives chosen before are looked at every few seconds: an update
 // drive there means a Cato in update mode (Upgrade over USB then installs
 // straight away), and AULI_CATO one plugged in but not double-tapped. Also
@@ -2726,15 +2796,44 @@ async function checkUsbMode() {
 	updateControls();
 }
 
-// Each time the Upgrade tab is opened (layout.js marks it "open").
+// Upgrade, on the General tab (once a tab of its own): its button shows and
+// hides it. It opens by itself when an upgrade begins (a helper may start one),
+// and when a Cato in update mode or plugged in over USB is found.
+const upgradeOpen = () => $("panel-device").classList.contains("open") && !$("upgrade-section").hidden;
+
+function showUpgrade(show) {
+	$("upgrade-section").hidden = !show;
+	$("upgrade-open").setAttribute("aria-expanded", String(show));
+	$("upgrade-open").textContent = show ? "Hide upgrade" : "Upgrade";
+}
+
+$("upgrade-open").addEventListener("click", () => showUpgrade($("upgrade-section").hidden));
+// Not when the section itself is hidden: only as an upgrade's progress or USB panel comes into view.
+for (const part of [$("upgrade-progress"), $("usb-panel")]) {
+	new MutationObserver(() => {
+		if (!part.hidden) {
+			showUpgrade(true);
+		}
+	}).observe(part, { attributes: true, attributeFilter: ["hidden"] });
+}
 new MutationObserver(() => {
-	const open = $("panel-firmware").classList.contains("open");
+	if (/found|update mode/i.test($("firmware-badge").textContent)) {
+		showUpgrade(true);
+	}
+}).observe($("firmware-badge"), { childList: true, characterData: true, subtree: true });
+
+// Each time Upgrade comes into view: its button, or the General tab (layout.js marks it "open").
+const upgradeShown = () => {
+	const open = upgradeOpen();
 
 	if (open && !softwareOpen) {
 		checkUsbMode();
 	}
 	softwareOpen = open;
-}).observe($("panel-firmware"), { attributes: true, attributeFilter: ["class"] });
+};
+
+new MutationObserver(upgradeShown).observe($("panel-device"), { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(upgradeShown).observe($("upgrade-section"), { attributes: true, attributeFilter: ["hidden"] });
 
 checkUsbMode();
 
@@ -2744,7 +2843,7 @@ let usbModeLooking = false;
 
 setInterval(async () => {
 	if (usbModeLooking || state.busy || document.hidden || !usb.DRIVE_SUPPORTED ||
-	    !$("panel-firmware").classList.contains("open")) {
+	    !upgradeOpen()) {
 		return;
 	}
 	usbModeLooking = true;
