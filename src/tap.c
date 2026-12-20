@@ -22,7 +22,9 @@
  * - sleep, until moved or until the reset button (the whole board).
  *
  * A gesture carries out its action on every connected device that has Tapper
- * on, at once. The
+ * on, at once. Head and chip gestures (gesture.c) carry out the same actions,
+ * each device's own for each gesture, through the same thread
+ * (tap_gesture()). The
  * IMU looks for taps only while at least one such device is connected, or
  * while "tap watch" asks (MyCato's Tapper tab, for trying taps out), since tap
  * detection runs the accelerometer at 416 Hz.
@@ -74,7 +76,7 @@ LOG_MODULE_REGISTER(tap, LOG_LEVEL_INF);
 #define STILL_POLL_MS  50
 #define SLEEP_WAIT_MS  1000 /* before sleeping: the hand that tapped moves away */
 #define SLEEP_WAKE_MG  125
-#define KEYS_MAX       6    /* in one keyboard report */
+#define KEYS_MAX       TAP_KEYS_MAX /* in one keyboard report */
 #define GUARD_MAX_MS   9999
 #define GUARD_DEFAULT_MS 1000
 #define IDLE_MIN_MS    100
@@ -88,18 +90,9 @@ LOG_MODULE_REGISTER(tap, LOG_LEVEL_INF);
 enum tap_kind {
 	TAP_NONE, TAP_CLICK, TAP_DOUBLE, TAP_HOLD, TAP_WHEEL, TAP_KEYS, TAP_CONSUMER, TAP_SLEEP,
 };
+BUILD_ASSERT(TAP_NONE == 0, "a zeroed action is none (gesture.c)");
 
-/*
- * codes: the buttons (bit 0 left, 1 right, 2 middle) for a click, double-click
- * or hold, with modifiers, if any, the keyboard modifier keys (bit 0 left
- * Ctrl to bit 7 right GUI) held from just before it until it is done; the keys for keys (with modifiers); the usage, little endian, for
- * a consumer control; 0 (until moved) or 1 (until reset) for sleep.
- */
-struct tap_action {
-	uint8_t kind;
-	uint8_t modifiers;
-	uint8_t codes[KEYS_MAX];
-} __packed;
+/* struct tap_action (app.h): what it holds for each kind. */
 
 #define SLEEP_MOTION 0
 #define SLEEP_RESET  1
@@ -142,9 +135,13 @@ static struct gesture {
 	int64_t at_ms;
 } counting, last;
 
-/* For the tap thread: a gesture counted, or a press on the panel. */
+/* For the tap thread: taps counted, a gesture (gesture.c), or a press on the panel. */
+enum job_kind { JOB_PANEL, JOB_TAPS, JOB_GESTURE };
+
 struct job {
-	struct gesture gesture; /* count 0: a press on the panel */
+	uint8_t kind;           /* enum job_kind; zeroed: the panel's */
+	uint8_t trigger;        /* the gesture's (gesture.c) */
+	struct gesture gesture; /* the taps' */
 	bt_addr_le_t addr;      /* the panel's: the device */
 	struct tap_action action;
 	uint32_t generation;
@@ -345,7 +342,7 @@ static void finish(void)
 	last = done;
 	k_mutex_unlock(&lock);
 	control_changed(CHANGED_TAP);
-	(void)k_msgq_put(&jobs, &(struct job){ .gesture = done }, K_NO_WAIT);
+	(void)k_msgq_put(&jobs, &(struct job){ .kind = JOB_TAPS, .gesture = done }, K_NO_WAIT);
 }
 
 static void gap_handler(struct k_work *work)
@@ -385,8 +382,12 @@ struct press {
 	struct tap_action actions[CONFIG_BT_MAX_CONN];
 	bool lasting[CONFIG_BT_MAX_CONN]; /* a hold or the wheel, not ended yet */
 	int n;
-	int taps;
+	int taps;    /* 1 to 4; 0: a gesture's */
+	int trigger; /* the gesture's (gesture.c) */
 };
+
+/* A hold or the wheel under way: gestures do nothing meanwhile (tap_gesture()). */
+static atomic_t lasting;
 
 static void collect(struct bt_conn *conn, void *data)
 {
@@ -398,9 +399,23 @@ static void collect(struct bt_conn *conn, void *data)
 	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2) {
 		return;
 	}
+	if (press->n >= ARRAY_SIZE(press->conns)) {
+		return;
+	}
+	if (press->taps == 0) {
+		/* The device's own for this gesture, if it has gestures on (gesture.c's lock, after ours). */
+		struct tap_action action;
+
+		if (gesture_action(bt_conn_get_dst(conn), press->trigger, &action) &&
+		    action.kind != TAP_NONE) {
+			press->conns[press->n] = bt_conn_ref(conn);
+			press->actions[press->n] = action;
+			press->n++;
+		}
+		return;
+	}
 	peer = peer_find(bt_conn_get_dst(conn));
-	if (!peer || !peer->on || peer->actions[press->taps - 1].kind == TAP_NONE ||
-	    press->n >= ARRAY_SIZE(press->conns)) {
+	if (!peer || !peer->on || peer->actions[press->taps - 1].kind == TAP_NONE) {
 		return;
 	}
 	press->conns[press->n] = bt_conn_ref(conn);
@@ -454,6 +469,11 @@ static void until_still(struct press *press)
 	int64_t until = k_uptime_get() + HOLD_MAX_MS;
 	bool any;
 
+	for (int i = 0; i < press->n; i++) {
+		if (press->lasting[i]) {
+			atomic_set(&lasting, 1);
+		}
+	}
 	do {
 		any = false;
 		for (int i = 0; i < press->n; i++) {
@@ -477,6 +497,7 @@ static void until_still(struct press *press)
 			k_msleep(STILL_POLL_MS);
 		}
 	} while (any);
+	atomic_set(&lasting, 0);
 }
 
 static bool mouse_kind(uint8_t kind)
@@ -546,9 +567,10 @@ static void carry_out(struct press *press)
 	}
 }
 
-static void do_gesture(const struct gesture *gesture)
+/* taps: 1 to 4, or 0 for the gesture trigger (gesture.c). */
+static void do_actions(int taps, int trigger)
 {
-	struct press press = { .taps = gesture->count };
+	struct press press = { .taps = taps, .trigger = trigger };
 	int sleep = -1;
 
 	k_mutex_lock(&lock, K_FOREVER);
@@ -566,7 +588,8 @@ static void do_gesture(const struct gesture *gesture)
 	if (sleep >= 0) {
 		uint32_t mg = SLEEP_WAKE_MG;
 
-		LOG_INF("Tapped to sleep, until %s", sleep == SLEEP_RESET ? "reset" : "moved");
+		LOG_INF("%s to sleep, until %s", taps ? "Tapped" : "A gesture",
+			sleep == SLEEP_RESET ? "reset" : "moved");
 		k_msleep(SLEEP_WAIT_MS);
 		if (sleep == SLEEP_RESET) {
 			sleep_until_reset();
@@ -694,8 +717,10 @@ static void tap_thread(void *p1, void *p2, void *p3)
 
 	(void)bt_conn_auth_info_cb_register(&auth_info);
 	while (k_msgq_get(&jobs, &job, K_FOREVER) == 0) {
-		if (job.gesture.count) {
-			do_gesture(&job.gesture);
+		if (job.kind == JOB_TAPS) {
+			do_actions(job.gesture.count, 0);
+		} else if (job.kind == JOB_GESTURE) {
+			do_actions(0, job.trigger);
 		} else {
 			do_panel(&job);
 		}
@@ -703,6 +728,19 @@ static void tap_thread(void *p1, void *p2, void *p3)
 }
 
 K_THREAD_DEFINE(tap_tid, 1536, tap_thread, NULL, NULL, NULL, 7, 0, 0);
+
+void tap_gesture(uint8_t trigger)
+{
+	/* A hold or the wheel moves the head: its gestures are not commands. */
+	if (atomic_get(&lasting)) {
+		LOG_DBG("Gesture %u ignored: a hold or the wheel is under way", trigger);
+		return;
+	}
+	if (k_msgq_put(&jobs, &(struct job){ .kind = JOB_GESTURE, .trigger = trigger },
+		       K_NO_WAIT) != 0) {
+		LOG_WRN("Gesture %u dropped: too many actions waiting", trigger);
+	}
+}
 
 /* ----------------------------------------------------------- shell --- */
 
@@ -718,7 +756,7 @@ static const char *button_name(uint8_t bits)
  * wheel, keys:01:06,07 (modifiers, then keys, in hex), consumer:0cd,
  * sleep:motion, sleep:reset.
  */
-static void print_action(char *out, size_t size, const struct tap_action *a)
+void tap_action_print(char *out, size_t size, const struct tap_action *a)
 {
 	switch (a->kind) {
 	case TAP_CLICK:
@@ -770,7 +808,7 @@ static void list_bond(const struct bt_bond_info *info, void *data)
 	bt_addr_le_to_str(&info->addr, addr, sizeof(addr));
 	for (int i = 0; i < TAPS_MAX; i++) {
 		if (peer) {
-			print_action(acts[i], sizeof(acts[i]), &peer->actions[i]);
+			tap_action_print(acts[i], sizeof(acts[i]), &peer->actions[i]);
 		} else {
 			snprintf(acts[i], sizeof(acts[i]), "none");
 		}
@@ -958,37 +996,31 @@ static bool mouse_action(const char *what, const char *arg, struct tap_action *a
 }
 
 /*
- * tap set <bond> <1-4> none | click|double <left|right|middle> | hold <left|right>
- *   | wheel | keys <modifiers> [key...] | key <name> | consumer <name|number>
- *   | sleep <motion|reset>
+ * An action from the words of a command: none | click|double <left|right|middle>
+ *   | hold <left|right> | wheel | keys <modifiers> [key...] | key <name>
+ *   | consumer <name|number> | sleep <motion|reset>
  * keys: the keyboard report, in hex: its modifier byte, and up to six key usages.
+ * argv[0] is the first word. 0, or -EINVAL if it is not an action.
  */
-static int cmd_tap_set(const struct shell *sh, size_t argc, char **argv)
+int tap_action_parse(size_t argc, char **argv, struct tap_action *out)
 {
 	struct tap_action action = { .kind = TAP_NONE };
-	long taps = strtol(argv[2], NULL, 10);
-	const char *what = argv[3];
-	const char *arg = argc > 4 ? argv[4] : "";
-	struct tap_peer *peer;
-	int err = 0;
+	const char *what = argc > 0 ? argv[0] : "";
+	const char *arg = argc > 1 ? argv[1] : "";
 
-	if (taps < 1 || taps > TAPS_MAX) {
-		shell_error(sh, "Taps are 1 to %d", TAPS_MAX);
-		return -EINVAL;
-	}
 	if (strcmp(what, "none") == 0 || mouse_action(what, arg, &action)) {
 		/* Nothing more. */
 	} else if (strcmp(what, "keys") == 0) {
-		int modifiers = argc > 4 ? hex_byte(arg) : -1;
-		bool ok = modifiers >= 0 && argc - 5 <= KEYS_MAX;
+		int modifiers = argc > 1 ? hex_byte(arg) : -1;
+		bool ok = modifiers >= 0 && argc - 2 <= KEYS_MAX;
 
-		for (int i = 5; ok && i < argc; i++) {
+		for (size_t i = 2; ok && i < argc; i++) {
 			int key = hex_byte(argv[i]);
 
 			ok = key > 0;
-			action.codes[i - 5] = (uint8_t)key;
+			action.codes[i - 2] = (uint8_t)key;
 		}
-		if (ok && (modifiers || argc > 5)) {
+		if (ok && (modifiers || argc > 2)) {
 			action.kind = TAP_KEYS;
 			action.modifiers = modifiers;
 		}
@@ -1015,7 +1047,26 @@ static int cmd_tap_set(const struct shell *sh, size_t argc, char **argv)
 		}
 	}
 	if (action.kind == TAP_NONE && strcmp(what, "none") != 0) {
-		shell_error(sh, "Not an action: %s %s", what, arg);
+		return -EINVAL;
+	}
+	*out = action;
+	return 0;
+}
+
+/* tap set <bond> <1-4> <action> (tap_action_parse()) */
+static int cmd_tap_set(const struct shell *sh, size_t argc, char **argv)
+{
+	struct tap_action action;
+	long taps = strtol(argv[2], NULL, 10);
+	struct tap_peer *peer;
+	int err = 0;
+
+	if (taps < 1 || taps > TAPS_MAX) {
+		shell_error(sh, "Taps are 1 to %d", TAPS_MAX);
+		return -EINVAL;
+	}
+	if (tap_action_parse(argc - 3, argv + 3, &action) != 0) {
+		shell_error(sh, "Not an action: %s %s", argv[3], argc > 4 ? argv[4] : "");
 		return -EINVAL;
 	}
 
@@ -1075,7 +1126,7 @@ static int cmd_panel(const struct shell *sh, size_t argc, char **argv)
 	if (phase == PANEL_NONE) {
 		shell_print(sh, "pending none");
 	} else {
-		print_action(text, sizeof(text), &action);
+		tap_action_print(text, sizeof(text), &action);
 		if (action.modifiers) {
 			shell_print(sh, "pending %s mods %02x %s", text, action.modifiers,
 				    phase == PANEL_ACTING ? "acting" : "waiting");

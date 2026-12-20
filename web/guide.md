@@ -232,7 +232,7 @@ The Cato listens for taps only while a device with Taps on is connected, or whil
 
 ## Gestures tab
 
-Try the gestures the Cato can recognise, to find out which work well for you. Nothing happens on a gesture yet. While this tab shows, the Cato looks for them; when it sees one, that gesture's box lights up for a moment, with how many times it has been seen and the details of the last one, and the list underneath, newest first, says what was seen. **Clear** starts the counts and the list afresh.
+Try the gestures the Cato can recognise, to find out which work well for you, and choose what they do. While this tab shows, the Cato looks for them; when it sees one, that gesture's box lights up for a moment, with how many times it has been seen and the details of the last one. **Seen**, under the boxes, opens the list of what was seen, newest first. **Clear** starts the counts and the list afresh; **Defaults** puts every gesture's Tune settings back. Hover over a box to see how to make its gesture.
 
 - **Detected by the motion chip**: **Double tap** (two quick taps), **Free fall** (dropped a short way: onto something soft), **Tilt** (leaned about 35° and kept there), **Significant motion** (picked up and carried) and **Steps** (counted while you walk).
 - **From the Cato's movement**, made for wearing it on your head: **Nod** (down and up), **Shake** (side to side, past the middle), **Head tilt** (ear towards a shoulder and back), **Flick** (a quick turn and straight back: up, down, left or right), **Look and hold** (a turn, then stay still), **Double nod**, **Double flick**, **Circle** (draw one with your nose, either way round), and **Roll and hold** (ear towards a shoulder, staying there a second or more).
@@ -244,9 +244,16 @@ Try the gestures the Cato can recognise, to find out which work well for you. No
 - Nod, shake, flick, look and hold, double nod and double flick share **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, and, all but look and hold, **Pause that ends it** (turns closer together than this make one gesture). Each box says which others a value also changes. Flicks have **Flick speed**, look and hold **Hold still for**, and circle **Circle speed**.
 - Head tilt and roll and hold share **Tilt angle** and **Roll and hold after** (a tilt kept longer is roll and hold).
 - Double tap has **Second tap within** (how hard a tap must be is on the Tapper tab); free fall has **Free fall below** and **Free fall for**. Tilt, significant motion and steps are set by the chip.
-- **Defaults**, above the boxes, puts every value back.
+- **Defaults**, at the top of the tab, puts every value back.
 
-Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. This tab shows with Full access.
+**Does…**, in each gesture's box, chooses what that gesture does. For each paired device there is a switch, just left of its name, that turns this gesture on or off for that device, and an action for the gesture, or one for each way where it has a direction: up, down, left and right for flicks, double flicks and look and hold; left and right for head tilt and roll and hold; clockwise and anticlockwise for circles. The actions are the Tapper tab's: a button's click, double-click or hold, the wheel, keys, a media control, or sleep. A gesture does its action on every connected device it is set for, at once. A box says what its gesture does, once it does something. Each gesture has its own switch: turning one off leaves the others working, and keeps what you chose for when you turn it back on.
+
+- A gesture does nothing while a hold or the wheel is under way, so moving your head to drag or scroll does not set off another.
+- Pointing can look like a gesture, look and hold above all, and quick pointing like a flick. Choose gestures you would not make while pointing, or make them harder to set off with **Tune…**.
+- Roll and hold acts as soon as it begins, not again when you straighten up.
+- Steps act on every step.
+
+Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. So does having a head gesture set for a connected device, all the time it is connected, as the air mouse does. This tab shows with Full access.
 
 ## Files tab
 
