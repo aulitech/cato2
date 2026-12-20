@@ -2339,6 +2339,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button data-tv="guide">Guide</button>
 					</div>
 				</div>
+				<div class="tv-shortcuts" role="group" aria-labelledby="tv-apps-title">
+					<h3 id="tv-apps-title" class="card-subhead">Apps</h3>
+					<p class="note">Each opens its app. YouTube, Netflix and Disney+ send the codes of Google TV remotes' app buttons; the others search for the app. TVs differ: <b>Edit</b> one that does not work on yours.</p>
+					<div id="tv-app-list" class="tv-shortcut-list"></div>
+					<div class="row">
+						<button id="tv-app-add" type="button">Add an app…</button>
+						<button id="tv-app-defaults" type="button" class="small" title="Every app button back as it came, and any deleted one back">Default apps</button>
+					</div>
+				</div>
 				<div class="tv-shortcuts" role="group" aria-labelledby="tv-shortcuts-title">
 					<h3 id="tv-shortcuts-title" class="card-subhead">Shortcuts</h3>
 					<p class="note">A shortcut presses a series of buttons for you: to open an app at a show, for example.</p>
