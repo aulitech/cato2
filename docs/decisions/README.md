@@ -51,6 +51,7 @@ are when each decision was first made.
 | [39](0039-refuse-broken-links-without-pausing.md) | Refuse a broken link without pausing advertising | 2026-12-20 | firmware | Accepted |
 | [40](0040-remember-device-names-for-broken-links.md) | Remember device names for broken links, across a factory reset | 2026-12-20 | firmware, MyCato | Accepted |
 | [41](0041-a-dimmer-light-while-connected-or-snoozing.md) | A dimmer light while connected or snoozing | 2026-12-20 | firmware, MyCato | Accepted |
+| [42](0042-say-mouse-keyboard-only-for-tvs.md) | Say mouse; keyboard only while a TV pairs | 2026-12-20 | firmware | Accepted |
 
 ## Adding a record
 

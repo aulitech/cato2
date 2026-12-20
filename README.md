@@ -687,7 +687,9 @@ an 11.25 ms connection interval, queues several reports per connection event,
 and packs reports into one packet for hosts that support multiple-value
 notifications. What gets through is up to the host. macOS kept a 15 ms
 interval and took about 120 reports per second in total: one sensor at 100 Hz,
-or all three at about 40 Hz each.
+or all three at about 40 Hz each. That was a Cato that said it was a
+keyboard; since firmware 0.18.4 it says mouse (appearance 962), and a Mac
+gives it a 7.5 ms interval, with a latency of 44.
 
 The Device Information Service carries the chip's unique ID as the serial
 number, and the pid.codes test IDs (`1209:0001`) as vendor and product:
@@ -930,7 +932,8 @@ channel's short audio queue is dropped (and counted) instead.
 ### TV remote
 
 The Cato can be a TV's remote: it pairs with the TV as a Bluetooth keyboard
-(its appearance, which every TV's pairing menu lists) and is sent keys there,
+(the appearance every TV's pairing menu lists, which the Cato takes on only
+while pairing is open for a TV; it is a mouse the rest of the time) and is sent keys there,
 on the TV's own connection, while MyCato or a terminal stays connected on
 another and says what to press. MyCato's **TV** tab is a remote whose buttons
 are held on the TV for as long as they are held on the page, so the TV
@@ -951,7 +954,7 @@ Cato_1A2B:~$ tv tap key f5
   whether pairing is open, and what is held down
 - `tv pair [seconds|stop]` – let a TV pair, for 120 s by default (10 to 600).
   It puts HID and the keyboard appearance
-  in the advertising packet itself, and closes when the first device pairs,
+  in the advertising packet itself, and in the GAP Appearance a TV reads, and closes when the first device pairs,
   which becomes the TV. Needs a free bond and a free connection
 - `tv peer <number|none>` – choose the TV among the bonds (`bonds`) instead;
   this switches the consumer control and keyboard reports on for it, which is
@@ -1206,8 +1209,9 @@ link asks for an 11.25 ms interval, the 2 Mbit PHY, 251-byte radio packets, a
 498-byte ATT MTU, several notifications per packet where the host takes
 them, and a 6 s supervision timeout, the time without a packet before a link
 counts as lost (`prj.conf`; 4 s until firmware 0.16.1). Apple hosts refuse
-that request whole, for its interval, and keep a 15 ms interval with a 1 s
-(iPad) or 2 s (Mac) timeout. So 8 s after a link connects, a timeout still
+that request whole, for its interval, and keep their own with a 1 s
+(iPad) or 2 s (Mac) timeout: 15 ms for a keyboard, 7.5 ms on a Mac for a
+mouse, which the Cato has said it is since firmware 0.18.4. So 8 s after a link connects, a timeout still
 under 6 s is asked for again, keeping the host's own interval and latency;
 Macs and iPads take that (firmware 0.16.1).
 
