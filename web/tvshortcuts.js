@@ -9,10 +9,20 @@
 //
 // Shortcuts are kept in this browser. Only one runs at a time, and its
 // button stops it.
+//
+// App buttons (the Apps row) are shortcuts too, marked app: the first time,
+// a set of them is put in (DEFAULT_APPS), and Default apps puts them back.
+// No Bluetooth code opens an app on every TV: YouTube, Netflix and Disney+
+// send the consumer controls of Google TV remotes' app buttons (0x077, 0x078
+// and 0x079, which Google TV acts on from its own remotes), the others search
+// for the app by name. Each can be edited like any shortcut.
+
+import { ask } from "./dialog.js";
 
 const $ = (id) => document.getElementById(id);
 
 const STORE_KEY = "cato-tv-shortcuts";
+const APPS_KEY = "cato-tv-apps"; // set once the default app buttons were put in
 const NAME_MAX = 40;
 const STEPS_MAX = 40;
 const TEXT_MAX = 60;
@@ -24,8 +34,49 @@ const KINDS = [
 	["button", "Remote button"],
 	["text", "Type text"],
 	["key", "Key"],
+	["control", "Media key"],
 	["wait", "Wait"],
 ];
+
+/** Searches for an app by name, then opens the first thing found. */
+const searchFor = (name) => [
+	{ kind: "button", button: "home" },
+	{ kind: "wait", seconds: 2 },
+	{ kind: "button", button: "search" },
+	{ kind: "wait", seconds: 2 },
+	{ kind: "text", text: name },
+	{ kind: "wait", seconds: 1 },
+	{ kind: "key", key: "enter" },
+	{ kind: "wait", seconds: 3 },
+	{ kind: "button", button: "ok" },
+];
+
+const DEFAULT_APPS = [
+	["YouTube", [{ kind: "control", usage: "0x077" }]],
+	["Netflix", [{ kind: "control", usage: "0x078" }]],
+	["Disney+", [{ kind: "control", usage: "0x079" }]],
+	["HBO Max", searchFor("HBO Max")],
+	["Hulu", searchFor("Hulu")],
+	["Prime Video", searchFor("Prime Video")],
+	["Apple TV", searchFor("Apple TV")],
+	["Peacock", searchFor("Peacock")],
+	["Paramount+", searchFor("Paramount")],
+];
+
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const defaultApps = () => DEFAULT_APPS.map(([name, steps], i) => ({
+	id: `app${i}${newId()}`, name, steps: structuredClone(steps), app: true,
+}));
+
+/** A consumer control as "tv tap" takes it: a name, or a number up to 0x3ff. */
+function usageProblem(usage) {
+	if (/^[a-z][a-z0-9]*$/i.test(usage || "")) {
+		return "";
+	}
+	const n = /^0x[0-9a-f]{1,3}$/i.test(usage || "") ? parseInt(usage, 16) : /^\d{1,4}$/.test(usage || "") ? Number(usage) : -1;
+
+	return n >= 0 && n <= 0x3ff ? "" : "A media key: a name such as volup, or a number up to 0x3ff, such as 0x078.";
+}
 
 // What "Type text" can type: each character is one "tv tap key" (src/hid.c,
 // a US layout). Quotes and backslashes would confuse the console's parsing.
@@ -71,6 +122,8 @@ function stepProblem(step) {
 			: "Letters, digits, spaces and . , : ; ! ? & ( ) + - / = @ # $ % * _ only.";
 	case "key":
 		return step.key && !/[\s"'\\]/.test(step.key) ? "" : "One key, such as enter, esc, f5 or ctrl+c.";
+	case "control":
+		return usageProblem(step.usage);
 	case "wait":
 		return step.seconds >= WAIT_MIN_S && step.seconds <= WAIT_MAX_S ? ""
 			: `A wait of ${WAIT_MIN_S} to ${WAIT_MAX_S} seconds.`;
@@ -90,6 +143,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	const ui = {
 		list: $("tv-shortcut-list"),
 		add: $("tv-shortcut-add"),
+		apps: $("tv-app-list"),
+		addApp: $("tv-app-add"),
+		appDefaults: $("tv-app-defaults"),
 		dialog: $("tv-shortcut-dialog"),
 		title: $("tv-shortcut-title"),
 		name: $("tv-shortcut-name"),
@@ -103,8 +159,15 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		save: $("tv-shortcut-save"),
 	};
 	let shortcuts = readStore();
+	// The first time: the default app buttons, before any shortcuts.
+	if (!localStorage.getItem(APPS_KEY)) {
+		shortcuts = [...defaultApps(), ...shortcuts];
+		if (writeStore(shortcuts)) {
+			localStorage.setItem(APPS_KEY, "1");
+		}
+	}
 	let running = null; // { id, stopped }: the shortcut running now
-	let editing = null; // { id (null: new), steps: [...] }: the editor's draft
+	let editing = null; // { id (null: new), app, steps: [...] }: the editor's draft
 
 	const buttonLabel = (id) => (buttons().find(([b]) => b === id) || [id, id])[1];
 
@@ -142,6 +205,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			return true;
 		case "key":
 			return run(`tv tap key ${step.key}`, { quiet: true });
+		case "control":
+			return run(`tv tap ${step.usage}`, { quiet: true });
 		case "wait":
 			await waitFor(step.seconds, job);
 			return true;
@@ -196,7 +261,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	function render() {
 		const can = ready();
 
-		ui.list.replaceChildren(...shortcuts.map((shortcut) => {
+		const button = (shortcut) => {
 			const group = document.createElement("div");
 			const go = document.createElement("button");
 			const edit = document.createElement("button");
@@ -216,8 +281,13 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			edit.addEventListener("click", () => openEditor(shortcut));
 			group.append(go, edit);
 			return group;
-		}));
+		};
+
+		ui.apps.replaceChildren(...shortcuts.filter((s) => s.app).map(button));
+		ui.list.replaceChildren(...shortcuts.filter((s) => !s.app).map(button));
 		ui.add.disabled = Boolean(running);
+		ui.addApp.disabled = Boolean(running);
+		ui.appDefaults.disabled = Boolean(running);
 		// The editor's Try it: Stop while it runs.
 		const trying = running?.id === "try";
 
@@ -293,6 +363,21 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			});
 			return input;
 		}
+		case "control": {
+			const input = Object.assign(document.createElement("input"), {
+				type: "text", value: step.usage || "", placeholder: "0x078, or a name such as volup",
+				spellcheck: false, autocapitalize: "off",
+			});
+
+			input.className = "mono";
+			input.setAttribute("list", "tv-usages"); // tv.js's list of them
+			input.setAttribute("aria-label", `Step ${index + 1}: media key`);
+			input.addEventListener("input", () => {
+				// "Volume Up (0x0e9)", as the list shows them, is its number.
+				step.usage = (/\((0x[0-9a-f]+)\)\s*$/i.exec(input.value)?.[1] || input.value).trim();
+			});
+			return input;
+		}
 		case "wait": {
 			const wrap = document.createElement("span");
 			const input = Object.assign(document.createElement("input"), {
@@ -352,14 +437,19 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		ui.addStep.disabled = steps.length >= STEPS_MAX;
 	}
 
-	function openEditor(shortcut = null) {
+	function openEditor(shortcut = null, { app = false } = {}) {
 		editing = {
 			id: shortcut?.id ?? null,
+			app: shortcut ? Boolean(shortcut.app) : app,
 			steps: shortcut ? structuredClone(shortcut.steps) : template(),
 		};
-		ui.title.textContent = shortcut ? `Edit ${shortcut.name}` : "New shortcut";
+		ui.title.textContent = shortcut ? `Edit ${shortcut.name}` : app ? "New app button" : "New shortcut";
 		ui.name.value = shortcut?.name || "";
-		ui.how.textContent = brand().keys.search
+		ui.how.textContent = editing.app
+			? "The steps run in order. A Media key step sends one code: Google TV remotes' YouTube, Netflix " +
+			  "and Disney+ buttons send 0x077, 0x078 and 0x079. Or search for the app: Home, Search, its name " +
+			  "typed in, Enter, then OK. Try it to check, then Save."
+			: brand().keys.search
 			? "The steps run in order. For a show: Home, then Search, then the show's name typed in, then " +
 			  "Enter. Add OK presses after it to open the show and start it. Lengthen a wait if the TV " +
 			  "is slow to keep up. Try it to check, then Save."
@@ -378,7 +468,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		const name = ui.name.value.trim();
 
 		if (named && !name) {
-			ui.note.textContent = "Give the shortcut a name, such as the show's.";
+			ui.note.textContent = editing.app ? "Give the button the app's name." : "Give the shortcut a name, such as the show's.";
 			return null;
 		}
 		if (!editing.steps.length) {
@@ -394,10 +484,21 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			}
 		}
 		ui.note.textContent = "";
-		return { name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps) };
+		return { name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps), ...(editing.app ? { app: true } : {}) };
 	}
 
 	ui.add.addEventListener("click", () => openEditor());
+	ui.addApp.addEventListener("click", () => openEditor(null, { app: true }));
+	ui.appDefaults.addEventListener("click", async () => {
+		if (!await ask("Put the app buttons back as they came?\n\nChanges to them are lost, and any deleted come back. Shortcuts stay as they are.",
+			{ action: "Default apps" })) {
+			return;
+		}
+		shortcuts = [...defaultApps(), ...shortcuts.filter((s) => !s.app)];
+		writeStore(shortcuts);
+		message("App buttons back as they came.");
+		render();
+	});
 	ui.addStep.addEventListener("click", () => {
 		editing.steps.push({ kind: "button", button: "ok" });
 		renderSteps();
@@ -422,7 +523,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		if (editing.id) {
 			shortcuts = shortcuts.map((s) => (s.id === editing.id ? { id: s.id, ...saved } : s));
 		} else {
-			shortcuts.push({ id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...saved });
+			shortcuts.push({ id: newId(), ...saved });
 		}
 		if (!writeStore(shortcuts)) {
 			ui.note.textContent = "This browser would not keep it: it is here until the page closes.";
