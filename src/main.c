@@ -43,11 +43,24 @@ static K_MUTEX_DEFINE(unsecured_lock);
 
 static const uint8_t ad_flags[] = { BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR };
 
+/*
+ * The keyboard appearance, for TVs: the kind of device every TV's pairing
+ * menu lists. The Cato says mouse the rest of the time
+ * (CONFIG_BT_DEVICE_APPEARANCE), for which a Mac gives a shorter connection
+ * interval, and keyboard while pairing is open for a TV: in the advertising,
+ * and in the GAP Appearance a TV reads after connecting.
+ */
+#define APPEARANCE_KEYBOARD 961
+
 /* Scan response: the services hosts look for, and what kind of device this is. */
 static const struct bt_data sd[] = {
 	BT_DATA_BYTES(BT_DATA_UUID16_ALL, BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL)),
 	BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE,
 		      BT_BYTES_LIST_LE16(CONFIG_BT_DEVICE_APPEARANCE)),
+};
+static const struct bt_data sd_tv[] = {
+	BT_DATA_BYTES(BT_DATA_UUID16_ALL, BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL)),
+	BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE, BT_BYTES_LIST_LE16(APPEARANCE_KEYBOARD)),
 };
 
 /*
@@ -55,7 +68,7 @@ static const struct bt_data sd[] = {
  * also says HID and keyboard, for TVs that list only what it holds without
  * asking for the scan response. The name is then cut to what fits.
  */
-static const uint8_t tv_appearance[] = { BT_BYTES_LIST_LE16(CONFIG_BT_DEVICE_APPEARANCE) };
+static const uint8_t tv_appearance[] = { BT_BYTES_LIST_LE16(APPEARANCE_KEYBOARD) };
 static const uint8_t tv_uuids[] = { BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL) };
 #define AD_MAX         4
 #define AD_TV_NAME_MAX (BT_GAP_ADV_MAX_ADV_DATA_LEN - 3 - 4 - 4 - 2)
@@ -104,27 +117,50 @@ static void count_host(struct bt_conn *conn, void *data)
 	}
 }
 
+/* A device that can be used: connected, and its link encrypted. */
+static void count_secured(struct bt_conn *conn, void *data)
+{
+	struct bt_conn_info info;
+
+	if (!control_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
+	    info.state == BT_CONN_STATE_CONNECTED && bt_conn_get_security(conn) >= BT_SECURITY_L2) {
+		(*(int *)data)++;
+	}
+}
+
 static void adv_work_handler(struct k_work *work)
 {
 	struct bt_data ad[AD_MAX];
 	size_t n = build_ad(ad);
+	const bool tv = tv_pairing_open();
+	const struct bt_data *scan = tv ? sd_tv : sd;
 	int hosts = 0;
+	int secured = 0;
 	int err;
+
+#if defined(CONFIG_BT_DEVICE_APPEARANCE_DYNAMIC)
+	/* Stored by Bluetooth's settings: only when it changes. */
+	if (bt_get_appearance() != (tv ? APPEARANCE_KEYBOARD : CONFIG_BT_DEVICE_APPEARANCE)) {
+		(void)bt_set_appearance(tv ? APPEARANCE_KEYBOARD : CONFIG_BT_DEVICE_APPEARANCE);
+	}
+#endif
 
 	/*
 	 * Four devices at most: the other connections are MyCato's (control.c).
-	 * None while a device with a stale pairing keeps connecting (stale.c).
 	 */
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
-	if (hosts >= HOSTS_MAX || stale_paused()) {
+	/* Here, on every connection change: the LED is dimmer while any device is connected. */
+	bt_conn_foreach(BT_CONN_TYPE_LE, count_secured, &secured);
+	blink_connected(secured > 0);
+	if (hosts >= HOSTS_MAX) {
 		(void)bt_le_adv_stop();
 		blink_advertising(false);
 		return;
 	}
 
-	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, n, sd, ARRAY_SIZE(sd));
+	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, n, scan, ARRAY_SIZE(sd));
 	if (err == -EALREADY) {
-		err = bt_le_adv_update_data(ad, n, sd, ARRAY_SIZE(sd));
+		err = bt_le_adv_update_data(ad, n, scan, ARRAY_SIZE(sd));
 	}
 	/* The LED shows the pattern while devices can find the board (blink.c). */
 	blink_advertising(!err || err == -EALREADY);
@@ -258,6 +294,8 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	stale_secured(conn);
 	/* A device counts as connected once it can be used: its link encrypted. */
 	control_changed(CHANGED_DEVICES);
+	/* And the LED dims for it (adv_work_handler()). */
+	k_work_submit(&adv_work);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
@@ -659,6 +697,8 @@ int main(void)
 	(void)battery_init();
 	/* The board works without its files: the failure is logged there. */
 	(void)files_init();
+	/* The names of devices once linked (stale.c), before any can connect. */
+	stale_init();
 	link_init();
 
 	k_work_init(&adv_work, adv_work_handler);

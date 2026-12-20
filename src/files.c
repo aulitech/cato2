@@ -1,10 +1,11 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Files: a LittleFS file system on the board's 2 MB QSPI flash, mounted at
- * /lfs. The firmware reads and writes it with files_read() and files_write(),
- * a shell session with the "files" command, and MyCato over Bluetooth with
- * MCUmgr's file transfer, which sends and fetches a file in pieces.
+ * Files: a LittleFS file system on the board's QSPI flash, after the upgrade
+ * slot (dts/mcuboot_partitions.dtsi), mounted at /lfs. The firmware reads
+ * and writes it with files_read() and files_write(), a shell session with the
+ * "files" command, and MyCato over Bluetooth with MCUmgr's file transfer,
+ * which sends and fetches a file in pieces.
  *
  * Several of those can be at it at once: two shell sessions (USB and
  * Bluetooth), up to three Bluetooth connections, and the firmware itself.
@@ -37,6 +38,10 @@
  *  - Only plain names. Bluetooth and the shell reach the files directly in
  *    /lfs with names of NAME_CHARS: no directories, no way out of /lfs, and
  *    no reaching the ".part" and ".tmp" files except as described.
+ *
+ *  - The firmware's own files start with a '.' (".links", stale.c): only
+ *    the firmware reads and writes them. They are not listed, and neither
+ *    Bluetooth nor the shell can fetch, replace or remove them.
  *
  *  - Leftovers do not last. What an interrupted upload or write left behind is
  *    removed when the board starts.
@@ -138,6 +143,12 @@ static bool name_valid(const char *name)
 	return !has_suffix(name, PART_SUFFIX) && !has_suffix(name, TMP_SUFFIX);
 }
 
+/* A name the firmware may use: a user's, or its own, which is one with a '.' before it. */
+static bool own_name_valid(const char *name)
+{
+	return name_valid(name[0] == '.' ? name + 1 : name);
+}
+
 static void make_path(char *path, size_t size, const char *name, const char *suffix)
 {
 	snprintf(path, size, MOUNT_PREFIX "%s%s", name, suffix);
@@ -225,7 +236,7 @@ int files_read(const char *name, void *buf, size_t size, size_t *len)
 	ssize_t got;
 	int err;
 
-	if (!name_valid(name)) {
+	if (!own_name_valid(name)) {
 		return -EINVAL;
 	}
 	make_path(path, sizeof(path), name, "");
@@ -264,7 +275,7 @@ int files_write(const char *name, const void *data, size_t len)
 	ssize_t put;
 	int err;
 
-	if (!name_valid(name)) {
+	if (!own_name_valid(name)) {
 		return -EINVAL;
 	}
 	make_path(path, sizeof(path), name, "");

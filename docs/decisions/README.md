@@ -28,7 +28,7 @@ are when each decision was first made.
 | [16](0016-one-mycato-at-a-time.md) | One MyCato at a time; a second takes over only by consent | 2026-12-02 | firmware, MyCato | Accepted |
 | [17](0017-usb-is-only-the-update-drive.md) | USB is only for the update drive | 2026-12-03 | firmware, MyCato | Accepted |
 | [18](0018-change-notices-say-what-changed-not-to-what.md) | Change notices say which topics changed, not the new values | 2026-12-05 | firmware, MyCato | Accepted |
-| [19](0019-back-off-from-broken-links.md) | Back off from devices whose pairing is gone | 2026-12-05 | firmware, MyCato | Accepted |
+| [19](0019-back-off-from-broken-links.md) | Back off from devices whose pairing is gone | 2026-12-05 | firmware, MyCato | Superseded by [39](0039-refuse-broken-links-without-pausing.md) |
 | [20](0020-watchdog-and-crash-log.md) | A watchdog, and one crash log | 2026-12-06 | firmware | Accepted |
 | [21](0021-no-downgrade-compatibility-until-2.md) | Stored settings: no downgrades until 2.0.0 | 2026-12-06 | firmware | Accepted |
 | [22](0022-say-cato.md) | Call it "the Cato", never "the board" | 2026-12-06 | docs, MyCato, firmware messages | Accepted |
@@ -48,6 +48,10 @@ are when each decision was first made.
 | [36](0036-calibrate-checks-in-full-screen.md) | Calibrate's checks run in full screen | 2026-12-15 | MyCato | Accepted |
 | [37](0037-downloads-tried-twice-and-explained.md) | Downloads for upgrades are tried twice, and a failure is explained | 2026-12-17 | MyCato | Accepted |
 | [38](0038-a-feature-is-missing-only-when-its-command-is.md) | A feature is missing only when the shell says its command is | 2026-12-20 | MyCato, firmware | Accepted |
+| [39](0039-refuse-broken-links-without-pausing.md) | Refuse a broken link without pausing advertising | 2026-12-20 | firmware | Accepted |
+| [40](0040-remember-device-names-for-broken-links.md) | Remember device names for broken links, across a factory reset | 2026-12-20 | firmware, MyCato | Accepted |
+| [41](0041-a-dimmer-light-while-connected-or-snoozing.md) | A dimmer light while connected or snoozing | 2026-12-20 | firmware, MyCato | Accepted |
+| [42](0042-say-mouse-keyboard-only-for-tvs.md) | Say mouse; keyboard only while a TV pairs | 2026-12-20 | firmware | Accepted |
 
 ## Adding a record
 

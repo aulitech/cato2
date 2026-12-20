@@ -111,6 +111,9 @@ static int bond_name_set(const bt_addr_le_t *addr, const char *name)
 	entry->name[sizeof(entry->name) - 1] = '\0';
 	k_spin_unlock(&names_lock, key);
 
+	/* To name it should its link break (stale.c). Not an emptied one: the old name stays. */
+	stale_remember(addr, name);
+
 	return bond_name_store(entry);
 }
 
@@ -203,6 +206,17 @@ static uint8_t peer_name_read(struct bt_conn *conn, uint8_t err,
 			LOG_INF("Paired device named \"%s\", as it calls itself", name);
 		}
 	}
+
+	/*
+	 * The link is encrypted: remembered by the name it goes by here, should
+	 * its link break (stale.c).
+	 */
+	key = k_spin_lock(&names_lock);
+	if (bond_name_find(addr) != NULL) {
+		strcpy(name, bond_name_find(addr)->name);
+	}
+	k_spin_unlock(&names_lock, key);
+	stale_remember(addr, name);
 
 	return BT_GATT_ITER_STOP;
 }

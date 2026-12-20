@@ -59,7 +59,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 
 **Sleep.** Rest the pointer on the **sleep** button (the moon) in the top row, or press it, to choose how the Cato rests:
 
-- **Snooze**: the Cato stays on and connected, but moves no pointer and sends nothing to your devices until you move it a little: turn your head, and it carries on. While it snoozes, the moon is lit, and **Wake** in its place carries on at once. The **Wake effort** slider under Snooze sets how much you have to move: to the left, a small, slow turn wakes it; to the right, only a quick one does. MyCato remembers it, and moving it while the Cato snoozes takes effect at once.
+- **Snooze**: the Cato stays on and connected, but moves no pointer and sends nothing to your devices until you move it a little: turn your head, and it carries on. While it snoozes, the moon is lit, the Cato's light is dimmed to a tenth, and **Wake** in its place carries on at once. The **Wake effort** slider under Snooze sets how much you have to move: to the left, a small, slow turn wakes it; to the right, only a quick one does. MyCato remembers it, and moving it while the Cato snoozes takes effect at once.
 - **Nap**: the Cato powers down and disconnects until it is carried a few steps (the motion chip's significant motion), or its reset button is pressed. Moving your head alone won't wake it.
 - **Sleep**: the Cato powers down as far as it can and disconnects. Only its reset button wakes it. This uses the least power.
 
@@ -124,7 +124,7 @@ With Developer mode on, **Revert to the legacy firmware over USB**, at the end o
 
 ## LED tab
 
-The Cato's coloured light (LED) blinks its colours, a pattern you choose, at half brightness, while the Cato can be found by computers, phones and TVs (while it is advertising): each colour for a second, then 2 seconds dark, over and over. MyCato shows the same colours beside the Cato's name at the top, so you can tell which Cato is which. For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks twice as fast: MyCato finds the Cato quickest then. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
+The Cato's coloured light (LED) blinks its colours, a pattern you choose, at half brightness (a quarter while a device is connected), while the Cato can be found by computers, phones and TVs (while it is advertising): each colour for a second, then 2 seconds dark, over and over. MyCato shows the same colours beside the Cato's name at the top, so you can tell which Cato is which. For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks twice as fast: MyCato finds the Cato quickest then. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
 
 - **Pattern** is a row of 3 to 6 colours (a new Cato, or one reset to factory defaults, starts with 4 chosen at random), shown one after the other. Press the colour buttons to add one (red, green, blue, yellow, cyan, magenta or white), and **Delete last** to take one away. The same colour twice in a row shows as two blinks. A longer pattern is harder for someone else to guess.
 - Press **Apply** to send it to the Cato.
@@ -136,6 +136,8 @@ The Cato's coloured light (LED) blinks its colours, a pattern you choose, at hal
 - **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
 - **Blue, white and cyan, changing**: a file is being sent to or from the Cato (Files tab).
 - **Magenta, blinking**: the Cato goes to sleep in 6 seconds (Button 1 pressed twice); press Button 1 once to keep it awake.
+
+While a computer, phone or TV is connected, all of this is dimmer, at a quarter of full brightness at most; while the Cato snoozes, much dimmer, at a tenth at most.
 
 The light is dark while the Cato sleeps: press Button 1 to wake it.
 
@@ -158,7 +160,7 @@ The computers, phones and TVs paired with the Cato. It remembers up to five.
 
 Up to four devices can be connected at the same time, and MyCato beside them.
 
-**Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one the device gives, or, for a device you removed here, the name it had on this tab: the Cato remembers the last ten removed. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
+**Broken links** shows only when there is a problem: a computer or phone that still has a pairing with the Cato, though the Cato no longer has it (after a reset to factory defaults, or after removing it here). Such a device keeps trying to connect and failing, which slows the Cato down, upgrades above all. Each is listed by its name, with how often and how recently it tried. The name is the one it had on this tab, or the one the device gave, when its link last worked: the Cato remembers the last 16 devices, even after a reset to factory defaults. A phone may show without a name. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it. A device drops off the list by itself once it has not tried for 10 minutes, or as soon as it pairs properly again. **Clear the list** empties it straight away; a device that keeps trying comes back. The Cato starts the list afresh when it restarts.
 
 **MyCato**, underneath, lists the browsers that reach the Cato through its Admin Link, each with a key of its own; the one you are using is marked **this browser**. **Remove** makes the Cato forget a browser's key: that browser sets up a new one, by entering the Cato's colours or shaking it, the next time it connects. If no browser is left, the next one to connect is let in straight away. The Cato keeps up to eight: with all eight used, the one used least recently is marked, and it is the one replaced when another browser is set up.
 
@@ -248,7 +250,7 @@ Watching runs the motion sensor faster, which uses a little more battery. It sto
 
 ## Files tab
 
-The Cato has about 1.1 MB of storage of its own for files (firmware 0.16.8 or later; 2 MB before, until the space for upgrades moved there). This tab shows the files on it, read again each time the tab shows.
+The Cato has about 1.1 MB of storage of its own for files. This tab shows the files on it, read again each time the tab shows.
 
 - **Send a file…** copies a file from your computer to the Cato.
 - **Download** saves a file to your computer, and **Delete** removes it from the Cato.

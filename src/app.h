@@ -111,6 +111,10 @@ void blink_stop(void);
 void blink_advertising(bool on);
 /* blink.c: whether MyCato's Admin Link advertises fast (control.c): the pattern goes faster meanwhile. */
 void blink_admin_fast(bool fast);
+/* blink.c: whether any device's link is encrypted (main.c): the LED is dimmed meanwhile. */
+void blink_connected(bool on);
+/* blink.c: the snooze began or ended (hid.c): the LED is dimmed further meanwhile. */
+void blink_snooze_changed(void);
 
 /* blink.c: the most colours a blink pattern has (at least 3). */
 #define PATTERN_MAX_LEN 6
@@ -213,7 +217,9 @@ int files_init(void);
  * The firmware's own access to a file, by its name alone. files_read() reads
  * up to size bytes from its start and gives the number read. files_write()
  * replaces the whole file, or leaves it as it was: never half of each. It
- * gives -EBUSY while the file is being downloaded over Bluetooth.
+ * gives -EBUSY while the file is being downloaded over Bluetooth. A name
+ * that starts with '.' is a file of the firmware's own, out of anyone else's
+ * reach.
  */
 int files_read(const char *name, void *buf, size_t size, size_t *len);
 int files_write(const char *name, const void *data, size_t len);
@@ -327,15 +333,17 @@ void app_advertising_update(void);
 
 /*
  * stale.c: a device failed to encrypt (its pairing is gone here): logged with
- * its address and name, and dropped. stale_paused(): whether the usual
- * identity holds off advertising, as one keeps connecting.
+ * its address and name, and dropped.
  */
 void stale_failed(struct bt_conn *conn, enum bt_security_err err);
-bool stale_paused(void);
 /*
- * stale.c: a bond is being removed: its address and name (or NULL) are kept,
- * the last ten, to name the device should it keep trying to connect.
+ * stale.c: a device's name, once its link is encrypted, or when its bond is
+ * named or removed: the last 16 are kept, across a factory reset too, to
+ * name the device should its link break. NULL or empty: nothing is kept.
+ * stale_init() reads them, once the files are mounted and before Bluetooth
+ * starts.
  */
+void stale_init(void);
 void stale_remember(const bt_addr_le_t *addr, const char *name);
 /* stale.c: a device encrypted after all, so it is no longer listed as broken. */
 void stale_secured(struct bt_conn *conn);
