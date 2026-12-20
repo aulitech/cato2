@@ -91,7 +91,7 @@ Each name is saved when you leave its field (press another field, elsewhere on t
 - **Restart** restarts the Cato. Nothing is lost.
 - **Upgrade** shows the firmware upgrade under it, and **Hide upgrade** hides it again (see Upgrade, below). A dot on the General tab means an upgrade is on offer.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
-- **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it. The Cato always restarts by itself after a crash, so you only need this when reporting a problem.
+- **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it. The Cato always restarts by itself after a crash. While you are signed in (Settings › Account), MyCato files each crash as a GitHub issue by itself, or adds it to the issue for the same crash, and says which under the log. The issue holds only the log and the firmware and MyCato versions: nothing about you or your Cato. Each crash is filed once.
 
 ## Upgrade
 

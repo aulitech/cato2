@@ -1,6 +1,6 @@
 # 34. HID reports go out through one gate the work queue waits for briefly
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [44](0044-hid-joins-and-leaves-off-the-lock.md) (joins and leaves too)
 - **Date:** 2026-12-14
 - **Part:** Firmware
 - **Source:** firmware 0.17.3
