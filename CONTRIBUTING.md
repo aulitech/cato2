@@ -313,7 +313,7 @@ is public.
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Netlify, per context; each from its own GitHub OAuth App (one for each host) | Sign in with GitHub |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Netlify, per context; one Google OAuth client with both redirect URIs | Sign in with Google |
 | `GITHUB_REPORT_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2-reports` (Contents: read and write) | report files and `contact.json` |
-| `GITHUB_ISSUES_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2` (Issues: read and write only) | report issues |
+| `GITHUB_ISSUES_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2` (Issues: read and write only) | report issues, and crash issues (`/api/crash-report`, label `crash`) |
 | `ANTHROPIC_API_KEY` | Netlify, per context | the Help tab's Claude |
 | `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_KEY_API_TOKEN` | Netlify, all contexts; a TURN key from Cloudflare's dashboard › Realtime › TURN Server (its `uid` and `secret`, shown once) | the relay for helper sessions (`/api/helper`); free for the first 1,000 GB a month, then $0.05 per GB |
 | `HELPER_DIAGNOSTICS_ACCOUNTS` | Netlify, production and `branch:preview`, functions; verified email addresses, separated by commas | the accounts MyCato's diagnostics (`tools/diagnose`) sign in with: only they list and answer diagnostics invitations, and are let in without asking. Unset: no diagnostics |

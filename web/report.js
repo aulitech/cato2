@@ -848,6 +848,82 @@ export function initReport({ account, collect }) {
 		}
 	});
 
+	// ---------------------------------------------------------- crashes ---
+
+	// A crash log read in Developer mode (controls.js, "crash-log") goes to
+	// /api/crash-report by itself, for a signed-in user: a new issue, or a
+	// comment on the one for the same crash. Each crash is sent once from this
+	// browser (CRASH_KEY, by its id) and once at a time (crashSending), and the
+	// server counts each id once wherever it comes from.
+	const CRASH_KEY = "mycato.crashIssues";
+	const CRASH_KEPT = 50;
+	const crashSending = new Set();
+
+	async function crashId(name, text) {
+		const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${name}\n${text}`));
+
+		return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+	}
+
+	function crashFiled() {
+		try {
+			return JSON.parse(localStorage.getItem(CRASH_KEY)) || {};
+		} catch {
+			return {};
+		}
+	}
+
+	function showCrash(text, url = null) {
+		const el = $("crash-issue");
+
+		el.replaceChildren(text);
+		if (url) {
+			el.append(" ", Object.assign(document.createElement("a"), { href: url, target: "_blank", rel: "noopener", textContent: "Open it" }));
+		}
+		el.hidden = false;
+	}
+
+	async function fileCrash({ text, name, firmware, build }) {
+		const id = await crashId(name, text);
+		const done = crashFiled()[id];
+
+		await configReady;
+		if (done) {
+			showCrash(`Filed as issue #${done.number}.`, done.url);
+			return;
+		}
+		if (!config?.signInWith) {
+			return; // no reporting on this site
+		}
+		if (!account.get()) {
+			showCrash("Sign in (Settings › Account) and MyCato files this crash as a GitHub issue by itself.");
+			return;
+		}
+		if (crashSending.has(id)) {
+			return;
+		}
+		crashSending.add(id);
+		try {
+			const made = await api("crash-report", { crash: text, seen: id, firmware, build, mycato: self.MYCATO_VERSION });
+			const filed = crashFiled();
+
+			filed[id] = { number: made.number, url: made.url, at: Date.now() };
+			// The newest CRASH_KEPT only.
+			const kept = Object.entries(filed).sort(([, a], [, b]) => b.at - a.at).slice(0, CRASH_KEPT);
+
+			localStorage.setItem(CRASH_KEY, JSON.stringify(Object.fromEntries(kept)));
+			showCrash(made.added ? `Added to issue #${made.number}.` : `Filed as issue #${made.number}.`, made.url);
+		} catch (err) {
+			showCrash(`Not filed: ${err.message}`);
+		} finally {
+			crashSending.delete(id);
+		}
+	}
+
+	window.addEventListener("crash-log", ({ detail }) => {
+		fileCrash(detail).catch(() => {});
+	});
+
 	// ------------------------------------------------------------- show ---
 
 	function update() {
@@ -913,7 +989,7 @@ export function initReport({ account, collect }) {
 	ui.kind.addEventListener("change", update);
 	ui.audio.hidden = true;
 
-	loadConfig();
+	const configReady = loadConfig();
 	update();
 
 	return {};

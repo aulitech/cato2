@@ -88,7 +88,7 @@ const PART_CHARS = 60000; // a large answer goes in pieces: one message too larg
 const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
-	/^gesture$/, /^gesture watch \d+$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
+	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
 	/^link (stats|info|buffers)$/, /^battery$/, /^control$/, /^button$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.

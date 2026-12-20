@@ -372,6 +372,19 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			const text = (await shell.run("crash", { quiet: true })).join("\n").trim();
 
 			$("crash-log").textContent = text ? text[0].toUpperCase() + text.slice(1) : "No crash logged.";
+			$("crash-issue").hidden = true;
+			if (text) {
+				// Filed as a GitHub issue by report.js, for a signed-in user.
+				const [name] = await shell.run("name", { quiet: true });
+				const version = await shell.run("version", { quiet: true });
+
+				window.dispatchEvent(new CustomEvent("crash-log", { detail: {
+					text,
+					name: name?.trim() || "",
+					firmware: version.find((line) => line.startsWith("firmware "))?.slice(9).trim() || "",
+					build: version.find((line) => line.startsWith("build "))?.slice(6).trim() || "",
+				} }));
+			}
 		} catch (err) {
 			if (!isMissing(err)) {
 				throw err;

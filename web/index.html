@@ -1789,12 +1789,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<div id="crash-section" class="developer-hidden">
 					<h3 class="card-subhead">Crash log</h3>
 					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
+					<p id="crash-issue" class="note" role="status" hidden></p>
 					<div class="row">
 						<button id="crash-clear" class="small" disabled>Clear</button>
 					</div>
 					<p class="note">
 						Why the Cato last restarted by itself, after a crash or because it
-						stopped responding (the watchdog): the latest one only.
+						stopped responding (the watchdog): the latest one only. While you are
+						signed in, MyCato files each crash as a GitHub issue by itself, with
+						nothing about you or your Cato in it.
 					</p>
 				</div>
 				<p class="message"></p>
