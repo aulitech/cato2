@@ -1,6 +1,6 @@
 # 51. Find on the web: app icons from the App Store search, through MyCato's server
 
-- **Status:** Accepted
+- **Status:** Accepted; top 3 and their place changed by [53](0053-tv-web-logos-five-at-a-time.md)
 - **Date:** 2026-12-21
 - **Part:** MyCato, site
 - **Source:** web app 0.24.8

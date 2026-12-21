@@ -810,6 +810,10 @@ button.tv-round svg { width: 22px; height: 22px; fill: none; stroke: currentColo
 /* The editor's logo choices (tvshortcuts.js renderLogos). */
 dialog.tune .tv-shortcut-logo { margin: 0 0 12px; }
 dialog.tune .tv-logo-label { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+dialog.tune .tv-logo-sub { margin: 10px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+dialog.tune #tv-logo-hint { margin: 0 0 4px; }
+.tv-logo-choices:empty { display: none; }
+#tv-logo-find { margin-top: 8px; }
 .tv-logo-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .tv-logo-choice { width: 68px; height: 46px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .tv-logo-choice.app-logo { background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
@@ -2691,8 +2695,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 	<div id="tv-shortcut-logo" class="tv-shortcut-logo" hidden>
 		<p id="tv-logo-label" class="tv-logo-label">Logo</p>
-		<div id="tv-logo-choices" class="tv-logo-choices" role="group" aria-labelledby="tv-logo-label"></div>
 		<p id="tv-logo-hint" class="note" role="status"></p>
+		<p id="tv-logo-own-label" class="tv-logo-sub">MyCato's logos</p>
+		<div id="tv-logo-choices" class="tv-logo-choices" role="group" aria-labelledby="tv-logo-own-label"></div>
+		<p id="tv-logo-web-label" class="tv-logo-sub" hidden>Found on the web</p>
+		<div id="tv-logo-web" class="tv-logo-choices" role="group" aria-labelledby="tv-logo-web-label"></div>
 		<div class="row"><button id="tv-logo-find" type="button">Find on the web</button></div>
 	</div>
 	<ol id="tv-shortcut-steps" class="tv-steps"></ol>
