@@ -25,7 +25,8 @@
 // (or Escape, or Edit again) ends edit mode.
 
 import { ask } from "./dialog.js";
-import { allLogos, buttonLogo, showLogo, suggestLogos } from "./applogos.js";
+import { allLogos, buttonLogo, goodImage, imageLogo, showLogo, suggestLogos } from "./applogos.js";
+import { SITE } from "./native.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -164,6 +165,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		logo: $("tv-shortcut-logo"),
 		logoChoices: $("tv-logo-choices"),
 		logoHint: $("tv-logo-hint"),
+		logoFind: $("tv-logo-find"),
 		how: $("tv-shortcut-how"),
 		steps: $("tv-shortcut-steps"),
 		addStep: $("tv-shortcut-add-step"),
@@ -490,7 +492,10 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		ui.addStep.disabled = steps.length >= STEPS_MAX;
 	}
 
-	/** The editor's logos for an app: those its name suggests first, then the rest, then None. */
+	/**
+	 * The editor's logos for an app: its picture, what Find on the web found,
+	 * then the logos its name suggests, the rest, and None.
+	 */
 	function renderLogos() {
 		if (!editing?.app) {
 			ui.logoChoices.replaceChildren();
@@ -498,31 +503,48 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		}
 		const suggested = suggestLogos(ui.name.value);
 		const shown = [...suggested, ...allLogos().filter((logo) => !suggested.includes(logo))];
-		const choice = (logo) => {
+		const pictures = [...editing.web];
+
+		if (editing.image && !pictures.some((p) => p.image === editing.image)) {
+			pictures.unshift({ name: "Its picture now", seller: "", image: editing.image });
+		}
+		const choice = (logo, label, pressed, pick) => {
 			const b = document.createElement("button");
 
 			b.type = "button";
 			b.className = "tv-logo-choice";
-			b.setAttribute("aria-pressed", String((logo?.id ?? "") === editing.logo));
+			b.setAttribute("aria-pressed", String(pressed));
 			if (logo) {
-				showLogo(b, logo, `${logo.title} logo`);
+				showLogo(b, logo, label);
 			} else {
 				b.textContent = "None";
-				b.setAttribute("aria-label", "No logo: the name");
-				b.title = "No logo: the name";
+				b.setAttribute("aria-label", label);
+				b.title = label;
 			}
 			b.addEventListener("click", () => {
-				editing.logo = logo?.id ?? "";
+				pick();
 				editing.picked = true;
 				renderLogos();
 			});
 			return b;
 		};
 
-		ui.logoChoices.replaceChildren(...shown.map(choice), choice(null));
-		ui.logoHint.textContent = !ui.name.value.trim() ? "Type the app's name for a logo to match it, or choose one."
-			: suggested.length ? `Suggested from the name: ${suggested.map((logo) => logo.title).join(", ")}. Choose another, or None for the name as text.`
-			: "No logo matches the name. Choose one, or None for the name as text.";
+		ui.logoChoices.replaceChildren(
+			...pictures.map((p) => choice(imageLogo(p.image, p.name),
+				p.seller ? `${p.name}, by ${p.seller}: its App Store icon` : p.name,
+				editing.image === p.image, () => { editing.image = p.image; editing.logo = ""; })),
+			...shown.map((logo) => choice(logo, `${logo.title} logo`, !editing.image && editing.logo === logo.id,
+				() => { editing.image = ""; editing.logo = logo.id; })),
+			choice(null, "No logo: the name", !editing.image && !editing.logo, () => { editing.image = ""; editing.logo = ""; }));
+		ui.logoFind.disabled = editing.finding;
+		if (editing.finding) {
+			return;
+		}
+		ui.logoHint.textContent = editing.web.length
+			? `First: the App Store icons for "${editing.webFor}". Choose one, or a logo after them.`
+			: !ui.name.value.trim() ? "Type the app's name for a logo to match it, or choose one."
+			: suggested.length ? `Suggested from the name: ${suggested.map((logo) => logo.title).join(", ")}. Choose another, Find on the web, or None for the name as text.`
+			: "No logo here matches the name. Find on the web, choose one, or None for the name as text.";
 	}
 
 	ui.name.addEventListener("input", () => {
@@ -532,8 +554,61 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		// A new or changed name: its best match, unless one was chosen by hand.
 		if (!editing.picked && ui.name.value.trim() !== editing.name) {
 			editing.logo = suggestLogos(ui.name.value)[0]?.id ?? "";
+			editing.image = "";
 		}
 		renderLogos();
+	});
+
+	/** Find on the web: the top 3 App Store icons for the name, first among the choices. */
+	ui.logoFind.addEventListener("click", async () => {
+		const draftNow = editing;
+		const q = ui.name.value.trim();
+
+		if (!draftNow?.app || draftNow.finding) {
+			return;
+		}
+		if (q.length < 2) {
+			ui.logoHint.textContent = "Type the app's name first.";
+			return;
+		}
+		draftNow.finding = true;
+		ui.logoFind.textContent = "Finding…";
+		ui.logoHint.textContent = `Looking for "${q}" in the App Store…`;
+		renderLogos();
+		let results = null;
+		let problem = "";
+
+		try {
+			// The App Store of the browser's country ("en-GB": gb), for apps sold only there.
+			const country = /-([a-z]{2})$/i.exec(navigator.language || "")?.[1]?.toLowerCase() || "us";
+			const response = await fetch(`${SITE}/api/logo-search?${new URLSearchParams({ q, country })}`);
+			const body = await response.json().catch(() => ({}));
+
+			if (response.ok && Array.isArray(body.results)) {
+				results = body.results.filter((r) => r && goodImage(r.image)).slice(0, 3)
+					.map((r) => ({ name: String(r.name || q).slice(0, 80), seller: String(r.seller || "").slice(0, 80), image: r.image }));
+			} else {
+				problem = body.error || `The search answered ${response.status}.`;
+			}
+		} catch {
+			problem = "MyCato could not reach the search. Check the internet connection.";
+		}
+		draftNow.finding = false;
+		// The editor was closed, or opened on another, meanwhile: nothing to show.
+		if (editing !== draftNow) {
+			return;
+		}
+		ui.logoFind.textContent = "Find on the web";
+		if (results) {
+			editing.web = results;
+			editing.webFor = q;
+		}
+		renderLogos();
+		if (problem) {
+			ui.logoHint.textContent = problem;
+		} else if (!results.length) {
+			ui.logoHint.textContent = `The App Store has no app called "${q}". Try its full name.`;
+		}
 	});
 
 	function openEditor(shortcut = null, { app = false } = {}) {
@@ -545,8 +620,13 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			// changes, until one is chosen by hand.
 			name: shortcut?.name || "",
 			logo: shortcut ? buttonLogo(shortcut)?.id ?? "" : "",
+			// Its picture (a data URL), if it has one: it wins over logo.
+			image: goodImage(shortcut?.image) ? shortcut.image : "",
 			picked: false,
+			web: [], // { name, seller, image }: what Find on the web found
+			finding: false,
 		};
+		ui.logoFind.textContent = "Find on the web";
 		ui.title.textContent = shortcut ? `Edit ${shortcut.name}` : app ? "New app button" : "New shortcut";
 		ui.name.value = shortcut?.name || "";
 		ui.how.textContent = editing.app
@@ -590,7 +670,10 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			}
 		}
 		ui.note.textContent = "";
-		return { name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps), ...(editing.app ? { app: true, logo: editing.logo } : {}) };
+		return {
+			name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps),
+			...(editing.app ? { app: true, logo: editing.logo, ...(editing.image ? { image: editing.image } : {}) } : {}),
+		};
 	}
 
 	// ---------------------------------------------------------- edit mode ---

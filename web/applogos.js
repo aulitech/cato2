@@ -4,7 +4,9 @@
 // below, or "" for none). One that has none chosen (the default ones) shows a
 // logo when its name is a service listed here (case, spaces and "+" don't
 // matter), and its name as text otherwise. The editor suggests logos from
-// the name typed in (suggestLogos). Logos are Simple
+// the name typed in (suggestLogos). A button may instead have a picture (its
+// image: a PNG or JPEG data URL), an app icon found on the web by the editor's
+// Find on the web (netlify/functions/logo-search.mjs); it shows that. Logos are Simple
 // Icons marks (https://simpleicons.org, CC0); services Simple Icons has no
 // mark for get their name in their colours instead. The marks are the
 // services' trademarks, shown only to say which app a button opens.
@@ -33,11 +35,23 @@ export function appLogo(name) {
 /** A logo by its id, or null. */
 export const logoById = (id) => LOGOS.find((logo) => logo.id === id) || null;
 
+const IMAGE_MAX = 60_000; // characters of data URL: an app icon is ~10 k
+
+/** A picture a button may show: a small PNG or JPEG data URL. */
+export const goodImage = (image) => typeof image === "string" && image.length <= IMAGE_MAX
+	&& /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(image);
+
+/** A logo for a picture: shown as it is. */
+export const imageLogo = (image, title) => ({ id: "", title, image, bg: "transparent", fg: "inherit" });
+
 /**
- * An app button's logo: the one chosen in its editor (logo "" is none), else
- * the one its name matches.
+ * An app button's logo: its picture, else the one chosen in its editor
+ * (logo "" is none), else the one its name matches.
  */
 export function buttonLogo(shortcut) {
+	if (goodImage(shortcut.image)) {
+		return imageLogo(shortcut.image, shortcut.name);
+	}
 	if (typeof shortcut.logo === "string") {
 		return logoById(shortcut.logo);
 	}
@@ -92,7 +106,15 @@ export function showLogo(button, logo, name) {
 	button.style.setProperty("--logo-fg", logo.fg);
 	button.setAttribute("aria-label", name);
 	button.title = name;
-	if (logo.path) {
+	if (logo.image) {
+		const img = document.createElement("img");
+
+		img.src = logo.image;
+		img.alt = "";
+		img.className = "app-logo-image";
+		img.draggable = false;
+		button.replaceChildren(img);
+	} else if (logo.path) {
 		const svg = document.createElementNS(NS, "svg");
 		const path = document.createElementNS(NS, "path");
 
