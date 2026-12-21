@@ -1,6 +1,6 @@
 # 46. The TV tab's app buttons are editable shortcuts
 
-- **Status:** Accepted; extended by [47](0047-tv-app-logos.md)
+- **Status:** Accepted; extended by [47](0047-tv-app-logos.md); per-button Edit changed by [48](0048-tv-edit-mode.md)
 - **Date:** 2026-12-20
 - **Part:** MyCato
 - **Source:** web app 0.24.3

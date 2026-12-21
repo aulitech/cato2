@@ -17,6 +17,11 @@
 // and 0x079, which Google TV acts on from its own remotes), the others search
 // for the app by name. Each can be edited like any shortcut. A known
 // service's button shows its logo (applogos.js) instead of its name.
+//
+// Each row (Apps, Shortcuts) has one Edit button. It puts the row in edit
+// mode: pressing a button there chooses it instead of running it, and a bar
+// moves the chosen one earlier or later or opens its editor. Done keeps the
+// new order; Cancel puts back the order the row had when Edit was pressed.
 
 import { ask } from "./dialog.js";
 import { appLogo, showLogo } from "./applogos.js";
@@ -148,6 +153,10 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		apps: $("tv-app-list"),
 		addApp: $("tv-app-add"),
 		appDefaults: $("tv-app-defaults"),
+		appEdit: $("tv-app-edit"),
+		appBar: $("tv-app-arrange"),
+		edit: $("tv-shortcut-edit"),
+		bar: $("tv-shortcut-arrange"),
 		dialog: $("tv-shortcut-dialog"),
 		title: $("tv-shortcut-title"),
 		name: $("tv-shortcut-name"),
@@ -170,6 +179,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	}
 	let running = null; // { id, stopped }: the shortcut running now
 	let editing = null; // { id (null: new), app, steps: [...] }: the editor's draft
+	// Edit mode: { app (which row), chosen (an id or null), before (the ids'
+	// order when Edit was pressed, for Cancel) }; null when not editing.
+	let arranging = null;
 
 	const buttonLabel = (id) => (buttons().find(([b]) => b === id) || [id, id])[1];
 
@@ -266,8 +278,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		const button = (shortcut) => {
 			const group = document.createElement("div");
 			const go = document.createElement("button");
-			const edit = document.createElement("button");
 			const mine = running?.id === shortcut.id;
+			const picking = arranging?.app === Boolean(shortcut.app);
 
 			group.className = "tv-shortcut";
 			go.type = "button";
@@ -279,15 +291,16 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			if (logo) {
 				showLogo(go, logo, shortcut.name);
 			}
-			go.disabled = mine ? false : !can || Boolean(running);
-			go.addEventListener("click", () => (mine ? stop() : play(shortcut)));
-			edit.type = "button";
-			edit.className = "small";
-			edit.textContent = "Edit";
-			edit.setAttribute("aria-label", `Edit ${shortcut.name}`);
-			edit.disabled = Boolean(running);
-			edit.addEventListener("click", () => openEditor(shortcut));
-			group.append(go, edit);
+			if (picking) {
+				// Edit mode: pressing chooses it.
+				go.setAttribute("aria-pressed", String(arranging.chosen === shortcut.id));
+				go.disabled = false;
+				go.addEventListener("click", () => choose(shortcut.id));
+			} else {
+				go.disabled = mine ? false : !can || Boolean(running) || Boolean(arranging);
+				go.addEventListener("click", () => (mine ? stop() : play(shortcut)));
+			}
+			group.append(go);
 			return group;
 		};
 
@@ -296,6 +309,21 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		ui.add.disabled = Boolean(running);
 		ui.addApp.disabled = Boolean(running);
 		ui.appDefaults.disabled = Boolean(running);
+		for (const [app, bar, edit, list] of [[true, ui.appBar, ui.appEdit, ui.apps], [false, ui.bar, ui.edit, ui.list]]) {
+			const here = arranging?.app === app;
+			const row = shortcuts.filter((s) => Boolean(s.app) === app);
+			const at = here ? row.findIndex((s) => s.id === arranging.chosen) : -1;
+
+			bar.root.hidden = !here;
+			edit.closest(".row").hidden = here;
+			edit.disabled = Boolean(running) || Boolean(arranging) || !row.length;
+			list.classList.toggle("arranging", here);
+			bar.earlier.disabled = at <= 0;
+			bar.later.disabled = at < 0 || at >= row.length - 1;
+			bar.change.disabled = at < 0 || Boolean(running);
+			bar.note.textContent = at < 0 ? "Choose a button, then move or change it."
+				: `${row[at].name}: ${at + 1} of ${row.length}.`;
+		}
 		// The editor's Try it: Stop while it runs.
 		const trying = running?.id === "try";
 
@@ -495,6 +523,118 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		return { name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps), ...(editing.app ? { app: true } : {}) };
 	}
 
+	// ---------------------------------------------------------- edit mode ---
+
+	/** The bar under a row in edit mode: built here, the row's Edit hides while it shows. */
+	function arrangeBar(root, app) {
+		const make = (text, label, handler, kind = "") => {
+			const b = document.createElement("button");
+
+			b.type = "button";
+			b.textContent = text;
+			if (label) {
+				b.setAttribute("aria-label", label);
+			}
+			if (kind) {
+				b.className = kind;
+			}
+			b.addEventListener("click", handler);
+			return b;
+		};
+		const note = document.createElement("p");
+		const buttons = document.createElement("div");
+		const bar = {
+			root,
+			note,
+			earlier: make("◀\uFE0E Move", "Move earlier", () => move(-1)),
+			later: make("Move ▶\uFE0E", "Move later", () => move(1)),
+			change: make("Edit…", "", () => {
+				const chosen = shortcuts.find((s) => s.id === arranging?.chosen);
+
+				if (chosen) {
+					openEditor(chosen);
+				}
+			}),
+			cancel: make("Cancel", "", () => endArranging(false)),
+			done: make("Done", "", () => endArranging(true), "primary"),
+		};
+
+		root.className = "tv-arrange";
+		root.hidden = true;
+		root.setAttribute("role", "group");
+		root.setAttribute("aria-label", app ? "Edit app buttons" : "Edit shortcuts");
+		note.className = "note";
+		note.setAttribute("role", "status");
+		buttons.className = "row";
+		buttons.append(bar.earlier, bar.later, bar.change, bar.cancel, bar.done);
+		root.append(note, buttons);
+		return bar;
+	}
+	ui.appBar = arrangeBar(ui.appBar, true);
+	ui.bar = arrangeBar(ui.bar, false);
+
+	function startArranging(app) {
+		if (running) {
+			return;
+		}
+		arranging = { app, chosen: null, before: shortcuts.map((s) => s.id) };
+		render();
+	}
+
+	function endArranging(keep) {
+		if (!arranging) {
+			return;
+		}
+		if (!keep) {
+			// The order as it was; anything added since goes last.
+			const at = new Map(arranging.before.map((id, i) => [id, i]));
+
+			shortcuts = shortcuts
+				.map((s, i) => [at.has(s.id) ? at.get(s.id) : arranging.before.length + i, s])
+				.sort((a, b) => a[0] - b[0])
+				.map(([, s]) => s);
+			writeStore(shortcuts);
+		}
+		const edit = arranging.app ? ui.appEdit : ui.edit;
+
+		arranging = null;
+		render();
+		edit.focus();
+	}
+
+	function choose(id) {
+		arranging.chosen = arranging.chosen === id ? null : id;
+		render();
+	}
+
+	/** The chosen one, one place earlier (-1) or later (1) in its row. */
+	function move(by) {
+		if (!arranging?.chosen) {
+			return;
+		}
+		const places = shortcuts.flatMap((s, i) => (Boolean(s.app) === arranging.app ? [i] : []));
+		const at = places.findIndex((i) => shortcuts[i].id === arranging.chosen);
+		const to = at + by;
+
+		if (at < 0 || to < 0 || to >= places.length) {
+			return;
+		}
+		const next = [...shortcuts];
+
+		[next[places[at]], next[places[to]]] = [next[places[to]], next[places[at]]];
+		shortcuts = next;
+		writeStore(shortcuts);
+		render();
+		// Keep the head mouse where it was: the same move button.
+		const bar = arranging.app ? ui.appBar : ui.bar;
+		const again = by < 0 ? bar.earlier : bar.later;
+
+		(again.disabled ? (by < 0 ? bar.later : bar.earlier) : again).focus();
+	}
+
+	ui.appEdit.addEventListener("click", () => startArranging(true));
+	ui.edit.addEventListener("click", () => startArranging(false));
+
 	ui.add.addEventListener("click", () => openEditor());
 	ui.addApp.addEventListener("click", () => openEditor(null, { app: true }));
 	ui.appDefaults.addEventListener("click", async () => {
@@ -503,6 +643,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			return;
 		}
 		shortcuts = [...defaultApps(), ...shortcuts.filter((s) => !s.app)];
+		if (arranging?.app) {
+			arranging = null;
+		}
 		writeStore(shortcuts);
 		message("App buttons back as they came.");
 		render();
@@ -541,6 +684,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	});
 	ui.remove.addEventListener("click", () => {
 		shortcuts = shortcuts.filter((s) => s.id !== editing.id);
+		if (arranging?.chosen === editing.id) {
+			arranging.chosen = null;
+		}
 		writeStore(shortcuts);
 		ui.dialog.close();
 		render();
@@ -556,6 +702,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	window.addEventListener("storage", (event) => {
 		if (event.key === STORE_KEY || event.key === null) {
 			shortcuts = readStore();
+			if (arranging && !shortcuts.some((s) => s.id === arranging.chosen)) {
+				arranging.chosen = null;
+			}
 			render();
 		}
 	});
