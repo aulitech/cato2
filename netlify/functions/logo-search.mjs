@@ -2,7 +2,8 @@
 //
 // GET /api/logo-search?q=<app name>[&country=<2 letters>][&from=<n>]: app
 // icons for a name, 5 at a time, in the App Store of that country (the
-// browser's; the US's by default), from
+// browser's; the US's by default), of media apps only (TV, film, video, music,
+// sport and news: what a TV opens), from
 // Apple's App Store search (the iTunes Search API, no key needed), for the
 // TV tab's app button editor to offer as logos (Find on the web).
 //
@@ -26,6 +27,9 @@ const ICON_MAX = 40_000; // bytes: a 128 px app icon is ~5 kB
 const TIMEOUT_MS = 6000;
 const SEARCH = "https://itunes.apple.com/search";
 const ICON_HOST = /^https:\/\/is\d+-ssl\.mzstatic\.com\//;
+// The App Store's media genres, by an app's main genre ("Plex Dash", a
+// Utilities app, is left out; Plex, Plexamp and Plex Photos are kept).
+const MEDIA = new Set(["Entertainment", "Photo & Video", "Music", "Sports", "News"]);
 
 /** An icon's URL at ICON_PX, as PNG: the artwork URLs end in "<w>x<h>bb.<ext>". */
 const sized = (url) => url.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/, `/${ICON_PX}x${ICON_PX}bb.png`);
@@ -71,7 +75,7 @@ export default handle(async (req) => {
 		console.error("logo search", err.message);
 		throw new HttpError(502, "The App Store search did not answer. Try again in a moment.");
 	}
-	// One per app name, with an icon, whose name or maker has a word of the
+	// One per app name, a media app's, with an icon, whose name or maker has a word of the
 	// search in it (the search answers something for anything): those with
 	// every word first, in the App Store's order. The same order every time,
 	// so from counts in it.
@@ -87,7 +91,7 @@ export default handle(async (req) => {
 	const picks = found.filter((app) => {
 		const name = String(app.trackName || "").trim().toLowerCase();
 
-		if (!name || seen.has(name) || !(app.artworkUrl512 || app.artworkUrl100) || !words.some((w) => has(app, w))) {
+		if (!name || seen.has(name) || !MEDIA.has(app.primaryGenreName) || !(app.artworkUrl512 || app.artworkUrl100) || !words.some((w) => has(app, w))) {
 			return false;
 		}
 		seen.add(name);
