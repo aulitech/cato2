@@ -1,6 +1,6 @@
 # 55. Find on the web finds TV shows' pictures too, from TVmaze
 
-- **Status:** Accepted
+- **Status:** Accepted; films added by [56](0056-tv-web-logos-films.md)
 - **Date:** 2026-12-21
 - **Part:** MyCato, site
 - **Source:** web app 0.24.12

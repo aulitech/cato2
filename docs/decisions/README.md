@@ -64,7 +64,8 @@ are when each decision was first made.
 | [52](0052-tv-apps-grid-only.md) | The TV tab's apps in a plain grid, with an edit panel; no Shortcuts row | 2026-12-21 | MyCato | Accepted |
 | [53](0053-tv-web-logos-five-at-a-time.md) | Logos found on the web in a group of their own, 5 at a time, none twice | 2026-12-21 | MyCato, site | Accepted; changed by [54](0054-tv-web-logos-media-only.md) |
 | [54](0054-tv-web-logos-media-only.md) | Logos found on the web from media apps only | 2026-12-21 | MyCato, site | Accepted |
-| [55](0055-tv-web-logos-tv-shows.md) | Find on the web finds TV shows' pictures too, from TVmaze | 2026-12-21 | MyCato, site | Accepted |
+| [55](0055-tv-web-logos-tv-shows.md) | Find on the web finds TV shows' pictures too, from TVmaze | 2026-12-21 | MyCato, site | Accepted; changed by 56 |
+| [56](0056-tv-web-logos-films.md) | Find on the web finds films' posters too, from Apple's store for now | 2026-12-21 | MyCato, site | Accepted |
 
 ## Adding a record
 
