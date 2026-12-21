@@ -170,6 +170,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		logoChoices: $("tv-logo-choices"),
 		logoHint: $("tv-logo-hint"),
 		logoFind: $("tv-logo-find"),
+		logoWeb: $("tv-logo-web"),
+		logoWebLabel: $("tv-logo-web-label"),
 		how: $("tv-shortcut-how"),
 		steps: $("tv-shortcut-steps"),
 		addStep: $("tv-shortcut-add-step"),
@@ -497,21 +499,28 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		ui.addStep.disabled = steps.length >= STEPS_MAX;
 	}
 
+	/** The App Store of the browser's country ("en-GB": gb), for apps sold only there. */
+	const storeCountry = () => /-([a-z]{2})$/i.exec(navigator.language || "")?.[1]?.toLowerCase() || "us";
+
 	/**
-	 * The editor's logos for an app: its picture, what Find on the web found,
-	 * then the logos its name suggests, the rest, and None.
+	 * The editor's logos for an app, in two groups: MyCato's own (those the
+	 * name suggests first, then the rest, then None), and those found on the
+	 * web (its picture now, then what Find on the web found), with Find on the
+	 * web, or Find 5 more, under them. None is shown twice.
 	 */
 	function renderLogos() {
 		if (!editing?.app) {
 			ui.logoChoices.replaceChildren();
+			ui.logoWeb.replaceChildren();
 			return;
 		}
-		const suggested = suggestLogos(ui.name.value);
-		const shown = [...suggested, ...allLogos().filter((logo) => !suggested.includes(logo))];
+		const q = ui.name.value.trim();
+		const suggested = suggestLogos(q);
+		const own = [...suggested, ...allLogos().filter((logo) => !suggested.includes(logo))];
 		const pictures = [...editing.web];
 
 		if (editing.image && !pictures.some((p) => p.image === editing.image)) {
-			pictures.unshift({ name: "Its picture now", seller: "", image: editing.image });
+			pictures.unshift({ name: "Its icon now", seller: "", image: editing.image });
 		}
 		const choice = (logo, label, pressed, pick) => {
 			const b = document.createElement("button");
@@ -535,21 +544,28 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		};
 
 		ui.logoChoices.replaceChildren(
-			...pictures.map((p) => choice(imageLogo(p.image, p.name),
-				p.seller ? `${p.name}, by ${p.seller}: its App Store icon` : p.name,
-				editing.image === p.image, () => { editing.image = p.image; editing.logo = ""; })),
-			...shown.map((logo) => choice(logo, `${logo.title} logo`, !editing.image && editing.logo === logo.id,
+			...own.map((logo) => choice(logo, `${logo.title} logo`, !editing.image && editing.logo === logo.id,
 				() => { editing.image = ""; editing.logo = logo.id; })),
 			choice(null, "No logo: the name", !editing.image && !editing.logo, () => { editing.image = ""; editing.logo = ""; }));
-		ui.logoFind.disabled = editing.finding;
+		ui.logoWeb.replaceChildren(...pictures.map((p) => choice(imageLogo(p.image, p.name),
+			p.seller ? `${p.name}, by ${p.seller}: its App Store icon` : p.name,
+			editing.image === p.image, () => { editing.image = p.image; editing.logo = ""; })));
+		ui.logoWebLabel.hidden = !pictures.length;
+		// Find on the web for a new name; Find 5 more for the same one, while there are more.
+		const same = editing.webFor === q && q.length >= 2;
+
+		ui.logoFind.textContent = editing.finding ? "Finding…"
+			: same && editing.next === null ? "No more found"
+			: same ? "Find 5 more" : "Find on the web";
+		ui.logoFind.disabled = editing.finding || (same && editing.next === null);
 		if (editing.finding) {
 			return;
 		}
-		ui.logoHint.textContent = editing.web.length
-			? `First: the App Store icons for "${editing.webFor}". Choose one, or a logo after them.`
-			: !ui.name.value.trim() ? "Type the app's name for a logo to match it, or choose one."
+		ui.logoHint.textContent = same && editing.web.length
+			? `Found ${editing.web.length} in the App Store for "${editing.webFor}", under MyCato's logos.`
+			: !q ? "Type the app's name for a logo to match it, or choose one."
 			: suggested.length ? `Suggested from the name: ${suggested.map((logo) => logo.title).join(", ")}. Choose another, Find on the web, or None for the name as text.`
-			: "No logo here matches the name. Find on the web, choose one, or None for the name as text.";
+			: "No logo of MyCato's matches the name. Find on the web, choose one, or None for the name as text.";
 	}
 
 	ui.name.addEventListener("input", () => {
@@ -564,7 +580,10 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		renderLogos();
 	});
 
-	/** Find on the web: the top 3 App Store icons for the name, first among the choices. */
+	/**
+	 * Find on the web: 5 App Store icons for the name, then 5 more each press,
+	 * added to those found; a new name starts again. None is added twice.
+	 */
 	ui.logoFind.addEventListener("click", async () => {
 		const draftNow = editing;
 		const q = ui.name.value.trim();
@@ -576,22 +595,27 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			ui.logoHint.textContent = "Type the app's name first.";
 			return;
 		}
+		const more = draftNow.webFor === q;
+		const from = more ? draftNow.next : 0;
+
+		if (from === null) {
+			return;
+		}
 		draftNow.finding = true;
-		ui.logoFind.textContent = "Finding…";
-		ui.logoHint.textContent = `Looking for "${q}" in the App Store…`;
 		renderLogos();
-		let results = null;
+		ui.logoHint.textContent = more ? `Looking for 5 more for "${q}"…` : `Looking for "${q}" in the App Store…`;
+		let found = null;
+		let next = null;
 		let problem = "";
 
 		try {
-			// The App Store of the browser's country ("en-GB": gb), for apps sold only there.
-			const country = /-([a-z]{2})$/i.exec(navigator.language || "")?.[1]?.toLowerCase() || "us";
-			const response = await fetch(`${SITE}/api/logo-search?${new URLSearchParams({ q, country })}`);
+			const response = await fetch(`${SITE}/api/logo-search?${new URLSearchParams({ q, country: storeCountry(), from: String(from) })}`);
 			const body = await response.json().catch(() => ({}));
 
 			if (response.ok && Array.isArray(body.results)) {
-				results = body.results.filter((r) => r && goodImage(r.image)).slice(0, 3)
+				found = body.results.filter((r) => r && goodImage(r.image))
 					.map((r) => ({ name: String(r.name || q).slice(0, 80), seller: String(r.seller || "").slice(0, 80), image: r.image }));
+				next = Number.isInteger(body.next) && body.next > from ? body.next : null;
 			} else {
 				problem = body.error || `The search answered ${response.status}.`;
 			}
@@ -603,15 +627,20 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		if (editing !== draftNow) {
 			return;
 		}
-		ui.logoFind.textContent = "Find on the web";
-		if (results) {
-			editing.web = results;
+		if (found) {
+			const kept = more ? editing.web : [];
+			const images = new Set([...kept.map((p) => p.image), editing.image]);
+			const names = new Set(kept.map((p) => p.name.toLowerCase()));
+
+			editing.web = [...kept, ...found.filter((p) => !images.has(p.image) && !names.has(p.name.toLowerCase())
+				&& images.add(p.image) && names.add(p.name.toLowerCase()))];
 			editing.webFor = q;
+			editing.next = next;
 		}
 		renderLogos();
 		if (problem) {
 			ui.logoHint.textContent = problem;
-		} else if (!results.length) {
+		} else if (!editing.web.length) {
 			ui.logoHint.textContent = `The App Store has no app called "${q}". Try its full name.`;
 		}
 	});
@@ -629,9 +658,10 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			image: goodImage(shortcut?.image) ? shortcut.image : "",
 			picked: false,
 			web: [], // { name, seller, image }: what Find on the web found
+			webFor: "", // the name it was found for
+			next: null, // where Find 5 more goes on from, or null: no more
 			finding: false,
 		};
-		ui.logoFind.textContent = "Find on the web";
 		ui.title.textContent = shortcut ? `Edit ${shortcut.name}` : app ? "New app button" : "New shortcut";
 		ui.name.value = shortcut?.name || "";
 		ui.how.textContent = editing.app
