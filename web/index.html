@@ -772,6 +772,11 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .tv-shortcut-list:empty { display: none; }
 .tv-shortcut { display: flex; align-items: center; gap: 6px; }
 .tv-shortcut > button:first-child { min-height: 48px; padding: 8px 18px; font-size: 16px; }
+/* Edit mode (tvshortcuts.js): pressing a button chooses it; the bar moves or changes it. */
+.tv-shortcut-list.arranging .tv-shortcut > button:first-child { opacity: 0.75; }
+.tv-shortcut-list.arranging .tv-shortcut > button[aria-pressed="true"] { opacity: 1; outline: 3px solid var(--accent); outline-offset: 3px; }
+.tv-arrange { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; }
+.tv-arrange .row button { min-height: 44px; padding: 8px 14px; font-size: 15px; }
 /* An app button with its service's logo (applogos.js): a small tile in the service's colours. */
 .tv-shortcut > button.app-logo { width: 76px; height: 52px; min-height: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
 	background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
@@ -2349,9 +2354,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div class="tv-shortcuts" role="group" aria-labelledby="tv-apps-title">
 					<h3 id="tv-apps-title" class="card-subhead">Apps</h3>
-					<p class="note">Each opens its app. YouTube, Netflix and Disney+ send the codes of Google TV remotes' app buttons; the others search for the app. TVs differ: <b>Edit</b> one that does not work on yours.</p>
+					<p class="note">Each opens its app. YouTube, Netflix and Disney+ send the codes of Google TV remotes' app buttons; the others search for the app. TVs differ: change one that does not work on yours with <b>Edit</b>.</p>
 					<div id="tv-app-list" class="tv-shortcut-list"></div>
+					<div id="tv-app-arrange"></div>
 					<div class="row">
+						<button id="tv-app-edit" type="button">Edit</button>
 						<button id="tv-app-add" type="button">Add an app…</button>
 						<button id="tv-app-defaults" type="button" class="small" title="Every app button back as it came, and any deleted one back">Default apps</button>
 					</div>
@@ -2360,7 +2367,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<h3 id="tv-shortcuts-title" class="card-subhead">Shortcuts</h3>
 					<p class="note">A shortcut presses a series of buttons for you: to open an app at a show, for example.</p>
 					<div id="tv-shortcut-list" class="tv-shortcut-list"></div>
-					<div class="row"><button id="tv-shortcut-add" type="button">Add a shortcut…</button></div>
+					<div id="tv-shortcut-arrange"></div>
+					<div class="row">
+						<button id="tv-shortcut-edit" type="button">Edit</button>
+						<button id="tv-shortcut-add" type="button">Add a shortcut…</button>
+					</div>
 				</div>
 				<div class="row">
 					<label for="tv-usage">Consumer control</label>
