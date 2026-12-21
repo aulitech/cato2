@@ -1,6 +1,6 @@
 # 47. App buttons show the service's logo
 
-- **Status:** Accepted
+- **Status:** Accepted; changed by [50](0050-tv-logo-choice-and-duplicate.md): a logo can be chosen apart from the name
 - **Date:** 2026-12-21
 - **Part:** MyCato
 - **Source:** web app 0.24.4
