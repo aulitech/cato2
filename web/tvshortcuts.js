@@ -551,6 +551,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			choice(null, "No logo: the name", !editing.image && !editing.logo, () => { editing.image = ""; editing.logo = ""; }));
 		const label = (p) => (p.kind === "show"
 			? `${p.name}${p.year ? ` (${p.year})` : ""}${p.seller ? `, on ${p.seller}` : ""}: the show's picture, from TVmaze`
+			: p.kind === "film"
+			? `${p.name}${p.year ? ` (${p.year})` : ""}${p.seller ? `, by ${p.seller}` : ""}: the film's poster, from Apple`
 			: p.seller ? `${p.name}, by ${p.seller}: its App Store icon` : p.name);
 
 		ui.logoWeb.replaceChildren(...pictures.map((p) => choice(imageLogo(p.image, p.name), label(p),
@@ -588,8 +590,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	});
 
 	/**
-	 * Find on the web: 5 pictures for the name (media apps' App Store icons and
-	 * TV shows' pictures from TVmaze), then 5 more each press,
+	 * Find on the web: 5 pictures for the name (media apps' App Store icons, TV
+	 * shows' pictures from TVmaze and films' posters from Apple), then 5 more
+	 * each press,
 	 * added to those found; a new name starts again. None is added twice.
 	 */
 	ui.logoFind.addEventListener("click", async () => {
@@ -600,7 +603,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			return;
 		}
 		if (q.length < 2) {
-			ui.logoHint.textContent = "Type the app's or show's name first.";
+			ui.logoHint.textContent = "Type the app's, show's or film's name first.";
 			return;
 		}
 		const more = draftNow.webFor === q;
@@ -623,7 +626,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			if (response.ok && Array.isArray(body.results)) {
 				found = body.results.filter((r) => r && goodImage(r.image))
 					.map((r) => ({
-						kind: r.kind === "show" ? "show" : "app",
+						kind: ["show", "film"].includes(r.kind) ? r.kind : "app",
 						name: String(r.name || q).slice(0, 80),
 						seller: String(r.seller || "").slice(0, 80),
 						year: /^\d{4}$/.test(r.year) ? r.year : "",
@@ -645,8 +648,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			const kept = more ? editing.web : [];
 			const images = new Set([...kept.map((p) => p.image), editing.image]);
 			// An app by its name; a show by its name and network (there are
-			// several called "The Office").
-			const key = (p) => `${p.kind}|${p.name.toLowerCase()}|${p.kind === "show" ? p.seller.toLowerCase() : ""}`;
+			// several called "The Office"); a film by its name and year.
+			const key = (p) => `${p.kind}|${p.name.toLowerCase()}|${p.kind === "show" ? p.seller.toLowerCase() : p.kind === "film" ? p.year : ""}`;
 			const keys = new Set(kept.map(key));
 
 			editing.web = [...kept, ...found.filter((p) => !images.has(p.image) && !keys.has(key(p))
