@@ -1,6 +1,6 @@
 # 50. App logos are chosen in the editor, suggested from the name; buttons can be duplicated
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [51](0051-tv-logos-from-the-app-store.md)
 - **Date:** 2026-12-21
 - **Part:** MyCato
 - **Source:** web app 0.24.7

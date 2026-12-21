@@ -28,7 +28,7 @@ CONTRIBUTING.md in the same pull request.
 | `mcuboot_hooks/` | code added to MCUboot's build only (by `sysbuild.cmake`): the LED while it swaps images. Reaches a Cato only through a USB upgrade | `VERSION` |
 | `dts/mcuboot_partitions.dtsi`, `sysbuild/mcuboot.conf` | the flash layout and MCUboot. A change to the layout reaches a Cato only through a USB upgrade, and needs three things with it: the settings carried over in `src/storage_layout.c` (and the oldest version it accepts over Bluetooth), the new slot address in MyCato's `LAYOUT_SLOTS` (`web/app.js`), and a row in the README's [earlier layouts](README.md#catos-with-earlier-layouts) table | `VERSION` |
 | `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
-| `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports), at `/api/*` | `web/version.js` |
+| `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports, crash issues, the TV tab's logo search), at `/api/*` | `web/version.js` |
 | `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
 | `mobile/` | MyCato as an iOS app (Capacitor): `web/` plus native Bluetooth and sign-in. See [`mobile/README.md`](mobile/README.md) | `web/version.js` (the app's version is MyCato's) |
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
