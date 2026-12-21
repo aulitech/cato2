@@ -10,16 +10,18 @@
 // Shortcuts are kept in this browser. Only one runs at a time, and its
 // button stops it.
 //
-// App buttons (the Apps row) are shortcuts too, marked app: the first time,
-// a set of them is put in (DEFAULT_APPS), and Default apps puts them back.
+// The TV tab shows only app buttons (the Apps grid): shortcuts marked app.
+// Shortcuts made before that are kept, as app buttons. The first time, a set
+// of them is put in (DEFAULT_APPS); Default apps puts those back and keeps the
+// rest.
 // No Bluetooth code opens an app on every TV: YouTube, Netflix and Disney+
 // send the consumer controls of Google TV remotes' app buttons (0x077, 0x078
 // and 0x079, which Google TV acts on from its own remotes), the others search
 // for the app by name. Each can be edited like any shortcut. A known
 // service's button shows its logo (applogos.js) instead of its name.
 //
-// Each row (Apps, Shortcuts) has one Edit button. It puts the row in edit
-// mode: pressing a button there chooses it instead of running it, and the
+// A pencil under the grid puts it in edit mode, with an edit panel (Add an
+// app, Default apps): pressing a button there chooses it instead of running it, and the
 // chosen one is surrounded by icons: move left, edit and duplicate (above),
 // move right and delete (below). Moves are kept as they are made. A press anywhere else
 // (or Escape, or Edit again) ends edit mode.
@@ -71,6 +73,11 @@ const DEFAULT_APPS = [
 	["Peacock", searchFor("Peacock")],
 	["Paramount+", searchFor("Paramount")],
 ];
+
+/** Shortcuts made before there were only apps: kept, as apps. */
+const asApps = (list) => list.map((s) => (s.app ? s : { ...s, app: true }));
+/** One of the default app buttons (defaultApps gives them ids "app<n>…"). */
+const isDefault = (s) => /^app\d/.test(String(s.id));
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const defaultApps = () => DEFAULT_APPS.map(([name, steps], i) => ({
@@ -150,15 +157,12 @@ function stepProblem(step) {
  */
 export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	const ui = {
-		list: $("tv-shortcut-list"),
-		add: $("tv-shortcut-add"),
 		apps: $("tv-app-list"),
 		addApp: $("tv-app-add"),
 		appDefaults: $("tv-app-defaults"),
 		appEdit: $("tv-app-edit"),
 		appNote: $("tv-app-arrange"),
-		edit: $("tv-shortcut-edit"),
-		note2: $("tv-shortcut-arrange"),
+		appPanel: $("tv-app-panel"),
 		dialog: $("tv-shortcut-dialog"),
 		title: $("tv-shortcut-title"),
 		name: $("tv-shortcut-name"),
@@ -175,13 +179,16 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		cancel: $("tv-shortcut-cancel"),
 		save: $("tv-shortcut-save"),
 	};
-	let shortcuts = readStore();
-	// The first time: the default app buttons, before any shortcuts.
+	const stored = readStore();
+	let shortcuts = asApps(stored);
+	// The first time: the default app buttons, before any others.
 	if (!localStorage.getItem(APPS_KEY)) {
 		shortcuts = [...defaultApps(), ...shortcuts];
 		if (writeStore(shortcuts)) {
 			localStorage.setItem(APPS_KEY, "1");
 		}
+	} else if (stored.some((s) => !s.app)) {
+		writeStore(shortcuts); // shortcuts made before there were only apps, kept as apps
 	}
 	let running = null; // { id, stopped }: the shortcut running now
 	let editing = null; // { id (null: new), app, steps: [...] }: the editor's draft
@@ -327,22 +334,20 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		};
 
 		ui.apps.replaceChildren(...shortcuts.filter((s) => s.app).map(button));
-		ui.list.replaceChildren(...shortcuts.filter((s) => !s.app).map(button));
-		ui.add.disabled = Boolean(running);
 		ui.addApp.disabled = Boolean(running);
 		ui.appDefaults.disabled = Boolean(running);
-		for (const [app, note, edit, list] of [[true, ui.appNote, ui.appEdit, ui.apps], [false, ui.note2, ui.edit, ui.list]]) {
-			const here = arranging?.app === app;
-			const row = shortcuts.filter((s) => Boolean(s.app) === app);
-			const at = here ? row.findIndex((s) => s.id === arranging.chosen) : -1;
+		// Edit mode: the pencil pressed, and the edit panel (its note, Add, Default apps).
+		const here = arranging?.app === true;
+		const row = shortcuts.filter((s) => s.app);
+		const at = here ? row.findIndex((s) => s.id === arranging.chosen) : -1;
 
-			edit.setAttribute("aria-pressed", String(here));
-			edit.disabled = !here && (Boolean(running) || !row.length);
-			list.classList.toggle("arranging", here);
-			note.hidden = !here;
-			note.textContent = !here ? "" : at < 0 ? "Choose a button to move, edit or delete it. Press anywhere else to finish."
-				: `${row[at].name}: ${at + 1} of ${row.length}. Press anywhere else to finish.`;
-		}
+		ui.appEdit.setAttribute("aria-pressed", String(here));
+		ui.appEdit.disabled = !here && Boolean(running);
+		ui.apps.classList.toggle("arranging", here);
+		ui.appPanel.hidden = !here;
+		ui.appNote.textContent = !here ? "" : !row.length ? "No apps. Add one, or put the default ones back."
+			: at < 0 ? "Choose an app to move, edit, duplicate or delete it. Press anywhere else to finish."
+			: `${row[at].name}: ${at + 1} of ${row.length}. Press anywhere else to finish.`;
 		// The editor's Try it: Stop while it runs.
 		const trying = running?.id === "try";
 
@@ -750,7 +755,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		writeStore(shortcuts);
 		render();
 		// Keep the head mouse where it was: the same arrow, now moved with the button.
-		const list = arranging.app ? ui.apps : ui.list;
+		const list = ui.apps;
 		const again = list.querySelector(`.chosen [data-tool="${by < 0 ? "left" : "right"}"]`);
 
 		(again && !again.disabled ? again : list.querySelector(".chosen .tv-tile"))?.focus();
@@ -775,7 +780,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			arranging.chosen = copy.id;
 		}
 		render();
-		(arranging?.app ? ui.apps : ui.list).querySelector('.chosen [data-tool="copy"]')?.focus();
+		ui.apps.querySelector('.chosen [data-tool="copy"]')?.focus();
 	}
 
 	async function remove(shortcut) {
@@ -792,9 +797,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		render();
 	}
 
-	ui.appEdit.addEventListener("click", () => (arranging?.app === true ? endArranging() : startArranging(true)));
-	ui.edit.addEventListener("click", () => (arranging?.app === false ? endArranging() : startArranging(false)));
-	// A press anywhere but the row being edited, its Edit button or an open
+	ui.appEdit.addEventListener("click", () => (arranging ? endArranging() : startArranging(true)));
+	// A press anywhere but the apps, the pencil, the edit panel or an open
 	// dialog (the editor, Delete's question) ends edit mode. pointerdown,
 	// as disabled buttons get no click.
 	document.addEventListener("pointerdown", (event) => {
@@ -802,10 +806,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			return;
 		}
 		const target = event.target instanceof Element ? event.target : null;
-		const list = arranging.app ? ui.apps : ui.list;
-		const edit = arranging.app ? ui.appEdit : ui.edit;
-
-		if (!target || list.contains(target) || edit.contains(target) || target.closest("dialog[open]")) {
+		if (!target || ui.apps.contains(target) || ui.appEdit.contains(target) || ui.appPanel.contains(target)
+			|| target.closest("dialog[open]")) {
 			return;
 		}
 		endArranging();
@@ -816,16 +818,16 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		}
 	});
 
-	ui.add.addEventListener("click", () => openEditor());
 	ui.addApp.addEventListener("click", () => openEditor(null, { app: true }));
 	ui.appDefaults.addEventListener("click", async () => {
-		if (!await ask("Put the app buttons back as they came?\n\nChanges to them are lost, and any deleted come back. Shortcuts stay as they are.",
+		if (!await ask("Put the default app buttons back as they came?\n\nChanges to them are lost, and any of them deleted come back. Apps you added stay, after them.",
 			{ action: "Default apps" })) {
 			return;
 		}
-		shortcuts = [...defaultApps(), ...shortcuts.filter((s) => !s.app)];
-		if (arranging?.app) {
-			arranging = null;
+		// The default ones have ids "app<n>…" (defaultApps); the rest were added.
+		shortcuts = [...defaultApps(), ...shortcuts.filter((s) => !isDefault(s))];
+		if (arranging) {
+			arranging.chosen = null;
 		}
 		writeStore(shortcuts);
 		message("App buttons back as they came.");
@@ -882,7 +884,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	// Another tab of this browser changed them.
 	window.addEventListener("storage", (event) => {
 		if (event.key === STORE_KEY || event.key === null) {
-			shortcuts = readStore();
+			shortcuts = asApps(readStore());
 			if (arranging && !shortcuts.some((s) => s.id === arranging.chosen)) {
 				arranging.chosen = null;
 			}

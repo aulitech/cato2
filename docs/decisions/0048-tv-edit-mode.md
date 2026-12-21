@@ -1,6 +1,6 @@
 # 48. One Edit button per TV row, with a mode to choose, move and change
 
-- **Status:** Accepted; the bar, Done and Cancel changed by [49](0049-tv-edit-icons.md)
+- **Status:** Accepted; the bar, Done and Cancel changed by [49](0049-tv-edit-icons.md); one row only (apps) since [52](0052-tv-apps-grid-only.md)
 - **Date:** 2026-12-21
 - **Part:** MyCato
 - **Source:** web app 0.24.5

@@ -786,7 +786,20 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .tv-tool-right { grid-area: right; }
 .tv-tools-top { grid-area: top; display: flex; gap: 8px; }
 .tv-tool-delete { grid-area: delete; color: var(--error); }
-#tv-app-edit[aria-pressed="true"], #tv-shortcut-edit[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#tv-app-edit[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* The Apps grid: tiles centred, no borders, nothing but the apps; a pencil under it for edit mode, whose panel holds Add and Default apps. */
+.tv-apps { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tv-app-grid { justify-content: center; gap: 12px; max-width: 560px; }
+.tv-app-grid:empty { display: none; }
+.tv-app-grid .tv-shortcut > button.app-logo, .tv-app-grid .tv-shortcut > button.app-logo:hover:not(:disabled) { border: none; }
+.tv-app-grid .tv-shortcut > button:not(.app-logo):not(.tv-tool) { width: 76px; height: 52px; min-height: 52px; padding: 2px 4px; font-size: 13px; line-height: 1.1; overflow: hidden; }
+.tv-app-tools { display: flex; justify-content: center; }
+button.tv-round { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 22px; }
+button.tv-round svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tv-app-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.tv-app-panel .note { margin: 0; }
+.tv-app-panel .row { justify-content: center; }
+.tv-app-panel .row button { min-height: 44px; padding: 8px 16px; }
 /* An app button with its service's logo (applogos.js): a small tile in the service's colours. */
 .tv-shortcut > button.app-logo { width: 76px; height: 52px; min-height: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
 	background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
@@ -2376,25 +2389,17 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button data-tv="guide">Guide</button>
 					</div>
 				</div>
-				<div class="tv-shortcuts" role="group" aria-labelledby="tv-apps-title">
-					<h3 id="tv-apps-title" class="card-subhead">Apps</h3>
-					<p class="note">Each opens its app. YouTube, Netflix and Disney+ send the codes of Google TV remotes' app buttons; the others search for the app. TVs differ: change one that does not work on yours with <b>Edit</b>.</p>
-					<div id="tv-app-list" class="tv-shortcut-list"></div>
-					<p id="tv-app-arrange" class="note" role="status" hidden></p>
-					<div class="row">
-						<button id="tv-app-edit" type="button" aria-pressed="false">Edit</button>
-						<button id="tv-app-add" type="button">Add an app…</button>
-						<button id="tv-app-defaults" type="button" class="small" title="Every app button back as it came, and any deleted one back">Default apps</button>
+				<div class="tv-apps" role="group" aria-label="Apps">
+					<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
+					<div class="tv-app-tools">
+						<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
 					</div>
-				</div>
-				<div class="tv-shortcuts" role="group" aria-labelledby="tv-shortcuts-title">
-					<h3 id="tv-shortcuts-title" class="card-subhead">Shortcuts</h3>
-					<p class="note">A shortcut presses a series of buttons for you: to open an app at a show, for example.</p>
-					<div id="tv-shortcut-list" class="tv-shortcut-list"></div>
-					<p id="tv-shortcut-arrange" class="note" role="status" hidden></p>
-					<div class="row">
-						<button id="tv-shortcut-edit" type="button" aria-pressed="false">Edit</button>
-						<button id="tv-shortcut-add" type="button">Add a shortcut…</button>
+					<div id="tv-app-panel" class="tv-app-panel" hidden>
+						<p id="tv-app-arrange" class="note" role="status"></p>
+						<div class="row">
+							<button id="tv-app-add" type="button">Add an app…</button>
+							<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
+						</div>
 					</div>
 				</div>
 				<div class="row">
