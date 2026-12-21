@@ -772,6 +772,14 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .tv-shortcut-list:empty { display: none; }
 .tv-shortcut { display: flex; align-items: center; gap: 6px; }
 .tv-shortcut > button:first-child { min-height: 48px; padding: 8px 18px; font-size: 16px; }
+/* An app button with its service's logo (applogos.js): a small tile in the service's colours. */
+.tv-shortcut > button.app-logo { width: 76px; height: 52px; min-height: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+	background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
+.tv-shortcut > button.app-logo:hover:not(:disabled) { background: var(--logo-bg); filter: brightness(1.15); }
+.tv-shortcut > button.app-logo:disabled { opacity: 0.45; }
+.tv-shortcut > button.app-logo svg { width: 30px; height: 30px; fill: currentColor; }
+.tv-shortcut > button.app-logo svg.wide { width: 54px; height: 54px; }
+.app-logo-text { font-size: 14px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-align: center; padding: 0 4px; }
 dialog.tune .tv-shortcut-name { margin: 0 0 12px; }
 dialog.tune .tv-shortcut-name label { display: block; font-size: 16px; font-weight: 600; }
 dialog.tune .tv-shortcut-name input { width: 100%; box-sizing: border-box; height: 44px; margin-top: 6px; font-size: 18px; }
