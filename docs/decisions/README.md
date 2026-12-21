@@ -62,7 +62,8 @@ are when each decision was first made.
 | [50](0050-tv-logo-choice-and-duplicate.md) | App logos are chosen in the editor, suggested from the name; buttons can be duplicated | 2026-12-21 | MyCato | Accepted; extended by 51 |
 | [51](0051-tv-logos-from-the-app-store.md) | Find on the web: app icons from the App Store search, through MyCato's server | 2026-12-21 | MyCato, site | Accepted; changed by 53 |
 | [52](0052-tv-apps-grid-only.md) | The TV tab's apps in a plain grid, with an edit panel; no Shortcuts row | 2026-12-21 | MyCato | Accepted |
-| [53](0053-tv-web-logos-five-at-a-time.md) | Logos found on the web in a group of their own, 5 at a time, none twice | 2026-12-21 | MyCato, site | Accepted |
+| [53](0053-tv-web-logos-five-at-a-time.md) | Logos found on the web in a group of their own, 5 at a time, none twice | 2026-12-21 | MyCato, site | Accepted; changed by [54](0054-tv-web-logos-media-only.md) |
+| [54](0054-tv-web-logos-media-only.md) | Logos found on the web from media apps only | 2026-12-21 | MyCato, site | Accepted |
 
 ## Adding a record
 

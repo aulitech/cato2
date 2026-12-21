@@ -1,6 +1,6 @@
 # 53. Logos found on the web in a group of their own, 5 at a time, none twice
 
-- **Status:** Accepted
+- **Status:** Accepted; changed by [54](0054-tv-web-logos-media-only.md) (media apps only)
 - **Date:** 2026-12-21
 - **Part:** MyCato, site
 - **Source:** web app 0.24.10
