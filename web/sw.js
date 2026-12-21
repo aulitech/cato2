@@ -28,6 +28,7 @@ const FILES = [
 	"mic.js",
 	"tv.js",
 	"tvshortcuts.js",
+	"applogos.js",
 	"gestures.js",
 	"start.js",
 	"namefield.js",

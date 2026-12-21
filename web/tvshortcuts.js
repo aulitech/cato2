@@ -15,9 +15,11 @@
 // No Bluetooth code opens an app on every TV: YouTube, Netflix and Disney+
 // send the consumer controls of Google TV remotes' app buttons (0x077, 0x078
 // and 0x079, which Google TV acts on from its own remotes), the others search
-// for the app by name. Each can be edited like any shortcut.
+// for the app by name. Each can be edited like any shortcut. A known
+// service's button shows its logo (applogos.js) instead of its name.
 
 import { ask } from "./dialog.js";
+import { appLogo, showLogo } from "./applogos.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -271,6 +273,12 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			go.type = "button";
 			go.className = mine ? "danger" : "primary";
 			go.textContent = mine ? `Stop ${shortcut.name}` : shortcut.name;
+			// An app button for a known service shows its logo, not its name.
+			const logo = shortcut.app && !mine ? appLogo(shortcut.name) : null;
+
+			if (logo) {
+				showLogo(go, logo, shortcut.name);
+			}
 			go.disabled = mine ? false : !can || Boolean(running);
 			go.addEventListener("click", () => (mine ? stop() : play(shortcut)));
 			edit.type = "button";
