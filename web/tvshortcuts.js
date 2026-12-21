@@ -172,6 +172,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		logoFind: $("tv-logo-find"),
 		logoWeb: $("tv-logo-web"),
 		logoWebLabel: $("tv-logo-web-label"),
+		logoCredit: $("tv-logo-credit"),
 		how: $("tv-shortcut-how"),
 		steps: $("tv-shortcut-steps"),
 		addStep: $("tv-shortcut-add-step"),
@@ -512,6 +513,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		if (!editing?.app) {
 			ui.logoChoices.replaceChildren();
 			ui.logoWeb.replaceChildren();
+			ui.logoCredit.hidden = true;
 			return;
 		}
 		const q = ui.name.value.trim();
@@ -520,7 +522,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		const pictures = [...editing.web];
 
 		if (editing.image && !pictures.some((p) => p.image === editing.image)) {
-			pictures.unshift({ name: "Its icon now", seller: "", image: editing.image });
+			pictures.unshift({ kind: "", name: "Its picture now", seller: "", year: "", image: editing.image });
 		}
 		const choice = (logo, label, pressed, pick) => {
 			const b = document.createElement("button");
@@ -547,10 +549,15 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			...own.map((logo) => choice(logo, `${logo.title} logo`, !editing.image && editing.logo === logo.id,
 				() => { editing.image = ""; editing.logo = logo.id; })),
 			choice(null, "No logo: the name", !editing.image && !editing.logo, () => { editing.image = ""; editing.logo = ""; }));
-		ui.logoWeb.replaceChildren(...pictures.map((p) => choice(imageLogo(p.image, p.name),
-			p.seller ? `${p.name}, by ${p.seller}: its App Store icon` : p.name,
+		const label = (p) => (p.kind === "show"
+			? `${p.name}${p.year ? ` (${p.year})` : ""}${p.seller ? `, on ${p.seller}` : ""}: the show's picture, from TVmaze`
+			: p.seller ? `${p.name}, by ${p.seller}: its App Store icon` : p.name);
+
+		ui.logoWeb.replaceChildren(...pictures.map((p) => choice(imageLogo(p.image, p.name), label(p),
 			editing.image === p.image, () => { editing.image = p.image; editing.logo = ""; })));
 		ui.logoWebLabel.hidden = !pictures.length;
+		// TVmaze's data is CC BY-SA: credited, with a link, wherever its pictures are shown.
+		ui.logoCredit.hidden = !pictures.some((p) => p.kind === "show");
 		// Find on the web for a new name; Find 5 more for the same one, while there are more.
 		const same = editing.webFor === q && q.length >= 2;
 
@@ -562,7 +569,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			return;
 		}
 		ui.logoHint.textContent = same && editing.web.length
-			? `Found ${editing.web.length} in the App Store for "${editing.webFor}", under MyCato's logos.`
+			? `Found ${editing.web.length} on the web for "${editing.webFor}", under MyCato's logos.`
 			: !q ? "Type the app's name for a logo to match it, or choose one."
 			: suggested.length ? `Suggested from the name: ${suggested.map((logo) => logo.title).join(", ")}. Choose another, Find on the web, or None for the name as text.`
 			: "No logo of MyCato's matches the name. Find on the web, choose one, or None for the name as text.";
@@ -581,7 +588,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	});
 
 	/**
-	 * Find on the web: 5 App Store icons for the name, then 5 more each press,
+	 * Find on the web: 5 pictures for the name (media apps' App Store icons and
+	 * TV shows' pictures from TVmaze), then 5 more each press,
 	 * added to those found; a new name starts again. None is added twice.
 	 */
 	ui.logoFind.addEventListener("click", async () => {
@@ -592,7 +600,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			return;
 		}
 		if (q.length < 2) {
-			ui.logoHint.textContent = "Type the app's name first.";
+			ui.logoHint.textContent = "Type the app's or show's name first.";
 			return;
 		}
 		const more = draftNow.webFor === q;
@@ -603,7 +611,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		}
 		draftNow.finding = true;
 		renderLogos();
-		ui.logoHint.textContent = more ? `Looking for 5 more for "${q}"…` : `Looking for "${q}" in the App Store…`;
+		ui.logoHint.textContent = more ? `Looking for 5 more for "${q}"…` : `Looking for "${q}" on the web…`;
 		let found = null;
 		let next = null;
 		let problem = "";
@@ -614,7 +622,13 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 
 			if (response.ok && Array.isArray(body.results)) {
 				found = body.results.filter((r) => r && goodImage(r.image))
-					.map((r) => ({ name: String(r.name || q).slice(0, 80), seller: String(r.seller || "").slice(0, 80), image: r.image }));
+					.map((r) => ({
+						kind: r.kind === "show" ? "show" : "app",
+						name: String(r.name || q).slice(0, 80),
+						seller: String(r.seller || "").slice(0, 80),
+						year: /^\d{4}$/.test(r.year) ? r.year : "",
+						image: r.image,
+					}));
 				next = Number.isInteger(body.next) && body.next > from ? body.next : null;
 			} else {
 				problem = body.error || `The search answered ${response.status}.`;
@@ -630,10 +644,13 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		if (found) {
 			const kept = more ? editing.web : [];
 			const images = new Set([...kept.map((p) => p.image), editing.image]);
-			const names = new Set(kept.map((p) => p.name.toLowerCase()));
+			// An app by its name; a show by its name and network (there are
+			// several called "The Office").
+			const key = (p) => `${p.kind}|${p.name.toLowerCase()}|${p.kind === "show" ? p.seller.toLowerCase() : ""}`;
+			const keys = new Set(kept.map(key));
 
-			editing.web = [...kept, ...found.filter((p) => !images.has(p.image) && !names.has(p.name.toLowerCase())
-				&& images.add(p.image) && names.add(p.name.toLowerCase()))];
+			editing.web = [...kept, ...found.filter((p) => !images.has(p.image) && !keys.has(key(p))
+				&& images.add(p.image) && keys.add(key(p)))];
 			editing.webFor = q;
 			editing.next = next;
 		}
@@ -641,7 +658,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		if (problem) {
 			ui.logoHint.textContent = problem;
 		} else if (!editing.web.length) {
-			ui.logoHint.textContent = `The App Store has no app called "${q}". Try its full name.`;
+			ui.logoHint.textContent = `Nothing called "${q}" was found on the web. Try its full name.`;
 		}
 	});
 
@@ -657,7 +674,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			// Its picture (a data URL), if it has one: it wins over logo.
 			image: goodImage(shortcut?.image) ? shortcut.image : "",
 			picked: false,
-			web: [], // { name, seller, image }: what Find on the web found
+			web: [], // { kind, name, seller, year, image }: what Find on the web found
 			webFor: "", // the name it was found for
 			next: null, // where Find 5 more goes on from, or null: no more
 			finding: false,
