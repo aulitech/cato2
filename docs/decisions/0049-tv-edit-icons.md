@@ -1,6 +1,6 @@
 # 49. Icons around the chosen button; a press elsewhere finishes
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [50](0050-tv-logo-choice-and-duplicate.md)
 - **Date:** 2026-12-21
 - **Part:** MyCato
 - **Source:** web app 0.24.6

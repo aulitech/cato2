@@ -56,9 +56,10 @@ are when each decision was first made.
 | [44](0044-hid-joins-and-leaves-off-the-lock.md) | HID joins and leaves wait their turn, not on the work queue | 2026-12-20 | Firmware | Accepted |
 | [45](0045-crash-logs-filed-as-issues.md) | Crash logs are filed as GitHub issues by MyCato | 2026-12-20 | MyCato, site | Accepted |
 | [46](0046-tv-app-buttons.md) | The TV tab's app buttons are editable shortcuts | 2026-12-20 | MyCato | Accepted; extended by 47, changed by 48 |
-| [47](0047-tv-app-logos.md) | App buttons show the service's logo | 2026-12-21 | MyCato | Accepted |
+| [47](0047-tv-app-logos.md) | App buttons show the service's logo | 2026-12-21 | MyCato | Accepted; changed by 50 |
 | [48](0048-tv-edit-mode.md) | One Edit button per TV row, with a mode to choose, move and change | 2026-12-21 | MyCato | Accepted; changed by 49 |
-| [49](0049-tv-edit-icons.md) | Icons around the chosen button; a press elsewhere finishes | 2026-12-21 | MyCato | Accepted |
+| [49](0049-tv-edit-icons.md) | Icons around the chosen button; a press elsewhere finishes | 2026-12-21 | MyCato | Accepted; extended by 50 |
+| [50](0050-tv-logo-choice-and-duplicate.md) | App logos are chosen in the editor, suggested from the name; buttons can be duplicated | 2026-12-21 | MyCato | Accepted |
 
 ## Adding a record
 

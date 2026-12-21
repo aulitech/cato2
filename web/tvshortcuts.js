@@ -20,12 +20,12 @@
 //
 // Each row (Apps, Shortcuts) has one Edit button. It puts the row in edit
 // mode: pressing a button there chooses it instead of running it, and the
-// chosen one is surrounded by icons: move left, edit (above), move right and
-// delete (below). Moves are kept as they are made. A press anywhere else
+// chosen one is surrounded by icons: move left, edit and duplicate (above),
+// move right and delete (below). Moves are kept as they are made. A press anywhere else
 // (or Escape, or Edit again) ends edit mode.
 
 import { ask } from "./dialog.js";
-import { appLogo, showLogo } from "./applogos.js";
+import { allLogos, buttonLogo, showLogo, suggestLogos } from "./applogos.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -161,6 +161,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		dialog: $("tv-shortcut-dialog"),
 		title: $("tv-shortcut-title"),
 		name: $("tv-shortcut-name"),
+		logo: $("tv-shortcut-logo"),
+		logoChoices: $("tv-logo-choices"),
+		logoHint: $("tv-logo-hint"),
 		how: $("tv-shortcut-how"),
 		steps: $("tv-shortcut-steps"),
 		addStep: $("tv-shortcut-add-step"),
@@ -286,7 +289,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			go.className = mine ? "danger" : "primary";
 			go.textContent = mine ? `Stop ${shortcut.name}` : shortcut.name;
 			// An app button for a known service shows its logo, not its name.
-			const logo = shortcut.app && !mine ? appLogo(shortcut.name) : null;
+			const logo = shortcut.app && !mine ? buttonLogo(shortcut) : null;
 
 			if (logo) {
 				showLogo(go, logo, shortcut.name);
@@ -313,7 +316,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			group.classList.add("chosen");
 			group.append(
 				icon("left", `Move ${shortcut.name} left`, at <= 0, () => move(-1)),
-				icon("edit", `Edit ${shortcut.name}`, Boolean(running), () => openEditor(shortcut)),
+				top(icon("edit", `Edit ${shortcut.name}`, Boolean(running), () => openEditor(shortcut)),
+				    icon("copy", `Duplicate ${shortcut.name}`, false, () => duplicate(shortcut))),
 				go,
 				icon("right", `Move ${shortcut.name} right`, at >= row.length - 1, () => move(1)),
 				icon("delete", `Delete ${shortcut.name}`, Boolean(running), () => remove(shortcut)));
@@ -486,11 +490,62 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		ui.addStep.disabled = steps.length >= STEPS_MAX;
 	}
 
+	/** The editor's logos for an app: those its name suggests first, then the rest, then None. */
+	function renderLogos() {
+		if (!editing?.app) {
+			ui.logoChoices.replaceChildren();
+			return;
+		}
+		const suggested = suggestLogos(ui.name.value);
+		const shown = [...suggested, ...allLogos().filter((logo) => !suggested.includes(logo))];
+		const choice = (logo) => {
+			const b = document.createElement("button");
+
+			b.type = "button";
+			b.className = "tv-logo-choice";
+			b.setAttribute("aria-pressed", String((logo?.id ?? "") === editing.logo));
+			if (logo) {
+				showLogo(b, logo, `${logo.title} logo`);
+			} else {
+				b.textContent = "None";
+				b.setAttribute("aria-label", "No logo: the name");
+				b.title = "No logo: the name";
+			}
+			b.addEventListener("click", () => {
+				editing.logo = logo?.id ?? "";
+				editing.picked = true;
+				renderLogos();
+			});
+			return b;
+		};
+
+		ui.logoChoices.replaceChildren(...shown.map(choice), choice(null));
+		ui.logoHint.textContent = !ui.name.value.trim() ? "Type the app's name for a logo to match it, or choose one."
+			: suggested.length ? `Suggested from the name: ${suggested.map((logo) => logo.title).join(", ")}. Choose another, or None for the name as text.`
+			: "No logo matches the name. Choose one, or None for the name as text.";
+	}
+
+	ui.name.addEventListener("input", () => {
+		if (!editing?.app) {
+			return;
+		}
+		// A new or changed name: its best match, unless one was chosen by hand.
+		if (!editing.picked && ui.name.value.trim() !== editing.name) {
+			editing.logo = suggestLogos(ui.name.value)[0]?.id ?? "";
+		}
+		renderLogos();
+	});
+
 	function openEditor(shortcut = null, { app = false } = {}) {
 		editing = {
 			id: shortcut?.id ?? null,
 			app: shortcut ? Boolean(shortcut.app) : app,
 			steps: shortcut ? structuredClone(shortcut.steps) : template(),
+			// An app's logo: an id, or "" for none. It follows the name as it
+			// changes, until one is chosen by hand.
+			name: shortcut?.name || "",
+			logo: shortcut ? buttonLogo(shortcut)?.id ?? "" : "",
+			picked: false,
 		};
 		ui.title.textContent = shortcut ? `Edit ${shortcut.name}` : app ? "New app button" : "New shortcut";
 		ui.name.value = shortcut?.name || "";
@@ -506,6 +561,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			  "more for the show. Lengthen a wait if the TV is slow to keep up. Try it to check, then Save.";
 		ui.note.textContent = "";
 		ui.remove.hidden = !shortcut;
+		ui.logo.hidden = !editing.app;
+		renderLogos();
 		renderSteps();
 		render();
 		ui.dialog.showModal();
@@ -533,7 +590,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			}
 		}
 		ui.note.textContent = "";
-		return { name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps), ...(editing.app ? { app: true } : {}) };
+		return { name: name.slice(0, NAME_MAX), steps: structuredClone(editing.steps), ...(editing.app ? { app: true, logo: editing.logo } : {}) };
 	}
 
 	// ---------------------------------------------------------- edit mode ---
@@ -542,8 +599,18 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		left: '<path d="M15 5 8 12l7 7"/>',
 		right: '<path d="m9 5 7 7-7 7"/>',
 		edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
+		copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
 		delete: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
 	};
+
+	/** Edit and Duplicate, side by side above the chosen button. */
+	function top(...tools) {
+		const row = document.createElement("div");
+
+		row.className = "tv-tools-top";
+		row.append(...tools);
+		return row;
+	}
 
 	/** One of the icons around the chosen button. */
 	function icon(kind, label, disabled, handler) {
@@ -604,6 +671,28 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 		const again = list.querySelector(`.chosen [data-tool="${by < 0 ? "left" : "right"}"]`);
 
 		(again && !again.disabled ? again : list.querySelector(".chosen .tv-tile"))?.focus();
+	}
+
+	/** A copy, just after it, chosen; an app's copy keeps its logo whatever it is renamed. */
+	function duplicate(shortcut) {
+		const at = shortcuts.findIndex((s) => s.id === shortcut.id);
+		const copy = {
+			...structuredClone(shortcut),
+			id: newId(),
+			name: `${shortcut.name.slice(0, NAME_MAX - 5)} copy`,
+			...(shortcut.app ? { logo: buttonLogo(shortcut)?.id ?? "" } : {}),
+		};
+
+		if (at < 0) {
+			return;
+		}
+		shortcuts = [...shortcuts.slice(0, at + 1), copy, ...shortcuts.slice(at + 1)];
+		writeStore(shortcuts);
+		if (arranging) {
+			arranging.chosen = copy.id;
+		}
+		render();
+		(arranging?.app ? ui.apps : ui.list).querySelector('.chosen [data-tool="copy"]')?.focus();
 	}
 
 	async function remove(shortcut) {

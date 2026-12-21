@@ -777,14 +777,14 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .tv-shortcut-list.arranging { align-items: center; }
 .tv-shortcut-list.arranging .tv-shortcut > button.tv-tile { opacity: 0.75; }
 .tv-shortcut-list.arranging .tv-shortcut > button.tv-tile[aria-pressed="true"] { opacity: 1; outline: 3px solid var(--accent); outline-offset: 3px; }
-.tv-shortcut.chosen { display: grid; grid-template-columns: auto auto auto; grid-template-areas: ". edit ." "left tile right" ". delete ."; gap: 8px; justify-items: center; align-items: center; }
+.tv-shortcut.chosen { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "top top top" "left tile right" ". delete ."; gap: 8px; justify-items: center; align-items: center; }
 .tv-shortcut.chosen > .tv-tile { grid-area: tile; }
-.tv-shortcut > button.tv-tool { width: 44px; height: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 22px; }
+.tv-shortcut button.tv-tool { width: 44px; height: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 22px; }
 .tv-tool svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .tv-tool:disabled { opacity: 0.35; }
 .tv-tool-left { grid-area: left; }
 .tv-tool-right { grid-area: right; }
-.tv-tool-edit { grid-area: edit; }
+.tv-tools-top { grid-area: top; display: flex; gap: 8px; }
 .tv-tool-delete { grid-area: delete; color: var(--error); }
 #tv-app-edit[aria-pressed="true"], #tv-shortcut-edit[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 /* An app button with its service's logo (applogos.js): a small tile in the service's colours. */
@@ -794,6 +794,16 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .tv-shortcut > button.app-logo:disabled { opacity: 0.45; }
 .tv-shortcut > button.app-logo svg { width: 30px; height: 30px; fill: currentColor; }
 .tv-shortcut > button.app-logo svg.wide { width: 54px; height: 54px; }
+/* The editor's logo choices (tvshortcuts.js renderLogos). */
+dialog.tune .tv-shortcut-logo { margin: 0 0 12px; }
+dialog.tune .tv-logo-label { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.tv-logo-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.tv-logo-choice { width: 68px; height: 46px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.tv-logo-choice.app-logo { background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
+.tv-logo-choice.app-logo svg { width: 26px; height: 26px; fill: currentColor; }
+.tv-logo-choice.app-logo svg.wide { width: 48px; height: 48px; }
+.tv-logo-choice[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tv-logo-choice .app-logo-text { font-size: 12px; }
 .app-logo-text { font-size: 14px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-align: center; padding: 0 4px; }
 dialog.tune .tv-shortcut-name { margin: 0 0 12px; }
 dialog.tune .tv-shortcut-name label { display: block; font-size: 16px; font-weight: 600; }
@@ -2669,6 +2679,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<div class="tv-shortcut-name">
 		<label for="tv-shortcut-name">Name</label>
 		<input id="tv-shortcut-name" type="text" maxlength="40" placeholder="Bluey on Disney+" spellcheck="false">
+	</div>
+	<div id="tv-shortcut-logo" class="tv-shortcut-logo" hidden>
+		<p id="tv-logo-label" class="tv-logo-label">Logo</p>
+		<div id="tv-logo-choices" class="tv-logo-choices" role="group" aria-labelledby="tv-logo-label"></div>
+		<p id="tv-logo-hint" class="note"></p>
 	</div>
 	<ol id="tv-shortcut-steps" class="tv-steps"></ol>
 	<div class="row tv-step-add"><button id="tv-shortcut-add-step" type="button">Add a step</button></div>
