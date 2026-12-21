@@ -95,7 +95,7 @@ Each name is saved when you leave its field (press another field, elsewhere on t
 
 ## Upgrade
 
-Installs new firmware on the Cato. On the General tab, press **Upgrade** to show it; it also opens by itself when an upgrade starts, or when MyCato finds a Cato plugged in over USB. It works with no Cato connected too. It says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
+Installs new firmware on the Cato. On the General tab, press **Upgrade** to show it; it also opens by itself when an upgrade starts, or when MyCato finds a Cato plugged in over USB. It works with no Cato connected too. It says whether your Cato is up to date. A Cato with firmware newer than the latest release (a preview build) is told so, and nothing is offered to it until you choose a build. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
 
 **Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
 

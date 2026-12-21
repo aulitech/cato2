@@ -202,6 +202,28 @@ function boardUpToDate() {
 	return Boolean(running?.hash && latest?.hash) && smp.toHex(running.hash) === smp.toHex(latest.hash);
 }
 
+/** A version's [major, minor, patch], from "0.19.2" or "0.19.2+3", or null. */
+function versionOf(text) {
+	const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(text ?? ""));
+
+	return match ? match.slice(1, 4).map(Number) : null;
+}
+
+/**
+ * The connected Cato runs a later version than the published build (a
+ * preview build, say): not an upgrade, so not offered. A build chosen in
+ * Other versions is still installed when asked.
+ */
+function boardIsNewer() {
+	if (!state.latest || state.latest.chosen || boardUpToDate()) {
+		return false;
+	}
+	const running = versionOf(runningImage()?.version) ?? state.firmwareVersion;
+	const latest = versionOf(state.latest.info?.version);
+
+	return Boolean(running && latest) && atLeast(running, latest) && running.join(".") !== latest.join(".");
+}
+
 /** How the build Upgrade (General tab) installs is called in what it says. */
 function buildCalled() {
 	return state.latest?.chosen ? `the chosen build (${state.latest.chosen.label})` : "the latest firmware";
@@ -231,6 +253,9 @@ function bleUpgradeBlocker() {
 	}
 	if (boardUpToDate()) {
 		return state.latest.chosen ? "The Cato already runs the chosen build." : "The Cato has the latest firmware.";
+	}
+	if (boardIsNewer()) {
+		return "The Cato's firmware is newer than the latest release.";
 	}
 	return "";
 }
@@ -1756,6 +1781,11 @@ function showFirmwareStatus() {
 		text = latest.chosen ? "The Cato runs the chosen build." : "The Cato has the latest firmware.";
 		kind = "ok";
 		badge = latest.chosen ? "Installed" : "Up to date";
+	} else if (boardIsNewer()) {
+		text = `The Cato runs firmware ${(versionOf(running.version) ?? state.firmwareVersion).join(".")}, newer than ` +
+			`the latest release (${latest.info.version}). To install another, choose it in Other versions.`;
+		kind = "ok";
+		badge = "Newer than release";
 	} else if (boardIsAhead()) {
 		text = `This Cato's flash layout is newer than ${buildCalled()}'s, which was made for ` +
 			"an earlier flash layout and cannot be installed on it.";
@@ -2184,7 +2214,8 @@ function updateControls() {
 	ui.upgradeBle.disabled = state.busy || Boolean(bleBlocker);
 	// Writing a build for the earlier layout over a board that has moved on
 	// leaves it unable to start, until a current build is written by USB.
-	ui.upgradeUsb.disabled = state.busy || !state.latest || boardIsAhead();
+	// Nor is an older release offered over a Cato that runs a newer build.
+	ui.upgradeUsb.disabled = state.busy || !state.latest || boardIsAhead() || boardIsNewer();
 	ui.usbDrive.disabled = state.busy;
 	// The console has nothing to talk to without a board: it and its button
 	// are dimmed (index.html).
