@@ -67,6 +67,8 @@ are when each decision was first made.
 | [55](0055-tv-web-logos-tv-shows.md) | Find on the web finds TV shows' pictures too, from TVmaze | 2026-12-21 | MyCato, site | Accepted; changed by 56 |
 | [56](0056-tv-web-logos-films.md) | Find on the web finds films' posters too, from Apple's store for now | 2026-12-21 | MyCato, site | Accepted |
 | [57](0057-firmware-newer-than-release.md) | A Cato running firmware newer than the latest release is not offered the release | 2026-12-21 | MyCato | Accepted |
+| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted |
+| [59](0059-upgrade-modal.md) | Upgrade in a modal dialog, not closed while an upgrade runs | 2026-12-22 | MyCato | Accepted |
 
 ## Adding a record
 

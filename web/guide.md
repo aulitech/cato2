@@ -27,21 +27,23 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 ## Connecting
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
-2. Press the **Bluetooth** button at the top of the page.
+2. Press **+** (Add a Cato), under the Catos' tabs at the side of the page (beside them, at the top, on a narrow screen).
 3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
 4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to enter the colours on the Cato's light. For each setup it picks 4 colours at random, not its usual blink pattern, and shows them brightly: each for a second, then 2 seconds dark, over and over. Press the same colours in the same order, then **Check**. If one is wrong, MyCato says so and you can try again; after three wrong tries in a row you have to wait a little before the next. Or shake the Cato instead: turn it quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up can see the Cato or has it with them. Press **Cancel** to stop; nothing is kept then, or if 3 minutes go by.
 
-When it is connected, the Cato's name shows at the top and the Bluetooth button turns blue: press it again to disconnect.
+When it is connected, its tab shows its name and a small blue Bluetooth mark. Press the mark to disconnect or forget the Cato: MyCato asks which.
 
 **How MyCato reaches the Cato.** By Bluetooth, through the Cato's Admin Link (firmware 0.7.3 or later): MyCato's own connection, to a second Bluetooth identity of the Cato's, which shows under the Cato's own name. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade, on the General tab).
 
-**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB (General tab, Upgrade), then press the Bluetooth button.
+**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB (General tab, Upgrade), then press **+** (Add a Cato).
 
 **One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
-If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, the Bluetooth button pulses green. Press it to stop trying and choose a Cato from the list instead.
+If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, its tab's Bluetooth mark pulses amber. Press the mark, then **Stop connecting**, to stop trying.
 
-After you reload the page, MyCato connects to the Cato it used last by itself, if it is nearby; otherwise press the Bluetooth button again. After you disconnect, it waits for the Bluetooth button.
+After you reload the page, MyCato connects to the Cato it used last by itself, if it is nearby; otherwise press its tab when it is nearby. After you disconnect, it waits until you press its tab.
+
+**Several Catos.** The Catos MyCato knows show as tabs down the side of the page (along the top on a narrow screen), each with its name, the colours on its light (each a bar, like the light itself), and a small Bluetooth mark: blue when it is connected, pulsing amber while MyCato is connecting to it, grey when it is not. Press **+** (Add a Cato) to connect another from the browser's list. MyCato stays connected to every Cato it knows and can reach, so pressing a Cato's tab shows it in every tab of MyCato at once; the others stay connected behind it, and MyCato reconnects them by itself when they come back. Press a Cato's Bluetooth mark to disconnect or forget that Cato, shown or not (or, while MyCato is connecting to it, to stop): MyCato asks which. **Disconnect** lets go of it: it stays grey, and is not connected again by itself until you press its tab or its mark. A grey mark connects the Cato when pressed, as its tab does. While MyCato is connected to a Cato, MyCato elsewhere (on your phone, say) must take it over to use it. You can't change Cato during an upgrade or a helper session. **Forget** (or **Forget the Cato** in Settings, for the Cato shown) asks again, then throws away MyCato's key for the Cato, and the Cato's key for this browser, and takes it off the list; a Cato connected behind is shown for a moment while that is done. In Chrome on Windows, MyCato can't reconnect the Catos behind by itself after a reload: press a Cato's tab, or **+** (Add a Cato), to connect it again.
 
 **If the Cato is not in the list, or the key cannot be set up:**
 
@@ -49,7 +51,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (General tab, Upgrade).
 - Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (General tab, Upgrade).
 - The Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. You can also remove one yourself on the Connections tab.
-- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
+- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press **+** (Add a Cato), choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery, orientation and sleep
 
@@ -89,13 +91,13 @@ The basics of the Cato.
 
 Each name is saved when you leave its field (press another field, elsewhere on the page, or Enter). Quotes, backslashes and extra spaces are taken out first, and the field shows the name as saved. The round arrow beside a field puts back the name it had when you opened the General tab, and saves that.
 - **Restart** restarts the Cato. Nothing is lost.
-- **Upgrade** shows the firmware upgrade under it, and **Hide upgrade** hides it again (see Upgrade, below). A dot on the General tab means an upgrade is on offer.
+- **Upgrade** opens the firmware upgrade in a window of its own (see Upgrade, below). A dot on the General tab means an upgrade is on offer.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
 - **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it. The Cato always restarts by itself after a crash. While you are signed in (Settings › Account), MyCato files each crash as a GitHub issue by itself, or adds it to the issue for the same crash, and says which under the log. The issue holds only the log and the firmware and MyCato versions: nothing about you or your Cato. Each crash is filed once.
 
 ## Upgrade
 
-Installs new firmware on the Cato. On the General tab, press **Upgrade** to show it; it also opens by itself when an upgrade starts, or when MyCato finds a Cato plugged in over USB. It works with no Cato connected too. It says whether your Cato is up to date. A Cato with firmware newer than the latest release (a preview build) is told so, and nothing is offered to it until you choose a build. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
+Installs new firmware on the Cato. On the General tab, press **Upgrade** to open it, in a window of its own over the rest of MyCato, named for the Cato; it also opens by itself when an upgrade starts, or when MyCato finds a Cato plugged in over USB. Close it with **Close**, the × or Escape. While an upgrade runs it stays open, and the rest of MyCato can't be used, so that nothing interrupts it. It works with no Cato connected too. It says whether your Cato is up to date. A Cato with firmware newer than the latest release (a preview build) is told so, and nothing is offered to it until you choose a build. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
 
 **Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
 
@@ -363,7 +365,7 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 
 **If it does not connect.** The two browsers connect directly where they can. Where a network blocks that (some workplace and school networks do), the session goes through MyCato's relay instead, if you are both signed in (Settings › Account). If it still does not connect, the Helper page says which ways were tried: try another network, a phone's hotspot say.
 
-**For the helper.** Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards with the Bluetooth button.
+**For the helper.** Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards by pressing its tab.
 
 **MyCato's diagnostics.** With Developer mode on, Settings has **Allow remote diagnostics**. While it is ticked and your Cato is connected, AULI's diagnostics can join your MyCato by themselves, without a link and without asking you, to find out what is wrong. They join as a helper who only reads: your Cato's settings and console, and what a problem report holds (MyCato's log and settings). You keep control, and they change nothing unless you give it to them. The bar shows while they are in, with **End session**, and the Activity list says what they read. Untick it, or turn Developer mode off, and they leave at once and can no longer join.
 
@@ -399,4 +401,4 @@ The menu button at the end of the top row opens:
 
 **I renamed the Cato but my computer shows the old name.** Computers remember names for a while. Forget the Cato in Bluetooth settings and pair again to see the new name at once.
 
-**Most tabs are missing.** They need a connected Cato: press the Bluetooth button.
+**Most tabs are missing.** They need a connected Cato: press its tab, or **+** (Add a Cato).
