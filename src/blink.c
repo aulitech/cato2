@@ -4,7 +4,7 @@
  * RGB LED blinker with a shell command to change its pattern, kept in the
  * settings storage partition across resets.
  *
- * The pattern is the Cato's colours: 3 to PATTERN_MAX_LEN of red, green,
+ * The pattern is the Cato's colours: 1 to PATTERN_MAX_LEN of red, green,
  * blue, yellow, cyan, magenta and white, each a step of STEP_MS (lit for
  * STEP_ON_MS, then dark, so that a colour twice in a row shows as two
  * blinks), then PAUSE_MS dark before it starts over. MyCato shows them
@@ -65,7 +65,7 @@ LOG_MODULE_REGISTER(blink, LOG_LEVEL_INF);
 #define STEP_ON_MS 800
 #define PAUSE_MS   2000
 
-#define PATTERN_MIN_LEN 3
+#define PATTERN_MIN_LEN 1
 /* PATTERN_MAX_LEN is in app.h: control.c checks the colours entered. */
 #define PATTERN_DEFAULT "rgb"
 /* The colours of a random pattern (blink_pattern_random()), and how many. */
@@ -647,7 +647,7 @@ static int cmd_blink_pattern(const struct shell *sh, size_t argc, char **argv)
 }
 
 SHELL_STATIC_SUBCMD_SET_CREATE(blink_cmds,
-	SHELL_CMD_ARG(pattern, NULL, "<colours>  3 to 6, one character each: " PATTERN_HELP,
+	SHELL_CMD_ARG(pattern, NULL, "<colours>  1 to 6, one character each: " PATTERN_HELP,
 		      cmd_blink_pattern, 2, 0),
 	SHELL_SUBCMD_SET_END
 );

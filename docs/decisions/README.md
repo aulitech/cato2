@@ -43,7 +43,7 @@ are when each decision was first made.
 | [31](0031-helper-audio-video-and-screen.md) | Helper sessions: audio, video and screen on the same connection | 2026-12-11 | MyCato | Accepted |
 | [32](0032-mycato-diagnostics.md) | MyCato's diagnostics join by themselves, and only read | 2026-12-11 | MyCato, Netlify Functions, tools | Accepted |
 | [33](0033-bluetooth-tx-notify-on-its-own-work-queue.md) | Bluetooth's sent-packet work on a work queue of its own | 2026-12-14 | Firmware | Superseded by [34](0034-hid-sends-through-one-gate.md) |
-| [34](0034-hid-sends-through-one-gate.md) | HID reports go out through one gate the work queue waits for briefly | 2026-12-14 | Firmware | Accepted |
+| [34](0034-hid-sends-through-one-gate.md) | HID reports go out through one gate the work queue waits for briefly | 2026-12-14 | Firmware | Accepted; extended by [44](0044-hid-joins-and-leaves-off-the-lock.md) |
 | [35](0035-upgrade-and-names-on-the-general-tab.md) | Upgrade and the names on the General tab; Start becomes Calibrate, Blink becomes LED | 2026-12-15 | MyCato | Accepted |
 | [36](0036-calibrate-checks-in-full-screen.md) | Calibrate's checks run in full screen | 2026-12-15 | MyCato | Accepted |
 | [37](0037-downloads-tried-twice-and-explained.md) | Downloads for upgrades are tried twice, and a failure is explained | 2026-12-17 | MyCato | Accepted |
@@ -52,6 +52,25 @@ are when each decision was first made.
 | [40](0040-remember-device-names-for-broken-links.md) | Remember device names for broken links, across a factory reset | 2026-12-20 | firmware, MyCato | Accepted |
 | [41](0041-a-dimmer-light-while-connected-or-snoozing.md) | A dimmer light while connected or snoozing | 2026-12-20 | firmware, MyCato | Accepted |
 | [42](0042-say-mouse-keyboard-only-for-tvs.md) | Say mouse; keyboard only while a TV pairs | 2026-12-20 | firmware | Accepted |
+| [43](0043-gestures-act-like-taps.md) | Gestures carry out the same actions as taps | 2026-12-20 | firmware, MyCato | Accepted |
+| [44](0044-hid-joins-and-leaves-off-the-lock.md) | HID joins and leaves wait their turn, not on the work queue | 2026-12-20 | Firmware | Accepted |
+| [45](0045-crash-logs-filed-as-issues.md) | Crash logs are filed as GitHub issues by MyCato | 2026-12-20 | MyCato, site | Accepted |
+| [46](0046-tv-app-buttons.md) | The TV tab's app buttons are editable shortcuts | 2026-12-20 | MyCato | Accepted; extended by 47, changed by 48 and 52 |
+| [47](0047-tv-app-logos.md) | App buttons show the service's logo | 2026-12-21 | MyCato | Accepted; changed by 50 |
+| [48](0048-tv-edit-mode.md) | One Edit button per TV row, with a mode to choose, move and change | 2026-12-21 | MyCato | Accepted; changed by 49 and 52 |
+| [49](0049-tv-edit-icons.md) | Icons around the chosen button; a press elsewhere finishes | 2026-12-21 | MyCato | Accepted; extended by 50, changed by 52 |
+| [50](0050-tv-logo-choice-and-duplicate.md) | App logos are chosen in the editor, suggested from the name; buttons can be duplicated | 2026-12-21 | MyCato | Accepted; extended by 51 |
+| [51](0051-tv-logos-from-the-app-store.md) | Find on the web: app icons from the App Store search, through MyCato's server | 2026-12-21 | MyCato, site | Accepted; changed by 53, 55 |
+| [52](0052-tv-apps-grid-only.md) | The TV tab's apps in a plain grid, with an edit panel; no Shortcuts row | 2026-12-21 | MyCato | Accepted |
+| [53](0053-tv-web-logos-five-at-a-time.md) | Logos found on the web in a group of their own, 5 at a time, none twice | 2026-12-21 | MyCato, site | Accepted; changed by [54](0054-tv-web-logos-media-only.md) |
+| [54](0054-tv-web-logos-media-only.md) | Logos found on the web from media apps only | 2026-12-21 | MyCato, site | Accepted |
+| [55](0055-tv-web-logos-tv-shows.md) | Find on the web finds TV shows' pictures too, from TVmaze | 2026-12-21 | MyCato, site | Accepted; changed by 56 |
+| [56](0056-tv-web-logos-films.md) | Find on the web finds films' posters too, from Apple's store for now | 2026-12-21 | MyCato, site | Accepted |
+| [57](0057-firmware-newer-than-release.md) | A Cato running firmware newer than the latest release is not offered the release | 2026-12-21 | MyCato | Accepted |
+| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted |
+| [59](0059-upgrade-modal.md) | Upgrade in a modal dialog, not closed while an upgrade runs | 2026-12-22 | MyCato | Accepted |
+| [60](0060-one-to-six-colours.md) | A blink pattern of 1 to 6 colours | 2026-12-22 | Firmware and MyCato | Accepted |
+| [61](0061-cato-settings-tab.md) | A Cato settings tab: every setting, read only, to copy or save | 2026-12-22 | MyCato | Accepted |
 
 ## Adding a record
 

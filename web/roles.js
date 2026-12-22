@@ -39,11 +39,12 @@ const BUILT_IN = [
 	{
 		id: "standard",
 		name: "Standard",
-		// Calibrate and everything but the technical tabs, all read and write; Help and
-		// General (for Upgrade) also with no board, as in Full access; no console.
+		// Calibrate and everything but the technical tabs, all read and write
+		// (Cato settings shows the technical ones' settings, changing none); Help
+		// and General (for Upgrade) also with no board, as in Full access; no console.
 		tabs: {
 			start: "write", device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
-			tv: "write", help: "write",
+			tv: "write", help: "write", "cato-settings": "write",
 			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
 		connectedOnly: { help: false, device: false },

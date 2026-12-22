@@ -258,6 +258,51 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 body[data-dock="left"] #workspace { flex-direction: row-reverse; }
 body[data-dock="bottom"] #workspace { flex-direction: column; }
 
+/* The Catos, as vertical tabs beside the page's tabs, on whichever side the
+   console is not; along the top when the console is underneath. */
+/* Only the tabs scroll, so that the buttons' tips are not cut off. */
+#catos { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 8px; flex: 0 0 190px; min-height: 0; padding: 16px 0 16px 12px; order: -1; }
+#catos[hidden] { display: none; }
+body[data-dock="left"] #catos { order: -1; }
+body[data-dock="left"] #controls { order: -2; }
+#cato-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
+/* Like the page's tabs: the others dimmed, the one shown outlined, its name in
+   the accent colour. Each has its Bluetooth mark, coloured by how the Cato is
+   connected (a button of its own), then its name and colours (the tab). */
+.cato-tab { display: flex; align-items: stretch; width: 100%; min-height: 48px; border: 1px solid transparent; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.cato-tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+.cato-tab button { border: none; background: none; color: inherit; font: inherit; font-weight: 600; }
+.cato-tab button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cato-tab-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 2px; text-align: left; }
+/* The mark sits at the right of its 38px button, close to the name, so the
+   button stays as easy to hit. */
+.cato-tab-bt { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; width: 38px; padding: 0 4px 0 0; color: var(--muted) !important; }
+.cato-tab-bt svg { width: 16px; height: 16px; }
+.cato-tab[data-state="connected"] .cato-tab-bt { color: var(--info) !important; }
+.cato-tab[data-state="connecting"] .cato-tab-bt { color: var(--warn) !important; animation: cato-pulse 1.2s ease-in-out infinite; }
+.cato-tab[aria-selected="false"] .cato-tab-main > *, .cato-tab[aria-selected="false"] .cato-tab-bt svg { opacity: 0.6; }
+.cato-tab[aria-selected="false"]:hover { color: var(--text); }
+.cato-tab:hover .cato-tab-main > *, .cato-tab:hover .cato-tab-bt svg { opacity: 1; }
+.cato-tab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cato-tab-pattern { flex: none; }
+.cato-actions { display: flex; gap: 8px; flex: none; }
+.cato-action { width: 44px; height: 44px; align-items: center; justify-content: center; }
+.cato-action svg { width: 22px; height: 22px; }
+.cato-action[hidden] { display: none; }
+/* Their tips open away from the edge of the page. */
+.cato-actions .icon-button[data-tip]:hover::after, .cato-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
+/* The Catos' tabs say which Cato is shown and how it is connected: the top
+   row's name, colours and Bluetooth button would say it again. The button
+   stays in the page, hidden (app.js still keeps its state); a helper's page,
+   with no tabs, still shows the name. */
+#connect { display: none !important; }
+body.has-catos #device-name, body.has-catos #device-pattern { display: none !important; }
+@keyframes cato-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .cato-tab[data-state="connecting"] .cato-tab-bt { animation: none; } }
+body[data-dock="bottom"] #catos { flex: none; flex-direction: row; align-items: center; padding: 12px 16px 0; }
+body[data-dock="bottom"] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
+
 /* The sections are tabs. */
 #controls {
 	display: flex;
@@ -295,7 +340,10 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
 	touch-action: none;
 	user-select: none;
 }
-#tabs [role="tab"]:hover { color: var(--text); }
+/* Unselected tabs dimmed as the Catos' are (opacity 0.6), by their text's
+   colour alone, so that a flagged tab's dot stays bright. */
+#tabs [role="tab"]:not([aria-selected="true"]) { color: color-mix(in srgb, var(--muted) 60%, transparent); }
+#tabs [role="tab"]:not([aria-selected="true"]):hover { color: var(--text); }
 #tabs [role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 #tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #tabs [role="tab"].dragging { border-color: var(--accent); cursor: grabbing; opacity: 0.8; }
@@ -313,7 +361,7 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
    (layout.js), but for those the role in use keeps active then (roles.js)
    and one with a dot on it. */
 #tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { display: none; }
-#tabbed.offline #panels:not(:has(> .open))::before { content: "Press the Bluetooth button to scan for Cato devices, select General, then Upgrade, if your device isn\2019t found."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+#tabbed.offline #panels:not(:has(> .open))::before { content: "Press + (Add a Cato) to scan for Cato devices, or select General, then Upgrade, if your device isn\2019t found."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
@@ -748,12 +796,15 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .gesture-tile .note { margin: 4px 0 0; font-size: 12px; }
 .gesture-name { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
 .gesture-count { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
-.gesture-last { margin: 4px 0 0; min-height: 1.2em; font-size: 12px; color: var(--text); }
+.gesture-last { margin: 4px 0 0; font-size: 12px; color: var(--text); }
+.gesture-last:empty { display: none; }
 .gesture-tile.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
 .gesture-log { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .gesture-log li { margin: 2px 0; }
-.gesture-tune-open { margin-top: 8px; }
-.gesture-tile .gesture-fixed { margin: 6px 0 0; font-size: 11px; }
+.gesture-buttons { display: flex; gap: 6px; margin-top: 6px; }
+.gesture-does { margin: 4px 0 0; font-size: 12px; }
+.gesture-seen { margin-top: 4px; }
+.gesture-seen summary { cursor: pointer; font-weight: 600; }
 
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
 #tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
@@ -769,6 +820,62 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .tv-shortcut-list:empty { display: none; }
 .tv-shortcut { display: flex; align-items: center; gap: 6px; }
 .tv-shortcut > button:first-child { min-height: 48px; padding: 8px 18px; font-size: 16px; }
+/* Edit mode (tvshortcuts.js): pressing a button chooses it; the chosen one is
+   surrounded by its icons: move left and right beside it, edit above, delete below. */
+.tv-shortcut-list.arranging { align-items: center; }
+.tv-shortcut-list.arranging .tv-shortcut > button.tv-tile { opacity: 0.75; }
+.tv-shortcut-list.arranging .tv-shortcut > button.tv-tile[aria-pressed="true"] { opacity: 1; outline: 3px solid var(--accent); outline-offset: 3px; }
+.tv-shortcut.chosen { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "top top top" "left tile right" ". delete ."; gap: 8px; justify-items: center; align-items: center; }
+.tv-shortcut.chosen > .tv-tile { grid-area: tile; }
+.tv-shortcut button.tv-tool { width: 44px; height: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 22px; }
+.tv-tool svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tv-tool:disabled { opacity: 0.35; }
+.tv-tool-left { grid-area: left; }
+.tv-tool-right { grid-area: right; }
+.tv-tools-top { grid-area: top; display: flex; gap: 8px; }
+.tv-tool-delete { grid-area: delete; color: var(--error); }
+#tv-app-edit[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* The Apps grid: tiles centred, no borders, nothing but the apps; a pencil under it for edit mode, whose panel holds Add and Default apps. */
+.tv-apps { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tv-app-grid { justify-content: center; gap: 12px; max-width: 560px; }
+.tv-app-grid:empty { display: none; }
+.tv-app-grid .tv-shortcut > button.app-logo, .tv-app-grid .tv-shortcut > button.app-logo:hover:not(:disabled) { border: none; }
+.tv-app-grid .tv-shortcut > button:not(.app-logo):not(.tv-tool) { width: 76px; height: 52px; min-height: 52px; padding: 2px 4px; font-size: 13px; line-height: 1.1; overflow: hidden; }
+.tv-app-tools { display: flex; justify-content: center; }
+button.tv-round { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 22px; }
+button.tv-round svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tv-app-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.tv-app-panel .note { margin: 0; }
+.tv-app-panel .row { justify-content: center; }
+.tv-app-panel .row button { min-height: 44px; padding: 8px 16px; }
+/* An app button with its service's logo (applogos.js): a small tile in the service's colours. */
+.tv-shortcut > button.app-logo { width: 76px; height: 52px; min-height: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+	background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
+.tv-shortcut > button.app-logo:hover:not(:disabled) { background: var(--logo-bg); filter: brightness(1.15); }
+.tv-shortcut > button.app-logo:disabled { opacity: 0.45; }
+.tv-shortcut > button.app-logo svg { width: 30px; height: 30px; fill: currentColor; }
+.tv-shortcut > button.app-logo svg.wide { width: 54px; height: 54px; }
+/* The editor's logo choices (tvshortcuts.js renderLogos). */
+dialog.tune .tv-shortcut-logo { margin: 0 0 12px; }
+dialog.tune .tv-logo-label { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+dialog.tune .tv-logo-sub { margin: 10px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+dialog.tune #tv-logo-hint { margin: 0 0 4px; }
+.tv-logo-choices:empty { display: none; }
+#tv-logo-find { margin-top: 8px; }
+.tv-logo-credit { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.tv-logo-credit[hidden] { display: none; }
+.tv-logo-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.tv-logo-choice { width: 68px; height: 46px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.tv-logo-choice.app-logo { background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
+.tv-logo-choice.app-logo svg { width: 26px; height: 26px; fill: currentColor; }
+.tv-logo-choice.app-logo svg.wide { width: 48px; height: 48px; }
+.tv-logo-choice[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tv-logo-choice .app-logo-text { font-size: 12px; }
+/* A picture (an App Store icon from Find on the web): a rounded square in the tile. */
+.app-logo-image { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; display: block; }
+.tv-logo-choice .app-logo-image { width: 36px; height: 36px; border-radius: 8px; }
+#tv-logo-find { min-height: 44px; padding: 8px 16px; }
+.app-logo-text { font-size: 14px; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; text-align: center; padding: 0 4px; }
 dialog.tune .tv-shortcut-name { margin: 0 0 12px; }
 dialog.tune .tv-shortcut-name label { display: block; font-size: 16px; font-weight: 600; }
 dialog.tune .tv-shortcut-name input { width: 100%; box-sizing: border-box; height: 44px; margin-top: 6px; font-size: 18px; }
@@ -833,16 +940,18 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
  */
 .led-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .led-legend li { display: flex; align-items: center; gap: 10px; }
+/* The Cato's light, as it looks on the Cato: a vertical bar, the same as each
+   colour of a blink pattern in the Catos' tabs (sized for their 14px text). */
 .led {
 	--off: #3a3a3a;
 	flex: none;
-	width: 14px;
-	height: 14px;
-	border-radius: 50%;
+	font-size: 14px;
+	width: var(--bar-width);
+	height: var(--bar-height);
+	border-radius: calc(var(--bar-width) / 2);
 	border: 1px solid var(--border);
 	color: var(--off);
 	background: currentColor;
-	box-shadow: 0 0 6px currentColor;
 	animation-timing-function: step-end;
 	animation-iteration-count: infinite;
 }
@@ -891,7 +1000,7 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 
 /* Blink pattern */
-#blink-preview { display: flex; gap: 4px; flex-wrap: wrap; min-height: 18px; }
+#blink-preview { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; min-height: 18px; }
 .swatch {
 	width: 18px;
 	height: 18px;
@@ -899,14 +1008,41 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 	border: 1px solid var(--border);
 	background: var(--swatch, transparent);
 }
+/* In a blink pattern each colour is the Cato's light as it looks: a vertical
+   bar, a little taller than the capital letters beside it (--bar-height, the
+   same for the LED legend's bars). The palettes' buttons stay round. */
+:root { --bar-width: 0.4em; --bar-height: 0.95em; }
+.pattern .swatch, #blink-preview .swatch { width: var(--bar-width); height: var(--bar-height); border-radius: calc(var(--bar-width) / 2); }
 #blink-palette button, .colour-palette button { display: inline-flex; padding: 4px; border-radius: 50%; }
+/* The pattern's letters and the colours to add, in one box: the letters' part
+   as wide as the 6 the Cato takes, the colours beside them. */
+.pattern-box { display: inline-flex; flex-wrap: wrap; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--inset); }
+.pattern-box:has(#blink-pattern:focus-visible) { outline: 2px solid var(--accent); outline-offset: -1px; }
+.pattern-box #blink-pattern { width: calc(6ch + 18px); border: none; background: none; outline: none; }
+#blink-palette { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 4px; }
+#blink-palette:empty { display: none; }
+#blink-palette button { border-color: transparent; background: none; }
+#blink-palette button:hover:not(:disabled) { background: var(--panel); }
 /* The colours to enter in a key setup (app.js). */
 .colour-entry { display: grid; gap: 10px; margin-top: 8px; }
 .colour-palette .swatch { width: 26px; height: 26px; }
 dialog.ask .row.colour-palette { justify-content: flex-start; margin-top: 0; }
 dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-between; }
-.colour-entered { min-height: 26px; gap: 6px; }
+.colour-entered { min-height: 1.4em; gap: 6px; }
 .colour-entered .swatch { width: 22px; height: 22px; }
+
+/* Cato settings (settings.js): a box for each part, side by side where
+   there is room, each a list of labels and values. */
+.card-actions { display: inline-flex; gap: 4px; margin-left: auto; }
+#cato-settings-message:empty { display: none; }
+.settings-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; align-items: start; }
+.settings-group { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); }
+.settings-group h3 { margin: 0 0 6px; font-size: 13px; }
+.settings-group h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--accent); }
+.settings-group dl { display: grid; grid-template-columns: minmax(7em, max-content) 1fr; gap: 3px 12px; margin: 0; }
+.settings-group dt { color: var(--muted); }
+.settings-group dd { margin: 0; overflow-wrap: anywhere; }
+.settings-group dd .pattern { vertical-align: middle; margin-right: 4px; }
 
 /* IMU */
 .sensor-grid {
@@ -1027,7 +1163,7 @@ header { position: relative; }
 #menu a { padding: 6px 12px; border: 1px solid transparent; border-radius: 6px; color: inherit; font: inherit; text-decoration: none; }
 #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: var(--inset); outline: none; }
 
-dialog.page, dialog.ask {
+dialog.page, dialog.ask, dialog.upgrade-dialog {
 	width: min(560px, calc(100vw - 32px));
 	max-height: calc(100dvh - 48px);
 	padding: 0;
@@ -1036,7 +1172,7 @@ dialog.page, dialog.ask {
 	background: var(--panel);
 	color: var(--text);
 }
-dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop, dialog.upgrade-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 /* A gesture's Tune (gestures.js): large, in the middle of the window. */
 dialog.tune {
 	width: min(720px, calc(100vw - 32px));
@@ -1056,6 +1192,18 @@ dialog.tune .gesture-tune-field label { display: block; font-size: 16px; font-we
 dialog.tune .gesture-tune-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 dialog.tune .gesture-tune-line input, dialog.tune .gesture-tune-line select { width: 8em; height: 44px; font-size: 20px; padding: 4px 10px; }
 dialog.tune .gesture-tune-line .note { font-size: 16px; }
+/* Does… (gestures.js): a switch just left of each device's name; actions flush left, in line. */
+input.switch { appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: var(--border); cursor: pointer; transition: background-color 0.15s; }
+input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+input.switch:checked { background: var(--accent); }
+input.switch:checked::before { transform: translateX(18px); }
+input.switch:disabled { opacity: 0.5; cursor: default; }
+input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+dialog.tune .gesture-act-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+dialog.tune .gesture-act-device { font-size: 16px; font-weight: 600; cursor: pointer; }
+dialog.tune .gesture-act-box .tap-action { justify-content: flex-start; margin: 6px 0 0; }
+dialog.tune .gesture-act-box .tap-action > label { flex: none; width: 7em; min-width: 0; }
+dialog.tune .gesture-act-box .tap-action.single > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 dialog.tune .gesture-hint { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 dialog.tune .tune-note { min-height: 1.4em; font-size: 14px; }
 dialog.tune .row { justify-content: flex-end; margin-top: 8px; }
@@ -1087,7 +1235,15 @@ dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .field-reset { display: inline-flex; padding: 5px; border: none; background: none; color: var(--muted); cursor: pointer; }
 .field-reset:hover:not(:disabled) { color: var(--text); }
 .field-reset svg { width: 16px; height: 16px; }
-.upgrade-section { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.upgrade-section { display: grid; gap: 10px; padding: 16px; }
+dialog.upgrade-dialog { width: min(640px, calc(100vw - 32px)); }
+dialog.upgrade-dialog[open] { display: flex; flex-direction: column; }
+dialog.upgrade-dialog .upgrade-section { overflow-y: auto; min-height: 0; }
+.upgrade-foot { justify-content: flex-end; padding: 0 16px 16px; }
+#upgrade-done { min-height: 44px; min-width: 96px; }
+#upgrade-close { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+#upgrade-close svg { width: 20px; height: 20px; }
+#upgrade-close:disabled, #upgrade-done:disabled { opacity: 0.4; cursor: not-allowed; }
 /* The countdown under the instruction: seconds left, large; or how long until it gives up, small. */
 .start-count { margin: 2px 0 0; min-height: 1.2em; display: flex; align-items: baseline; gap: 10px; }
 .start-count-big { font-size: 48px; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -1528,6 +1684,10 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 /* Narrow windows have no room at the sides: the drawer goes underneath. */
 @media (max-width: 900px) {
 	#workspace, body[data-dock] #workspace { flex-direction: column; }
+	#catos, body[data-dock] #catos { flex: none; flex-direction: row; align-items: center; order: -1; padding: 12px 16px 0; }
+	body[data-dock] #controls { order: 0; }
+	#cato-list, body[data-dock] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+	.cato-tab { width: auto; max-width: 220px; }
 	#console, body[data-dock] #console {
 		width: auto;
 		max-width: none;
@@ -1617,6 +1777,13 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 </p>
 
 <div id="workspace">
+	<!-- The Catos this browser knows (catos.js): choosing one shows it in every tab. -->
+	<nav id="catos" class="catos" aria-label="Catos" hidden>
+		<div id="cato-list" role="tablist" aria-orientation="vertical" aria-label="Catos"></div>
+		<div class="cato-actions">
+			<button id="cato-add" class="icon-button cato-action" type="button" aria-label="Add a Cato" data-tip="Add a Cato"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button>
+		</div>
+	</nav>
 	<main id="controls">
 		<section class="card" data-card="start">
 			<div class="card-head">
@@ -1707,65 +1874,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<div class="row">
 					<button id="reboot" disabled>Restart</button>
 				</div>
-				<!-- Upgrade, once a tab of its own: opened here (app.js, showUpgrade). -->
+				<!-- Upgrade, once a tab of its own: opened from here, in a dialog of its own (app.js, showUpgrade). -->
 				<div data-own-state>
 				<div class="row">
-					<button id="upgrade-open" type="button" aria-expanded="false" aria-controls="upgrade-section">Upgrade</button>
+					<button id="upgrade-open" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog">Upgrade</button>
 					<span id="firmware-badge" class="note"></span>
-				</div>
-				<div id="upgrade-section" class="upgrade-section" hidden>
-					<div>
-						<p id="firmware-status">Checking for the latest firmware…</p>
-						<!-- The latest (or chosen) version, and beside it the way to another. -->
-						<div class="row latest-row">
-							<span id="firmware-latest" class="note"></span>
-							<button id="history-toggle" class="link-button" type="button" aria-expanded="false" aria-controls="history">Select different version</button>
-						</div>
-					</div>
-
-					<!-- The firmware catalog (history.js): another version or build to install. -->
-					<details id="history">
-						<summary>Other versions</summary><!-- not shown: #history-toggle opens it -->
-						<div class="row spread" data-read>
-							<span id="history-board" class="note"></span>
-							<label><input id="history-preview" type="checkbox"> Show preview builds</label>
-						</div>
-						<div id="history-chosen" class="row spread" hidden>
-							<span id="history-chosen-text" class="grow"></span>
-							<button id="history-unchoose" class="small">Use the latest instead</button>
-						</div>
-						<!-- Developer mode, MyCato served from this computer: the firmware last built
-						     here, from web/local-build, a link to build/ (history.js). -->
-						<div id="history-local" class="row spread developer-hidden" hidden>
-							<span id="history-local-text" class="grow note"></span>
-							<button id="history-local-choose" class="small primary">Choose</button>
-						</div>
-						<div id="history-list" data-read></div>
-						<p id="history-message" class="message"></p>
-						<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
-						<div class="row developer-hidden">
-							<button id="revert-usb" class="danger small" hidden>Revert to the legacy firmware over USB…</button>
-						</div>
-					</details>
-
-					<div class="row">
-						<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
-						<button id="upgrade-usb" disabled>Upgrade over USB…</button>
-					</div>
-
-					<div id="usb-panel" hidden>
-						<p id="usb-result" class="note" aria-live="polite"></p>
-						<button id="usb-drive" class="primary" hidden>Choose the drive…</button>
-					</div>
-
-					<div id="upgrade-progress" hidden>
-						<progress id="progress" max="1" value="0"></progress>
-						<div id="progress-text"></div>
-					</div>
-
-					<ul id="log"></ul>
-
-					<p class="note">Settings and paired devices are kept.</p>
 				</div>
 				</div>
 				<div class="row">
@@ -1774,12 +1887,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<div id="crash-section" class="developer-hidden">
 					<h3 class="card-subhead">Crash log</h3>
 					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
+					<p id="crash-issue" class="note" role="status" hidden></p>
 					<div class="row">
 						<button id="crash-clear" class="small" disabled>Clear</button>
 					</div>
 					<p class="note">
 						Why the Cato last restarted by itself, after a crash or because it
-						stopped responding (the watchdog): the latest one only.
+						stopped responding (the watchdog): the latest one only. While you are
+						signed in, MyCato files each crash as a GitHub issue by itself, with
+						nothing about you or your Cato in it.
 					</p>
 				</div>
 				<p class="message"></p>
@@ -1789,15 +1905,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<section class="card" data-card="blink">
 			<div class="card-head"><h2>LED</h2></div>
 			<div class="card-body">
-				<p class="note">3 to 6 colours, each for a second, then 2 seconds dark. They show beside the
+				<p class="note">1 to 6 colours, each for a second, then 2 seconds dark. They show beside the
 					Cato's name, and setting up a new browser can be confirmed by entering them.</p>
 				<div class="row">
 					<label for="blink-pattern">Pattern</label>
-					<input id="blink-pattern" class="grow mono" type="text" maxlength="6"
-					       spellcheck="false" autocapitalize="off" disabled>
-				</div>
-				<div class="row spread">
-					<div id="blink-palette" class="row"></div>
+					<div class="pattern-box">
+						<input id="blink-pattern" class="mono" type="text" maxlength="6"
+						       spellcheck="false" autocapitalize="off" disabled>
+						<div id="blink-palette" role="group" aria-label="Add a colour"></div>
+					</div>
 					<button id="blink-backspace" class="small" disabled>Delete last</button>
 				</div>
 				<div id="blink-preview"></div>
@@ -2182,20 +2298,19 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<div class="card-head">
 				<h2>Gestures</h2>
 				<span id="gesture-state" class="note" role="status"></span>
-				<button id="gesture-clear" class="small" disabled>Clear</button>
+				<button id="gesture-defaults" class="small" title="Every gesture's Tune settings back to their defaults" disabled>Defaults</button>
+				<button id="gesture-clear" class="small" title="Forget the gestures seen" disabled>Clear</button>
 			</div>
 			<div class="card-body">
 				<p id="gesture-none" class="note" hidden></p>
 				<div id="gesture-body">
-					<p class="note">Try the gestures the Cato can recognise. While this tab shows, the Cato looks for them: a box lights up when its gesture is seen, with how many times, and the list underneath says what was seen. Nothing happens on a gesture yet; this is for finding out which ones work for you. Up and down, left and right, go by the pointer's forward direction (set it in the Orientation panel).</p>
-					<div class="row">
-						<span class="note">To make a gesture easier or harder to set off, press <b>Tune…</b> in its box. Changes are saved on the Cato and work at once.</span>
-						<button id="gesture-defaults" class="small" disabled>Defaults</button>
-						<span id="gesture-tune-message" class="message" role="status"></span>
-					</div>
+					<p class="note">Make a gesture with the Cato on and its box lights up. <b>Does…</b> gives it an action; <b>Tune…</b> makes it easier or harder to set off.</p>
+					<p id="gesture-tune-message" class="message" role="status"></p>
 					<div id="gesture-tiles" class="gesture-tiles"></div>
-					<h3 class="card-subhead">Seen</h3>
-					<ol id="gesture-log" class="gesture-log" aria-live="polite"></ol>
+					<details class="gesture-seen">
+						<summary>Seen</summary>
+						<ol id="gesture-log" class="gesture-log" aria-live="polite"></ol>
+					</details>
 				</div>
 				<p id="gesture-message" class="message"></p>
 			</div>
@@ -2322,11 +2437,18 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button data-tv="guide">Guide</button>
 					</div>
 				</div>
-				<div class="tv-shortcuts" role="group" aria-labelledby="tv-shortcuts-title">
-					<h3 id="tv-shortcuts-title" class="card-subhead">Shortcuts</h3>
-					<p class="note">A shortcut presses a series of buttons for you: to open an app at a show, for example.</p>
-					<div id="tv-shortcut-list" class="tv-shortcut-list"></div>
-					<div class="row"><button id="tv-shortcut-add" type="button">Add a shortcut…</button></div>
+				<div class="tv-apps" role="group" aria-label="Apps">
+					<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
+					<div class="tv-app-tools">
+						<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
+					</div>
+					<div id="tv-app-panel" class="tv-app-panel" hidden>
+						<p id="tv-app-arrange" class="note" role="status"></p>
+						<div class="row">
+							<button id="tv-app-add" type="button">Add an app…</button>
+							<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
+						</div>
+					</div>
 				</div>
 				<div class="row">
 					<label for="tv-usage">Consumer control</label>
@@ -2352,6 +2474,22 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					remote. With a keyboard paired, some TVs hide their on-screen keyboard.
 				</p>
 				<p id="tv-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="cato-settings">
+			<div class="card-head">
+				<h2>Cato settings</h2>
+				<span id="cato-settings-state" class="note" role="status"></span>
+				<span class="card-actions">
+				<button id="cato-settings-copy" class="icon-button" type="button" data-own-state disabled aria-label="Copy" data-tip="Copy the settings as text"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="6" y="6" width="9.5" height="9.5" rx="1.6"/><path d="M12 6V4.1c0-.9-.7-1.6-1.6-1.6H4.1c-.9 0-1.6.7-1.6 1.6v6.3c0 .9.7 1.6 1.6 1.6H6"/></svg></button>
+				<button id="cato-settings-save" class="icon-button" type="button" data-own-state disabled aria-label="Save" data-tip="Save the settings to a file"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v8.5M5.5 7.5 9 11l3.5-3.5M2.5 12v1.9c0 .9.7 1.6 1.6 1.6h9.8c.9 0 1.6-.7 1.6-1.6V12"/></svg></button>
+				</span>
+			</div>
+			<div class="card-body">
+				<p class="note">Everything this Cato keeps, as it says now. Change them on their own tabs.</p>
+				<p id="cato-settings-message" class="message" role="status"></p>
+				<div id="cato-settings-body" class="settings-groups"></div>
 			</div>
 		</section>
 
@@ -2597,12 +2735,33 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </dialog>
 
+<dialog id="gesture-act-dialog" class="tune" aria-labelledby="gesture-act-title" aria-describedby="gesture-act-how">
+	<h2 id="gesture-act-title"></h2>
+	<p id="gesture-act-how" class="tune-how"></p>
+	<div id="gesture-act-devices"></div>
+	<p class="gesture-hint">Gestures do nothing while a hold or the wheel is under way, so dragging or scrolling with your head sets nothing off.</p>
+	<p id="gesture-act-note" class="message tune-note" role="status"></p>
+	<div class="row">
+		<button id="gesture-act-done" class="primary">Done</button>
+	</div>
+</dialog>
+
 <dialog id="tv-shortcut-dialog" class="tune" aria-labelledby="tv-shortcut-title" aria-describedby="tv-shortcut-how">
 	<h2 id="tv-shortcut-title"></h2>
 	<p id="tv-shortcut-how" class="tune-how"></p>
 	<div class="tv-shortcut-name">
 		<label for="tv-shortcut-name">Name</label>
 		<input id="tv-shortcut-name" type="text" maxlength="40" placeholder="Bluey on Disney+" spellcheck="false">
+	</div>
+	<div id="tv-shortcut-logo" class="tv-shortcut-logo" hidden>
+		<p id="tv-logo-label" class="tv-logo-label">Logo</p>
+		<p id="tv-logo-hint" class="note" role="status"></p>
+		<p id="tv-logo-own-label" class="tv-logo-sub">MyCato's logos</p>
+		<div id="tv-logo-choices" class="tv-logo-choices" role="group" aria-labelledby="tv-logo-own-label"></div>
+		<p id="tv-logo-web-label" class="tv-logo-sub" hidden>Found on the web</p>
+		<div id="tv-logo-web" class="tv-logo-choices" role="group" aria-labelledby="tv-logo-web-label"></div>
+		<p id="tv-logo-credit" class="tv-logo-credit" hidden>Show pictures from <a href="https://www.tvmaze.com" target="_blank" rel="noopener">TVmaze</a></p>
+		<div class="row"><button id="tv-logo-find" type="button">Find on the web</button></div>
 	</div>
 	<ol id="tv-shortcut-steps" class="tv-steps"></ol>
 	<div class="row tv-step-add"><button id="tv-shortcut-add-step" type="button">Add a step</button></div>
@@ -2616,6 +2775,66 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </dialog>
 
+<!-- Upgrade (app.js, showUpgrade()): opened from the General tab, or by itself when an upgrade
+     begins or a Cato in update mode is found. Modal, and not closed while an upgrade runs. -->
+<dialog id="upgrade-dialog" class="upgrade-dialog" aria-labelledby="upgrade-title">
+	<div class="page-head"><h2 id="upgrade-title">Upgrade</h2><button id="upgrade-close" class="page-close" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+	<div id="upgrade-section" class="upgrade-section">
+		<div>
+			<p id="firmware-status">Checking for the latest firmware…</p>
+			<!-- The latest (or chosen) version, and beside it the way to another. -->
+			<div class="row latest-row">
+				<span id="firmware-latest" class="note"></span>
+				<button id="history-toggle" class="link-button" type="button" aria-expanded="false" aria-controls="history">Select different version</button>
+			</div>
+		</div>
+
+		<!-- The firmware catalog (history.js): another version or build to install. -->
+		<details id="history">
+			<summary>Other versions</summary><!-- not shown: #history-toggle opens it -->
+			<div class="row spread" data-read>
+				<span id="history-board" class="note"></span>
+				<label><input id="history-preview" type="checkbox"> Show preview builds</label>
+			</div>
+			<div id="history-chosen" class="row spread" hidden>
+				<span id="history-chosen-text" class="grow"></span>
+				<button id="history-unchoose" class="small">Use the latest instead</button>
+			</div>
+			<!-- Developer mode, MyCato served from this computer: the firmware last built
+			     here, from web/local-build, a link to build/ (history.js). -->
+			<div id="history-local" class="row spread developer-hidden" hidden>
+				<span id="history-local-text" class="grow note"></span>
+				<button id="history-local-choose" class="small primary">Choose</button>
+			</div>
+			<div id="history-list" data-read></div>
+			<p id="history-message" class="message"></p>
+			<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
+			<div class="row developer-hidden">
+				<button id="revert-usb" class="danger small" hidden>Revert to the legacy firmware over USB…</button>
+			</div>
+		</details>
+
+		<div class="row">
+			<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
+			<button id="upgrade-usb" disabled>Upgrade over USB…</button>
+		</div>
+
+		<div id="usb-panel" hidden>
+			<p id="usb-result" class="note" aria-live="polite"></p>
+			<button id="usb-drive" class="primary" hidden>Choose the drive…</button>
+		</div>
+
+		<div id="upgrade-progress" hidden>
+			<progress id="progress" max="1" value="0"></progress>
+			<div id="progress-text"></div>
+		</div>
+
+		<ul id="log"></ul>
+
+		<p class="note">Settings and paired devices are kept.</p>
+	</div>
+	<div class="row upgrade-foot"><button id="upgrade-done" type="button">Close</button></div>
+</dialog>
 <dialog id="ask" class="ask" aria-labelledby="ask-question" aria-describedby="ask-details">
 	<h2 id="ask-question"></h2>
 	<div id="ask-details"></div>

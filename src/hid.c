@@ -677,7 +677,66 @@ static int send_report(uint8_t index, const uint8_t *data, uint8_t len)
 	return sent;
 }
 
-int hid_connected(struct bt_conn *conn)
+/*
+ * A connection's place in the HID services, taken and given up on the system
+ * work queue without waiting there for long (firmware 0.19.2).
+ *
+ * Nordic's HID services hold a lock of their own (each one's conn_ctx mutex)
+ * through each send, and the sensor thread, sending with air mouse or motion
+ * reports on, may hold it a long time, waiting for a free send buffer.
+ * bt_hids_connected() and bt_hids_disconnected() take the same lock, with no
+ * time limit, and were called from the connected and disconnected callbacks,
+ * on the system work queue: the work queue waited, no send buffer came free
+ * (they are freed there), and the watchdog restarted the Cato (Cato_A67E,
+ * firmware 0.17.3's crash log: a disconnect while the sensor thread sent).
+ *
+ * Now the callbacks queue the change, holding a reference to the connection,
+ * and hids_work makes the changes in order, each once it has both services'
+ * locks within SEND_LOCK_WORK_MS; if not, it lets the work queue run on and
+ * tries again HIDS_RETRY_MS later. The reference keeps the connection object
+ * from being reused for another meanwhile, so a later connection never meets
+ * an earlier one's place. The locks are recursive: the HID calls inside take
+ * them again at once.
+ */
+#define HIDS_RETRY_MS 10
+#define HIDS_OPS (2 * CONFIG_BT_MAX_CONN) /* at most one join and one leave each */
+
+struct hids_op {
+	struct bt_conn *conn; /* a reference, given up once done */
+	bool join;
+};
+
+static struct hids_op hids_ops[HIDS_OPS]; /* hids_ops_lock */
+static size_t hids_ops_head, hids_ops_count; /* hids_ops_lock */
+static struct k_spinlock hids_ops_lock;
+
+static void hids_work_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(hids_work, hids_work_handler);
+
+/* Both services' locks within SEND_LOCK_WORK_MS each, or neither. */
+static bool hids_locks_take(void)
+{
+	struct k_mutex *pointer_lock = pointer_hids.conn_ctx->mutex;
+	struct k_mutex *sensor_lock = sensor_hids.conn_ctx->mutex;
+
+	if (k_mutex_lock(pointer_lock, K_MSEC(SEND_LOCK_WORK_MS)) != 0) {
+		return false;
+	}
+	if (k_mutex_lock(sensor_lock, K_MSEC(SEND_LOCK_WORK_MS)) != 0) {
+		k_mutex_unlock(pointer_lock);
+		return false;
+	}
+	return true;
+}
+
+static void hids_locks_give(void)
+{
+	k_mutex_unlock(sensor_hids.conn_ctx->mutex);
+	k_mutex_unlock(pointer_hids.conn_ctx->mutex);
+}
+
+/* Both locks held. */
+static void hids_join(struct bt_conn *conn)
 {
 	int err = bt_hids_connected(&pointer_hids, conn);
 
@@ -687,10 +746,78 @@ int hid_connected(struct bt_conn *conn)
 			bt_hids_disconnected(&pointer_hids, conn);
 		}
 	}
-	if (!err) {
+	if (err) {
+		LOG_WRN("HID service could not take the connection (err %d)", err);
+	} else {
 		atomic_inc(&host_count);
 	}
-	return err;
+}
+
+/* Both locks held. */
+static void hids_leave(struct bt_conn *conn)
+{
+	bt_hids_disconnected(&sensor_hids, conn);
+	if (bt_hids_disconnected(&pointer_hids, conn) == 0) {
+		atomic_dec(&host_count);
+	}
+}
+
+static void hids_work_handler(struct k_work *work)
+{
+	for (;;) {
+		k_spinlock_key_t key = k_spin_lock(&hids_ops_lock);
+		struct hids_op op;
+
+		if (hids_ops_count == 0) {
+			k_spin_unlock(&hids_ops_lock, key);
+			return;
+		}
+		op = hids_ops[hids_ops_head];
+		k_spin_unlock(&hids_ops_lock, key);
+
+		if (!hids_locks_take()) {
+			/* A send is waiting for a buffer: let the work queue free one. */
+			k_work_reschedule(&hids_work, K_MSEC(HIDS_RETRY_MS));
+			return;
+		}
+		if (op.join) {
+			hids_join(op.conn);
+		} else {
+			hids_leave(op.conn);
+		}
+		hids_locks_give();
+
+		/* Only this handler takes from the queue: the one at its head is op. */
+		key = k_spin_lock(&hids_ops_lock);
+		hids_ops_head = (hids_ops_head + 1) % HIDS_OPS;
+		hids_ops_count--;
+		k_spin_unlock(&hids_ops_lock, key);
+		bt_conn_unref(op.conn);
+	}
+}
+
+static int hids_queue(struct bt_conn *conn, bool join)
+{
+	k_spinlock_key_t key = k_spin_lock(&hids_ops_lock);
+
+	if (hids_ops_count == HIDS_OPS) {
+		k_spin_unlock(&hids_ops_lock, key);
+		LOG_ERR("HID service changes queue full: connection %s dropped",
+			join ? "join" : "leave");
+		return -ENOMEM;
+	}
+	hids_ops[(hids_ops_head + hids_ops_count) % HIDS_OPS] = (struct hids_op){
+		.conn = bt_conn_ref(conn), .join = join,
+	};
+	hids_ops_count++;
+	k_spin_unlock(&hids_ops_lock, key);
+	k_work_reschedule(&hids_work, K_NO_WAIT);
+	return 0;
+}
+
+int hid_connected(struct bt_conn *conn)
+{
+	return hids_queue(conn, true);
 }
 
 static void tap_state_clear(struct bt_conn *conn);
@@ -699,10 +826,7 @@ void hid_disconnected(struct bt_conn *conn)
 {
 	/* Nothing held over for the next host in this place. */
 	tap_state_clear(conn);
-	bt_hids_disconnected(&sensor_hids, conn);
-	if (bt_hids_disconnected(&pointer_hids, conn) == 0) {
-		atomic_dec(&host_count);
-	}
+	(void)hids_queue(conn, false);
 }
 
 static void on_subscription(uint8_t report_id, enum bt_hids_notify_evt evt)
@@ -1612,7 +1736,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 		float gyro_dps[3];
 		/* Snoozing needs the samples too, to see the Cato moved. */
 		bool wanted = control_orientation_wanted() || atomic_get(&motion_watchers) != 0 ||
-			      atomic_get(&shake_watching) || gesture_watching() ||
+			      atomic_get(&shake_watching) || gesture_listening() ||
 			      atomic_get(&snoozing);
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
@@ -1686,7 +1810,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 				}
 				shake_update(turn_dps, dt, (uint32_t)now);
 			}
-			if (up_known && gesture_watching()) {
+			if (up_known && gesture_listening()) {
 				gesture_sample(turn_dps, up, gesture_forward(), dt, (uint32_t)now);
 			}
 

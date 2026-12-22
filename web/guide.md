@@ -16,8 +16,9 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
-- **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
+- **The Catos' tabs.** At the side of the page (along the top on a narrow screen), a tab for each Cato MyCato knows: its name, its colours, and a small Bluetooth mark, blue when connected, pulsing amber while connecting, grey when not. Press a tab to show that Cato; MyCato stays connected to the others. Press a Cato's Bluetooth mark to disconnect or forget it, or, when grey, to connect it. **+** (Add a Cato), under the tabs, adds another. When MyCato starts, it reconnects by itself to the Catos it knows. See Connecting.
+- **The top row.** The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
+- **The page's tabs.** Each tab looks after one part of the Cato shown. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
 While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on.
@@ -27,21 +28,23 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 ## Connecting
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
-2. Press the **Bluetooth** button at the top of the page.
+2. Press **+** (Add a Cato), under the Catos' tabs at the side of the page (beside them, at the top, on a narrow screen).
 3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
 4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to enter the colours on the Cato's light. For each setup it picks 4 colours at random, not its usual blink pattern, and shows them brightly: each for a second, then 2 seconds dark, over and over. Press the same colours in the same order, then **Check**. If one is wrong, MyCato says so and you can try again; after three wrong tries in a row you have to wait a little before the next. Or shake the Cato instead: turn it quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up can see the Cato or has it with them. Press **Cancel** to stop; nothing is kept then, or if 3 minutes go by.
 
-When it is connected, the Cato's name shows at the top and the Bluetooth button turns blue: press it again to disconnect.
+When it is connected, its tab shows its name and a small blue Bluetooth mark. Press the mark to disconnect or forget the Cato: MyCato asks which.
 
 **How MyCato reaches the Cato.** By Bluetooth, through the Cato's Admin Link (firmware 0.7.3 or later): MyCato's own connection, to a second Bluetooth identity of the Cato's, which shows under the Cato's own name. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade, on the General tab).
 
-**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB (General tab, Upgrade), then press the Bluetooth button.
+**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB (General tab, Upgrade), then press **+** (Add a Cato).
 
 **One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
-If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, the Bluetooth button pulses green. Press it to stop trying and choose a Cato from the list instead.
+If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, its tab's Bluetooth mark pulses amber. Press the mark, then **Stop connecting**, to stop trying.
 
-After you reload the page, MyCato connects to the Cato it used last by itself, if it is nearby; otherwise press the Bluetooth button again. After you disconnect, it waits for the Bluetooth button.
+After you reload the page, MyCato connects to the Cato it used last by itself, if it is nearby; otherwise press its tab when it is nearby. After you disconnect, it waits until you press its tab.
+
+**Several Catos.** The Catos MyCato knows show as tabs down the side of the page (along the top on a narrow screen), each with its name, the colours on its light (each a bar, like the light itself), and a small Bluetooth mark: blue when it is connected, pulsing amber while MyCato is connecting to it, grey when it is not. Press **+** (Add a Cato) to connect another from the browser's list. MyCato stays connected to every Cato it knows and can reach, so pressing a Cato's tab shows it in every tab of MyCato at once; the others stay connected behind it, and MyCato reconnects them by itself when they come back. Press a Cato's Bluetooth mark to disconnect or forget that Cato, shown or not (or, while MyCato is connecting to it, to stop): MyCato asks which. **Disconnect** lets go of it: it stays grey, and is not connected again by itself until you press its tab or its mark. A grey mark connects the Cato when pressed, as its tab does. While MyCato is connected to a Cato, MyCato elsewhere (on your phone, say) must take it over to use it. You can't change Cato during an upgrade or a helper session. **Forget** (or **Forget the Cato** in Settings, for the Cato shown) asks again, then throws away MyCato's key for the Cato, and the Cato's key for this browser, and takes it off the list; a Cato connected behind is shown for a moment while that is done. In Chrome on Windows, MyCato can't reconnect the Catos behind by itself after a reload: press a Cato's tab, or **+** (Add a Cato), to connect it again.
 
 **If the Cato is not in the list, or the key cannot be set up:**
 
@@ -49,7 +52,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (General tab, Upgrade).
 - Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (General tab, Upgrade).
 - The Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. You can also remove one yourself on the Connections tab.
-- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press the Bluetooth button, choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
+- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press **+** (Add a Cato), choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
 
 ## Battery, orientation and sleep
 
@@ -89,13 +92,13 @@ The basics of the Cato.
 
 Each name is saved when you leave its field (press another field, elsewhere on the page, or Enter). Quotes, backslashes and extra spaces are taken out first, and the field shows the name as saved. The round arrow beside a field puts back the name it had when you opened the General tab, and saves that.
 - **Restart** restarts the Cato. Nothing is lost.
-- **Upgrade** shows the firmware upgrade under it, and **Hide upgrade** hides it again (see Upgrade, below). A dot on the General tab means an upgrade is on offer.
+- **Upgrade** opens the firmware upgrade in a window of its own (see Upgrade, below). A dot on the General tab means an upgrade is on offer.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
-- **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it. The Cato always restarts by itself after a crash, so you only need this when reporting a problem.
+- **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it. The Cato always restarts by itself after a crash. While you are signed in (Settings › Account), MyCato files each crash as a GitHub issue by itself, or adds it to the issue for the same crash, and says which under the log. The issue holds only the log and the firmware and MyCato versions: nothing about you or your Cato. Each crash is filed once.
 
 ## Upgrade
 
-Installs new firmware on the Cato. On the General tab, press **Upgrade** to show it; it also opens by itself when an upgrade starts, or when MyCato finds a Cato plugged in over USB. It works with no Cato connected too. It says whether your Cato is up to date. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
+Installs new firmware on the Cato. On the General tab, press **Upgrade** to open it, in a window of its own over the rest of MyCato, named for the Cato; it also opens by itself when an upgrade starts, or when MyCato finds a Cato plugged in over USB. Close it with **Close**, the × or Escape. While an upgrade runs it stays open, and the rest of MyCato can't be used, so that nothing interrupts it. It works with no Cato connected too. It says whether your Cato is up to date. A Cato with firmware newer than the latest release (a preview build) is told so, and nothing is offered to it until you choose a build. It installs the latest firmware, or the build you chose with **Select different version**. Settings and paired devices are kept.
 
 **Upgrade over Bluetooth** shows while a connected Cato can take the new firmware this way. Press it and wait: it takes one to two minutes, and the Cato restarts by itself, and MyCato reconnects to it. If the new firmware does not start properly, the Cato goes back to the old one. With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
 
@@ -126,7 +129,7 @@ With Developer mode on, **Revert to the legacy firmware over USB**, at the end o
 
 The Cato's coloured light (LED) blinks its colours, a pattern you choose, at half brightness (a quarter while a device is connected), while the Cato can be found by computers, phones and TVs (while it is advertising): each colour for a second, then 2 seconds dark, over and over. MyCato shows the same colours beside the Cato's name at the top, so you can tell which Cato is which. For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks twice as fast: MyCato finds the Cato quickest then. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
 
-- **Pattern** is a row of 3 to 6 colours (a new Cato, or one reset to factory defaults, starts with 4 chosen at random), shown one after the other. Press the colour buttons to add one (red, green, blue, yellow, cyan, magenta or white), and **Delete last** to take one away. The same colour twice in a row shows as two blinks. A longer pattern is harder for someone else to guess.
+- **Pattern** is a row of 1 to 6 colours (a new Cato, or one reset to factory defaults, starts with 4 chosen at random), shown one after the other. Press the colour buttons beside the letters, in the same box, to add one (red, green, blue, yellow, cyan, magenta or white), and **Delete last** to take one away. The same colour twice in a row shows as two blinks. A longer pattern is harder for someone else to guess.
 - Press **Apply** to send it to the Cato.
 
 **What the light means**, at the bottom of the tab, shows each way the light blinks, as it blinks, with what it means. At times the light shows something else instead of your pattern, at full brightness:
@@ -232,7 +235,7 @@ The Cato listens for taps only while a device with Taps on is connected, or whil
 
 ## Gestures tab
 
-Try the gestures the Cato can recognise, to find out which work well for you. Nothing happens on a gesture yet. While this tab shows, the Cato looks for them; when it sees one, that gesture's box lights up for a moment, with how many times it has been seen and the details of the last one, and the list underneath, newest first, says what was seen. **Clear** starts the counts and the list afresh.
+Try the gestures the Cato can recognise, to find out which work well for you, and choose what they do. While this tab shows, the Cato looks for them; when it sees one, that gesture's box lights up for a moment, with how many times it has been seen and the details of the last one. **Seen**, under the boxes, opens the list of what was seen, newest first. **Clear** starts the counts and the list afresh; **Defaults** puts every gesture's Tune settings back. Hover over a box to see how to make its gesture.
 
 - **Detected by the motion chip**: **Double tap** (two quick taps), **Free fall** (dropped a short way: onto something soft), **Tilt** (leaned about 35° and kept there), **Significant motion** (picked up and carried) and **Steps** (counted while you walk).
 - **From the Cato's movement**, made for wearing it on your head: **Nod** (down and up), **Shake** (side to side, past the middle), **Head tilt** (ear towards a shoulder and back), **Flick** (a quick turn and straight back: up, down, left or right), **Look and hold** (a turn, then stay still), **Double nod**, **Double flick**, **Circle** (draw one with your nose, either way round), and **Roll and hold** (ear towards a shoulder, staying there a second or more).
@@ -244,9 +247,16 @@ Try the gestures the Cato can recognise, to find out which work well for you. No
 - Nod, shake, flick, look and hold, double nod and double flick share **Turn speed to count** (a higher speed ignores more of your pointing), **Smallest turn**, and, all but look and hold, **Pause that ends it** (turns closer together than this make one gesture). Each box says which others a value also changes. Flicks have **Flick speed**, look and hold **Hold still for**, and circle **Circle speed**.
 - Head tilt and roll and hold share **Tilt angle** and **Roll and hold after** (a tilt kept longer is roll and hold).
 - Double tap has **Second tap within** (how hard a tap must be is on the Tapper tab); free fall has **Free fall below** and **Free fall for**. Tilt, significant motion and steps are set by the chip.
-- **Defaults**, above the boxes, puts every value back.
+- **Defaults**, at the top of the tab, puts every value back.
 
-Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. This tab shows with Full access.
+**Does…**, in each gesture's box, chooses what that gesture does. For each paired device there is a switch, just left of its name, that turns this gesture on or off for that device, and an action for the gesture, or one for each way where it has a direction: up, down, left and right for flicks, double flicks and look and hold; left and right for head tilt and roll and hold; clockwise and anticlockwise for circles. The actions are the Tapper tab's: a button's click, double-click or hold, the wheel, keys, a media control, or sleep. A gesture does its action on every connected device it is set for, at once. A box says what its gesture does, once it does something. Each gesture has its own switch: turning one off leaves the others working, and keeps what you chose for when you turn it back on.
+
+- A gesture does nothing while a hold or the wheel is under way, so moving your head to drag or scroll does not set off another.
+- Pointing can look like a gesture, look and hold above all, and quick pointing like a flick. Choose gestures you would not make while pointing, or make them harder to set off with **Tune…**.
+- Roll and hold acts as soon as it begins, not again when you straighten up.
+- Steps act on every step.
+
+Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. So does having a head gesture set for a connected device, all the time it is connected, as the air mouse does. This tab shows with Full access.
 
 ## Files tab
 
@@ -284,11 +294,26 @@ Or, if the TV is already paired, choose it under **TV**.
 
 **Using it.** The buttons work like your TV remote's: power, Input, Settings, Back, Home, Menu, the arrows and OK, volume, mute, channels, and play, pause and the rest. A button is held down on the TV for as long as you hold it, so volume and scrolling repeat. Below the remote, **Consumer control** sends any media key by name or number, and **Key** sends any keyboard key, for anything the buttons miss.
 
-**Shortcuts** press a series of buttons for you, for example to open an app at a show. A TV gives a Bluetooth remote no way to open an app at a show directly, so a shortcut does what you would do by hand. Press **Add a shortcut…**, give it a name, and set its steps, in order. Each step is a **Remote button**, **Type text** (typed one key at a time), a **Key**, or a **Wait** of some seconds, so the TV can keep up. On Google TV and Android TV a new shortcut starts with the usual way to a show: Home, Search, the show's name (type it in), then Enter. Add OK presses after it to open the show and play it. On other TVs, add arrow presses from Home to reach the app. **Try it** runs the steps without saving; **Save** puts the shortcut under the remote as a button of its own. While a shortcut runs, its button says **Stop**. **Edit** changes or deletes one. Shortcuts are kept in this browser.
+**Apps**, under the remote, open an app with one press: YouTube, Netflix, Disney+, HBO Max, Hulu, Prime Video, Apple TV, Peacock and Paramount+ to begin with, each shown by its logo (or its name in its colours). No Bluetooth code opens an app on every TV. YouTube, Netflix and Disney+ send the codes of the app buttons on Google TV remotes (0x077, 0x078 and 0x079). The others search for the app: Home, Search, its name, Enter, then OK. Not every TV acts on these; if one doesn't work on yours, change its steps (below). While an app's steps run, its button says **Stop**. App buttons are kept in this browser.
+
+**Changing them.** Press the pencil under the apps. A panel opens under it with **Add an app…** and **Default apps**, which puts the default app buttons back as they came (apps you added stay, after them). Press an app to choose it: it gets an outline, with arrows on each side to move it left or right, a pencil above to change it, a copy icon beside that to duplicate it (the copy goes just after it), and a bin below to delete it (MyCato asks first). Moves are kept as you make them. Press anywhere else, or the pencil again, to finish.
+
+**An app's editor.** Give it a name and its steps, in order. Each step is a **Remote button**, **Type text** (typed one key at a time), a **Key**, a **Media key** (any consumer control, by name or number, such as 0x078), or a **Wait** of some seconds, so the TV can keep up. Steps can open a show as well as an app: Home, Search, the show's name, Enter, then OK presses to open it and play it. On TVs without a Search button, use arrow presses from Home. **Logo** suggests logos from the name as you type it, and picks the best match until you choose one yourself; **None** shows the name as text. MyCato's own logos come first; under them, **Find on the web** finds 5 pictures for the name, in a group of their own: icons of the App Store's media apps (TV, film, video, music, sport and news, in your browser's country), pictures of TV shows from [TVmaze](https://www.tvmaze.com), and films' posters from Apple's store, so a button that opens a show or film can show it. The name itself comes first: the app, the show (with its network and year, as several share a name) or the film (with its director and year). Apple's store lacks some films, such as Toy Story. **Find 5 more** finds the next 5, until there are no more. None is shown twice. MyCato's server does the search, so neither Apple nor TVmaze sees you, and the picture you choose is kept with the button. **Try it** runs the steps without saving.
 
 TVs differ in which keys they act on, which is why the brand matters. Samsung, Sony, TCL, Hisense and LG TVs with Bluetooth are supported; TCL and Hisense TVs running Roku cannot take Bluetooth remotes. Some TVs hide their on-screen keyboard while a keyboard is paired.
 
 If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build with **Select different version** in Upgrade, on the General tab.
+
+## Cato settings tab
+
+Everything the Cato shown keeps, in one place, as it says now: its name and firmware, who it is for, its light, the devices paired with it, each device's pointer and reports, the mouse buttons, taps, gestures, the motion sensor, the microphone, the TV, and the browsers set up with MyCato. Each part has a box of its own; where a part is kept for each paired device, the device's name heads its own list.
+
+Nothing can be changed here: change a setting on its own tab, and this tab shows the change about a second later.
+
+- **Copy** (two sheets, at the top right) puts the same, as plain text, on the clipboard, to paste into an email or a message.
+- **Save** (an arrow into a tray) writes it to a text file named for the Cato and the day.
+
+Both say at the top which Cato and when, and which MyCato read it.
 
 ## Help tab
 
@@ -352,7 +377,7 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 
 **If it does not connect.** The two browsers connect directly where they can. Where a network blocks that (some workplace and school networks do), the session goes through MyCato's relay instead, if you are both signed in (Settings › Account). If it still does not connect, the Helper page says which ways were tried: try another network, a phone's hotspot say.
 
-**For the helper.** Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards with the Bluetooth button.
+**For the helper.** Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards by pressing its tab.
 
 **MyCato's diagnostics.** With Developer mode on, Settings has **Allow remote diagnostics**. While it is ticked and your Cato is connected, AULI's diagnostics can join your MyCato by themselves, without a link and without asking you, to find out what is wrong. They join as a helper who only reads: your Cato's settings and console, and what a problem report holds (MyCato's log and settings). You keep control, and they change nothing unless you give it to them. The bar shows while they are in, with **End session**, and the Activity list says what they read. Untick it, or turn Developer mode off, and they leave at once and can no longer join.
 
@@ -388,4 +413,4 @@ The menu button at the end of the top row opens:
 
 **I renamed the Cato but my computer shows the old name.** Computers remember names for a while. Forget the Cato in Bluetooth settings and pair again to see the new name at once.
 
-**Most tabs are missing.** They need a connected Cato: press the Bluetooth button.
+**Most tabs are missing.** They need a connected Cato: press its tab, or **+** (Add a Cato).

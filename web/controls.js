@@ -372,6 +372,19 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			const text = (await shell.run("crash", { quiet: true })).join("\n").trim();
 
 			$("crash-log").textContent = text ? text[0].toUpperCase() + text.slice(1) : "No crash logged.";
+			$("crash-issue").hidden = true;
+			if (text) {
+				// Filed as a GitHub issue by report.js, for a signed-in user.
+				const [name] = await shell.run("name", { quiet: true });
+				const version = await shell.run("version", { quiet: true });
+
+				window.dispatchEvent(new CustomEvent("crash-log", { detail: {
+					text,
+					name: name?.trim() || "",
+					firmware: version.find((line) => line.startsWith("firmware "))?.slice(9).trim() || "",
+					build: version.find((line) => line.startsWith("build "))?.slice(6).trim() || "",
+				} }));
+			}
 		} catch (err) {
 			if (!isMissing(err)) {
 				throw err;
@@ -1884,21 +1897,32 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	}
 
 	function tapActionControls(bond, taps, action) {
-		const row = document.createElement("div");
-		const name = `${taps} tap${taps > 1 ? "s" : ""}`;
-		const label = Object.assign(document.createElement("label"), {
-			textContent: name, htmlFor: `tap-kind-${bond.index}-${taps}`,
+		return actionControls({
+			id: `tap-kind-${bond.index}-${taps}`,
+			name: `${taps} tap${taps > 1 ? "s" : ""}`,
+			action,
+			send: (args) => act("tapper", async () => {
+				try {
+					await shell.run(`tap set ${bond.index} ${taps} ${args}`);
+				} finally {
+					await loadTapper().catch(() => {});
+				}
+			}, "Saved."),
 		});
+	}
+
+	/**
+	 * A row to choose an action, as taps and gestures have them: a label, the
+	 * kind, then how. id: the kind list's; name: the label; action: as "tap"
+	 * lists it, { kind, value }; send(args): carries out the command's action
+	 * words ("click left", "none"...), once chosen.
+	 */
+	function actionControls({ id, name, action, send }) {
+		const row = document.createElement("div");
+		const label = Object.assign(document.createElement("label"), { textContent: name, htmlFor: id });
 		const kind = document.createElement("select");
 		const detail = document.createElement("span");
 		const chosen = tapChoice(action);
-		const send = (args) => act("tapper", async () => {
-			try {
-				await shell.run(`tap set ${bond.index} ${taps} ${args}`);
-			} finally {
-				await loadTapper().catch(() => {});
-			}
-		}, "Saved.");
 		const select = (list, value, aria) => {
 			const el = document.createElement("select");
 
@@ -1934,7 +1958,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		};
 
 		row.className = "row tap-action";
-		kind.id = `tap-kind-${bond.index}-${taps}`;
+		kind.id = id;
 		kind.append(...TAP_KINDS.map(([v, text]) => new Option(text, v)));
 		kind.value = chosen.kind;
 		showDetail(chosen.kind, chosen.kind === "keys" ? chosen.report : chosen.kind === "consumer"
@@ -1954,6 +1978,29 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		});
 		row.append(label, kind, detail);
 		return row;
+	}
+
+	/** An action in a few words: "Left button: Click", "Keys: Ctrl C", "Nothing". */
+	function describeAction(action) {
+		const chosen = tapChoice(action);
+		const kindName = TAP_KINDS.find(([v]) => v === chosen.kind)?.[1] || chosen.kind;
+
+		if (chosen.kind === "none") {
+			return kindName;
+		}
+		if (TAP_MODES[chosen.kind]) {
+			return `${kindName}: ${TAP_MODES[chosen.kind].find(([v]) => v === chosen.mode)?.[1] || chosen.mode}`;
+		}
+		if (chosen.kind === "consumer") {
+			return `${kindName}: ${TAP_CONTROLS.find(([v]) => v === chosen.control)?.[2] || chosen.control}`;
+		}
+		if (chosen.kind === "keys") {
+			const mods = [0, 1, 2, 3, 4, 5, 6, 7].filter((bit) => chosen.report.modifiers & (1 << bit)).map(modifierLabel);
+			const keys = chosen.report.keys.map((usage) => KEY_LABELS.get(usage) || `0x${hex2(usage)}`);
+
+			return `${kindName}: ${[...mods, ...keys].join(" ")}`;
+		}
+		return kindName;
 	}
 
 	async function loadTapper() {
@@ -2126,6 +2173,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	return {
 		refresh,
+		/** Runs task() for each paired device in turn, chosen with "hid peer": see eachPeer() above. */
+		eachPeer,
+		/** Tapper's action row, for the Gestures tab: see actionControls() above. */
+		actionControls,
+		/** What an action does, in words ("Left button: Click"), as "tap" lists it. */
+		describeAction,
 		/** The board says these topics changed (a mask of links.CHANGED). */
 		changed(mask) {
 			for (const reader of readers) {
