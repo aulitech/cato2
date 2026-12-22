@@ -2260,7 +2260,7 @@ async function waitForReboot(link) {
 		await sleep(250);
 	}
 	log(state.cc === link ? `The link was still up after ${at()}.` : `The link closed after ${at()}.`, "detail");
-	setProgress(1, "The Cato installs the new firmware…");
+	setProgress(1, "Installing firmware, please wait…");
 	// Back before then only if the user brings it back (the Bluetooth button).
 	const firstLook = Date.now() + REBOOT_FIRST_LOOK_MS;
 
@@ -2383,7 +2383,7 @@ async function upgrade(firmware) {
 			// The board may reset before its reply gets through.
 		});
 
-		setProgress(1, "Swapping images…");
+		setProgress(1, "Installing firmware, please wait…");
 		await waitForReboot(link);
 		state.expectDisconnect = false;
 
@@ -3034,7 +3034,7 @@ async function installFromDrive(drive) {
 	const build = state.latest;
 	const bytes = await downloadUsbFirmware(build);
 
-	showUsbResult("Installing. Leave the Cato plugged in.");
+	showUsbResult("Installing firmware, please wait. Leave the Cato plugged in.");
 	ui.upgradeProgress.hidden = false;
 	try {
 		const taken = await usb.installOnDrive(drive, build.info.usb, bytes,

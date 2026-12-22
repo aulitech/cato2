@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 //
 // The Cato's blink colours (src/blink.c): one letter each, as the "blink
-// pattern" command takes them. A pattern is 3 to 6 of them (firmware 0.16.5),
-// shown beside the Cato's name. A key setup is confirmed by entering other
-// colours, chosen at random for it alone (confirmSetup()), or by a shake.
+// pattern" command takes them. A pattern is 1 to 6 of them (firmware 0.19.3;
+// 3 to 6 from 0.16.5), shown beside the Cato's name. A key setup is confirmed
+// by entering other colours, chosen at random for it alone (confirmSetup()),
+// or by a shake.
 
 import { ask } from "./dialog.js";
 
@@ -16,7 +17,7 @@ export const COLOURS = [
 	{ key: "m", name: "Magenta", css: "#d24bd0" },
 	{ key: "w", name: "White", css: "#ffffff" },
 ];
-export const PATTERN_MIN = 3;
+export const PATTERN_MIN = 1;
 export const PATTERN_MAX = 6;
 
 const byKey = Object.fromEntries(COLOURS.map((colour) => [colour.key, colour]));
