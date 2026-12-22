@@ -2173,6 +2173,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	return {
 		refresh,
+		/** Runs task() for each paired device in turn, chosen with "hid peer": see eachPeer() above. */
+		eachPeer,
 		/** Tapper's action row, for the Gestures tab: see actionControls() above. */
 		actionControls,
 		/** What an action does, in words ("Left button: Click"), as "tap" lists it. */

@@ -16,8 +16,9 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The top row.** The **Bluetooth** button (the Bluetooth sign, before the menu button) connects MyCato to your Cato, and disconnects it. Its colour says what is happening: green, ready to connect; pulsing green, connecting; blue, connected; pulsing red, disconnecting. When MyCato starts, it reconnects by itself to the Cato it was last connected to, pulsing green until it finds it; press the button then to stop, and choose a Cato from the list instead. The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
-- **The tabs.** Each tab looks after one part of the Cato. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
+- **The Catos' tabs.** At the side of the page (along the top on a narrow screen), a tab for each Cato MyCato knows: its name, its colours, and a small Bluetooth mark, blue when connected, pulsing amber while connecting, grey when not. Press a tab to show that Cato; MyCato stays connected to the others. Press a Cato's Bluetooth mark to disconnect or forget it, or, when grey, to connect it. **+** (Add a Cato), under the tabs, adds another. When MyCato starts, it reconnects by itself to the Catos it knows. See Connecting.
+- **The top row.** The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
+- **The page's tabs.** Each tab looks after one part of the Cato shown. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
 While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on.
@@ -302,6 +303,17 @@ Or, if the TV is already paired, choose it under **TV**.
 TVs differ in which keys they act on, which is why the brand matters. Samsung, Sony, TCL, Hisense and LG TVs with Bluetooth are supported; TCL and Hisense TVs running Roku cannot take Bluetooth remotes. Some TVs hide their on-screen keyboard while a keyboard is paired.
 
 If the tab says the Cato has no TV remote, its firmware was built without one: install the **Standard** or **Remote** build with **Select different version** in Upgrade, on the General tab.
+
+## Cato settings tab
+
+Everything the Cato shown keeps, in one place, as it says now: its name and firmware, who it is for, its light, the devices paired with it, each device's pointer and reports, the mouse buttons, taps, gestures, the motion sensor, the microphone, the TV, and the browsers set up with MyCato. Each part has a box of its own; where a part is kept for each paired device, the device's name heads its own list.
+
+Nothing can be changed here: change a setting on its own tab, and this tab shows the change about a second later.
+
+- **Copy** (two sheets, at the top right) puts the same, as plain text, on the clipboard, to paste into an email or a message.
+- **Save** (an arrow into a tray) writes it to a text file named for the Cato and the day.
+
+Both say at the top which Cato and when, and which MyCato read it.
 
 ## Help tab
 
