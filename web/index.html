@@ -258,6 +258,49 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 body[data-dock="left"] #workspace { flex-direction: row-reverse; }
 body[data-dock="bottom"] #workspace { flex-direction: column; }
 
+/* The Catos, as vertical tabs beside the page's tabs, on whichever side the
+   console is not; along the top when the console is underneath. */
+/* Only the tabs scroll, so that the buttons' tips are not cut off. */
+#catos { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 8px; flex: 0 0 190px; min-height: 0; padding: 16px 0 16px 12px; order: -1; }
+#catos[hidden] { display: none; }
+body[data-dock="left"] #catos { order: -1; }
+body[data-dock="left"] #controls { order: -2; }
+#cato-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
+/* Like the page's tabs: the others dimmed, the one shown outlined, its name in
+   the accent colour. Each has its Bluetooth mark, coloured by how the Cato is
+   connected (a button of its own), then its name and colours (the tab). */
+.cato-tab { display: flex; align-items: stretch; width: 100%; min-height: 48px; border: 1px solid transparent; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.cato-tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+.cato-tab button { border: none; background: none; color: inherit; font: inherit; font-weight: 600; }
+.cato-tab button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cato-tab-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 2px; text-align: left; }
+.cato-tab-bt { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; padding: 0; color: var(--muted) !important; }
+.cato-tab-bt svg { width: 16px; height: 16px; }
+.cato-tab[data-state="connected"] .cato-tab-bt { color: var(--info) !important; }
+.cato-tab[data-state="connecting"] .cato-tab-bt { color: var(--warn) !important; animation: cato-pulse 1.2s ease-in-out infinite; }
+.cato-tab[aria-selected="false"] .cato-tab-main > *, .cato-tab[aria-selected="false"] .cato-tab-bt svg { opacity: 0.6; }
+.cato-tab[aria-selected="false"]:hover { color: var(--text); }
+.cato-tab:hover .cato-tab-main > *, .cato-tab:hover .cato-tab-bt svg { opacity: 1; }
+.cato-tab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cato-tab-pattern { flex: none; }
+.cato-actions { display: flex; gap: 8px; flex: none; }
+.cato-action { width: 44px; height: 44px; align-items: center; justify-content: center; }
+.cato-action svg { width: 22px; height: 22px; }
+.cato-action[hidden] { display: none; }
+/* Their tips open away from the edge of the page. */
+.cato-actions .icon-button[data-tip]:hover::after, .cato-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
+/* The Catos' tabs say which Cato is shown and how it is connected: the top
+   row's name, colours and Bluetooth button would say it again. The button
+   stays in the page, hidden (app.js still keeps its state); a helper's page,
+   with no tabs, still shows the name. */
+#connect { display: none !important; }
+body.has-catos #device-name, body.has-catos #device-pattern { display: none !important; }
+@keyframes cato-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .cato-tab[data-state="connecting"] .cato-tab-bt { animation: none; } }
+body[data-dock="bottom"] #catos { flex: none; flex-direction: row; align-items: center; padding: 12px 16px 0; }
+body[data-dock="bottom"] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
+
 /* The sections are tabs. */
 #controls {
 	display: flex;
@@ -313,7 +356,7 @@ body[data-dock="bottom"] #workspace { flex-direction: column; }
    (layout.js), but for those the role in use keeps active then (roles.js)
    and one with a dot on it. */
 #tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { display: none; }
-#tabbed.offline #panels:not(:has(> .open))::before { content: "Press the Bluetooth button to scan for Cato devices, select General, then Upgrade, if your device isn\2019t found."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+#tabbed.offline #panels:not(:has(> .open))::before { content: "Press + (Add a Cato) to scan for Cato devices, or select General, then Upgrade, if your device isn\2019t found."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
@@ -892,12 +935,14 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
  */
 .led-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .led-legend li { display: flex; align-items: center; gap: 10px; }
+/* The Cato's light, as it looks on the Cato: a vertical bar. */
 .led {
 	--off: #3a3a3a;
 	flex: none;
-	width: 14px;
-	height: 14px;
-	border-radius: 50%;
+	width: 6px;
+	height: 18px;
+	margin: 0 4px;
+	border-radius: 3px;
 	border: 1px solid var(--border);
 	color: var(--off);
 	background: currentColor;
@@ -950,7 +995,7 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 
 /* Blink pattern */
-#blink-preview { display: flex; gap: 4px; flex-wrap: wrap; min-height: 18px; }
+#blink-preview { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; min-height: 18px; }
 .swatch {
 	width: 18px;
 	height: 18px;
@@ -958,13 +1003,16 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 	border: 1px solid var(--border);
 	background: var(--swatch, transparent);
 }
+/* In a blink pattern each colour is the Cato's light as it looks: a vertical
+   bar, as tall as the capital letters beside it. The palettes' buttons stay round. */
+.pattern .swatch, #blink-preview .swatch { width: 0.3em; height: 0.75em; border-radius: 0.15em; }
 #blink-palette button, .colour-palette button { display: inline-flex; padding: 4px; border-radius: 50%; }
 /* The colours to enter in a key setup (app.js). */
 .colour-entry { display: grid; gap: 10px; margin-top: 8px; }
 .colour-palette .swatch { width: 26px; height: 26px; }
 dialog.ask .row.colour-palette { justify-content: flex-start; margin-top: 0; }
 dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-between; }
-.colour-entered { min-height: 26px; gap: 6px; }
+.colour-entered { min-height: 1.4em; gap: 6px; }
 .colour-entered .swatch { width: 22px; height: 22px; }
 
 /* IMU */
@@ -1086,7 +1134,7 @@ header { position: relative; }
 #menu a { padding: 6px 12px; border: 1px solid transparent; border-radius: 6px; color: inherit; font: inherit; text-decoration: none; }
 #menu button:hover, #menu button:focus-visible, #menu a:hover, #menu a:focus-visible { background: var(--inset); outline: none; }
 
-dialog.page, dialog.ask {
+dialog.page, dialog.ask, dialog.upgrade-dialog {
 	width: min(560px, calc(100vw - 32px));
 	max-height: calc(100dvh - 48px);
 	padding: 0;
@@ -1095,7 +1143,7 @@ dialog.page, dialog.ask {
 	background: var(--panel);
 	color: var(--text);
 }
-dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop, dialog.upgrade-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 /* A gesture's Tune (gestures.js): large, in the middle of the window. */
 dialog.tune {
 	width: min(720px, calc(100vw - 32px));
@@ -1158,7 +1206,15 @@ dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .field-reset { display: inline-flex; padding: 5px; border: none; background: none; color: var(--muted); cursor: pointer; }
 .field-reset:hover:not(:disabled) { color: var(--text); }
 .field-reset svg { width: 16px; height: 16px; }
-.upgrade-section { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.upgrade-section { display: grid; gap: 10px; padding: 16px; }
+dialog.upgrade-dialog { width: min(640px, calc(100vw - 32px)); }
+dialog.upgrade-dialog[open] { display: flex; flex-direction: column; }
+dialog.upgrade-dialog .upgrade-section { overflow-y: auto; min-height: 0; }
+.upgrade-foot { justify-content: flex-end; padding: 0 16px 16px; }
+#upgrade-done { min-height: 44px; min-width: 96px; }
+#upgrade-close { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+#upgrade-close svg { width: 20px; height: 20px; }
+#upgrade-close:disabled, #upgrade-done:disabled { opacity: 0.4; cursor: not-allowed; }
 /* The countdown under the instruction: seconds left, large; or how long until it gives up, small. */
 .start-count { margin: 2px 0 0; min-height: 1.2em; display: flex; align-items: baseline; gap: 10px; }
 .start-count-big { font-size: 48px; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -1599,6 +1655,10 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 /* Narrow windows have no room at the sides: the drawer goes underneath. */
 @media (max-width: 900px) {
 	#workspace, body[data-dock] #workspace { flex-direction: column; }
+	#catos, body[data-dock] #catos { flex: none; flex-direction: row; align-items: center; order: -1; padding: 12px 16px 0; }
+	body[data-dock] #controls { order: 0; }
+	#cato-list, body[data-dock] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+	.cato-tab { width: auto; max-width: 220px; }
 	#console, body[data-dock] #console {
 		width: auto;
 		max-width: none;
@@ -1688,6 +1748,13 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 </p>
 
 <div id="workspace">
+	<!-- The Catos this browser knows (catos.js): choosing one shows it in every tab. -->
+	<nav id="catos" class="catos" aria-label="Catos" hidden>
+		<div id="cato-list" role="tablist" aria-orientation="vertical" aria-label="Catos"></div>
+		<div class="cato-actions">
+			<button id="cato-add" class="icon-button cato-action" type="button" aria-label="Add a Cato" data-tip="Add a Cato"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button>
+		</div>
+	</nav>
 	<main id="controls">
 		<section class="card" data-card="start">
 			<div class="card-head">
@@ -1778,65 +1845,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<div class="row">
 					<button id="reboot" disabled>Restart</button>
 				</div>
-				<!-- Upgrade, once a tab of its own: opened here (app.js, showUpgrade). -->
+				<!-- Upgrade, once a tab of its own: opened from here, in a dialog of its own (app.js, showUpgrade). -->
 				<div data-own-state>
 				<div class="row">
-					<button id="upgrade-open" type="button" aria-expanded="false" aria-controls="upgrade-section">Upgrade</button>
+					<button id="upgrade-open" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog">Upgrade</button>
 					<span id="firmware-badge" class="note"></span>
-				</div>
-				<div id="upgrade-section" class="upgrade-section" hidden>
-					<div>
-						<p id="firmware-status">Checking for the latest firmware…</p>
-						<!-- The latest (or chosen) version, and beside it the way to another. -->
-						<div class="row latest-row">
-							<span id="firmware-latest" class="note"></span>
-							<button id="history-toggle" class="link-button" type="button" aria-expanded="false" aria-controls="history">Select different version</button>
-						</div>
-					</div>
-
-					<!-- The firmware catalog (history.js): another version or build to install. -->
-					<details id="history">
-						<summary>Other versions</summary><!-- not shown: #history-toggle opens it -->
-						<div class="row spread" data-read>
-							<span id="history-board" class="note"></span>
-							<label><input id="history-preview" type="checkbox"> Show preview builds</label>
-						</div>
-						<div id="history-chosen" class="row spread" hidden>
-							<span id="history-chosen-text" class="grow"></span>
-							<button id="history-unchoose" class="small">Use the latest instead</button>
-						</div>
-						<!-- Developer mode, MyCato served from this computer: the firmware last built
-						     here, from web/local-build, a link to build/ (history.js). -->
-						<div id="history-local" class="row spread developer-hidden" hidden>
-							<span id="history-local-text" class="grow note"></span>
-							<button id="history-local-choose" class="small primary">Choose</button>
-						</div>
-						<div id="history-list" data-read></div>
-						<p id="history-message" class="message"></p>
-						<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
-						<div class="row developer-hidden">
-							<button id="revert-usb" class="danger small" hidden>Revert to the legacy firmware over USB…</button>
-						</div>
-					</details>
-
-					<div class="row">
-						<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
-						<button id="upgrade-usb" disabled>Upgrade over USB…</button>
-					</div>
-
-					<div id="usb-panel" hidden>
-						<p id="usb-result" class="note" aria-live="polite"></p>
-						<button id="usb-drive" class="primary" hidden>Choose the drive…</button>
-					</div>
-
-					<div id="upgrade-progress" hidden>
-						<progress id="progress" max="1" value="0"></progress>
-						<div id="progress-text"></div>
-					</div>
-
-					<ul id="log"></ul>
-
-					<p class="note">Settings and paired devices are kept.</p>
 				</div>
 				</div>
 				<div class="row">
@@ -2717,6 +2730,66 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </dialog>
 
+<!-- Upgrade (app.js, showUpgrade()): opened from the General tab, or by itself when an upgrade
+     begins or a Cato in update mode is found. Modal, and not closed while an upgrade runs. -->
+<dialog id="upgrade-dialog" class="upgrade-dialog" aria-labelledby="upgrade-title">
+	<div class="page-head"><h2 id="upgrade-title">Upgrade</h2><button id="upgrade-close" class="page-close" type="button" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+	<div id="upgrade-section" class="upgrade-section">
+		<div>
+			<p id="firmware-status">Checking for the latest firmware…</p>
+			<!-- The latest (or chosen) version, and beside it the way to another. -->
+			<div class="row latest-row">
+				<span id="firmware-latest" class="note"></span>
+				<button id="history-toggle" class="link-button" type="button" aria-expanded="false" aria-controls="history">Select different version</button>
+			</div>
+		</div>
+
+		<!-- The firmware catalog (history.js): another version or build to install. -->
+		<details id="history">
+			<summary>Other versions</summary><!-- not shown: #history-toggle opens it -->
+			<div class="row spread" data-read>
+				<span id="history-board" class="note"></span>
+				<label><input id="history-preview" type="checkbox"> Show preview builds</label>
+			</div>
+			<div id="history-chosen" class="row spread" hidden>
+				<span id="history-chosen-text" class="grow"></span>
+				<button id="history-unchoose" class="small">Use the latest instead</button>
+			</div>
+			<!-- Developer mode, MyCato served from this computer: the firmware last built
+			     here, from web/local-build, a link to build/ (history.js). -->
+			<div id="history-local" class="row spread developer-hidden" hidden>
+				<span id="history-local-text" class="grow note"></span>
+				<button id="history-local-choose" class="small primary">Choose</button>
+			</div>
+			<div id="history-list" data-read></div>
+			<p id="history-message" class="message"></p>
+			<!-- Developer mode: back to the legacy firmware, everything wiped (recovery.uf2, tools/recovery). -->
+			<div class="row developer-hidden">
+				<button id="revert-usb" class="danger small" hidden>Revert to the legacy firmware over USB…</button>
+			</div>
+		</details>
+
+		<div class="row">
+			<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
+			<button id="upgrade-usb" disabled>Upgrade over USB…</button>
+		</div>
+
+		<div id="usb-panel" hidden>
+			<p id="usb-result" class="note" aria-live="polite"></p>
+			<button id="usb-drive" class="primary" hidden>Choose the drive…</button>
+		</div>
+
+		<div id="upgrade-progress" hidden>
+			<progress id="progress" max="1" value="0"></progress>
+			<div id="progress-text"></div>
+		</div>
+
+		<ul id="log"></ul>
+
+		<p class="note">Settings and paired devices are kept.</p>
+	</div>
+	<div class="row upgrade-foot"><button id="upgrade-done" type="button">Close</button></div>
+</dialog>
 <dialog id="ask" class="ask" aria-labelledby="ask-question" aria-describedby="ask-details">
 	<h2 id="ask-question"></h2>
 	<div id="ask-details"></div>
