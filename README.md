@@ -231,9 +231,9 @@ watchdog.
 From firmware 0.9.6 the configured pattern shows only while the usual
 identity is advertising (`blink_advertising()`, from `main.c`), at half
 brightness. From firmware 0.16.5 the pattern is the Cato's colours: 3 to 6
-of red, green, blue, yellow, cyan, magenta and white, each lit 800 ms of a
-1000 ms step (so a colour twice in a row shows as two blinks), then 2 s dark
-before it starts again. MyCato shows them beside the Cato's name, to tell
+(1 to 6 from 0.19.3) of red, green, blue, yellow, cyan, magenta and white,
+each lit 800 ms of a 1000 ms step (so a colour twice in a row shows as two
+blinks), then 2 s dark before it starts again. MyCato shows them beside the Cato's name, to tell
 Catos apart.
 A Cato with no settings (new, or after `factory_reset`) gets 4 colours
 chosen at random (`blink_pattern_random()`, from `main.c`; 2,401 patterns),
@@ -281,7 +281,7 @@ Admin Link advertising slow: steps of 1000 ms, 2000 ms dark after the last
 Cato_1A2B:~$ blink pattern rrbw
 ```
 
-- `blink pattern <colours>` – 3 to 6 colours, one character each: `r` `g` `b`
+- `blink pattern <colours>` – 1 to 6 colours, one character each: `r` `g` `b`
   red, green, blue; `y` `c` `m` yellow, cyan, magenta; `w` white
 
 Up to firmware 0.16.4 the step time could be changed (`blink rate`) and a

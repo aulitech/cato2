@@ -274,7 +274,9 @@ body[data-dock="left"] #controls { order: -2; }
 .cato-tab button { border: none; background: none; color: inherit; font: inherit; font-weight: 600; }
 .cato-tab button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cato-tab-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 2px; text-align: left; }
-.cato-tab-bt { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; padding: 0; color: var(--muted) !important; }
+/* The mark sits at the right of its 38px button, close to the name, so the
+   button stays as easy to hit. */
+.cato-tab-bt { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; width: 38px; padding: 0 4px 0 0; color: var(--muted) !important; }
 .cato-tab-bt svg { width: 16px; height: 16px; }
 .cato-tab[data-state="connected"] .cato-tab-bt { color: var(--info) !important; }
 .cato-tab[data-state="connecting"] .cato-tab-bt { color: var(--warn) !important; animation: cato-pulse 1.2s ease-in-out infinite; }
@@ -338,7 +340,10 @@ body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
 	touch-action: none;
 	user-select: none;
 }
-#tabs [role="tab"]:hover { color: var(--text); }
+/* Unselected tabs dimmed as the Catos' are (opacity 0.6), by their text's
+   colour alone, so that a flagged tab's dot stays bright. */
+#tabs [role="tab"]:not([aria-selected="true"]) { color: color-mix(in srgb, var(--muted) 60%, transparent); }
+#tabs [role="tab"]:not([aria-selected="true"]):hover { color: var(--text); }
 #tabs [role="tab"][aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 #tabs [role="tab"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #tabs [role="tab"].dragging { border-color: var(--accent); cursor: grabbing; opacity: 0.8; }
@@ -935,18 +940,18 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
  */
 .led-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
 .led-legend li { display: flex; align-items: center; gap: 10px; }
-/* The Cato's light, as it looks on the Cato: a vertical bar. */
+/* The Cato's light, as it looks on the Cato: a vertical bar, the same as each
+   colour of a blink pattern in the Catos' tabs (sized for their 14px text). */
 .led {
 	--off: #3a3a3a;
 	flex: none;
-	width: 6px;
-	height: 18px;
-	margin: 0 4px;
-	border-radius: 3px;
+	font-size: 14px;
+	width: var(--bar-width);
+	height: var(--bar-height);
+	border-radius: calc(var(--bar-width) / 2);
 	border: 1px solid var(--border);
 	color: var(--off);
 	background: currentColor;
-	box-shadow: 0 0 6px currentColor;
 	animation-timing-function: step-end;
 	animation-iteration-count: infinite;
 }
@@ -995,7 +1000,7 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 
 /* Blink pattern */
-#blink-preview { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; min-height: 18px; }
+#blink-preview { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; min-height: 18px; }
 .swatch {
 	width: 18px;
 	height: 18px;
@@ -1004,9 +1009,20 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 	background: var(--swatch, transparent);
 }
 /* In a blink pattern each colour is the Cato's light as it looks: a vertical
-   bar, as tall as the capital letters beside it. The palettes' buttons stay round. */
-.pattern .swatch, #blink-preview .swatch { width: 0.3em; height: 0.75em; border-radius: 0.15em; }
+   bar, a little taller than the capital letters beside it (--bar-height, the
+   same for the LED legend's bars). The palettes' buttons stay round. */
+:root { --bar-width: 0.4em; --bar-height: 0.95em; }
+.pattern .swatch, #blink-preview .swatch { width: var(--bar-width); height: var(--bar-height); border-radius: calc(var(--bar-width) / 2); }
 #blink-palette button, .colour-palette button { display: inline-flex; padding: 4px; border-radius: 50%; }
+/* The pattern's letters and the colours to add, in one box: the letters' part
+   as wide as the 6 the Cato takes, the colours beside them. */
+.pattern-box { display: inline-flex; flex-wrap: wrap; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--inset); }
+.pattern-box:has(#blink-pattern:focus-visible) { outline: 2px solid var(--accent); outline-offset: -1px; }
+.pattern-box #blink-pattern { width: calc(6ch + 18px); border: none; background: none; outline: none; }
+#blink-palette { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 4px; }
+#blink-palette:empty { display: none; }
+#blink-palette button { border-color: transparent; background: none; }
+#blink-palette button:hover:not(:disabled) { background: var(--panel); }
 /* The colours to enter in a key setup (app.js). */
 .colour-entry { display: grid; gap: 10px; margin-top: 8px; }
 .colour-palette .swatch { width: 26px; height: 26px; }
@@ -1876,15 +1892,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<section class="card" data-card="blink">
 			<div class="card-head"><h2>LED</h2></div>
 			<div class="card-body">
-				<p class="note">3 to 6 colours, each for a second, then 2 seconds dark. They show beside the
+				<p class="note">1 to 6 colours, each for a second, then 2 seconds dark. They show beside the
 					Cato's name, and setting up a new browser can be confirmed by entering them.</p>
 				<div class="row">
 					<label for="blink-pattern">Pattern</label>
-					<input id="blink-pattern" class="grow mono" type="text" maxlength="6"
-					       spellcheck="false" autocapitalize="off" disabled>
-				</div>
-				<div class="row spread">
-					<div id="blink-palette" class="row"></div>
+					<div class="pattern-box">
+						<input id="blink-pattern" class="mono" type="text" maxlength="6"
+						       spellcheck="false" autocapitalize="off" disabled>
+						<div id="blink-palette" role="group" aria-label="Add a colour"></div>
+					</div>
 					<button id="blink-backspace" class="small" disabled>Delete last</button>
 				</div>
 				<div id="blink-preview"></div>
