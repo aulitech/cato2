@@ -25,6 +25,7 @@ import { initMenu } from "./menu.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
 import { initGestures } from "./gestures.js";
+import { initSettings } from "./settings.js";
 import { initStart } from "./start.js";
 import { initHelper } from "./helper.js";
 import { initHistory } from "./history.js";
@@ -461,6 +462,8 @@ const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
 const gestures = initGestures({ shell, actionControls: controls.actionControls, describeAction: controls.describeAction });
+const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
+				    version: self.MYCATO_VERSION });
 const start = initStart({ shell, orientation, controls });
 // ------------------------------------------------------- Help: reports ---
 
@@ -954,6 +957,7 @@ function adoptCc(link, { switching = false } = {}) {
 			controls.changed(mask);
 			tv.changed(mask);
 			gestures.changed(mask);
+			catoSettings.changed(mask);
 			start.changed(mask);
 			helper?.changed(mask);
 			if (mask & links.CHANGED.MIC) {
@@ -2553,6 +2557,7 @@ function updateControls() {
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
 	gestures.setAvailable(connected, state.busy);
+	catoSettings.setAvailable(connected, state.busy);
 	start.setAvailable(connected, state.busy);
 	buffers.setConnected(connected);
 	sleepMenu.setConnected(connected && !state.busy);

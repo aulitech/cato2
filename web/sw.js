@@ -31,6 +31,7 @@ const FILES = [
 	"tvshortcuts.js",
 	"applogos.js",
 	"gestures.js",
+	"settings.js",
 	"start.js",
 	"namefield.js",
 	"helper.js",
