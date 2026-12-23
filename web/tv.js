@@ -200,7 +200,7 @@ export function initTv({ shell, onTv }) {
 		ui.peer.disabled = !ready;
 		ui.pair.disabled = !ready;
 		ui.pair.textContent = status && status.pairingLeft ? `Stop pairing (${status.pairingLeft} s)` : "Pair a TV…";
-		for (const button of ui.pad.querySelectorAll("button")) {
+		for (const button of ui.pad.querySelectorAll("button[data-tv]")) {
 			const target = brand().keys[button.dataset.tv];
 
 			button.hidden = target === null;
@@ -382,7 +382,7 @@ export function initTv({ shell, onTv }) {
 		}
 	}
 
-	for (const button of ui.pad.querySelectorAll("button")) {
+	for (const button of ui.pad.querySelectorAll("button[data-tv]")) {
 		button.addEventListener("pointerdown", (event) => {
 			const target = brand().keys[button.dataset.tv];
 
