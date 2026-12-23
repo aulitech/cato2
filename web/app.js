@@ -464,7 +464,7 @@ const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
 const gestures = initGestures({ shell, actionControls: controls.actionControls, describeAction: controls.describeAction });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    version: self.MYCATO_VERSION });
-const start = initStart({ shell, orientation, controls });
+const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name) });
 // ------------------------------------------------------- Help: reports ---
 
 /** The board's console as the page shows it, the upgrade log and the page's own log. */
@@ -688,8 +688,8 @@ var helper = initHelper({
 	busy: () => state.busy,
 	// What a report holds, for MyCato's diagnostics (helper.js).
 	collect: () => collectDiagnostics(),
-	// Calibrate steps a helper begins run on the Calibrate tab, shown.
-	showStart: () => layout.show("start"),
+	// Calibrate steps a helper begins run in Calibrate's window, opened.
+	showStart: () => start.open(),
 	afterFactoryReset: () => forgetDevice(),
 	/** A helper asked for firmware version: "" once its upgrade has begun here, or why not. */
 	installFirmware: (version) => {

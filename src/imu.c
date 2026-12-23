@@ -14,6 +14,10 @@
  * (within 30 degrees), and raises INT1 when that changes. The position is
  * read then, and only then, is what imu_6d_face() gives (see app.h), and is
  * passed on at once with hid_6d_changed().
+ *
+ * While hid.c streams the readings, the chip keeps every one in its FIFO and
+ * raises INT1 as each is ready (firmware 0.20.1; before, they were polled).
+ * See "FIFO", below.
  */
 
 #include <stdio.h>
@@ -57,6 +61,13 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define REG_STEP_COUNTER_L 0x4b
 #define REG_FUNC_SRC1   0x53
 #define REG_FREE_FALL   0x5d
+#define REG_FIFO_CTRL1  0x06
+#define REG_FIFO_CTRL2  0x07
+#define REG_FIFO_CTRL3  0x08
+#define REG_FIFO_CTRL4  0x09
+#define REG_FIFO_CTRL5  0x0a
+#define REG_FIFO_STATUS1 0x3a
+#define REG_FIFO_DATA_OUT_L 0x3e
 #define REG_LAST        0x7f
 
 #define WHO_AM_I_VALUE 0x6a
@@ -127,6 +138,21 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define FUNC_SRC1_STEP        BIT(4)
 #define FUNC_SRC1_TILT        BIT(5)
 #define FUNC_SRC1_SIGN_MOTION BIT(6)
+
+/* The FIFO (see "FIFO", below). */
+#define FIFO_MODE_BYPASS      0 /* off, and emptied */
+#define FIFO_MODE_CONTINUOUS  6 /* the newest readings kept, the oldest let go when full */
+#define FIFO_ODR_SHIFT        3
+#define FIFO_ODR_MAX          4 /* the ODR field for 104 Hz */
+#define FIFO_CTRL3_EVERY_ONE  ((1 << 3) | 1) /* gyroscope and accelerometer, no decimation */
+#define FIFO_STATUS2_DIFF     0x07
+#define FIFO_STATUS2_OVER_RUN BIT(6)
+#define FIFO_STATUS4_PATTERN  0x03
+#define FIFO_SET_WORDS        6 /* one reading: gyroscope x, y, z, then accelerometer x, y, z */
+#define FIFO_SET_BYTES        (2 * FIFO_SET_WORDS)
+#define INT1_CTRL_FTH         BIT(3)
+/* Data-ready, boot and FIFO signals: never INT1's but for streaming's FIFO threshold. */
+#define INT1_CTRL_DATA        0x3f
 
 /* 6D: an axis counts as pointing up within 30 degrees of vertical. */
 #define TAP_THS_6D_SIXD_MASK (0x3 << 5)
@@ -211,6 +237,23 @@ static int reg_update(uint8_t reg, uint8_t mask, uint8_t value)
 	return i2c_reg_update_byte_dt(&bus, reg, mask, value);
 }
 
+/*
+ * A register's value as it is saved and applied: the FIFO and INT1's data
+ * signals are streaming's alone (see "FIFO", below), never the configuration's.
+ * Saved with them, the FIFO would run from boot with nothing to read it, and
+ * hold INT1 high.
+ */
+static uint8_t saved_value(uint8_t reg, uint8_t value)
+{
+	if (reg == REG_FIFO_CTRL5) {
+		return FIFO_MODE_BYPASS;
+	}
+	if (reg == REG_INT1_CTRL) {
+		return value & ~INT1_CTRL_DATA;
+	}
+	return value;
+}
+
 static int apply_saved_config(void)
 {
 	const uint8_t *p = saved_config;
@@ -224,6 +267,7 @@ static int apply_saved_config(void)
 			if (reg == REG_CTRL3_C) {
 				value &= ~(CTRL3_BOOT | CTRL3_SW_RESET);
 			}
+			value = saved_value(reg, value);
 			err = reg_write(reg, value);
 			if (err) {
 				return err;
@@ -550,11 +594,39 @@ int imu_step_count(uint16_t *steps)
 	return err;
 }
 
+/* Streaming from the FIFO (see "FIFO", below): set and cleared with d6d_lock held. */
+static atomic_t fifo_on;
+static K_SEM_DEFINE(fifo_ready, 0, 1);
+static uint8_t fifo_odr; /* d6d_lock: the FIFO's ODR field */
+/* The FIFO's rates in Hz, by its ODR field. */
+static const float fifo_hz[] = { 0.0f, 12.5f, 26.0f, 52.0f, 104.0f };
+static uint8_t fifo_raw[IMU_FIFO_MAX * FIFO_SET_BYTES]; /* the streaming thread's alone */
+
 static void on_int1(const struct device *port, struct gpio_callback *callback, uint32_t pins)
 {
 	if (atomic_get(&d6d_running)) {
 		(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_DISABLE);
-		k_work_reschedule(&d6d_work, K_NO_WAIT);
+		if (atomic_get(&fifo_on)) {
+			/* Streaming reads the FIFO, then sees to the rest: fifo_rearm(). */
+			k_sem_give(&fifo_ready);
+		} else {
+			k_work_reschedule(&d6d_work, K_NO_WAIT);
+		}
+	}
+}
+
+/* The FIFO off and emptied, and off INT1. */
+static void fifo_hw_off(void)
+{
+	(void)reg_update(REG_INT1_CTRL, INT1_CTRL_FTH, 0);
+	(void)reg_write(REG_FIFO_CTRL5, FIFO_MODE_BYPASS);
+}
+
+/* With d6d_lock held: streaming from the FIFO ended, if it was under way. */
+static void fifo_off_locked(void)
+{
+	if (atomic_set(&fifo_on, 0)) {
+		fifo_hw_off();
 	}
 }
 
@@ -608,9 +680,218 @@ static void d6d_stop(void)
 	k_mutex_lock(&d6d_lock, K_FOREVER);
 	atomic_set(&d6d_running, 0);
 	(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_DISABLE);
+	/* Nor the FIFO, which would otherwise hold INT1 high once full. */
+	fifo_off_locked();
 	k_mutex_unlock(&d6d_lock);
 	k_work_cancel_delayable_sync(&d6d_work, &sync);
 	atomic_set(&d6d_bits, 0);
+}
+
+/* ---------------------------------------------------------------- FIFO --- */
+/*
+ * While hid.c streams, the chip keeps each reading in its FIFO, gyroscope and
+ * accelerometer together, at the slower of their rates, 104 Hz at most. So
+ * none is missed or read twice, and each comes with the chip's own spacing,
+ * not the time the thread got round to it.
+ *
+ * The XIAO wires only INT1, which the 6D position, taps and the chip's
+ * gestures already use (latched, taken as a level: see "6D", above). The FIFO
+ * threshold, one whole reading, goes there too; it is not latched, and falls
+ * once the FIFO is read. While streaming, an interrupt wakes the streaming
+ * thread rather than the 6D read. Once the thread has read the FIFO,
+ * fifo_rearm() looks at INT1: still high means an event is latched (or the
+ * next reading came already), and the 6D read is run, which reads the events
+ * and turns the interrupt on again; low, and the interrupt goes on at once.
+ * Either way the interrupt is on again, or a read is under way that turns it
+ * on, so that no event waits for good.
+ */
+
+/* With d6d_lock held: the FIFO emptied and started, at the rate the sensors allow. */
+static int fifo_configure_locked(void)
+{
+	uint8_t ctrl[2];
+	uint8_t odr;
+	int err = i2c_burst_read_dt(&bus, REG_CTRL1_XL, ctrl, sizeof(ctrl));
+
+	if (err) {
+		return err;
+	}
+	/* No faster than either sensor, so that every entry has both. */
+	odr = MIN(MIN(ctrl[0] >> CTRL_ODR_SHIFT, ctrl[1] >> CTRL_ODR_SHIFT), FIFO_ODR_MAX);
+	if (odr == 0) {
+		return -ENOTSUP; /* a sensor is off */
+	}
+	err = reg_write(REG_FIFO_CTRL5, FIFO_MODE_BYPASS);
+	if (!err) {
+		err = reg_write(REG_FIFO_CTRL1, FIFO_SET_WORDS);
+	}
+	if (!err) {
+		err = reg_write(REG_FIFO_CTRL2, 0);
+	}
+	if (!err) {
+		err = reg_write(REG_FIFO_CTRL3, FIFO_CTRL3_EVERY_ONE);
+	}
+	if (!err) {
+		err = reg_write(REG_FIFO_CTRL4, 0);
+	}
+	if (!err) {
+		err = reg_write(REG_FIFO_CTRL5, (odr << FIFO_ODR_SHIFT) | FIFO_MODE_CONTINUOUS);
+	}
+	if (!err) {
+		err = reg_update(REG_INT1_CTRL, INT1_CTRL_FTH, INT1_CTRL_FTH);
+	}
+	if (!err) {
+		fifo_odr = odr;
+	}
+	return err;
+}
+
+int imu_fifo_start(float *period_s)
+{
+	int err = -ENODEV;
+
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	/* Not while the IMU sleeps, nor before it is up. */
+	if (ready && atomic_get(&d6d_running)) {
+		err = fifo_configure_locked();
+		if (err) {
+			fifo_hw_off(); /* whatever part was done */
+		} else {
+			/*
+			 * fifo_ready is not reset: a wake-up given just before (INT1
+			 * already off for it) must not be lost. A stale one only
+			 * makes for a read that finds nothing.
+			 */
+			atomic_set(&fifo_on, 1);
+			*period_s = 1.0f / fifo_hz[fifo_odr];
+		}
+	}
+	k_mutex_unlock(&d6d_lock);
+	return err;
+}
+
+void imu_fifo_stop(void)
+{
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	if (atomic_get(&fifo_on)) {
+		fifo_off_locked();
+		/* INT1 may be off, for a FIFO read that will not come: the 6D read turns it on. */
+		if (atomic_get(&d6d_running)) {
+			k_work_reschedule(&d6d_work, K_NO_WAIT);
+		}
+	}
+	k_mutex_unlock(&d6d_lock);
+}
+
+int imu_fifo_wait(k_timeout_t timeout)
+{
+	return k_sem_take(&fifo_ready, timeout);
+}
+
+/* After a FIFO read: INT1's interrupt on again, or the 6D read to do it (see above). */
+static void fifo_rearm(void)
+{
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	if (atomic_get(&d6d_running) && atomic_get(&fifo_on)) {
+		if (gpio_pin_get_dt(&int1) > 0) {
+			k_work_reschedule(&d6d_work, K_NO_WAIT);
+		} else {
+			(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_LEVEL_ACTIVE);
+		}
+	}
+	k_mutex_unlock(&d6d_lock);
+}
+
+/* With d6d_lock taken here: the FIFO started afresh, emptied, if it still streams. */
+static int fifo_restart(float *period_s)
+{
+	int err = -ENODEV;
+
+	k_mutex_lock(&d6d_lock, K_FOREVER);
+	if (atomic_get(&fifo_on)) {
+		err = fifo_configure_locked();
+		if (!err) {
+			*period_s = 1.0f / fifo_hz[fifo_odr];
+		}
+	}
+	k_mutex_unlock(&d6d_lock);
+	return err;
+}
+
+int imu_fifo_read(float accel_g[][3], float gyro_dps[][3], int max, float *period_s)
+{
+	uint8_t ctrl[2];
+	uint8_t status[4];
+	uint16_t words;
+	uint16_t pattern;
+	uint8_t odr;
+	int sets = 0;
+	int err;
+
+	if (!atomic_get(&fifo_on)) {
+		return -ENODEV;
+	}
+	max = MIN(max, IMU_FIFO_MAX);
+
+	/* CTRL1_XL and CTRL2_G give the rates and scales. */
+	err = i2c_burst_read_dt(&bus, REG_CTRL1_XL, ctrl, sizeof(ctrl));
+	if (!err) {
+		err = i2c_burst_read_dt(&bus, REG_FIFO_STATUS1, status, sizeof(status));
+	}
+	if (err) {
+		fifo_rearm();
+		return err;
+	}
+	words = status[0] | ((status[1] & FIFO_STATUS2_DIFF) << 8);
+	pattern = status[2] | ((status[3] & FIFO_STATUS4_PATTERN) << 8);
+	odr = MIN(MIN(ctrl[0] >> CTRL_ODR_SHIFT, ctrl[1] >> CTRL_ODR_SHIFT), FIFO_ODR_MAX);
+
+	if (odr != fifo_odr || (status[1] & FIFO_STATUS2_OVER_RUN) ||
+	    words > max * FIFO_SET_WORDS + FIFO_SET_WORDS - 1) {
+		/*
+		 * A sensor's rate changed (from the shell, say), which changes
+		 * what each entry holds; or the thread fell far behind. Start
+		 * afresh rather than land a late lump of movement all at once.
+		 */
+		err = fifo_restart(period_s);
+		fifo_rearm();
+		return err ? err : 0;
+	}
+
+	if (pattern != 0 && words > 0) {
+		/* Part way through a reading (not expected): let the rest of it go. */
+		uint16_t skip = MIN(FIFO_SET_WORDS - pattern, words);
+
+		err = i2c_burst_read_dt(&bus, REG_FIFO_DATA_OUT_L, fifo_raw, 2 * skip);
+		words -= skip;
+	}
+	sets = MIN(words / FIFO_SET_WORDS, max);
+	if (!err && sets > 0) {
+		/* The address goes back from FIFO_DATA_OUT_H to _L by itself: one read for all. */
+		err = i2c_burst_read_dt(&bus, REG_FIFO_DATA_OUT_L, fifo_raw, sets * FIFO_SET_BYTES);
+	}
+	fifo_rearm();
+	if (err) {
+		return err;
+	}
+
+	float accel_scale =
+		(float)accel_mg_per_lsb[(ctrl[0] & CTRL_FS_MASK) >> CTRL_FS_SHIFT] / 1000.0f;
+	float gyro_scale = ((ctrl[1] & CTRL2_FS_125)
+				    ? (float)GYRO_125_MDPS_PER_LSB
+				    : (float)gyro_mdps_per_lsb[(ctrl[1] & CTRL_FS_MASK) >> CTRL_FS_SHIFT]) /
+			   1000.0f;
+
+	for (int n = 0; n < sets; n++) {
+		const uint8_t *entry = &fifo_raw[n * FIFO_SET_BYTES];
+
+		for (int i = 0; i < 3; i++) {
+			gyro_dps[n][i] = (int16_t)sys_get_le16(&entry[2 * i]) * gyro_scale;
+			accel_g[n][i] = (int16_t)sys_get_le16(&entry[6 + 2 * i]) * accel_scale;
+		}
+	}
+	*period_s = 1.0f / fifo_hz[odr];
+	return sets;
 }
 
 int imu_6d_face(void)
@@ -1167,6 +1448,9 @@ static int cmd_save(const struct shell *sh, size_t argc, char **argv)
 		err = i2c_burst_read_dt(&bus, saved_ranges[i].start, p, saved_ranges[i].count);
 		if (err) {
 			return report(sh, err);
+		}
+		for (uint8_t n = 0; n < saved_ranges[i].count; n++) {
+			p[n] = saved_value(saved_ranges[i].start + n, p[n]);
 		}
 		p += saved_ranges[i].count;
 	}

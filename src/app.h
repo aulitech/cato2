@@ -5,6 +5,7 @@
 #ifndef APP_H_
 #define APP_H_
 
+#include <zephyr/kernel.h>
 #include <zephyr/bluetooth/conn.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -150,6 +151,23 @@ int imu_init(void);
 
 /* One reading with the current ranges: acceleration in g, rotation in deg/s. */
 int imu_sample(float accel_g[3], float gyro_dps[3]);
+
+/*
+ * imu.c: streaming from the chip's FIFO, for hid.c's sensor thread alone.
+ * imu_fifo_start() starts it and gives the time between readings, in
+ * seconds; it fails while the IMU sleeps, or with a sensor off.
+ * imu_fifo_wait() waits for INT1 to say a reading is ready (-EAGAIN when the
+ * timeout comes first). imu_fifo_read() gives the readings waiting, oldest
+ * first, up to max (IMU_FIFO_MAX at most), with the current ranges, and the
+ * time between them; 0 if none, or if the FIFO had to start afresh (more were
+ * waiting than max, or a sensor's rate changed). Negative: an error, and
+ * streaming from the FIFO is over if it is -ENODEV.
+ */
+#define IMU_FIFO_MAX 32
+int imu_fifo_start(float *period_s);
+void imu_fifo_stop(void);
+int imu_fifo_wait(k_timeout_t timeout);
+int imu_fifo_read(float accel_g[][3], float gyro_dps[][3], int max, float *period_s);
 
 /*
  * imu.c: which way up the board is, from the IMU's 6D orientation detection:

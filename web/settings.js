@@ -202,6 +202,7 @@ export function initSettings({ shell, eachPeer, describeAction, version }) {
 							["Speed", `${air.speedX} across, ${air.speedY} up and down`],
 							["Acceleration", `${air.accel}°/s`],
 							["Dead zone", `${air.deadzone}°/s`],
+							...(air.smooth === undefined ? [] : [["Smoothing", air.smooth ? `${air.smooth} of 10` : "Off"]]),
 							["Axes", air.auto ? "Automatic" : `${axis(air.axisX)} across; ${axis(air.axisY)} up and down`],
 							["Facing the screen", `Axis ${axis(air.forward)}`],
 						);

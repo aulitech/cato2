@@ -823,7 +823,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	// "hid peer" chooses the device the next hid commands are about, for
 	// everyone using the Cato at once. So that a command or a reading here is
-	// never about a device chosen in between (by the Calibrate tab going through
+	// never about a device chosen in between (by Calibrate going through
 	// every device, say), everything here that chooses one, or acts on the one
 	// chosen, takes its turn. Inside a turn, loadHidNow(), not loadHid().
 	//
@@ -955,6 +955,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	airSetting("air-speed-x", airSpeed);
 	airSetting("air-speed-y", airSpeed);
 	airSetting("air-accel", () => `hid air accel ${$("air-accel").value}`);
+	airSetting("air-smooth", () => `hid air smooth ${Math.min(10, Math.max(0, Math.round(Number($("air-smooth").value) || 0)))}`);
 	airSetting("air-floor", () => `hid air floor ${Math.round(Number($("air-floor").value) || 0)}`);
 	airSetting("air-ceiling", () => `hid air ceiling ${Math.round(Number($("air-ceiling").value) || 0)}`);
 	// In tenths (firmware 0.11.1; whole numbers before).
@@ -1112,6 +1113,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			$("air-accel").value = hid.air.accel;
 			$("air-deadzone").value = hid.air.deadzone;
 			deadzoneWarning();
+			// Firmware 0.20.1 and later.
+			$("air-smooth-row").hidden = hid.air.smooth === undefined;
+			if (hid.air.smooth !== undefined) {
+				$("air-smooth").value = hid.air.smooth;
+			}
 			$("air-limits").hidden = hid.air.floor === undefined;
 			if (hid.air.floor !== undefined) {
 				$("air-floor").value = hid.air.floor;
@@ -2218,14 +2224,29 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			}));
 		},
 		/**
-		 * Sets, for every paired device, the pointer's speeds (counts per
-		 * degree) and, unless null, its acceleration (deg/s).
+		 * Sets, for every paired device, the pointer settings given: speedX
+		 * and speedY (counts per degree), and any of accel (deg/s), deadzone
+		 * (deg/s), smooth (0 to 10), floor and ceiling (counts/s; with both,
+		 * the ceiling goes off first, so that the floor stays below it).
 		 */
-		async setPointerAll(speedX, speedY, accel) {
+		async setPointerAll({ speedX, speedY, accel = null, deadzone = null, smooth = null, floor = null, ceiling = null }) {
+			const run = (command) => shell.run(command, { quiet: true });
+
 			await eachPeer(async () => {
-				await shell.run(`hid air speed ${speedX} ${speedY}`, { quiet: true });
+				await run(`hid air speed ${speedX} ${speedY}`);
 				if (accel !== null) {
-					await shell.run(`hid air accel ${accel}`, { quiet: true });
+					await run(`hid air accel ${accel}`);
+				}
+				if (deadzone !== null) {
+					await run(`hid air deadzone ${deadzone.toFixed(1)}`);
+				}
+				if (smooth !== null) {
+					await run(`hid air smooth ${smooth}`);
+				}
+				if (floor !== null && ceiling !== null) {
+					await run("hid air ceiling 0");
+					await run(`hid air floor ${floor}`);
+					await run(`hid air ceiling ${ceiling}`);
 				}
 			});
 		},

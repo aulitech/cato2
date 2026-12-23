@@ -30,8 +30,12 @@
  * show: browsers keep web pages away from HID over GATT altogether.
  *
  * With "hid air on" the board is also an air mouse: turning it moves the
- * pointer. The gyroscope's turn rates are sent as mouse movement, 100 times a
- * second.
+ * pointer. The gyroscope's turn rates, smoothed ("hid air smooth"), are sent
+ * as mouse movement, about 100 times a second.
+ *
+ * The readings come from the IMU's FIFO, each as the chip makes it, 104 a
+ * second (imu.c, firmware 0.20.1). Should the FIFO not start, they are polled
+ * instead, SAMPLE_HZ times a second, as before.
  */
 
 #include <math.h>
@@ -115,6 +119,7 @@ static const uint8_t report_ids[INPUT_COUNT] = {
 #define SENSOR_STATE_READY        1
 #define SENSOR_EVENT_DATA_UPDATED 3
 
+/* Readings a second when polled (without the FIFO); and the sensor reports' most. */
 #define SAMPLE_HZ         100
 #define SENSOR_RATE_MIN   1
 #define SENSOR_RATE_MAX   SAMPLE_HZ
@@ -408,6 +413,10 @@ static const char *const report_names[INPUT_COUNT] = {
  * A peer without settings of its own has the defaults, which on a board
  * upgraded from firmware with one set of settings for all are those settings.
  */
+/* Smoothing levels ("hid air smooth"): see smooth_rates(). */
+#define AIR_SMOOTH_MAX     10
+#define AIR_SMOOTH_DEFAULT 5
+
 struct air_config {
 	uint8_t on;
 	uint8_t speed;    /* pointer X counts per degree turned */
@@ -420,6 +429,7 @@ struct air_config {
 	uint8_t accel;    /* turn rate (deg/s) at which the speeds apply; 0: no acceleration */
 	uint16_t floor;   /* past the dead zone, the pointer at least this fast (counts/s); 0: none */
 	uint16_t ceiling; /* the pointer at most this fast (counts/s); 0: none */
+	uint8_t smooth;   /* smoothing, 0 (none) to AIR_SMOOTH_MAX */
 } __packed;
 
 struct hid_profile {
@@ -432,7 +442,8 @@ struct hid_profile {
  * A peer's own settings. Stored as it is, under "hid/peer/<slot>". format:
  * PROFILE_FORMAT. Older records are shorter (see hid_settings_set()):
  * firmware 0.11.0 and before had no format and the dead zone in whole deg/s;
- * 0.11.1 had format 1, and no floor or ceiling.
+ * 0.11.1 had format 1, and no floor or ceiling; 0.11.2 to 0.20.0 had format 2,
+ * and no smoothing.
  */
 struct peer_profile {
 	bt_addr_le_t addr;
@@ -441,10 +452,14 @@ struct peer_profile {
 	uint8_t format;
 } __packed;
 
-#define PROFILE_FORMAT 2
-/* Records as earlier firmware kept them: without floor and ceiling (4 bytes), and format. */
-#define PROFILE_LEN_0_11_1 (sizeof(struct peer_profile) - 2 * sizeof(uint16_t))
-#define PROFILE_LEN_0_11_0 (PROFILE_LEN_0_11_1 - 1)
+#define PROFILE_FORMAT 3
+/*
+ * Records as earlier firmware kept them: format 2 without smoothing (1 byte);
+ * 0.11.1's without floor and ceiling (4 bytes) too; 0.11.0's without format.
+ */
+#define PROFILE_LEN_FORMAT_2 (sizeof(struct peer_profile) - sizeof(uint8_t))
+#define PROFILE_LEN_0_11_1   (PROFILE_LEN_FORMAT_2 - 2 * sizeof(uint16_t))
+#define PROFILE_LEN_0_11_0   (PROFILE_LEN_0_11_1 - 1)
 
 /*
  * A peer whose air mouse settings are kept the same as another's ("hid air
@@ -464,7 +479,8 @@ static struct hid_profile defaults = {
 	.enabled = 0,
 	.rate = SENSOR_RATE_DEFAULT,
 	.air = { .on = 0, .speed = 20, .deadzone = 20, .axis_x = -3, .axis_y = -1,
-		 .manual = 0, .forward = 2, .speed_y = 20, .accel = 60, .floor = 0, .ceiling = 0 },
+		 .manual = 0, .forward = 2, .speed_y = 20, .accel = 60, .floor = 0, .ceiling = 0,
+		 .smooth = AIR_SMOOTH_DEFAULT },
 };
 
 static struct peer_profile peers[CONFIG_BT_MAX_PAIRED];
@@ -574,7 +590,7 @@ static bool air_config_valid(const struct air_config *config)
 	       abs(config->axis_y) >= 1 && abs(config->axis_y) <= 3 &&
 	       config->manual <= 1 &&
 	       abs(config->forward) >= 1 && abs(config->forward) <= 3 &&
-	       config->floor <= AIR_FLOOR_MAX &&
+	       config->floor <= AIR_FLOOR_MAX && config->smooth <= AIR_SMOOTH_MAX &&
 	       (config->ceiling == 0 ||
 		(config->ceiling >= AIR_CEILING_MIN && config->ceiling <= AIR_CEILING_MAX &&
 		 config->floor < config->ceiling));
@@ -1063,6 +1079,9 @@ static void fusion_update(float gx, float gy, float gz, float ax, float ay, floa
 #define REST_GYRO_SPREAD_DPS 1.5f
 #define REST_ACCEL_SPREAD_G  0.03f
 
+/* Readings a second while streaming: the FIFO's rate, or SAMPLE_HZ when polled. Sensor thread's. */
+static int sample_rate = SAMPLE_HZ;
+
 static float gyro_bias[3];
 
 static struct {
@@ -1093,7 +1112,7 @@ static void bias_update(const float accel_g[3], const float gyro_dps[3])
 		rest.accel_max[i] = MAX(rest.accel_max[i], accel_g[i]);
 	}
 
-	if (++rest.count < SAMPLE_HZ) {
+	if (++rest.count < sample_rate) {
 		return;
 	}
 
@@ -1222,6 +1241,10 @@ static void send_orientation_stream(void)
 static struct {
 	/* Movement not sent yet: the fractions of a count left over from each sample. */
 	float air_pending[2];
+	/* Smoothing (smooth_rates()): the pointer's turn rates and speed so far, once primed. */
+	float smooth_rate[2];
+	float smooth_speed;
+	bool smooth_primed;
 	/* Counts up to the next sensor report, at this host's rate. */
 	int since_report;
 	/*
@@ -1403,15 +1426,66 @@ static bool air_auto_rates(const struct air_config *air, const float turn_dps[3]
 }
 
 /*
+ * Smoothing ("hid air smooth"): a low-pass filter on the pointer's turn rates
+ * whose cut-off rises with the turning speed, after the 1€ filter (Casiez,
+ * Roussel and Vogel, CHI 2012). Slow, careful turns, where a tremor or a jolt
+ * shows most, are smoothed most; fast ones are followed closely, with little
+ * lag. The level sets the cut-off when nearly still, SMOOTH_HZ / level: 10 Hz
+ * at 1 to 1 Hz at 10 (2 Hz, a lag of about 80 ms, at the default 5); turning
+ * adds SMOOTH_HZ_PER_DPS for each deg/s. 0 is none.
+ */
+#define SMOOTH_HZ         10.0f
+#define SMOOTH_HZ_PER_DPS 0.1f
+/* The speed that sets the cut-off, itself smoothed this much: a jolt does not open it at once. */
+#define SMOOTH_SPEED_HZ   5.0f
+
+/* The share of the way a first-order low-pass filter at hz goes in dt. */
+static float low_pass(float hz, float dt)
+{
+	const float tau = 1.0f / (2.0f * 3.14159265f * hz);
+
+	return dt / (dt + tau);
+}
+
+static void smooth_rates(struct bt_conn *conn, uint8_t level, float rate[2], float dt)
+{
+	uint8_t index = bt_conn_index(conn);
+	float *smoothed = link_state[index].smooth_rate;
+	float *speed = &link_state[index].smooth_speed;
+	float raw = sqrtf(rate[0] * rate[0] + rate[1] * rate[1]);
+	float cutoff;
+	float share;
+
+	if (level == 0 || dt <= 0.0f) {
+		link_state[index].smooth_primed = false;
+		return;
+	}
+	if (!link_state[index].smooth_primed) {
+		/* Starting: from the turn as it is, not from still. */
+		smoothed[0] = rate[0];
+		smoothed[1] = rate[1];
+		*speed = raw;
+		link_state[index].smooth_primed = true;
+		return;
+	}
+	*speed += (raw - *speed) * low_pass(SMOOTH_SPEED_HZ, dt);
+	cutoff = SMOOTH_HZ / level + SMOOTH_HZ_PER_DPS * *speed;
+	share = low_pass(cutoff, dt);
+	for (int i = 0; i < 2; i++) {
+		smoothed[i] += (rate[i] - smoothed[i]) * share;
+		rate[i] = smoothed[i];
+	}
+}
+
+/*
  * Turns one sample's turn rates (deg/s, zero offset removed) into pointer
- * movement for one host, with that host's settings.
+ * movement for one host, with that host's settings. The movement is saved
+ * up; air_flush() sends it, once for all the samples read together.
  */
 static void air_update(struct bt_conn *conn, const struct air_config *air,
 		       const float turn_dps[3], float dt)
 {
 	float *air_pending = link_state[bt_conn_index(conn)].air_pending;
-	/* With the buttons Tapper holds, or a movement would let them go. */
-	uint8_t report[MOUSE_REPORT_LEN] = { link_state[bt_conn_index(conn)].held };
 	const float deadzone = air->deadzone / 10.0f;
 	float rate[2];
 	float speed;
@@ -1423,8 +1497,11 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 		rate[0] = air_rate(turn_dps, air->axis_x);
 		rate[1] = air_rate(turn_dps, air->axis_y);
 	} else if (!air_auto_rates(air, turn_dps, rate)) {
+		/* No pointer directions for now: smoothing starts afresh after. */
+		link_state[bt_conn_index(conn)].smooth_primed = false;
 		return;
 	}
+	smooth_rates(conn, air->smooth, rate, dt);
 	speed = sqrtf(rate[0] * rate[0] + rate[1] * rate[1]);
 
 	/*
@@ -1433,11 +1510,6 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	 * movement start from zero instead of with a jump.
 	 */
 	if (speed <= deadzone) {
-		/* Still: movement kept for want of a buffer goes now, if it can. */
-		if (link_state[bt_conn_index(conn)].backlog &&
-		    !link_state[bt_conn_index(conn)].wheel) {
-			air_send(conn, report);
-		}
 		return;
 	}
 	link_state[bt_conn_index(conn)].moved_ms = k_uptime_get_32();
@@ -1454,23 +1526,8 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	}
 	if (link_state[bt_conn_index(conn)].wheel) {
 		/* Tapper's wheel: up and down turn it, a notch per WHEEL_COUNTS; across does nothing. */
-		float *wheel = &link_state[bt_conn_index(conn)].wheel_pending;
-		int8_t notches;
-
-		*wheel -= rate[1] * gain * dt * air->speed_y / WHEEL_COUNTS;
-		notches = (int8_t)CLAMP(truncf(*wheel), -127, 127);
-		if (notches == 0) {
-			return;
-		}
-		report[5] = (uint8_t)notches;
-		int err = send_to(conn, INPUT_MOUSE, report, sizeof(report));
-
-		if (err == 0) {
-			*wheel -= notches;
-			link_state[bt_conn_index(conn)].backlog = false;
-		} else if (!keep_backlog(conn, err)) {
-			*wheel = 0.0f;
-		}
+		link_state[bt_conn_index(conn)].wheel_pending -=
+			rate[1] * gain * dt * air->speed_y / WHEEL_COUNTS;
 		return;
 	}
 	/* The pointer's velocity, counts/s, held between the floor and the ceiling as a whole. */
@@ -1488,6 +1545,38 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	}
 	air_pending[0] += velocity[0] * dt;
 	air_pending[1] += velocity[1] * dt;
+}
+
+/*
+ * Sends one host the pointer movement, or Tapper's wheel notches, saved up
+ * from the samples just read: one report for them all, so that readings
+ * taken together do not arrive as a burst. Also what a full send buffer
+ * kept back (keep_backlog()), now that one may be free.
+ */
+static void air_flush(struct bt_conn *conn)
+{
+	uint8_t index = bt_conn_index(conn);
+	/* With the buttons Tapper holds, or a movement would let them go. */
+	uint8_t report[MOUSE_REPORT_LEN] = { link_state[index].held };
+
+	if (link_state[index].wheel) {
+		float *wheel = &link_state[index].wheel_pending;
+		int8_t notches = (int8_t)CLAMP(truncf(*wheel), -127, 127);
+		int err;
+
+		if (notches == 0) {
+			return;
+		}
+		report[5] = (uint8_t)notches;
+		err = send_to(conn, INPUT_MOUSE, report, sizeof(report));
+		if (err == 0) {
+			*wheel -= notches;
+			link_state[index].backlog = false;
+		} else if (!keep_backlog(conn, err)) {
+			*wheel = 0.0f;
+		}
+		return;
+	}
 	air_send(conn, report);
 }
 
@@ -1515,6 +1604,87 @@ static int8_t gesture_forward(void)
 	const struct hid_profile *profile = have_selected ? profile_of(&selected) : &defaults;
 
 	return profile->air.forward;
+}
+
+/*
+ * Recording ("hid air record", firmware 0.20.1), for MyCato's Calibrate tab:
+ * the pointer's turn rates as the selected device's pointer works them out
+ * (its axes, automatic or fixed, the zero offset removed, before smoothing),
+ * each the mean of RECORD_DIV readings, in a ring of RECORD_LEN entries:
+ * about a minute. Each entry is across and down (right and down positive), in
+ * hundredths of a deg/s; RECORD_GAP for both while there are no directions
+ * (forward pointing up or down, or up not known yet). Entries are numbered
+ * from 0 when recording starts; MyCato asks how many there are when the
+ * wearer keeps still, and reads them back by number while recording goes on.
+ * The pointer itself, and what it is sent, are not touched. Recording stops
+ * by itself once a ring's worth has gone by with nothing asking ("hid air
+ * record" or a dump): MyCato gone, say, so the sensors do not run on.
+ */
+#define RECORD_DIV 2
+#define RECORD_LEN 3328
+#define RECORD_GAP INT16_MIN
+/* At most this many entries for one "hid air record dump". */
+#define RECORD_DUMP_MAX 480
+/* Entries that may still be written while being read: not read back. */
+#define RECORD_MARGIN 64
+
+static int16_t record_ring[RECORD_LEN][2];
+static atomic_t recording;
+static atomic_t record_count; /* entries recorded since it started */
+static atomic_t record_hz_x10; /* entries a second, times ten, once known */
+static atomic_t record_asked; /* record_count when last asked about */
+/* The entry being made: the sensor thread's alone. */
+static struct {
+	float sum[2];
+	int readings;
+	bool gap;
+	atomic_val_t generation;
+} record_part;
+static atomic_t record_generation; /* one more each time recording starts */
+
+static void record_sample(const float turn_dps[3])
+{
+	const struct hid_profile *profile = have_selected ? profile_of(&selected) : &defaults;
+	atomic_val_t generation = atomic_get(&record_generation);
+	float rate[2];
+	bool known = true;
+
+	if (record_part.generation != generation) {
+		/* Started afresh. */
+		memset(&record_part, 0, sizeof(record_part));
+		record_part.generation = generation;
+	}
+	if (profile->air.manual) {
+		rate[0] = air_rate(turn_dps, profile->air.axis_x);
+		rate[1] = air_rate(turn_dps, profile->air.axis_y);
+	} else {
+		known = air_auto_rates(&profile->air, turn_dps, rate);
+	}
+	if (known) {
+		record_part.sum[0] += rate[0];
+		record_part.sum[1] += rate[1];
+	} else {
+		record_part.gap = true;
+	}
+	if (++record_part.readings < RECORD_DIV) {
+		return;
+	}
+
+	atomic_val_t count = atomic_get(&record_count);
+	int16_t *entry = record_ring[count % RECORD_LEN];
+
+	for (int i = 0; i < 2; i++) {
+		entry[i] = record_part.gap ? RECORD_GAP
+					   : to_int16(record_part.sum[i] / record_part.readings * 100.0f);
+	}
+	atomic_set(&record_hz_x10, (atomic_val_t)lroundf(sample_rate * 10.0f / RECORD_DIV));
+	if (atomic_inc(&record_count) + 1 - atomic_get(&record_asked) >= RECORD_LEN) {
+		/* Nothing has asked for a ring's worth: no one is listening. */
+		atomic_set(&recording, 0);
+	}
+	record_part.sum[0] = record_part.sum[1] = 0.0f;
+	record_part.readings = 0;
+	record_part.gap = false;
 }
 
 const char *hid_gesture_forward_name(void)
@@ -1703,7 +1873,10 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 	}
 	if (air_active(profile)) {
 		air_update(conn, &profile->air, sample->turn_dps, sample->dt);
-	} else if (atomic_get(&motion_watchers) != 0) {
+	} else {
+		link_state[bt_conn_index(conn)].smooth_primed = false;
+	}
+	if (!air_active(profile) && atomic_get(&motion_watchers) != 0) {
 		/*
 		 * No pointer for this host, but Tapper or the panel waits for
 		 * stillness: the board's own turning, any way, above the dead zone.
@@ -1717,33 +1890,113 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 	}
 
 	*since_report += sensor_rate(profile);
-	if (*since_report >= SAMPLE_HZ) {
-		*since_report -= SAMPLE_HZ;
+	if (*since_report >= sample_rate) {
+		*since_report -= sample_rate;
 		send_sensor_reports(conn, profile, sample->accel_g, sample->gyro_dps);
 	}
 }
 
-static void sensor_thread(void *p1, void *p2, void *p3)
+/* After the samples read together: the pointer movement they made, sent to one host. */
+static void flush_samples(struct bt_conn *conn, void *user_data)
+{
+	if (!atomic_get(&snoozing) && air_active(profile_for(conn))) {
+		air_flush(conn);
+	}
+}
+
+/* Readings taken together: from the FIFO, or one polled. The sensor thread's. */
+static float batch_accel[IMU_FIFO_MAX][3];
+static float batch_gyro[IMU_FIFO_MAX][3];
+
+/* Polling (no FIFO): how often to try the FIFO again. */
+#define FIFO_RETRY_MS 1000
+/* The longest wait for INT1, in readings, before the FIFO is read anyway, and restarted if empty. */
+#define FIFO_WAIT_READINGS 5
+
+/*
+ * Everything one reading is for: the zero offset, the orientation, which way
+ * is up, snooze, shake and gestures, and each host's sensor reports and
+ * pointer movement. at_ms: when it was taken.
+ */
+static void process_sample(const float accel_g[3], const float gyro_dps[3], float dt,
+			   int64_t at_ms, int *since_stream)
 {
 	const float deg_to_rad = 0.017453293f;
+	float turn_dps[3];
+
+	bias_update(accel_g, gyro_dps);
+	for (int i = 0; i < 3; i++) {
+		turn_dps[i] = gyro_dps[i] - gyro_bias[i];
+	}
+
+	fusion_update(turn_dps[0] * deg_to_rad, turn_dps[1] * deg_to_rad,
+		      turn_dps[2] * deg_to_rad, accel_g[0], accel_g[1], accel_g[2], dt);
+
+	*since_stream += ORIENTATION_STREAM_HZ;
+	if (*since_stream >= sample_rate) {
+		*since_stream -= sample_rate;
+		if (control_orientation_wanted()) {
+			send_orientation_stream();
+		}
+	}
+
+	up_update(turn_dps, accel_g, dt);
+
+	if (atomic_get(&snoozing)) {
+		snooze_update(turn_dps);
+	}
+
+	if (atomic_get(&shake_watching)) {
+		atomic_val_t generation = atomic_get(&shake_generation);
+
+		/* A new watch starts afresh. */
+		if (shake.generation != generation) {
+			memset(&shake, 0, sizeof(shake));
+			shake.generation = generation;
+		}
+		shake_update(turn_dps, dt, (uint32_t)at_ms);
+	}
+	if (up_known && gesture_listening()) {
+		gesture_sample(turn_dps, up, gesture_forward(), dt, (uint32_t)at_ms);
+	}
+	if (atomic_get(&recording)) {
+		record_sample(turn_dps);
+	}
+
+	struct sample sample = {
+		.accel_g = accel_g, .gyro_dps = gyro_dps, .turn_dps = turn_dps, .dt = dt,
+	};
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, report_sample, &sample);
+}
+
+static void sensor_thread(void *p1, void *p2, void *p3)
+{
 	int64_t next = k_uptime_get();
 	int64_t last_sample = 0;
+	int64_t fifo_retry = 0;
 	bool streaming = false;
+	bool fifo = false;
+	float period = 1.0f / SAMPLE_HZ;
 	int since_stream = 0;
 
 	while (1) {
-		float accel_g[3];
-		float gyro_dps[3];
 		/* Snoozing needs the samples too, to see the Cato moved. */
 		bool wanted = control_orientation_wanted() || atomic_get(&motion_watchers) != 0 ||
 			      atomic_get(&shake_watching) || gesture_listening() ||
-			      atomic_get(&snoozing);
+			      atomic_get(&snoozing) || atomic_get(&recording);
+		int count = 0;
+		int64_t now;
 
 		if (atomic_get(&host_count) != 0 && !wanted) {
 			bt_conn_foreach(BT_CONN_TYPE_LE, check_wanted, &wanted);
 		}
 		/* MyCato may want the stream with no HID host connected at all. */
 		if (!wanted) {
+			if (fifo) {
+				imu_fifo_stop();
+				fifo = false;
+			}
 			streaming = false;
 			k_msleep(200);
 			continue;
@@ -1758,6 +2011,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 			 */
 			ARRAY_FOR_EACH_PTR(link_state, state) {
 				state->air_pending[0] = state->air_pending[1] = 0.0f;
+				state->smooth_primed = false;
 				state->since_report = 0;
 				state->wheel_pending = 0.0f;
 				state->backlog = false;
@@ -1768,65 +2022,72 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 			fusion_reset();
 			bias_reset_window();
 			up_known = false;
+			fifo = imu_fifo_start(&period) == 0;
+			fifo_retry = next + FIFO_RETRY_MS;
 		}
 
-		if (imu_sample(accel_g, gyro_dps) == 0) {
-			int64_t now = k_uptime_get();
-			/* Use the time that really passed: a slow link can delay the loop. */
-			float dt = (now - last_sample) / 1000.0f;
-			float turn_dps[3];
+		if (fifo) {
+			/* Woken by INT1 as each reading is ready; read anyway if it does not come. */
+			int32_t wait_ms = (int32_t)(FIFO_WAIT_READINGS * period * 1000.0f) + 1;
+			bool woken = imu_fifo_wait(K_MSEC(wait_ms)) == 0;
 
-			bias_update(accel_g, gyro_dps);
-			for (int i = 0; i < 3; i++) {
-				turn_dps[i] = gyro_dps[i] - gyro_bias[i];
-			}
-
-			fusion_update(turn_dps[0] * deg_to_rad, turn_dps[1] * deg_to_rad,
-				      turn_dps[2] * deg_to_rad,
-				      accel_g[0], accel_g[1], accel_g[2], dt);
-			last_sample = now;
-
-			since_stream += ORIENTATION_STREAM_HZ;
-			if (since_stream >= SAMPLE_HZ) {
-				since_stream -= SAMPLE_HZ;
-				if (control_orientation_wanted()) {
-					send_orientation_stream();
+			count = imu_fifo_read(batch_accel, batch_gyro, IMU_FIFO_MAX, &period);
+			if (count == 0 && !woken) {
+				/* Nothing for a while: the chip may have been reset (from the shell, say). */
+				if (imu_fifo_start(&period) != 0) {
+					count = -ENODEV;
 				}
 			}
-
-			up_update(turn_dps, accel_g, dt);
-
-			if (atomic_get(&snoozing)) {
-				snooze_update(turn_dps);
+			if (count < 0) {
+				LOG_WRN("IMU FIFO stopped (err %d): polling", count);
+				imu_fifo_stop();
+				fifo = false;
+				count = 0;
+				next = k_uptime_get();
+				last_sample = next - 1000 / SAMPLE_HZ;
+				fifo_retry = next + FIFO_RETRY_MS;
+				continue;
 			}
+			sample_rate = (int)lroundf(1.0f / period);
+			now = k_uptime_get();
+			for (int i = 0; i < count; i++) {
+				/* Each when the chip took it, the newest just now. */
+				int64_t at = now - (int64_t)lroundf((count - 1 - i) * period * 1000.0f);
 
-			if (atomic_get(&shake_watching)) {
-				atomic_val_t generation = atomic_get(&shake_generation);
+				process_sample(batch_accel[i], batch_gyro[i], period, at, &since_stream);
+			}
+		} else {
+			sample_rate = SAMPLE_HZ;
+			if (imu_sample(batch_accel[0], batch_gyro[0]) == 0) {
+				now = k_uptime_get();
+				/* Use the time that really passed: a slow link can delay the loop. */
+				process_sample(batch_accel[0], batch_gyro[0],
+					       (now - last_sample) / 1000.0f, now, &since_stream);
+				last_sample = now;
+				count = 1;
+			}
+		}
 
-				/* A new watch starts afresh. */
-				if (shake.generation != generation) {
-					memset(&shake, 0, sizeof(shake));
-					shake.generation = generation;
+		if (count > 0) {
+			bt_conn_foreach(BT_CONN_TYPE_LE, flush_samples, NULL);
+		}
+
+		if (!fifo) {
+			if (k_uptime_get() >= fifo_retry) {
+				/* The IMU may be up now, or its sensors on again. */
+				fifo = imu_fifo_start(&period) == 0;
+				fifo_retry = k_uptime_get() + FIFO_RETRY_MS;
+				if (fifo) {
+					continue;
 				}
-				shake_update(turn_dps, dt, (uint32_t)now);
 			}
-			if (up_known && gesture_listening()) {
-				gesture_sample(turn_dps, up, gesture_forward(), dt, (uint32_t)now);
+			next += 1000 / SAMPLE_HZ;
+			if (next < k_uptime_get()) {
+				/* Fell behind (slow link): do not try to catch up. */
+				next = k_uptime_get();
 			}
-
-			struct sample sample = {
-				.accel_g = accel_g, .gyro_dps = gyro_dps, .turn_dps = turn_dps, .dt = dt,
-			};
-
-			bt_conn_foreach(BT_CONN_TYPE_LE, report_sample, &sample);
+			k_sleep(K_TIMEOUT_ABS_MS(next));
 		}
-
-		next += 1000 / SAMPLE_HZ;
-		if (next < k_uptime_get()) {
-			/* Fell behind (slow link): do not try to catch up. */
-			next = k_uptime_get();
-		}
-		k_sleep(K_TIMEOUT_ABS_MS(next));
 	}
 }
 
@@ -1871,6 +2132,11 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 			return rc;
 		}
 		stored.profile.enabled &= ALL_REPORTS;
+		if (len <= PROFILE_LEN_FORMAT_2) {
+			/* No smoothing then; the format byte fell where smoothing is now. */
+			stored.profile.air.smooth = AIR_SMOOTH_DEFAULT;
+			stored.format = PROFILE_FORMAT;
+		}
 		if (len <= PROFILE_LEN_0_11_1) {
 			/* No floor or ceiling then; 0.11.1's format byte fell where the floor is now. */
 			stored.profile.air.floor = 0;
@@ -2647,10 +2913,10 @@ static void print_air(const struct shell *sh)
 		snprintf(axes, sizeof(axes), "%s %s", x, y);
 	}
 	shell_print(sh, "air mouse %s, speed %u %u, accel %u deg/s, dead zone %u.%u deg/s, "
-			"axes %s, forward %s, floor %u counts/s, ceiling %u counts/s",
+			"axes %s, forward %s, floor %u counts/s, ceiling %u counts/s, smoothing %u",
 		    edit->air.on ? "on" : "off", edit->air.speed, edit->air.speed_y, edit->air.accel,
 		    edit->air.deadzone / 10, edit->air.deadzone % 10, axes,
-		    forward, edit->air.floor, edit->air.ceiling);
+		    forward, edit->air.floor, edit->air.ceiling, edit->air.smooth);
 
 	/* "air sync 2": follows bond 2; "air sync off". */
 	if (edit_peer != NULL && LINK(edit_peer)->following) {
@@ -2980,6 +3246,103 @@ static int cmd_air(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+/* ---------------------------------------------------- hid air record --- */
+
+/* "record on, 1234 entries at 52.0 Hz": how many so far, which MyCato marks the steps by. */
+static int cmd_air_record(const struct shell *sh, size_t argc, char **argv)
+{
+	atomic_val_t hz = atomic_get(&record_hz_x10);
+
+	atomic_set(&record_asked, atomic_get(&record_count));
+	shell_print(sh, "record %s, %ld entries at %ld.%ld Hz", atomic_get(&recording) ? "on" : "off",
+		    (long)atomic_get(&record_count), (long)(hz / 10), (long)(hz % 10));
+	return 0;
+}
+
+static int cmd_air_record_on(const struct shell *sh, size_t argc, char **argv)
+{
+	atomic_set(&recording, 0);
+	atomic_set(&record_count, 0);
+	atomic_set(&record_asked, 0);
+	atomic_set(&record_hz_x10, 0);
+	atomic_inc(&record_generation);
+	atomic_set(&recording, 1);
+	return cmd_air_record(sh, argc, argv);
+}
+
+static int cmd_air_record_off(const struct shell *sh, size_t argc, char **argv)
+{
+	atomic_set(&recording, 0);
+	return cmd_air_record(sh, argc, argv);
+}
+
+/* Standard base64 of len bytes into out (4 characters for every 3 bytes, and a '\0'). */
+static void record_base64(const uint8_t *in, size_t len, char *out)
+{
+	static const char digits[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	size_t o = 0;
+
+	for (size_t i = 0; i < len; i += 3) {
+		uint32_t v = (uint32_t)in[i] << 16;
+
+		if (i + 1 < len) {
+			v |= (uint32_t)in[i + 1] << 8;
+		}
+		if (i + 2 < len) {
+			v |= in[i + 2];
+		}
+		out[o++] = digits[(v >> 18) & 0x3f];
+		out[o++] = digits[(v >> 12) & 0x3f];
+		out[o++] = i + 1 < len ? digits[(v >> 6) & 0x3f] : '=';
+		out[o++] = i + 2 < len ? digits[v & 0x3f] : '=';
+	}
+	out[o] = '\0';
+}
+
+/*
+ * hid air record dump <from> <count>: entries from number from, as lines of
+ * "d <number> <base64>", 12 entries a line, each across then down, int16
+ * little endian. Ends with "end <number>", the number after the last given.
+ */
+#define RECORD_PER_LINE 12
+
+static int cmd_air_record_dump(const struct shell *sh, size_t argc, char **argv)
+{
+	int err = 0;
+	unsigned long from = shell_strtoul(argv[1], 10, &err);
+	unsigned long count = err ? 0 : shell_strtoul(argv[2], 10, &err);
+	unsigned long total = (unsigned long)atomic_get(&record_count);
+	unsigned long oldest = total > RECORD_LEN - RECORD_MARGIN ? total - (RECORD_LEN - RECORD_MARGIN) : 0;
+	uint8_t bytes[RECORD_PER_LINE * 4];
+	char text[RECORD_PER_LINE * 4 / 3 * 4 + 4];
+
+	if (err || count > RECORD_DUMP_MAX) {
+		shell_error(sh, "Give the first entry and how many, up to %d", RECORD_DUMP_MAX);
+		return -EINVAL;
+	}
+	if (from < oldest || from > total) {
+		shell_error(sh, "Entries %lu to %lu are kept", oldest, total);
+		return -ERANGE;
+	}
+	count = MIN(count, total - from);
+	atomic_set(&record_asked, (atomic_val_t)total);
+	for (unsigned long n = 0; n < count; n += RECORD_PER_LINE) {
+		unsigned long line = MIN(RECORD_PER_LINE, count - n);
+
+		for (unsigned long k = 0; k < line; k++) {
+			const int16_t *entry = record_ring[(from + n + k) % RECORD_LEN];
+
+			sys_put_le16((uint16_t)entry[0], &bytes[4 * k]);
+			sys_put_le16((uint16_t)entry[1], &bytes[4 * k + 2]);
+		}
+		record_base64(bytes, line * 4, text);
+		shell_print(sh, "d %lu %s", from + n, text);
+	}
+	shell_print(sh, "end %lu", from + count);
+	return 0;
+}
+
 static int cmd_air_on(const struct shell *sh, size_t argc, char **argv)
 {
 	if (!edit_begin(sh)) {
@@ -3117,6 +3480,23 @@ static int cmd_air_deadzone(const struct shell *sh, size_t argc, char **argv)
 	return edit_save(sh);
 }
 
+/* hid air smooth <0-10>: see smooth_rates(). */
+static int cmd_air_smooth(const struct shell *sh, size_t argc, char **argv)
+{
+	int err = 0;
+	unsigned long value = shell_strtoul(argv[1], 10, &err);
+
+	if (err || value > AIR_SMOOTH_MAX) {
+		shell_error(sh, "Smoothing is 0 (none) to %d", AIR_SMOOTH_MAX);
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	edit->air.smooth = value;
+	return edit_save(sh);
+}
+
 /* "x", "+x", "-x" and so on: 0 if the text is not an axis. */
 static int8_t parse_axis(const char *text)
 {
@@ -3224,6 +3604,14 @@ static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
 	return err;
 }
 
+SHELL_STATIC_SUBCMD_SET_CREATE(air_record_cmds,
+	SHELL_CMD(on, NULL, "Start recording afresh", cmd_air_record_on),
+	SHELL_CMD(off, NULL, "Stop recording; what was recorded is kept", cmd_air_record_off),
+	SHELL_CMD_ARG(dump, NULL, "<from> <count>  Entries recorded, in base64, up to 480",
+		      cmd_air_record_dump, 3, 0),
+	SHELL_SUBCMD_SET_END
+);
+
 SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 	SHELL_CMD(on, NULL, "Move the pointer by turning the Cato", cmd_air_on),
 	SHELL_CMD_ARG(sync, NULL, "<bond> | off  Take that device's settings (all but on) and keep "
@@ -3240,6 +3628,10 @@ SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 		      "or 0 for none", cmd_air_ceiling, 2, 0),
 	SHELL_CMD_ARG(deadzone, NULL, "<0-20.0>  Ignore turning slower than this, in deg/s (tenths)",
 		      cmd_air_deadzone, 2, 0),
+	SHELL_CMD_ARG(smooth, NULL, "<0-10>  Smooth the pointer's movement: more smooths slow "
+		      "turns more, with more lag; 0 for none", cmd_air_smooth, 2, 0),
+	SHELL_CMD(record, &air_record_cmds, "Record the pointer's turn rates, for calibration",
+		  cmd_air_record),
 	SHELL_CMD_ARG(axes, NULL, "auto | <x> <y>  Work the axes out from gravity, or name the "
 		      "gyroscope axis for pointer X and Y (+x -x +y -y +z -z)", cmd_air_axes, 2, 1),
 	SHELL_CMD_ARG(forward, NULL, "<axis>  The Cato's axis that points at the screen, for "

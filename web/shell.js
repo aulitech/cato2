@@ -398,7 +398,7 @@ export function parseHid(lines) {
 	// Absent on firmware from before the air mouse. Fields newer firmware adds
 	// at the end of the line are let be, so that the Pointer tab still shows.
 	const air = find(
-		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward ([+-][xyz])(?:, floor (\d+) counts\/s, ceiling (\d+) counts\/s)?(?:, .*)?$/);
+		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward ([+-][xyz])(?:, floor (\d+) counts\/s, ceiling (\d+) counts\/s)?(?:, smoothing (\d+))?(?:, .*)?$/);
 
 	// The bond whose air mouse settings these follow (firmware 0.11.1), or off.
 	const sync = find(/^air sync (off|\d+)$/);
@@ -430,6 +430,8 @@ export function parseHid(lines) {
 			// Firmware 0.11.2: counts/s, 0 for none; undefined before.
 			floor: air[9] === undefined ? undefined : Number(air[9]),
 			ceiling: air[10] === undefined ? undefined : Number(air[10]),
+			// Firmware 0.20.1: 0 (none) to 10; undefined before.
+			smooth: air[11] === undefined ? undefined : Number(air[11]),
 			// undefined: firmware without sync; null: none.
 			sync: sync ? (sync[1] === "off" ? null : Number(sync[1])) : undefined,
 			// Bond numbers; undefined: firmware before 0.15.1.

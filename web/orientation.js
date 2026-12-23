@@ -325,7 +325,7 @@ export function initOrientation({ setForward }) {
 	let streaming = false;
 	let forward = null; // the axis pointing at the screen, once the board has said
 	let place = {}; // left, top, width, height: what the user chose, if anything
-	// Others reading the orientation (the Calibrate tab): the stream runs while
+	// Others reading the orientation (Calibrate): the stream runs while
 	// there is one, as it does while the panel shows.
 	const listeners = new Set();
 
