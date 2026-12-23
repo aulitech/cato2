@@ -56,7 +56,12 @@ void control_disconnected(struct bt_conn *conn);
  * without waiting, saying whether there was room.
  */
 bool control_orientation_wanted(void);
-void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
+/* The game controller for MyCato's view after the orientation (hid.c pad_view()). */
+#define PAD_VIEW_LEN      7
+#define PAD_VIEW_ON       BIT(0)
+#define PAD_VIEW_HEARD    BIT(1)
+#define PAD_VIEW_SNOOZING BIT(2)
+void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2], const uint8_t pad[PAD_VIEW_LEN]);
 void control_status_changed(void);
 /* battery.c: whether the Cato is charging, as last looked at (every second). */
 bool battery_charging(void);

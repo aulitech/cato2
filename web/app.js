@@ -10,6 +10,7 @@ import "./native.js";
 import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
+import { initPadView } from "./padview.js";
 import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
@@ -405,6 +406,8 @@ const sleepMenu = initSleepMenu({ shell });
 const orientation = initOrientation({
 	setForward: (axis) => controls.setForward(axis),
 });
+// The Game controller tab's picture, from the orientation stream.
+const padView = initPadView({ orientation });
 const controls = initControls({
 	shell,
 	onForward: (axis) => orientation.showForward(axis),
@@ -811,6 +814,7 @@ function linksChanged() {
 	if (orientationSource !== was.orientation || isLinked !== was.linked) {
 		carriers.orientation = orientationSource;
 		orientation.setSource(orientationSource, isLinked);
+		padView.setConnected(isLinked);
 	}
 	if ((sensors?.server ?? null) !== was.sensors) {
 		carriers.sensors = sensors?.server ?? null;

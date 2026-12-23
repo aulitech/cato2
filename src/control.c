@@ -136,7 +136,7 @@ BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at leas
 enum channel {
 	CH_SHELL = 1,
 	CH_SMP = 2,
-	CH_ORIENTATION = 3, /* the quaternion (8 bytes, as hid.c has it), then the 6D position (2) */
+	CH_ORIENTATION = 3, /* the quaternion (8 bytes, as hid.c has it), the 6D position (2), the game controller (PAD_VIEW_LEN) */
 	CH_STATUS = 4,      /* the battery level in percent, the 6D position (2), flags (STATUS_*) */
 	CH_AUDIO = 5,       /* the microphone's frames (mic.c), in pieces while bit 7 is set */
 	CH_CHANGED = 6,     /* what changed, a mask of enum changed_topic (4, LE) */
@@ -499,7 +499,7 @@ static struct {
 	bool status;              /* the status is to be sent */
 	uint32_t changed;         /* topics changed, held back for now (control_changed()) */
 	uint32_t changed_out;     /* topics changed, to be sent */
-	uint8_t orient[10];       /* the latest orientation, and whether it is new */
+	uint8_t orient[10 + PAD_VIEW_LEN]; /* the latest orientation, and whether it is new */
 	bool orient_fresh;
 	char label[LABEL_MAX + 1]; /* the connected MyCato's, from its key */
 
@@ -1978,7 +1978,7 @@ bool control_orientation_wanted(void)
 	return wanted;
 }
 
-void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2])
+void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2], const uint8_t pad[PAD_VIEW_LEN])
 {
 	k_spinlock_key_t key = k_spin_lock(&lock);
 	bool wanted = cc.state == ST_OPEN && cc.orientation;
@@ -1986,6 +1986,7 @@ void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2])
 	if (wanted) {
 		memcpy(cc.orient, quaternion, 8);
 		memcpy(&cc.orient[8], d6d, 2);
+		memcpy(&cc.orient[10], pad, PAD_VIEW_LEN);
 		cc.orient_fresh = true;
 	}
 	k_spin_unlock(&lock, key);

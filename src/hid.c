@@ -1241,9 +1241,14 @@ static void send_sensor_reports(struct bt_conn *conn, const struct hid_profile *
  * The fused orientation for MyCato's viewer, over the Control channel
  * (control.c), 50 times a second while it asks for it: the quaternion x, y,
  * z, w (board to room, each scaled by 10000, little endian), then the 6D
- * position as in HID report 6 (enum imu_face, then the chip's bits).
+ * position as in HID report 6 (enum imu_face, then the chip's bits), then
+ * the game controller as MyCato's Game controller tab shows it (pad_view(),
+ * firmware 0.20.4).
  */
 #define ORIENTATION_STREAM_HZ 50
+
+static void pad_view(uint8_t out[PAD_VIEW_LEN]);
+static atomic_t snoozing; /* Snooze, below (a tentative definition) */
 
 static void d6d_value(uint8_t value[D6D_REPORT_LEN])
 {
@@ -1305,7 +1310,11 @@ static void send_orientation_stream(void)
 	uint8_t d6d[D6D_REPORT_LEN];
 
 	d6d_value(d6d);
-	control_orientation(value, d6d);
+
+	uint8_t pad[PAD_VIEW_LEN];
+
+	pad_view(pad);
+	control_orientation(value, d6d, pad);
 }
 
 /* What is kept for each connection while the sensors are running. */
@@ -1360,6 +1369,19 @@ static struct {
 } pad_last[CONFIG_BT_MAX_CONN]; /* pad_lock */
 /* Connections whose pad_last is out of date (bit per connection index): pad_send() forgets it. */
 static atomic_t pad_stale;
+/*
+ * Buttons pressed since MyCato's view last showed them (pad_view()), so that
+ * a press shorter than a frame of the stream is still seen.
+ */
+static atomic_t pad_pressed[CONFIG_BT_MAX_CONN];
+/*
+ * The connection whose game controller MyCato's view shows (its index + 1, or
+ * 0 for none), and when report_sample() last found it on for that host. The
+ * sensor thread's alone, which sends the stream too.
+ */
+static uint8_t pad_shown;
+static uint32_t pad_shown_ms;
+#define PAD_SHOWN_MS 100 /* not found on for this long: none shown */
 /* Raised by "hid air center" and the center action: each joystick takes where the head is as rest. */
 static atomic_t joy_centre_generation;
 
@@ -1374,7 +1396,41 @@ static void pad_clear(struct bt_conn *conn)
 
 	atomic_set(&pad_buttons[index], 0);
 	atomic_set(&pad_stick[index], 0);
+	atomic_clear(&pad_pressed[index]);
 	atomic_set_bit(&pad_stale, index);
+}
+
+/*
+ * The game controller for MyCato's view, PAD_VIEW_LEN bytes: flags
+ * (PAD_VIEW_ON: on for a connected host, which the rest is of;
+ * PAD_VIEW_HEARD: a host listens to the game controller; PAD_VIEW_SNOOZING),
+ * then the report as pad_send() makes it: the buttons, any pressed since
+ * the last view too, and the stick X and Y (little endian). The sensor
+ * thread's.
+ */
+static void pad_view(uint8_t out[PAD_VIEW_LEN])
+{
+	uint8_t flags = 0;
+	uint16_t buttons = 0;
+	uint32_t stick = 0;
+
+	if (pad_shown != 0 && k_uptime_get_32() - pad_shown_ms < PAD_SHOWN_MS) {
+		const uint8_t index = pad_shown - 1;
+
+		flags |= PAD_VIEW_ON;
+		buttons = (uint16_t)(atomic_get(&pad_buttons[index]) | atomic_clear(&pad_pressed[index]));
+		stick = (uint32_t)atomic_get(&pad_stick[index]);
+	}
+	if (atomic_test_bit(&subscribed, INPUT_GAMEPAD)) {
+		flags |= PAD_VIEW_HEARD;
+	}
+	if (atomic_get(&snoozing)) {
+		flags |= PAD_VIEW_SNOOZING;
+	}
+	out[0] = flags;
+	sys_put_le16(buttons, &out[1]);
+	sys_put_le16((uint16_t)stick, &out[3]);
+	sys_put_le16((uint16_t)(stick >> 16), &out[5]);
 }
 
 /* How long movement is kept for a link with no free send buffer. */
@@ -2117,6 +2173,12 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 	const struct hid_profile *profile = profile_for(conn);
 	const struct sample *sample = user_data;
 	int *since_report = &link_state[bt_conn_index(conn)].since_report;
+
+	/* MyCato's view (pad_view()) shows this host's game controller while it is on. */
+	if (report_enabled(profile, INPUT_GAMEPAD) && !air_active(profile)) {
+		pad_shown = bt_conn_index(conn) + 1;
+		pad_shown_ms = k_uptime_get_32();
+	}
 
 	/* Snoozing: nothing to any host, and no movement saved up for later. */
 	if (atomic_get(&snoozing)) {
@@ -3110,6 +3172,7 @@ int hid_tap_pad(struct bt_conn *conn, uint16_t buttons)
 		return 0;
 	}
 	atomic_set(&pad_buttons[bt_conn_index(conn)], buttons);
+	atomic_or(&pad_pressed[bt_conn_index(conn)], buttons);
 	return pad_send(conn, true);
 }
 

@@ -1730,6 +1730,88 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	#console-resizer, body[data-dock] #console-resizer { width: auto; height: 5px; cursor: row-resize; }
 	.dock-buttons button:not([data-dock="popout"]) { display: none; }
 }
+
+/* The Game controller tab's picture (padview.js). */
+.pad-view {
+	margin: 0.5rem 0 1rem;
+	max-inline-size: 30rem;
+}
+.pad-view svg {
+	display: block;
+	inline-size: 100%;
+	block-size: auto;
+	aspect-ratio: 400 / 250;
+}
+.pad-view figcaption {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	margin-top: 0.4rem;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+#pad-view-readout {
+	color: var(--text);
+	font-variant-numeric: tabular-nums;
+}
+.pad-view .pv-number {
+	fill: #e5e7eb;
+	font: 600 11px system-ui, sans-serif;
+	text-anchor: middle;
+	pointer-events: none;
+	opacity: 0.85;
+}
+.pad-view .pv-shoulder {
+	fill: url(#pv-shoulder);
+	stroke: #0f1216;
+	stroke-width: 1.5;
+}
+.pad-view .pv-reach {
+	fill: none;
+	stroke: #ffffff;
+	stroke-opacity: 0.08;
+	stroke-dasharray: 2 3;
+}
+.pad-view .pv-cap {
+	stroke: #0b0d10;
+	stroke-width: 1.5;
+}
+.pad-view .pv-cap-ring {
+	fill: none;
+	stroke: #000;
+	stroke-opacity: 0.35;
+	stroke-width: 2;
+}
+.pad-view .pv-still {
+	opacity: 0.75;
+}
+.pad-view .pv-face {
+	stroke: #0b0d10;
+	stroke-width: 1.5;
+}
+.pad-view .pv-button > :first-child {
+	transition: fill 60ms linear;
+}
+.pad-view .pv-button.down > :first-child {
+	fill: #38bdf8;
+	filter: url(#pv-glow);
+}
+.pad-view .pv-button.down .pv-number {
+	fill: #0b1720;
+	opacity: 1;
+}
+.pad-view #pv-stick {
+	transition: transform 40ms linear;
+}
+.pad-view.off svg {
+	opacity: 0.55;
+	filter: grayscale(0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+	.pad-view #pv-stick, .pad-view .pv-button > :first-child {
+		transition: none;
+	}
+}
 </style>
 </head>
 <body class="no-board">
@@ -2343,6 +2425,14 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<!-- Game controller (firmware 0.20.2; controls.js): the joystick's tilt as a stick, buttons from taps and gestures. -->
 				<div id="pad-settings" class="card-body-group" hidden>
 					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose <b>Game controller button</b> on the Tapper or Gestures tab.</p>
+					<!-- The controller as the Cato reports it (padview.js, firmware 0.20.4). -->
+					<figure id="pad-view" class="pad-view off">
+						<svg id="pad-view-svg" role="img" aria-labelledby="pad-view-caption"></svg>
+						<figcaption id="pad-view-caption">
+							<span id="pad-view-note"></span>
+							<span id="pad-view-readout"></span>
+						</figcaption>
+					</figure>
 					<div class="row" id="pad-peer-row" hidden>
 						<label for="pad-peer">Device</label>
 						<select id="pad-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
