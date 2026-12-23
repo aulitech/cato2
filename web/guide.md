@@ -237,6 +237,7 @@ The buttons act for the device chosen under **Device** at the top of the Pointer
 
 Tap the Cato one to four times to make it click, press a key or control media, for each paired device as you choose.
 
+- While a device's game controller is on, its taps press game controller buttons instead (Game controller tab, **Buttons**), and what you choose here waits until its pointer is on.
 - **Longest wait between taps**: how long the Cato waits for another tap before it counts them, in milliseconds (100 to 1500). Shorter is quicker to act; longer is easier to tap.
 - **How hard a tap must be**: 1 is the lightest touch, 31 the hardest knock.
 - Each paired device has its own settings. Tick **Taps act for this device**, then for **1 tap**, **2 taps**, **3 taps** and **4 taps** choose:
@@ -245,7 +246,7 @@ Tap the Cato one to four times to make it click, press a key or control media, f
   - **Keys**: select the box, then press the keys together, as you would to use them, for example Control, Shift and T: they show as keycaps. Up to six keys and any modifiers, left and right ones told apart. Some combinations the computer keeps for itself (such as Command-Tab) cannot be taken this way.
   - **Media control**: play/pause, volume, next track and more.
   - **Sleep**: the Cato goes to sleep a second later, **Until moved** or **Until the reset button**.
-  - **Game controller button**: presses one of the game controller's buttons, 1 to 16 (see the Game controller tab). Cato firmware 0.20.2 or later.
+  - **Game controller button**: from Cato firmware 0.21.1 this choice is gone: the game controller's buttons are set on the Game controller tab, under **Buttons**. An action set to it before still shows.
   - **Center joystick**: the joystick takes where your head is now as the middle (see the Pointer tab's Joystick). Cato firmware 0.20.2 or later.
 - While this tab shows, the Cato listens for taps, and the heading shows the last ones: how many, and the direction of each, such as **−Z** (a knock on the top) or **+X**. Use it to find a tap that counts reliably.
 
@@ -272,7 +273,8 @@ Try the gestures the Cato can recognise, to find out which work well for you, an
 - A gesture does nothing while a hold or the wheel is under way, so moving your head to drag or scroll does not set off another.
 - Pointing can look like a gesture, look and hold above all, and quick pointing like a flick. Choose gestures you would not make while pointing, or make them harder to set off with **Tune…**.
 - Roll and hold acts as soon as it begins, not again when you straighten up.
-- The actions are those of the Tapper tab, **Game controller button** and **Center joystick** among them.
+- The actions are those of the Tapper tab, **Center joystick** among them.
+- While a device's game controller is on, its gestures press game controller buttons instead (Game controller tab, **Buttons**), and the actions here wait until its pointer is on.
 - With the pointer on **Joystick**, a tilt you hold moves the pointer, and a nod or head tilt may move it a little before it is seen: choose gestures well away from the tilts you use.
 - Steps act on every step.
 
@@ -289,7 +291,9 @@ Makes the Cato also a game controller, for games and apps that take one (Cato fi
 - **Dead zone**, in degrees: tilting less than this leaves the stick in the middle. While your head rests inside it, the middle slowly follows your head, so the stick does not drift. It is the same setting as the Pointer tab's joystick dead zone.
 - **Full stick at**: how far past the dead zone you tilt for the stick to reach its edge.
 - **Center**: takes where your head is now as the middle. It does this by itself when the game controller starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper or Gestures tab.
-- **Buttons**: taps and gestures press its 16 buttons. Choose **Game controller button** on the Tapper or Gestures tab.
+- **Buttons**: what presses each of its 16 buttons, for the device chosen above. Choose a tap (1 to 4 taps) or a gesture, or **Nothing**, for each. Click a button in the picture to find its row; hovering over a button in the picture says what presses it. While the device's game controller is on, its taps and gestures press these buttons instead of doing what the Tapper and Gestures tabs set, which come back when its pointer is on. Each tap or gesture presses one button: giving it to another button takes it from the first, and MyCato says so. Cato firmware 0.21.1 or later.
+  - The standard buttons: 1 to 4 taps press buttons 1 to 4 (the face buttons: bottom, right, left, top); head tilt left and right press the bumpers (5, 6); roll and hold left and right press the triggers (7, 8); shake presses Back (9); double nod presses Start (10); double flicks up, down, left and right work the pad (13 to 16). Nothing presses the sticks (11, 12) at first.
+  - **Standard buttons** puts them back.
 
 A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again. The Game controller tab is in the Standard role.
 

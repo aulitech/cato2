@@ -1807,6 +1807,27 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	opacity: 0.55;
 	filter: grayscale(0.6);
 }
+.pad-view .pv-button {
+	cursor: pointer;
+}
+.pad-view .pv-button.chosen > :first-child {
+	stroke: var(--accent);
+	stroke-width: 3;
+}
+.pad-buttons .row label {
+	min-inline-size: 11rem;
+}
+.pad-buttons .pad-num {
+	display: inline-block;
+	min-inline-size: 1.6em;
+	font-variant-numeric: tabular-nums;
+	color: var(--muted);
+}
+.pad-buttons .row.chosen {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
 @media (prefers-reduced-motion: reduce) {
 	.pad-view #pv-stick, .pad-view .pv-button > :first-child {
 		transition: none;
@@ -2424,7 +2445,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<div class="card-body">
 				<!-- Game controller (firmware 0.20.2; controls.js): the joystick's tilt as a stick, buttons from taps and gestures. -->
 				<div id="pad-settings" class="card-body-group" hidden>
-					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose <b>Game controller button</b> on the Tapper or Gestures tab.</p>
+					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose which under <b>Buttons</b>.</p>
 					<!-- The controller as the Cato reports it (padview.js, firmware 0.20.4). -->
 					<figure id="pad-view" class="pad-view off">
 						<svg id="pad-view-svg" role="img" aria-labelledby="pad-view-caption"></svg>
@@ -2457,6 +2478,16 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<div class="row pad-on" hidden>
 						<button id="pad-center" disabled>Center</button>
 						<span class="note">Takes where your head is now as the middle.</span>
+					</div>
+					<!-- What presses each button (firmware 0.21.1; controls.js, padbuttons.js). -->
+					<div id="pad-buttons-group" hidden>
+						<h3>Buttons</h3>
+						<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper and Gestures tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
+						<div id="pad-buttons" class="pad-buttons"></div>
+						<div class="row">
+							<button id="pad-standard" disabled>Standard buttons</button>
+							<span id="pad-standard-note" class="note"></span>
+						</div>
 					</div>
 					<p class="note">A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again.</p>
 				</div>

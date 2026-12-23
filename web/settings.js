@@ -18,6 +18,7 @@ import { GESTURES, TUNES, parseActs, parseGesture, triggersOf } from "./gestures
 import { parseBlink, parseBonds, parseControlKeys, parseHid, parseImu, parsePanel, parseTap } from "./shell.js";
 import { CHANGED } from "./links.js";
 import { parseTv } from "./tv.js";
+import { PAD_BUTTON_NAMES, padTriggerLabel, parsePad } from "./padbuttons.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -284,6 +285,14 @@ export function initSettings({ shell, eachPeer, describeAction, version }) {
 					}),
 				};
 			}),
+			// Firmware 0.21.1 and later: left out before.
+			await part("Game controller buttons", async () => ({
+				rows: [],
+				devices: parsePad(await run("pad")).map((d) => ({
+					title: `${deviceName(d.index, d.address)}${d.standard ? " (standard)" : ""}`,
+					rows: d.buttons.map((trigger, i) => [`${i + 1} ${PAD_BUTTON_NAMES[i]}`, padTriggerLabel(trigger)]),
+				})),
+			})),
 			await part("Motion sensor", async () => {
 				const imu = parseImu(await run("imu"));
 				const mode = (m) => (m === "low" ? "low power" : "high performance");

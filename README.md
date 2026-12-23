@@ -667,10 +667,39 @@ report ID 8, 16 buttons and an X and Y stick from -32767 to 32767 (Y
 positive down), absolute. With `hid enable gamepad` for a device, the stick
 follows the same tilt as the joystick,
 with the dead zone as its middle and `range` past it as its edge; it is sent
-when it changes, and goes back to the middle while snoozing. Taps and
-gestures press its buttons: `pad <1-16>`. A computer that paired with
-earlier firmware may keep the old report map and show no game controller
-until the Cato is paired with it again.
+when it changes, and goes back to the middle while snoozing. A computer that
+paired with earlier firmware may keep the old report map and show no game
+controller until the Cato is paired with it again.
+
+**Game controller buttons** (firmware 0.21.1). Each paired device has a
+layout: which tap or gesture presses each of the 16 buttons. While its game
+controller is on, its taps and gestures press those buttons, a report with
+the button down and then one with it up, instead of its Tapper and gesture
+actions, which come back with its pointer. Each tap or gesture presses one
+button at most. Without a layout of its own a device has the standard one:
+
+| Button | Pressed by | | Button | Pressed by |
+|---|---|---|---|---|
+| 1 face, bottom | `taps-1` | | 9 Back | `shake` |
+| 2 face, right | `taps-2` | | 10 Start | `double-nod` |
+| 3 face, left | `taps-3` | | 11 left stick pressed | none |
+| 4 face, top | `taps-4` | | 12 right stick pressed | none |
+| 5 left bumper | `head-tilt-left` | | 13 pad up | `double-flick-up` |
+| 6 right bumper | `head-tilt-right` | | 14 pad down | `double-flick-down` |
+| 7 left trigger | `roll-hold-left` | | 15 pad left | `double-flick-left` |
+| 8 right trigger | `roll-hold-right` | | 16 pad right | `double-flick-right` |
+
+- `pad`: each paired device's buttons, `own` or `standard`:
+  `2  80:A9:97:09:B1:31 (public)  standard  1=taps-1  2=taps-2 …`
+- `pad button <bond> <1-16> <tap or gesture|none>`: what presses a button
+  (`taps-1` to `taps-4`, or a gesture as `gesture act` names it); another
+  button it pressed has none now, which it says.
+- `pad standard <bond>`: the standard buttons again.
+- `pad triggers`: the taps and gestures `pad button` takes.
+
+Taps and the gestures used are detected while a device's game controller is
+on, whether or not its Tapper or gestures are. Layouts are kept under
+`pad/peer/<slot>` and go with the bond.
 
 The pointer and the game controller are never both on for one device
 (firmware 0.20.3): `hid enable gamepad` turns that device's pointer off, and
@@ -822,7 +851,9 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   - `sleep <motion|reset>`: the Cato sleeps 1 s later (if two devices ask,
     until reset wins)
   - `pad <1-16>`: presses that game controller button (firmware 0.20.2; with
-    `hid enable gamepad` for the device)
+    `hid enable gamepad` for the device). From firmware 0.21.1 a device's
+    game controller buttons come from its layout (`pad button`) while it is
+    on, and Tapper does not act for it, so this does nothing.
   - `center`: the joystick takes where the head is now as where it rests
     (firmware 0.20.2)
 

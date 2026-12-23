@@ -288,6 +288,25 @@ export function initPadView({ orientation }) {
 		}
 	}
 
+	// Choosing what presses a button (controls.js): a button clicked here finds
+	// its row there; the row being set is outlined here; each says what presses it.
+	for (const [number, group] of Object.entries(buttons)) {
+		const title = el("title", {}, group);
+
+		title.textContent = `Button ${number}`;
+		group.addEventListener("click", () => window.dispatchEvent(new CustomEvent("pad-picked", { detail: Number(number) })));
+	}
+	window.addEventListener("pad-chosen", ({ detail }) => {
+		for (const [number, group] of Object.entries(buttons)) {
+			group.classList.toggle("chosen", Number(number) === detail);
+		}
+	});
+	window.addEventListener("pad-layout", ({ detail }) => {
+		detail.forEach((text, i) => {
+			buttons[i + 1].querySelector("title").textContent = text;
+		});
+	});
+
 	window.addEventListener("tab-shown", update);
 	document.addEventListener("visibilitychange", update);
 	// Shown or hidden by controls.js once it knows what the firmware has.

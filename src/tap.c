@@ -92,7 +92,6 @@ enum tap_kind {
 	/* Firmware 0.20.2: a game controller button (codes[0], 1 to PAD_BUTTONS); the joystick re-centred. */
 	TAP_PAD, TAP_CENTER,
 };
-#define PAD_BUTTONS 16
 BUILD_ASSERT(TAP_NONE == 0, "a zeroed action is none (gesture.c)");
 
 /* struct tap_action (app.h): what it holds for each kind. */
@@ -255,6 +254,10 @@ static void find_on(struct bt_conn *conn, void *data)
 	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2) {
 		return;
 	}
+	/* Its game controller on: its buttons say whether taps are wanted, not Tapper (pad.c). */
+	if (pad_wants(conn, (bool *)data, NULL, NULL)) {
+		return;
+	}
 	peer = peer_find(bt_conn_get_dst(conn));
 	if (peer && peer->on) {
 		*(bool *)data = true;
@@ -290,6 +293,11 @@ static void detection_handler(struct k_work *work)
 static void detection_update(void)
 {
 	k_work_reschedule(&detection_work, K_NO_WAIT);
+}
+
+void tap_detection_update(void)
+{
+	detection_update();
 }
 
 static void on_security(struct bt_conn *conn, bt_security_t level, enum bt_security_err err)
@@ -403,6 +411,17 @@ static void collect(struct bt_conn *conn, void *data)
 		return;
 	}
 	if (press->n >= ARRAY_SIZE(press->conns)) {
+		return;
+	}
+	/* Its game controller on: its buttons (pad.c), not its Tapper or gesture actions. */
+	struct tap_action pad;
+
+	if (pad_action(conn, press->taps, press->trigger, &pad)) {
+		if (pad.kind != TAP_NONE) { /* (pad.c's are none or TAP_PAD) */
+			press->conns[press->n] = bt_conn_ref(conn);
+			press->actions[press->n] = pad;
+			press->n++;
+		}
 		return;
 	}
 	if (press->taps == 0) {

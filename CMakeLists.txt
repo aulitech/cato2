@@ -24,6 +24,7 @@ target_sources(app PRIVATE
   src/control.c
   src/imu.c
   src/link.c
+  src/pad.c
   src/sleep.c
   src/stale.c
   src/standby.c
