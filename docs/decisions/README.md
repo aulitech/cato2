@@ -77,6 +77,8 @@ are when each decision was first made.
 | [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted |
 | [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted |
 | [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
+| [68](0068-joystick-pointer.md) | A joystick pointer: tilt from rest sets the speed | 2026-12-22 | Firmware and MyCato | Accepted |
+| [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted |
 
 ## Adding a record
 

@@ -89,7 +89,10 @@ LOG_MODULE_REGISTER(tap, LOG_LEVEL_INF);
 
 enum tap_kind {
 	TAP_NONE, TAP_CLICK, TAP_DOUBLE, TAP_HOLD, TAP_WHEEL, TAP_KEYS, TAP_CONSUMER, TAP_SLEEP,
+	/* Firmware 0.20.2: a game controller button (codes[0], 1 to PAD_BUTTONS); the joystick re-centred. */
+	TAP_PAD, TAP_CENTER,
 };
+#define PAD_BUTTONS 16
 BUILD_ASSERT(TAP_NONE == 0, "a zeroed action is none (gesture.c)");
 
 /* struct tap_action (app.h): what it holds for each kind. */
@@ -443,6 +446,14 @@ static void press_all(struct press *press, bool down)
 		case TAP_CONSUMER:
 			(void)hid_tap_consumer(conn, down ? sys_get_le16(a->codes) : 0);
 			break;
+		case TAP_PAD:
+			(void)hid_tap_pad(conn, down ? BIT(a->codes[0] - 1) : 0);
+			break;
+		case TAP_CENTER:
+			if (down) {
+				hid_air_center();
+			}
+			break;
 		case TAP_HOLD:
 			if (down) {
 				hid_tap_moved_now(conn);
@@ -754,7 +765,7 @@ static const char *button_name(uint8_t bits)
 /*
  * One action, as "tap" lists it: none, click:left, double:right, hold:left,
  * wheel, keys:01:06,07 (modifiers, then keys, in hex), consumer:0cd,
- * sleep:motion, sleep:reset.
+ * sleep:motion, sleep:reset, pad:3 (game controller button 3), center.
  */
 void tap_action_print(char *out, size_t size, const struct tap_action *a)
 {
@@ -785,6 +796,12 @@ void tap_action_print(char *out, size_t size, const struct tap_action *a)
 		break;
 	case TAP_SLEEP:
 		snprintf(out, size, "sleep:%s", a->codes[0] == SLEEP_RESET ? "reset" : "motion");
+		break;
+	case TAP_PAD:
+		snprintf(out, size, "pad:%u", a->codes[0]);
+		break;
+	case TAP_CENTER:
+		snprintf(out, size, "center");
 		break;
 	default:
 		snprintf(out, size, "none");
@@ -998,7 +1015,7 @@ static bool mouse_action(const char *what, const char *arg, struct tap_action *a
 /*
  * An action from the words of a command: none | click|double <left|right|middle>
  *   | hold <left|right> | wheel | keys <modifiers> [key...] | key <name>
- *   | consumer <name|number> | sleep <motion|reset>
+ *   | consumer <name|number> | sleep <motion|reset> | pad <1-16> | center
  * keys: the keyboard report, in hex: its modifier byte, and up to six key usages.
  * argv[0] is the first word. 0, or -EINVAL if it is not an action.
  */
@@ -1040,6 +1057,16 @@ int tap_action_parse(size_t argc, char **argv, struct tap_action *out)
 			action.kind = TAP_CONSUMER;
 			sys_put_le16(usage, action.codes);
 		}
+	} else if (strcmp(what, "pad") == 0) {
+		char *end;
+		unsigned long button = strtoul(arg, &end, 10);
+
+		if (*arg && *end == '\0' && button >= 1 && button <= PAD_BUTTONS) {
+			action.kind = TAP_PAD;
+			action.codes[0] = button;
+		}
+	} else if (strcmp(what, "center") == 0) {
+		action.kind = TAP_CENTER;
 	} else if (strcmp(what, "sleep") == 0) {
 		if (strcmp(arg, "motion") == 0 || strcmp(arg, "reset") == 0) {
 			action.kind = TAP_SLEEP;
@@ -1304,7 +1331,8 @@ SHELL_STATIC_SUBCMD_SET_CREATE(tap_cmds,
 	SHELL_CMD_ARG(off, NULL, "<bond>  Taps do nothing for it", cmd_tap_off, 2, 0),
 	SHELL_CMD_ARG(set, NULL,
 		      "<bond> <1-4> none | click|double <left|right|middle> | hold <left|right> | wheel"
-		      " | keys <modifiers> [key...] (hex) | key <name> | consumer <name> | sleep <motion|reset>",
+		      " | keys <modifiers> [key...] (hex) | key <name> | consumer <name> | sleep <motion|reset>"
+		      " | pad <1-16> | center",
 		      cmd_tap_set, 4, 7),
 	SHELL_SUBCMD_SET_END
 );

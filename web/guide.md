@@ -174,7 +174,7 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 Shows with **Developer mode** on (under Settings). HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone or TV. Each paired device has its own settings, so one computer can use the Cato as a mouse while another only gets its motion.
 
 - **Settings for** chooses which paired device you are setting up.
-- **Reports the Cato sends**: tick what the Cato is to that device: **Mouse**, **Keyboard**, **Accelerometer**, **Gyroscope**, **Orientation** (motion data for apps that use it), and **Consumer control** (media keys such as volume and play). Everything is off until you tick it.
+- **Reports the Cato sends**: tick what the Cato is to that device: **Mouse**, **Keyboard**, **Accelerometer**, **Gyroscope**, **Orientation** (motion data for apps that use it), **Consumer control** (media keys such as volume and play), and **Game controller** (firmware 0.20.2 or later; the same as **Enable game controller** on the Pointer tab). Everything is off until you tick it.
 - **Mouse**: **Move**, **Left click**, **Right click**, **Scroll up** and **Scroll down** send those to the chosen device, to try it out.
 - **Key**: type a key (such as `a`, `enter` or `ctrl+c`) and press **Tap** to press it on the chosen device.
 - **Text**: type some text and press **Type** to have the Cato type it. It assumes a US keyboard layout on the device.
@@ -202,6 +202,19 @@ With the pointer enabled, turning the Cato moves the mouse pointer, like a prese
 - **Directions**: **Automatic, from gravity** works however the Cato is held or worn, as long as it knows where your screen is. Show it in the **Orientation** panel: a screen is drawn beside the Cato, and pressing the dot on another side moves it there. **Fixed gyroscope axes** lets you choose by hand which turn moves the pointer which way.
 
 If the pointer creeps by itself, let the Cato rest still for a second or two: it then corrects itself.
+
+**Joystick** (Cato firmware 0.20.2 or later). **Moves by** chooses how your head moves the pointer:
+
+- **Turning**, the usual: the pointer moves as fast as you turn your head, and stops when you stop. The settings above are for this.
+- **Joystick**: tilt your head away from where it rests and the pointer keeps moving that way, faster the further you tilt; bring your head back to stop it. It suits someone who finds it easier to hold a tilt than to turn smoothly. Its own settings show instead of Turning's:
+  - **Dead zone**, in degrees: tilting less than this moves nothing (5 is the usual). While your head rests inside it, the joystick slowly takes where your head is as the middle, so it does not drift.
+  - **Speed**: how fast the pointer moves for each degree you tilt past the dead zone.
+  - **Acceleration**, in degrees: with it, a small tilt moves the pointer slowly, for precision, and a big one fast; the speed applies at this tilt past the dead zone. 0 turns it off.
+  - **Center**: takes where your head is now as the middle. It does this by itself when the joystick starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper or Gestures tab.
+
+  Floor, Ceiling and Directions apply to both. Up and down and sideways go by the same directions as turning.
+
+**Game controller** (Cato firmware 0.20.2 or later). **Enable game controller** makes the Cato also a game controller for the chosen device, for games and apps that take one. Tilting your head moves its stick, by the same tilt as the joystick, whether or not the pointer is on; **Full stick at** is how far past the dead zone you tilt for the stick to reach its edge. Taps and gestures can press its 16 buttons: choose **Game controller button** on the Tapper or Gestures tab. A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again.
 
 **Buttons.** Beside or below the settings is a mouse with a button for each mouse action. Each button's icon is a small mouse with the button it uses filled in (left, right, or the wheel in the middle) and a mark for the action: one dot a click, two dots a double-click, an arrow down a hold, arrows up and down the wheel. Point at one to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand**: set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one. They act for the device chosen under **Device**, but not straight away, so that you can point at what you want first:
 
@@ -233,6 +246,8 @@ Tap the Cato one to four times to make it click, press a key or control media, f
   - **Keys**: select the box, then press the keys together, as you would to use them, for example Control, Shift and T: they show as keycaps. Up to six keys and any modifiers, left and right ones told apart. Some combinations the computer keeps for itself (such as Command-Tab) cannot be taken this way.
   - **Media control**: play/pause, volume, next track and more.
   - **Sleep**: the Cato goes to sleep a second later, **Until moved** or **Until the reset button**.
+  - **Game controller button**: presses one of the game controller's buttons, 1 to 16 (see the Pointer tab's Game controller). Cato firmware 0.20.2 or later.
+  - **Center joystick**: the joystick takes where your head is now as the middle (see the Pointer tab's Joystick). Cato firmware 0.20.2 or later.
 - While this tab shows, the Cato listens for taps, and the heading shows the last ones: how many, and the direction of each, such as **−Z** (a knock on the top) or **+X**. Use it to find a tap that counts reliably.
 
 The Cato listens for taps only while a device with Taps on is connected, or while this tab shows: listening runs its motion sensor faster, which uses a little more battery.
@@ -258,6 +273,8 @@ Try the gestures the Cato can recognise, to find out which work well for you, an
 - A gesture does nothing while a hold or the wheel is under way, so moving your head to drag or scroll does not set off another.
 - Pointing can look like a gesture, look and hold above all, and quick pointing like a flick. Choose gestures you would not make while pointing, or make them harder to set off with **Tune…**.
 - Roll and hold acts as soon as it begins, not again when you straighten up.
+- The actions are those of the Tapper tab, **Game controller button** and **Center joystick** among them.
+- With the pointer on **Joystick**, a tilt you hold moves the pointer, and a nod or head tilt may move it a little before it is seen: choose gestures well away from the tilts you use.
 - Steps act on every step.
 
 Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. So does having a head gesture set for a connected device, all the time it is connected, as the air mouse does. This tab shows with Full access.

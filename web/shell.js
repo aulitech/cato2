@@ -400,6 +400,8 @@ export function parseHid(lines) {
 	const air = find(
 		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward ([+-][xyz])(?:, floor (\d+) counts\/s, ceiling (\d+) counts\/s)?(?:, smoothing (\d+))?(?:, .*)?$/);
 
+	// The joystick (firmware 0.20.2): on when the pointer goes by tilt, and its settings.
+	const joy = find(/^air joystick (on|off), speed (\d+) counts\/s per deg, dead zone (\d+(?:\.\d)?) deg, accel (\d+) deg, range (\d+) deg(?:, .*)?$/);
 	// The bond whose air mouse settings these follow (firmware 0.11.1), or off.
 	const sync = find(/^air sync (off|\d+)$/);
 	// Snoozing: the Cato sends nothing until moved (firmware 0.15.2).
@@ -432,6 +434,14 @@ export function parseHid(lines) {
 			ceiling: air[10] === undefined ? undefined : Number(air[10]),
 			// Firmware 0.20.1: 0 (none) to 10; undefined before.
 			smooth: air[11] === undefined ? undefined : Number(air[11]),
+			// Firmware 0.20.2; undefined before.
+			joystick: joy ? {
+				on: joy[1] === "on",
+				speed: Number(joy[2]),
+				deadzone: Number(joy[3]),
+				accel: Number(joy[4]),
+				range: Number(joy[5]),
+			} : undefined,
 			// undefined: firmware without sync; null: none.
 			sync: sync ? (sync[1] === "off" ? null : Number(sync[1])) : undefined,
 			// Bond numbers; undefined: firmware before 0.15.1.
