@@ -32,6 +32,7 @@ const FILES = [
 	"applogos.js",
 	"gestures.js",
 	"settings.js",
+	"pointerfit.js",
 	"start.js",
 	"namefield.js",
 	"helper.js",

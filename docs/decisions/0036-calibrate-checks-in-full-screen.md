@@ -1,6 +1,6 @@
 # 36. Calibrate's checks run in full screen
 
-- **Status:** Accepted
+- **Status:** Accepted, changed by [64](0064-calibrate-as-a-guided-setup.md): a step done stays, with Next
 - **Date:** 2026-12-15
 - **Part:** MyCato
 - **Source:** web app 0.23.1

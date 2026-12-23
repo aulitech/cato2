@@ -405,10 +405,23 @@ Cato_1A2B:~$ imu save
 | `imu save` | keep the current configuration across resets |
 | `imu reset` | return to the defaults and forget the saved configuration |
 
-Everything the chip can do (filters, FIFO, interrupts, tap, free-fall, the
+**FIFO.** While anything wants the readings (the pointer, sensor reports,
+gestures, snooze, MyCato's orientation), the chip keeps each one, gyroscope
+and accelerometer together, in its FIFO at the slower of their rates (104 Hz
+at most), and raises INT1 as each is ready (firmware 0.20.1). So no reading
+is missed or read twice, and each comes with the chip's own spacing. INT1 is
+shared with the 6D position, taps and gestures: the FIFO is read first, and
+an event still latched is read after. Changing a sensor's rate starts the
+FIFO afresh; should it fail to start (a sensor's rate set to 0, say), the
+readings are polled 100 times a second instead, as before 0.20.1, and the
+FIFO is tried again each second. Otherwise the FIFO is off.
+
+Everything the chip can do (filters, interrupts, tap, free-fall, the
 pedometer and so on) is reachable with `imu reg write`. Changes apply
 immediately but last only until the next reset unless followed by `imu save`,
-which stores the chip's FIFO, interrupt, control and tap/wake-up registers.
+which stores the chip's interrupt, control and tap/wake-up registers (and
+FIFO control, but with the FIFO off and its signals off INT1: the FIFO is
+streaming's).
 The `sleep` command takes the IMU over; the saved or default configuration is
 restored when the Cato wakes.
 
@@ -552,8 +565,8 @@ Cato_1A2B:~$ hid mouse move 50 -20
   and changes nothing. The link is kept under `hid/follow/<slot>`, apart
   from the peer's settings, which older firmware still reads
 - `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
-  `hid air floor <counts/s>`, `hid air ceiling <counts/s>`, `hid air forward <axis>`,
-  `hid air axes auto` or `hid air axes <x> <y>`
+  `hid air smooth <0-10>`, `hid air floor <counts/s>`, `hid air ceiling <counts/s>`,
+  `hid air forward <axis>`, `hid air axes auto` or `hid air axes <x> <y>`
 - `hid key <key>` – tap one key: a character, a name (`enter` `esc` `tab`
   `space` `backspace` `delete` `insert` `home` `end` `pageup` `pagedown` `up`
   `down` `left` `right` `capslock` `f1`–`f12`), optionally with `ctrl` `shift`
@@ -572,9 +585,10 @@ mode, MTU and radio packet lengths it negotiated.
 **Air mouse** (called **Pointer** in MyCato, where it has a tab of its own:
 its Enable button sends `hid enable mouse` and `hid air on`, and the HID
 tab's Mouse report, switched off, also sends `hid air off`). With the mouse report enabled and `hid air on`, turning the
-Cato moves the pointer, like a presentation remote. A hundred times a second
-the gyroscope's turn rates, with its zero offset removed, become relative
-mouse movement:
+Cato moves the pointer, like a presentation remote. For each reading, 104 a
+second from the IMU's FIFO, the gyroscope's turn rates, with their zero offset
+removed and smoothed, become relative mouse movement, sent once for the
+readings read together (one, as a rule):
 
 - `hid air speed <x> [y]` – pointer counts per degree turned, 1 to 200,
   separately for sideways (X) and up-down (Y); one value sets both (default
@@ -595,6 +609,25 @@ mouse movement:
   ignored, so tremor and noise do not move the pointer, in tenths (`1.5`;
   default 2.0). Kept in tenths from firmware 0.11.1; a setting saved in whole
   degrees by an earlier version is read as such
+- `hid air smooth <0-10>` – smoothing (firmware 0.20.1; default 5, 0 for
+  none): a low-pass filter on the turn rates whose cut-off rises with the
+  turning speed, after the 1€ filter, so slow turns, where tremor and jolts
+  show most, are smoothed most, and fast ones follow closely. The level sets
+  the cut-off when nearly still, 10 Hz divided by the level (2 Hz, a lag of
+  about 80 ms, at 5); each degree per second of turning adds 0.1 Hz. Before
+  the dead zone, so a jolt smoothed below it does not move the pointer.
+  `hid` shows it at the end of the air mouse line (`smoothing 5`). Devices
+  with settings from earlier firmware get the default
+- `hid air record on` / `off` / `dump <from> <count>`, and `hid air record`
+  alone (firmware 0.20.1) – for MyCato's Calibrate: records the
+  pointer's turn rates as the chosen device's pointer works them out (its
+  axes, the zero offset removed, before smoothing), each the mean of two
+  readings (52 a second), in a ring of about a minute. `hid air record` says
+  `record on, 1234 entries at 52.0 Hz`; `dump` gives entries by number, up to
+  480, as lines of `d <number> <base64>` (12 entries a line, across then
+  down, int16 little endian, hundredths of a deg/s; -32768 where there were
+  no directions) and then `end <number>`. The pointer is not touched.
+  Recording stops by itself after a ring's worth with nothing asking
 
 The pointer directions come from gravity (`hid air axes auto`, the default),
 so they are right however the Cato is held or mounted, and stay right when
@@ -846,7 +879,7 @@ now (`own_subtrees` in `src/main.c`).
 
 ### Start
 
-`start.c` keeps what MyCato's Calibrate tab (and the names on its General tab) sets up, under `start/` in the
+`start.c` keeps what MyCato's Calibrate (on its Pointer tab, and the names on its General tab) sets up, under `start/` in the
 settings: the name of the person who wears the Cato, the name of whoever
 helped, and which of the tab's steps are done. The Cato does nothing with them
 itself. `start` shows them (`user "<name>"`, `helper "<name>"`, `done: <steps>`

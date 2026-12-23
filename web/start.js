@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 //
-// The Calibrate tab: setting a Cato up for the person who wears it, one step at a
-// time.
+// Calibrate: setting a Cato up for the person who wears it, one step at a
+// time, as a guided setup: a welcome, the four steps and an end, one screen at
+// a time, with Back and Next (web app 0.25.1). It opens in a window of its own
+// from the Pointer tab's Calibrate button (a tab of its own before 0.25.1).
+// The checks run with that window in full screen; each step that does says so
+// before its Start.
 //
 //  1. The names, at the top of the General tab since web app 0.23.1 (the Calibrate
 //     tab numbers the rest from 1): the wearer's name and the helper's, kept
@@ -17,14 +21,17 @@
 //     way the face points is square to that and level: the Cato's side
 //     nearest to it is the one that faces the screen ("hid air forward"), for
 //     every paired device.
-//  5. The pointer: looking from a circle on the left to one on the right,
-//     and from an upper one to a lower one, at the usual pace. Speed is
-//     pointer counts per degree turned: the circles' distance apart, in
-//     counts, over how far the head turned, about the vertical across and
-//     about a level axis up and down. And the acceleration ("hid air accel":
-//     the turning rate at which the speed applies; slower moves less, faster
-//     more) is the rate at which the turns made would have brought the
-//     pointer exactly onto the circles. For every paired device.
+//  5. The pointer: looking from circle to circle at the usual pace, across
+//     (far, middling and near apart) and up and down (far and near), keeping
+//     still on each. The Cato records its pointer's turn rates meanwhile
+//     ("hid air record", firmware 0.20.1), and pointerfit.js works out every
+//     pointer setting from them: dead zone, smoothing, speed, acceleration,
+//     floor and ceiling, by trying them on a copy of the firmware's pointer
+//     against where the circles were. For every paired device. Firmware
+//     without recording gets speed and acceleration from the orientation, as
+//     before 0.25.1: the circles' distance apart over how far the head
+//     turned, and the rate at which the turns made would have brought the
+//     pointer onto the circles.
 //
 // Steps 2 to 4 depend on nothing but the orientation stream: not on the
 // pointer, its settings, or a computer being connected as a mouse. What 4
@@ -37,7 +44,8 @@
 
 import { CHANGED } from "./links.js";
 import { rotationMatrix } from "./orientation.js";
-import { isMissing } from "./shell.js";
+import { isMissing, parseHid } from "./shell.js";
+import { decodeDump, fitPointer, parseRecord } from "./pointerfit.js";
 import { autoSave, cleanPersonName } from "./namefield.js";
 
 const $ = (id) => document.getElementById(id);
@@ -249,8 +257,9 @@ export function countsFor(cssPixels, platform = navigator.userAgentData?.platfor
  * @param shell        ShellRunner
  * @param orientation  initOrientation()'s: listen(), streams
  * @param controls     initControls()'s: quietReports(), setForwardAll(), setPointerAll()
+ * @param showTab      (name) => shows that tab
  */
-export function initStart({ shell, orientation, controls }) {
+export function initStart({ shell, orientation, controls, showTab = () => {} }) {
 	const ui = {
 		live: $("start-live"),
 		none: $("start-none"),
@@ -262,7 +271,22 @@ export function initStart({ shell, orientation, controls }) {
 		screen: $("start-screen"),
 		pointer: $("start-pointer"),
 		stop: $("start-cancel"),
+		begin: $("start-begin"),
+		back: $("start-back"),
+		next: $("start-next"),
+		again: $("start-again"),
+		noName: $("start-noname"),
+		toGeneral: $("start-to-general"),
+		toPointer: $("start-to-pointer"),
 	};
+	// The guided setup's screens, in order, and the one showing.
+	const SCREENS = ["welcome", "quiet", "fit", "screen", "pointer", "finish"];
+	const DOING = ["quiet", "fit", "screen", "pointer"]; // the steps themselves
+	const LABELS = { quiet: "Turn off the pointer", fit: "Start", screen: "Start", pointer: "Start" };
+	let screen = "welcome";
+	let placed = false; // whether the screen has been chosen from what the Cato says is done
+	let done = []; // the steps done, as the Cato says, and those done here
+	const failed = new Set(); // steps whose last try went wrong: their button says Try again
 	const buttons = [ui.quiet, ui.fit, ui.screen, ui.pointer];
 	let available = false; // connected, and not busy with an upgrade
 	let remote = null; // in a helper's page (helper.js): the Cato's user's name
@@ -273,9 +297,9 @@ export function initStart({ shell, orientation, controls }) {
 	const names = { user: "", helper: "" }; // as the Cato last said
 	let stopRun = null; // stops the check under way
 
-	// The names are on the General tab, the steps on this one.
-	const visible = () => ["start", "device"].some((tab) => $(`panel-${tab}`)?.classList.contains("open")) &&
-		!document.hidden;
+	// The names are on the General tab, the steps in Calibrate's window.
+	const dialog = $("calibrate");
+	const visible = () => (dialog.open || $("panel-device")?.classList.contains("open")) && !document.hidden;
 
 	function say(step, text = "", isError = false) {
 		const message = $(`start-${step}-message`);
@@ -318,7 +342,9 @@ export function initStart({ shell, orientation, controls }) {
 
 	look(null);
 
-	function showDone(done) {
+	function showDone(list) {
+		// What the Cato keeps, and what was done here (on firmware that keeps nothing).
+		done = [...new Set([...done, ...list.filter((step) => DOING.includes(step))])];
 		for (const step of STEPS) {
 			const mark = $(`start-${step}-done`);
 
@@ -327,7 +353,85 @@ export function initStart({ shell, orientation, controls }) {
 				mark.textContent = done.includes(step) ? "✓ Done" : "";
 			}
 		}
+		if (!placed && available) {
+			// Where the wearer left off: the first step not done, or the end if all are.
+			placed = true;
+			screen = !done.length ? "welcome" : DOING.find((step) => !done.includes(step)) ?? "finish";
+		}
+		render();
 	}
+
+	/** Shows the screen the guided setup is on, and the progress, Back and Next for it. */
+	function render() {
+		for (const block of dialog.querySelectorAll(".start-block")) {
+			block.classList.toggle("current", block.dataset.step === screen);
+		}
+		for (const item of document.querySelectorAll("#start-progress li")) {
+			item.classList.toggle("done", done.includes(item.dataset.step));
+			item.classList.toggle("current", item.dataset.step === screen);
+		}
+		$("start-progress").hidden = screen === "welcome";
+		for (const step of DOING) {
+			ui[step].textContent = failed.has(step) ? "Try again" : done.includes(step) && step !== "quiet" ? "Do it again" : LABELS[step];
+		}
+		const at = SCREENS.indexOf(screen);
+
+		ui.back.hidden = at <= 0 || screen === "finish";
+		// Next once the step is done; it can also be passed by, once done before.
+		ui.next.hidden = !DOING.includes(screen) || !done.includes(screen) || running === screen;
+		ui.next.textContent = screen === "pointer" ? "Finish" : "Next";
+		// The wearer's name comes first, on the General tab.
+		const noName = supported && available && !names.user;
+
+		ui.noName.hidden = !noName;
+		ui.toGeneral.hidden = !noName;
+	}
+
+	/** Moves the guided setup to a screen. */
+	function go(to) {
+		if (running) {
+			return;
+		}
+		screen = to;
+		// The checks run in full screen, one after the other; the rest do not.
+		if (fullHere() && !CHECKS.includes(to)) {
+			leaveFullscreen();
+		}
+		render();
+		dialog.querySelector(".start-body").scrollTop = 0;
+	}
+
+	/** Opens Calibrate's window, where the wearer left off. */
+	function open() {
+		if (!dialog.open) {
+			dialog.showModal();
+		}
+		render();
+		reload();
+	}
+
+	// Closed (its X, Esc, Close): a check under way stops, and full screen ends.
+	dialog.addEventListener("close", () => {
+		if (stopRun) {
+			const step = running;
+
+			stopRun();
+			say(step, "Stopped.");
+		}
+		leaveFullscreen();
+	});
+	dialog.querySelector(".page-close").addEventListener("click", () => dialog.close());
+	$("pointer-calibrate").addEventListener("click", open);
+
+	ui.begin.addEventListener("click", () => go("quiet"));
+	ui.back.addEventListener("click", () => go(SCREENS[Math.max(0, SCREENS.indexOf(screen) - 1)]));
+	ui.next.addEventListener("click", () => go(SCREENS[Math.min(SCREENS.length - 1, SCREENS.indexOf(screen) + 1)]));
+	ui.again.addEventListener("click", () => go("quiet"));
+	ui.toGeneral.addEventListener("click", () => {
+		dialog.close();
+		showTab("device");
+	});
+	ui.toPointer.addEventListener("click", () => dialog.close());
 
 	function update() {
 		for (const button of buttons) {
@@ -335,6 +439,10 @@ export function initStart({ shell, orientation, controls }) {
 			button.disabled = !available || Boolean(running) || Boolean(remoteRunning) ||
 				(remote !== null && !remoteRun && CHECKS.some((step) => ui[step] === button));
 		}
+		ui.begin.disabled = !available;
+		ui.back.disabled = Boolean(running);
+		ui.next.disabled = Boolean(running);
+		ui.again.disabled = Boolean(running);
 		ui.remote.hidden = remote === null;
 		ui.remote.textContent = remote === null ? ""
 			: remoteRun
@@ -390,33 +498,20 @@ export function initStart({ shell, orientation, controls }) {
 
 	/** Marks a step done on the Cato, if its firmware keeps them. */
 	async function markDone(step) {
+		failed.delete(step);
+		done = [...new Set([...done, step])];
+		render();
 		if (supported) {
 			await shell.run(`start done ${step}`, { quiet: true });
 			await load();
 		}
 	}
 
-	/** Brings a step's heading to the top of the view, with what to do and its countdown under it. */
+	/** Brings a step's heading to the top of Calibrate's window, with what to do and its countdown under it. */
 	function toTop(step) {
-		const head = $(`start-${step}-done`).closest("h3");
-		const body = head.closest(".card-body");
-		let scroller = body.parentElement;
-
-		while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
-			scroller = scroller.parentElement;
-		}
-		// The last steps have too little under them to come to the top: room
-		// is made under the tab, as much as that takes.
-		body.style.paddingBottom = "";
-		const view = scroller ? scroller.clientHeight : window.innerHeight;
-		const below = body.getBoundingClientRect().bottom - head.getBoundingClientRect().top;
-
-		if (below < view) {
-			body.style.paddingBottom = `${view - below + 16}px`;
-		}
 		// At once: a smooth scroll is cut short by the countdown redrawing, and a
 		// jump is easier to follow with a head mouse.
-		head.scrollIntoView({ block: "start", behavior: "instant" });
+		$(`start-${step}-done`).closest("h3")?.scrollIntoView({ block: "start", behavior: "instant" });
 	}
 
 	/** Runs one step: the others wait, and what goes wrong is said under it. */
@@ -435,6 +530,7 @@ export function initStart({ shell, orientation, controls }) {
 		} catch (err) {
 			if (!(err instanceof Stopped)) {
 				say(step, available ? err.message : "The Cato disconnected. Connect it and try again.", true);
+				failed.add(step);
 			}
 			if (CHECKS.includes(step)) {
 				instruct(step);
@@ -442,6 +538,7 @@ export function initStart({ shell, orientation, controls }) {
 		} finally {
 			running = null;
 			update();
+			render();
 		}
 	}
 
@@ -484,12 +581,9 @@ export function initStart({ shell, orientation, controls }) {
 	// ----------------------------------------------------------- 2. quiet ---
 
 	ui.quiet.addEventListener("click", () => run("quiet", async () => {
-		const results = await controls.quietReports();
-		const lines = results.map(({ name, off }) =>
-			off.length ? `${name}: ${off.join(", ")} turned off.` : `${name}: already quiet.`);
-
+		await controls.quietReports();
 		await markDone("quiet");
-		say("quiet", `${lines.join(" ")} Only the orientation is sent now.`);
+		say("quiet", "Done. Nothing will move, type or click for now.");
 	}));
 
 	// ------------------------------------------------ orientation, watched ---
@@ -652,18 +746,15 @@ export function initStart({ shell, orientation, controls }) {
 	// next, in full screen still; after the last, or with Leave full screen or
 	// Esc, it ends. Browsers allow it only from a press: a step a helper
 	// starts, or one on an iPhone, runs in the window as it is.
-	const panel = $("panel-start");
+	const panel = dialog; // what goes full screen: Calibrate's window
 	const targetHome = target.el.parentElement;
 	let fullStep = null; // the step shown in full screen, or null when not in it
 
 	const fullHere = () => (document.fullscreenElement ?? document.webkitFullscreenElement) === panel;
 
-	/** Shows only that step, in full screen; null shows them all again. */
+	/** Full screen for that step (the guided setup shows one screen anyway); null: out of it. */
 	function showFull(step) {
 		fullStep = step;
-		for (const block of panel.querySelectorAll(".start-block")) {
-			block.classList.toggle("off-full", step !== null && block.dataset.step !== step);
-		}
 		// The circles go where full screen shows them: inside this tab.
 		(step ? panel : targetHome).append(target.el);
 		panel.scrollTop = 0;
@@ -750,26 +841,16 @@ export function initStart({ shell, orientation, controls }) {
 			}
 
 			const watcher = watch(step);
-			let done = false;
 
 			stopRun = () => watcher.end(new Stopped());
 			try {
 				await task(watcher);
-				done = true;
 			} finally {
 				stopRun = null;
 				watcher.end(new Stopped());
-				// Done: on to the next step in full screen, or out of it after
-				// the last. Not done: this step again, to try once more.
-				if (done && fullHere()) {
-					const next = CHECKS[CHECKS.indexOf(step) + 1];
-
-					if (next) {
-						showFull(next);
-					} else {
-						leaveFullscreen();
-					}
-				}
+				// Done or not, the step stays, in full screen still: its outcome,
+				// and Next (or Try again) under it. Next goes on in full screen
+				// to the next check, and out of it after the last (go()).
 			}
 		});
 	}
@@ -822,7 +903,7 @@ export function initStart({ shell, orientation, controls }) {
 		look(null);
 		instruct("fit", "The Cato stays in place.");
 		await markDone("fit");
-		say("fit", `Its tilt changed by ${Math.round(moved)}° at most. Next: face the screen.`);
+		say("fit", `Done. The Cato stayed in place (it moved ${Math.round(moved)}° at most).`);
 	});
 
 	// ---------------------------------------------------------- 4. screen ---
@@ -857,9 +938,8 @@ export function initStart({ shell, orientation, controls }) {
 		instruct("screen", "Done. You can look anywhere again.");
 		await controls.setForwardAll(side.axis);
 		await markDone("screen");
-		say("screen", `The Cato's ${side.axis.toUpperCase()} side faces your screen, for every paired device.` +
-		    (side.square < SQUARE ? " The Cato sits at a slant, so this is the side nearest to facing it." : "") +
-		    " The Orientation panel (the cube in the top row) shows it. Next: pointer speed.");
+		say("screen", `Done. The Cato knows where your screen is: its ${side.axis.toUpperCase()} side faces it.` +
+		    (side.square < SQUARE ? " The Cato sits at a slant, so that is the side nearest to facing it." : ""));
 	});
 
 	// --------------------------------------------------------- 5. pointer ---
@@ -871,7 +951,134 @@ export function initStart({ shell, orientation, controls }) {
 		return { x: ring.left + ring.width / 2, y: ring.top + ring.height / 2 };
 	}
 
-	steps.pointer = () => check("pointer", async ({ still, holdLeft, until, record }) => {
+	/*
+	 * The circles of the pointer step, in turn, and whether the move to each is
+	 * measured: across far, middling and near apart, then up and down far and
+	 * near. The move to the upper circle goes both ways at once, and is not.
+	 */
+	const POINTER_PATH = [
+		{ at: "left", text: "Look at this circle and keep still…" },
+		{ at: "right", text: "Now look at this circle, at your usual pace, and keep still…", measure: true },
+		{ at: "near-left", text: "Now this one, at your usual pace, and keep still…", measure: true },
+		{ at: "near-right", text: "Now this one, and keep still…", measure: true },
+		{ at: "middle", text: "Now look up at this circle and keep still…" },
+		{ at: "below", text: "Now look down at this circle, at your usual pace, and keep still…", measure: true },
+		{ at: "half", text: "Now up to this one, and keep still…", measure: true },
+		{ at: "middle", text: "And up to this one, and keep still…", measure: true },
+	];
+	const DUMP_MAX = 480; // entries for one "hid air record dump", as the firmware takes
+
+	/** Entries from to to (excluded) of the Cato's recording. */
+	async function recorded(from, to) {
+		const entries = [];
+
+		for (let at = from; at < to; at += DUMP_MAX) {
+			const lines = await shell.run(`hid air record dump ${at} ${Math.min(DUMP_MAX, to - at)}`, { quiet: true });
+
+			entries.push(...decodeDump(lines, at).entries);
+		}
+		return entries;
+	}
+
+	const px = (counts) => Math.round(Math.abs(counts));
+
+	/** What the pointer step found, in words. */
+	function pointerSummary(settings, report) {
+		const parts = [
+			`speed ${settings.speedX} across, ${settings.speedY} up and down`,
+			settings.accel ? `acceleration ${settings.accel}°/s` : "no acceleration",
+			`dead zone ${settings.deadzone.toFixed(1)}°/s`,
+			settings.smooth ? `smoothing ${settings.smooth}` : "no smoothing",
+			settings.floor ? `floor ${settings.floor}` : "no floor",
+			`ceiling ${settings.ceiling}`,
+		];
+		let text = `Done. The pointer is set for how you move. It should land about ${px(report.landing)} pixels ` +
+			"from where you look" + (report.before ? ` (${px(report.before.landing)} before). ` : ". ");
+
+		if (report.agreement > 0.25) {
+			text += "Your moves were quite different from one another: doing this step again, at a steady pace, " +
+				"may set it better. ";
+		}
+		text += report.warnings.join(" ");
+		text += ` Settings: ${parts.join("; ")}.`;
+		return text.replace(/\s+/g, " ").trim();
+	}
+
+	steps.pointer = () => check("pointer", async (watcher) => {
+		try {
+			const start = parseRecord(await shell.run("hid air record on", { quiet: true }));
+
+			await measurePointer(watcher, start);
+		} catch (err) {
+			if (!isMissing(err)) {
+				throw err;
+			}
+			await legacyPointer(watcher);
+		}
+	});
+
+	/** The pointer step with the Cato recording (firmware 0.20.1). */
+	async function measurePointer({ still, holdLeft, until }, start) {
+		const phases = [];
+		const dumps = [];
+		let mark = start.count;
+		let hz = start.hz;
+		let previous = null;
+
+		try {
+			for (const [k, phase] of POINTER_PATH.entries()) {
+				const asked = performance.now();
+
+				look(phase.at, POINTER_PATH[k + 1]?.at ?? null);
+				instruct("pointer", phase.text);
+				await until(() => still(asked), () => holdLeft(asked));
+
+				// Kept still: where the recording is now ends this move, and starts the next.
+				const now = parseRecord(await shell.run("hid air record", { quiet: true }));
+				const spot = circleAt(phase.at);
+
+				hz = now.hz || hz;
+				phases.push({
+					from: mark,
+					to: now.count,
+					target: phase.measure && previous
+						? [countsFor(spot.x - previous.x), countsFor(spot.y - previous.y)] : null,
+				});
+				// Read back meanwhile, before the Cato's ring of about a minute comes round.
+				const dump = recorded(mark, now.count);
+
+				dump.catch(() => {});
+				dumps.push(dump);
+				mark = now.count;
+				previous = spot;
+			}
+		} finally {
+			await shell.run("hid air record off", { quiet: true }).catch(() => {});
+		}
+
+		look(null);
+		instruct("pointer", "Working it out…");
+		const entries = (await Promise.all(dumps)).flat();
+		const current = parseHid(await shell.run("hid", { quiet: true })).air;
+		const { settings, report } = fitPointer({
+			entries,
+			hz,
+			phases: phases.map((p) => ({ ...p, from: p.from - start.count, to: p.to - start.count })),
+			current: current && { ...current },
+			levels: current?.smooth === undefined ? [0] : null,
+		});
+
+		instruct("pointer", "Done. You can look anywhere again.");
+		await controls.setPointerAll({
+			...settings,
+			smooth: current?.smooth === undefined ? null : settings.smooth,
+		});
+		await markDone("pointer");
+		say("pointer", pointerSummary(settings, report));
+	}
+
+	/** The pointer step from the orientation alone, for firmware without recording. */
+	async function legacyPointer({ still, holdLeft, until, record }) {
 		/** Looks at a circle and keeps still there; the turn to it is recorded. */
 		async function lookAt(at, also, text) {
 			const asked = performance.now();
@@ -909,13 +1116,12 @@ export function initStart({ shell, orientation, controls }) {
 			: null;
 
 		instruct("pointer", "Done. You can look anywhere again.");
-		await controls.setPointerAll(speedX, speedY, accel);
+		await controls.setPointerAll({ speedX, speedY, accel });
 		await markDone("pointer");
-		say("pointer", `Speed ${speedX} across and ${speedY} up and down (pointer counts per degree)` +
-		    (accel ? `, and acceleration at ${accel}°/s` : "") + ", for every paired device. " +
-		    "Switch the pointer on, and fine-tune it, on the Pointer tab." +
+		say("pointer", `Done. Settings: speed ${speedX} across, ${speedY} up and down` +
+		    (accel ? `; acceleration ${accel}°/s.` : ".") +
 		    (speedX === SPEED_MAX || speedY === SPEED_MAX ? " A speed is at its highest: the turns were very small." : ""));
-	});
+	}
 
 	for (const step of CHECKS) {
 		ui[step].addEventListener("click", () => steps[step]());
@@ -924,6 +1130,7 @@ export function initStart({ shell, orientation, controls }) {
 	window.addEventListener("tab-shown", reload);
 	document.addEventListener("visibilitychange", reload);
 	update();
+	render();
 
 	return {
 		/** The Cato says these topics changed (a mask of links.CHANGED). */
@@ -957,11 +1164,15 @@ export function initStart({ shell, orientation, controls }) {
 		get running() {
 			return running;
 		},
+		/** Opens Calibrate's window, where the wearer left off. */
+		open,
 		/** For a helper: starts step 3, 4 or 5 here; false if it cannot now. */
 		begin(step) {
 			if (!CHECKS.includes(step) || !available || running || remote !== null) {
 				return false;
 			}
+			open();
+			go(step);
 			steps[step]();
 			return true;
 		},
@@ -987,6 +1198,11 @@ export function initStart({ shell, orientation, controls }) {
 				names.helper = "";
 				ui.user.value = "";
 				ui.helper.value = "";
+				// Afresh with the next Cato: from where it left off.
+				placed = false;
+				screen = "welcome";
+				done = [];
+				failed.clear();
 				showDone([]);
 				for (const step of STEPS) {
 					say(step);

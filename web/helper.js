@@ -110,10 +110,10 @@ const ASK_USER = [
 // change one of them. A command not here needs a role with the console.
 const COMMAND_TABS = [
 	[/^name\b/, ["device"]], [/^blink\b/, ["blink"]], [/^imu\b/, ["imu"]],
-	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid air\b/, ["pointer", "start"]],
-	[/^hid peer\b/, ["hid", "pointer", "start"]], [/^hid (enable|disable)\b/, ["hid", "start"]],
+	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid air\b/, ["pointer"]],
+	[/^hid peer\b/, ["hid", "pointer"]], [/^hid (enable|disable)\b/, ["hid", "pointer"]],
 	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures"]], [/^tv\b/, ["tv"]],
-	[/^start\b/, ["start"]], [/^(sleep|reboot|factory_reset|crash)\b/, ["device"]],
+	[/^start\b/, ["device", "pointer"]], [/^(sleep|reboot|factory_reset|crash)\b/, ["device"]],
 ];
 const APPROVE_MS = 60000; // the user's say on one of those, at most
 // Tabs a helper's page leaves out: what goes over MCUmgr or the Cato's
@@ -980,9 +980,9 @@ export function initHelper(deps) {
 
 	// ------------------------------- Calibrate steps and upgrades, shown ---
 
-	/** The Calibrate tab's steps 2 to 4 as they show here, for the helper's page. */
+	/** Calibrate's steps 2 to 4 as they show here, for the helper's page. */
 	function watchStart(s) {
-		const card = document.querySelector('.card[data-card="start"]');
+		const card = $("calibrate");
 		let timer = null;
 		const send = () => {
 			timer = null;
@@ -1255,7 +1255,8 @@ export function initHelper(deps) {
 			reply({ ok: true });
 			return;
 		}
-		const why = !START_STEPS.includes(step) ? "There is no such step." : helperMay(s, "start", term);
+		// Calibrate opens from the Pointer tab: a helper who may change it may run the steps.
+		const why = !START_STEPS.includes(step) ? "There is no such step." : helperMay(s, "pointer", term);
 
 		if (why) {
 			reply({ error: why });
@@ -1263,7 +1264,7 @@ export function initHelper(deps) {
 		}
 		deps.showStart();
 		if (!start.begin(step)) {
-			reply({ error: "The Calibrate tab cannot start it now: another step may be under way." });
+			reply({ error: "Calibrate cannot start it now: another step may be under way." });
 			return;
 		}
 		did(s, `Started Calibrate step ${START_STEPS.indexOf(step) + 2}.`);
