@@ -665,12 +665,19 @@ accel 10 deg, range 15 deg` (on: the pointer goes by tilt).
 The game controller is a HID game pad in the mouse and keyboard service:
 report ID 8, 16 buttons and an X and Y stick from -32767 to 32767 (Y
 positive down), absolute. With `hid enable gamepad` for a device, the stick
-follows the same tilt as the joystick, whether or not the pointer is on,
+follows the same tilt as the joystick,
 with the dead zone as its middle and `range` past it as its edge; it is sent
 when it changes, and goes back to the middle while snoozing. Taps and
 gestures press its buttons: `pad <1-16>`. A computer that paired with
 earlier firmware may keep the old report map and show no game controller
 until the Cato is paired with it again.
+
+The pointer and the game controller are never both on for one device
+(firmware 0.20.3): `hid enable gamepad` turns that device's pointer off, and
+`hid air on` its game controller, each saying so (`Pointer off: …`, `Game
+controller off: …`); `hid enable all` leaves the game controller out. Should
+a device have both from firmware 0.20.2, the pointer wins: no game
+controller report is sent while its pointer is on.
 
 The pointer directions come from gravity (`hid air axes auto`, the default),
 so they are right however the Cato is held or mounted, and stay right when

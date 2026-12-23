@@ -2114,8 +2114,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						moving while your head is tilted away from where it rests, faster
 						the further you tilt, and stops when you come back. Small tilts,
 						inside its dead zone, move nothing. Center takes where your head is
-						now as the middle. The game controller uses the same tilt for its
-						stick, and taps and gestures can press its 16 buttons.
+						now as the middle. The Game controller tab uses the same tilt for
+						its stick.
 					</p>
 					<p class="note">
 						Sync keeps this device's settings the same as another's: speed,
@@ -2201,16 +2201,16 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						</div>
 						<!-- Joystick (firmware 0.20.2): for the pointer in joystick mode and the game controller. -->
 						<div class="row air-joy" hidden>
-							<label for="joy-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests moves nothing. While you rest inside it, the joystick slowly takes where your head is as the middle">Dead zone</label>
+							<label for="joy-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests moves nothing. While you rest inside it, the joystick slowly takes where your head is as the middle. The game controller's stick has the same">Dead zone</label>
 							<input id="joy-deadzone" type="number" min="0" max="20" step="0.5" disabled>
 							<span class="note">°</span>
 						</div>
-						<div class="row air-joy air-joy-pointer" hidden>
+						<div class="row air-joy" hidden>
 							<label for="joy-speed" class="tip" data-tip="How fast the pointer moves for each degree you tilt past the dead zone">Speed</label>
 							<input id="joy-speed" type="number" min="1" max="200" disabled>
 							<span class="note">counts/s per °</span>
 						</div>
-						<div class="row air-joy air-joy-pointer" hidden>
+						<div class="row air-joy" hidden>
 							<label for="joy-accel" class="tip" data-tip="With acceleration, a small tilt moves the pointer slowly, for precision, and a big one fast. The speed applies at this tilt past the dead zone">Acceleration</label>
 							<input id="joy-accel" type="number" min="0" max="60" disabled>
 							<span class="note">° (0 = off)</span>
@@ -2237,19 +2237,6 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 							<select id="air-axis-x" disabled></select>
 							<label for="air-axis-y">Y from</label>
 							<select id="air-axis-y" disabled></select>
-						</div>
-						<!-- Game controller (firmware 0.20.2): the joystick's tilt as a stick, buttons from taps and gestures. -->
-						<div class="row" id="pad-row" hidden>
-							<button id="pad-power" class="power" aria-pressed="false" disabled>
-								<span class="led" aria-hidden="true"></span>
-								<span id="pad-power-label">Enable game controller</span>
-							</button>
-						</div>
-						<p class="note" id="pad-note" hidden>The Cato is also a game controller for this device: tilting your head moves its stick, and taps and gestures can press its buttons (on the Tapper and Gestures tabs). Some devices show it only after you pair the Cato again.</p>
-						<div class="row air-pad" hidden>
-							<label for="pad-range" class="tip" data-tip="How far past the dead zone you tilt for the stick to reach its edge">Full stick at</label>
-							<input id="pad-range" type="number" min="3" max="60" disabled>
-							<span class="note">°</span>
 						</div>
 					</div>
 					<div id="mouse-panel" class="card-body-group" hidden>
@@ -2345,6 +2332,46 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</details>
 				</div>
 				<p id="gesture-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="gamepad">
+			<div class="card-head">
+				<h2>Game controller</h2>
+			</div>
+			<div class="card-body">
+				<!-- Game controller (firmware 0.20.2; controls.js): the joystick's tilt as a stick, buttons from taps and gestures. -->
+				<div id="pad-settings" class="card-body-group" hidden>
+					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose <b>Game controller button</b> on the Tapper or Gestures tab.</p>
+					<div class="row" id="pad-peer-row" hidden>
+						<label for="pad-peer">Device</label>
+						<select id="pad-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+					</div>
+					<p class="note">For each device, either the pointer or the game controller is on, not both: enabling one turns the other off.</p>
+					<div class="row">
+						<button id="pad-power" class="power" aria-pressed="false" disabled>
+							<span class="led" aria-hidden="true"></span>
+							<span id="pad-power-label">Enable game controller</span>
+						</button>
+					</div>
+					<div class="row pad-on" hidden>
+						<label for="pad-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests leaves the stick in the middle. While you rest inside it, the middle slowly follows your head. The Pointer tab's joystick has the same">Dead zone</label>
+						<input id="pad-deadzone" type="number" min="0" max="20" step="0.5" disabled>
+						<span class="note">°</span>
+					</div>
+					<div class="row pad-on" hidden>
+						<label for="pad-range" class="tip" data-tip="How far past the dead zone you tilt for the stick to reach its edge">Full stick at</label>
+						<input id="pad-range" type="number" min="3" max="60" disabled>
+						<span class="note">° past the dead zone</span>
+					</div>
+					<div class="row pad-on" hidden>
+						<button id="pad-center" disabled>Center</button>
+						<span class="note">Takes where your head is now as the middle.</span>
+					</div>
+					<p class="note">A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again.</p>
+				</div>
+				<p id="pad-none" class="note" hidden></p>
+				<p class="message" role="status"></p>
 			</div>
 		</section>
 
