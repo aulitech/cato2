@@ -2215,12 +2215,14 @@ function setInstallBuild(build) {
  * back to that with null. Not while an upgrade runs.
  */
 function chooseBuild(build) {
-	if (state.busy) {
+	if (state.busy || state.upgradingAll) {
 		throw new Error("An upgrade is under way: choose a build when it is done.");
 	}
 	setInstallBuild(build || state.published);
 	showFirmwareStatus();
 	updateControls();
+	// Only ever called from Other versions, after upgradeAll exists.
+	upgradeAll.refresh();
 }
 
 /** One line on where the board stands against the latest build. */
@@ -3476,7 +3478,7 @@ const upgradeAll = initUpgradeAll({
 	linkOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? state.cc : behind.get(id) ?? null),
 	shellOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? shell : null),
 	nextSeq,
-	published: () => (state.published?.firmware ? state.published : null),
+	install: () => (state.latest?.firmware ? state.latest : null),
 	blocked: () => (!BLUETOOTH ? "This browser has no Bluetooth."
 		: state.busy ? "Wait until the upgrade under way is done."
 			: helper?.hosting || helper?.guest || state.cc?.remote ? "Not during a helper session."
@@ -3486,6 +3488,7 @@ const upgradeAll = initUpgradeAll({
 		showFirmwareStatus();
 		updateControls();
 	},
+	log: (text, kind) => log(text, kind),
 	done: (ids) => {
 		if (state.cc && ids.includes(state.cc.device.id)) {
 			refreshSlots().catch(() => {});
