@@ -6,9 +6,12 @@
 // an upgrade of its own, the same steps as the one Upgrade does (app.js,
 // upgrade()): the latest firmware sent to its standby slot, marked for a test
 // boot, the Cato reset; then, once it is back, a check that it runs the new
-// firmware and has confirmed it. The Catos work at the same time: much of an
-// upload is each Cato writing its own flash, so they overlap well over the
-// computer's one radio.
+// firmware and has confirmed it. The uploads take turns, the Cato shown first:
+// the computer has one radio, so uploads side by side are no faster in all,
+// and on a Mac four at once lost their links within seconds. What takes the
+// time after that, each Cato restarting and installing, overlaps. An upload
+// whose link drops is tried once more when the Cato is back, from where it
+// got to.
 //
 // Each upgrade has its own MCUmgr bookkeeping (packets put together, requests
 // in flight), listening on its Cato's link beside whatever listened before
@@ -32,6 +35,8 @@ const LARGE_WRITE = 244; // packet size for a Cato that does not say
 const MAX_DEPTH = 5;
 const GONE_MS = 20000; // for the link to go after the reset
 const BACK_MS = 300000; // for the Cato to come back, the images swapped
+const RETRY_BACK_MS = 60000; // for a link that dropped during the upload to be back
+const CLOSED_CHECK_MS = 250; // how often requests in flight look whether their link closed
 const LEGACY_SLOT = 0x33000; // firmware before "version" said where it runs from
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -134,6 +139,18 @@ class Mcumgr {
 		}
 	}
 
+	/** While requests are in flight: a link that closes fails them at once, not when they time out. */
+	watch() {
+		this.watcher ??= setInterval(() => {
+			if (!this.flight.size) {
+				clearInterval(this.watcher);
+				this.watcher = null;
+			} else if (this.link?.closed) {
+				this.drop(Object.assign(new Error("The link closed"), { closed: true }));
+			}
+		}, CLOSED_CHECK_MS);
+	}
+
 	drop(err) {
 		for (const flown of this.flight.values()) {
 			clearTimeout(flown.timer);
@@ -155,6 +172,7 @@ class Mcumgr {
 		});
 
 		answer.catch(() => {});
+		this.watch();
 		(link ? link.sendSmp(packet) : Promise.reject(new Error("Not connected"))).catch((err) => {
 			const flown = this.flight.get(seq);
 
@@ -185,7 +203,8 @@ class Mcumgr {
  * 0 to 1 while it uploads, kind "ok", "warn" or "error" when it ends.
  */
 class CatoUpgrade {
-	constructor({ id, name, hooks, firmware, say }) {
+	constructor({ id, name, hooks, firmware, say, turn }) {
+		this.turn = turn; // () => a promise of release(): uploads take turns
 		this.id = id;
 		this.name = name;
 		this.hooks = hooks;
@@ -324,10 +343,16 @@ class CatoUpgrade {
 	async run() {
 		const version = this.firmware.version;
 
+		let release = null;
+
 		try {
+			this.say("Waiting for its turn to upload…", 0);
+			release = await this.turn();
 			this.mcumgr.attach(this.link());
 			this.uploadStarted = performance.now();
-			await this.upload();
+			await this.uploadOrRetry();
+			this.uploadSeconds = (performance.now() - this.uploadStarted) / 1000;
+			this.step = "marking the image for a test boot";
 			const uploaded = (await this.images()).find((image) => image.slot === 1);
 
 			if (!uploaded?.hash) {
@@ -341,8 +366,9 @@ class CatoUpgrade {
 			// It may restart before its answer gets through.
 			await this.mcumgr.request(smp.OP_WRITE, smp.GROUP_OS, smp.OS_RESET).catch(() => {});
 			this.mcumgr.detach();
-			this.uploadSeconds = (performance.now() - this.uploadStarted) / 1000;
-			this.step = "marking the image for a test boot";
+			// The next Cato uploads while this one restarts.
+			release();
+			release = null;
 			this.say("Installing, then reconnecting…", 1);
 			this.step = "waiting for it to restart";
 			this.mcumgr.attach(await this.waitForRestart(old));
@@ -369,7 +395,43 @@ class CatoUpgrade {
 			this.failure = `failed while ${this.step}${far} (${this.sent} of ${size} bytes): ${why}.`;
 			return "error";
 		} finally {
+			release?.();
 			this.mcumgr.detach();
+		}
+	}
+
+	/**
+	 * The upload; if its link drops, once more when the Cato is back. The Cato
+	 * says where it got to, and the upload goes on from there (upload()).
+	 */
+	async uploadOrRetry() {
+		try {
+			await this.upload();
+		} catch (err) {
+			if (/refused/.test(err.message)) {
+				throw err;
+			}
+			this.retried = err.message;
+			this.step = "waiting for its link to come back";
+			this.say(`Its link dropped at ${Math.round((this.sent / this.firmware.image.length) * 100)}%: ` +
+				"waiting for it to come back…", null);
+			const old = this.mcumgr.link;
+			const deadline = Date.now() + RETRY_BACK_MS;
+
+			this.mcumgr.detach();
+			for (;;) {
+				const link = this.hooks.linkOf(this.id);
+
+				if (link && !link.closed && (link !== old || !old.closed)) {
+					this.mcumgr.attach(link);
+					break;
+				}
+				if (Date.now() >= deadline) {
+					throw new Error(`${err.message}, and it did not come back`);
+				}
+				await sleep(1000);
+			}
+			await this.upload();
 		}
 	}
 }
@@ -509,8 +571,8 @@ export function initUpgradeAll(hooks) {
 			return item;
 		}));
 		button.disabled = running || Boolean(blocked) || !latest || ready.length === 0;
-		button.textContent = ready.length > 1 ? `Upgrade ${ready.length} Catos at once`
-			: ready.length === 1 ? "Upgrade 1 Cato" : "Upgrade at once";
+		button.textContent = ready.length > 1 ? `Upgrade all ${ready.length} Catos`
+			: ready.length === 1 ? "Upgrade 1 Cato" : "Upgrade them all";
 		summary.textContent = blocked || (!latest ? "Checking for the latest firmware…"
 			: ready.length ? "" : latest.chosen ? "Every connected Cato already runs the chosen build, or needs USB."
 				: "No connected Cato needs this upgrade.");
@@ -586,8 +648,8 @@ export function initUpgradeAll(hooks) {
 		const results = [];
 
 		hooks.log?.(`All connected Catos: installing ${called(latest)} on ` +
-			`${ready.map((c) => `${c.name} (${c.version ?? "?"})`).join(", ")} at once.`);
-		summary.textContent = `Upgrading ${ready.length === 1 ? "1 Cato" : `${ready.length} Catos at once`} to ` +
+			`${ready.map((c) => `${c.name} (${c.version ?? "?"})`).join(", ")}, one upload at a time.`);
+		summary.textContent = `Upgrading ${ready.length === 1 ? "1 Cato" : `${ready.length} Catos, one upload at a time,`} to ` +
 			`${called(latest)}. Keep them near this computer.`;
 		const rows = new Map(checked.map((cato) => [cato.id, row(cato)]));
 
@@ -595,6 +657,19 @@ export function initUpgradeAll(hooks) {
 		for (const cato of checked.filter((c) => c.why)) {
 			rows.get(cato.id).text.textContent = `Left as it is: ${cato.why}.`;
 		}
+		// One upload at a time, in the order listed: each waits for the one before.
+		let queue = Promise.resolve();
+		const turn = () => {
+			let release;
+			const mine = new Promise((resolve) => {
+				release = resolve;
+			});
+			const before = queue;
+
+			queue = queue.then(() => mine);
+			return before.then(() => release);
+		};
+
 		await Promise.all(ready.map(async (cato) => {
 			const { item, text, bar } = rows.get(cato.id);
 			const upgrade = new CatoUpgrade({
@@ -602,6 +677,7 @@ export function initUpgradeAll(hooks) {
 				name: cato.name,
 				hooks,
 				firmware: latest.firmware,
+				turn,
 				say: (words, fraction, kind) => {
 					text.textContent = words;
 					bar.hidden = fraction === null || kind !== undefined;
@@ -617,6 +693,9 @@ export function initUpgradeAll(hooks) {
 					(upgrade.uploadSeconds ? `; upload ${upgrade.uploadSeconds.toFixed(1)} s.` : ".")
 				: "";
 
+			if (upgrade.retried) {
+				hooks.log?.(`${cato.name}: its upload stopped once (${upgrade.retried}) and was tried again.`, "warn");
+			}
 			hooks.log?.(`${cato.name}: ${result === "error" ? upgrade.failure : `${text.textContent}`}`,
 				result === "error" ? "error" : result === "warn" ? "warn" : "ok");
 			if (how) {

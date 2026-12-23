@@ -3101,13 +3101,13 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<button id="upgrade-usb" disabled>Upgrade over USB…</button>
 		</div>
 
-		<!-- Every connected Cato at once (upgradeall.js), with two or more connected. -->
+		<!-- Every connected Cato with one press (upgradeall.js), with two or more connected. -->
 		<section id="upgrade-all" class="upgrade-all ble-only" aria-labelledby="upgrade-all-title" hidden>
 			<h3 id="upgrade-all-title">All connected Catos</h3>
-			<p class="note">Upgrades every connected Cato that needs the latest firmware, all at the same time, over Bluetooth. Each restarts once when its upload is done.</p>
+			<p class="note">Upgrades every connected Cato that needs the build Upgrade installs, over Bluetooth, with one press. They receive it one after another and each restarts while the next receives it.</p>
 			<ul id="upgrade-all-list" class="upgrade-all-list"></ul>
 			<div class="row">
-				<button id="upgrade-all-start" class="primary" disabled>Upgrade at once</button>
+				<button id="upgrade-all-start" class="primary" disabled>Upgrade them all</button>
 				<span id="upgrade-all-summary" class="note" role="status"></span>
 			</div>
 		</section>
