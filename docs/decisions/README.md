@@ -75,6 +75,8 @@ are when each decision was first made.
 | [63](0063-pointer-calibration-from-recorded-turns.md) | Pointer calibration from the Cato's recorded turns | 2026-12-22 | Firmware and MyCato | Accepted |
 | [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md) |
 | [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted |
+| [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted |
+| [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
 
 ## Adding a record
 

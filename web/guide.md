@@ -21,7 +21,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 - **The page's tabs.** Each tab looks after one part of the Cato shown. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
-While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on.
+While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on. The technical tabs, IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under Settings).
 
 Every change you make on a tab goes to the Cato straight away and the Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
 
@@ -148,7 +148,7 @@ The light is dark while the Cato sleeps: press Button 1 to wake it.
 
 ## IMU tab
 
-The IMU is the Cato's motion sensor: an accelerometer (it feels movement and which way is down) and a gyroscope (it feels turning). This tab shows the live readings and how the sensor is set up.
+Shows with **Developer mode** on (under Settings). The IMU is the Cato's motion sensor: an accelerometer (it feels movement and which way is down) and a gyroscope (it feels turning). This tab shows the live readings and how the sensor is set up.
 
 - **Accel** and **Gyro** show the readings as they change, and **Temp** the sensor's temperature. **Up** says which side of the Cato points up.
 - **Pause** stops the live readings. While they run, typing in the console is switched off; Pause gives it back.
@@ -171,7 +171,7 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 
 ## HID tab
 
-HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone or TV. Each paired device has its own settings, so one computer can use the Cato as a mouse while another only gets its motion.
+Shows with **Developer mode** on (under Settings). HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone or TV. Each paired device has its own settings, so one computer can use the Cato as a mouse while another only gets its motion.
 
 - **Settings for** chooses which paired device you are setting up.
 - **Reports the Cato sends**: tick what the Cato is to that device: **Mouse**, **Keyboard**, **Accelerometer**, **Gyroscope**, **Orientation** (motion data for apps that use it), and **Consumer control** (media keys such as volume and play). Everything is off until you tick it.
@@ -264,7 +264,7 @@ Watching runs the motion sensor faster, which uses a little more battery. It sto
 
 ## Files tab
 
-The Cato has about 1.1 MB of storage of its own for files. This tab shows the files on it, read again each time the tab shows.
+Shows with **Developer mode** on (under Settings). The Cato has about 1.1 MB of storage of its own for files. This tab shows the files on it, read again each time the tab shows.
 
 - **Send a file…** copies a file from your computer to the Cato.
 - **Download** saves a file to your computer, and **Delete** removes it from the Cato.
@@ -275,7 +275,7 @@ A file is checked when it arrives, and only then put in place, so a transfer tha
 
 ## Mic tab
 
-The Cato has a microphone. This tab records from it.
+Shows with **Developer mode** on (under Settings). The Cato has a microphone. This tab records from it.
 
 - **Record** starts a recording and **Stop** ends it. Tick **Listen while recording** to hear it as it comes.
 - **Gain** is how sensitive the microphone is. Raise it if recordings are too quiet. The Cato keeps it.
@@ -390,7 +390,7 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 The menu button at the end of the top row opens:
 
 - **Helper**: invite someone elsewhere to help with your Cato (see Helper sessions).
-- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU and Connections tabs and in Upgrade, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
+- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU and Connections tabs and in Upgrade, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the IMU, HID, Files, Mic and Roles tabs); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
 - **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
@@ -403,7 +403,7 @@ The menu button at the end of the top row opens:
 
 **The pointer moves the wrong way.** Use **Automatic, from gravity** on the Pointer tab, and show where your screen is in the Orientation panel.
 
-**My computer does not see the Cato as a mouse or keyboard.** The Cato sends nothing until you tick it on the HID tab, for that computer.
+**My computer does not see the Cato as a mouse or keyboard.** The Cato sends nothing until it is switched on for that computer: **Enable pointer** on the Pointer tab for the mouse, or, with Developer mode on, the HID tab for the rest.
 
 **The battery reads full while charging.** It reads high while on USB. Unplug it for a true reading.
 

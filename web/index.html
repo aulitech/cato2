@@ -675,6 +675,11 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .message { margin: 0; min-height: 1.45em; font-size: 12px; color: var(--muted); }
 .message.error { color: var(--error); }
 .note { margin: 0; font-size: 12px; color: var(--muted); }
+/* Running text stays readable at any width: no line longer than about 80
+   characters (WCAG 1.4.8). Ordinary text is narrower than zeros: 56ch, the
+   width of 54 of them, holds about 76 characters. Lines are shorter only on
+   narrow screens. */
+p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-label, #firmware-status { max-inline-size: 54ch; }
 .note.sync-warning { color: var(--warn); font-weight: 600; }
 
 /* Mic tab (mic.js): the waveform is drawn in the theme's colours. */
@@ -1222,14 +1227,14 @@ dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .start-block { display: flex; flex-direction: column; gap: 14px; }
 .start-block:not(.current) { display: none; }
 .start-title { font-size: 20px; margin: 4px 0 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-.start-text { font-size: 16px; line-height: 1.45; margin: 0; max-width: 62ch; }
+.start-text { font-size: 16px; line-height: 1.45; margin: 0; max-width: 54ch; }
 .start-warn { color: var(--warn); }
 /* Said before Start, so full screen does not come as a surprise. */
 .start-full-warning { border-left: 4px solid var(--warn); background: var(--inset); padding: 10px 14px; border-radius: 6px; }
 .start-full-warning::before { content: "Heads up: "; font-weight: 700; color: var(--warn); }
 #calibrate:not(:fullscreen) .start-step:empty, #calibrate:not(:fullscreen) .start-count:empty { display: none; }
 .start-result:empty { display: none; }
-.start-result { font-size: 16px; max-width: 62ch; }
+.start-result { font-size: 16px; max-width: 54ch; }
 .start-nav { margin-top: 20px; }
 .start-nav:not(:has(button:not([hidden]))) { display: none; }
 .start-progress { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0 0 8px; }
@@ -2883,7 +2888,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade and the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics here, and adds the Roles tab.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade and the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics here, and adds the IMU, HID, Files, Mic and Roles tabs.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>
