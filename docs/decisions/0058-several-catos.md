@@ -1,6 +1,6 @@
 # 58. Several Catos: all stay connected, chosen from vertical tabs
 
-- **Status:** Accepted; stopping and switching changed by [79](0079-stop-and-switch-at-once.md)
+- **Status:** Accepted; stopping and switching changed by [79](0079-stop-and-switch-at-once.md); reconnecting the Catos behind changed by [85](0085-listen-for-all-catos-at-once.md)
 - **Date:** 2026-12-22
 - **Part:** MyCato
 - **Source:** web app 0.24.15
