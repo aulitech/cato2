@@ -46,7 +46,7 @@ const BUILT_IN = [
 		// and General (for Upgrade) also with no board, as in Full access; no console.
 		tabs: {
 			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
-			tv: "write", help: "write", "cato-settings": "write",
+			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
 			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
 		connectedOnly: { help: false, device: false },

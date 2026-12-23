@@ -1802,7 +1802,10 @@ static int pad_send(struct bt_conn *conn, bool always)
 	uint16_t buttons;
 	int err = 0;
 
-	if (!report_enabled(profile_for(conn), INPUT_GAMEPAD)) {
+	const struct hid_profile *profile = profile_for(conn);
+
+	/* Off, or the pointer on for this host, which the game controller never is with. */
+	if (!report_enabled(profile, INPUT_GAMEPAD) || air_active(profile)) {
 		return -EPERM;
 	}
 	if (!atomic_test_bit(&subscribed, INPUT_GAMEPAD)) {
@@ -2132,7 +2135,8 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 	} else {
 		link_state[bt_conn_index(conn)].smooth_primed = false;
 	}
-	if (joystick || report_enabled(profile, INPUT_GAMEPAD)) {
+	/* The game controller only while the pointer is off (set_enabled(), cmd_air_on()). */
+	if (joystick || (report_enabled(profile, INPUT_GAMEPAD) && !air_active(profile))) {
 		joy_update(conn, profile, sample->turn_dps, sample->dt);
 	} else {
 		link_state[bt_conn_index(conn)].joy_primed = false;
@@ -3330,6 +3334,20 @@ static int set_enabled(const struct shell *sh, const char *name, bool on)
 		return -ENOENT;
 	}
 
+	/*
+	 * The pointer and the game controller are never both on for one device
+	 * (firmware 0.20.3): "all" leaves the game controller out, and the game
+	 * controller on turns the pointer off.
+	 */
+	if (on && (mask & BIT(INPUT_GAMEPAD))) {
+		if (mask != BIT(INPUT_GAMEPAD)) {
+			mask &= ~BIT(INPUT_GAMEPAD);
+		} else if (edit->air.on) {
+			edit->air.on = 0;
+			shell_print(sh, "Pointer off: it and the game controller are not both on for one "
+					"device");
+		}
+	}
 	if (on) {
 		edit->enabled |= mask;
 	} else {
@@ -3645,6 +3663,11 @@ static int cmd_air_on(const struct shell *sh, size_t argc, char **argv)
 		return -EACCES;
 	}
 	edit->air.on = 1;
+	/* The pointer and the game controller are never both on for one device (firmware 0.20.3). */
+	if (edit->enabled & BIT(INPUT_GAMEPAD)) {
+		edit->enabled &= ~BIT(INPUT_GAMEPAD);
+		shell_print(sh, "Game controller off: it and the pointer are not both on for one device");
+	}
 	return edit_save(sh);
 }
 
@@ -4014,7 +4037,8 @@ SHELL_STATIC_SUBCMD_SET_CREATE(air_joy_cmds,
 );
 
 SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
-	SHELL_CMD(on, NULL, "Move the pointer by turning the Cato", cmd_air_on),
+	SHELL_CMD(on, NULL, "Move the pointer by turning the Cato (the game controller goes off)",
+		  cmd_air_on),
 	SHELL_CMD_ARG(sync, NULL, "<bond> | off  Take that device's settings (all but on) and keep "
 		      "them the same: a change on either changes both; off ends it", cmd_air_sync, 2, 1),
 	SHELL_CMD(off, NULL, "Stop moving the pointer", cmd_air_off),
@@ -4058,7 +4082,8 @@ SHELL_STATIC_SUBCMD_SET_CREATE(hid_cmds,
 	SHELL_CMD_ARG(peer, NULL, "[number]  Show or choose the paired device the other "
 		      "commands are about, by its number in \"bonds\"", cmd_peer, 1, 1),
 	SHELL_CMD_ARG(enable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|gamepad|all>  "
-		      "Turn a report on", cmd_enable, 2, 0),
+		      "Turn a report on (gamepad turns the pointer off; all leaves gamepad out)", cmd_enable,
+		      2, 0),
 	SHELL_CMD_ARG(disable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|gamepad|"
 		      "all>  Turn a report off", cmd_disable, 2, 0),
 	SHELL_CMD(mouse, &mouse_cmds, "Send mouse movement, clicks and scrolling", NULL),

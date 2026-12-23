@@ -860,6 +860,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	peerChoice("hid-peer", "hid");
 	peerChoice("pointer-peer", "pointer");
+	peerChoice("pad-peer", "gamepad");
 
 	// Sync: the chosen device takes another's pointer settings and keeps them
 	// the same, both ways ("hid air sync", firmware 0.15.1; one way, from
@@ -929,7 +930,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	fill($("air-axis-x"), AIR_AXES);
 	fill($("air-axis-y"), AIR_AXES);
 	// The Pointer tab: its settings are part of what "hid" reports.
-	const airSetting = (id, command) => $(id).addEventListener("change", () => act("pointer", () => withPeer(async () => {
+	const airSetting = (id, command, card = "pointer") => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
 		try {
 			await shell.run(command());
 		} finally {
@@ -941,6 +942,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	let pointerOn = false; // as last read
 
 	$("air-power").addEventListener("click", () => act("pointer", () => withPeer(async () => {
+		// The firmware turns the game controller off as the pointer goes on (0.20.3).
 		try {
 			if (pointerOn) {
 				await shell.run("hid air off");
@@ -954,7 +956,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		} finally {
 			await loadHidNow().catch(() => {});
 		}
-	}), "Applied and saved."));
+	}), !pointerOn && padOn ? "Pointer on. The game controller is now off for this device: only one of them can be on."
+		: "Applied and saved."));
 
 	const airSpeed = () => `hid air speed ${$("air-speed-x").value} ${$("air-speed-y").value}`;
 
@@ -984,18 +987,25 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	airSetting("joy-deadzone", () => `hid air joystick deadzone ${Math.min(20, Math.max(0, Math.round(Number($("joy-deadzone").value) * 10) / 10))}`);
 	airSetting("joy-speed", () => `hid air joystick speed ${clampWhole("joy-speed", 1, 200)}`);
 	airSetting("joy-accel", () => `hid air joystick accel ${clampWhole("joy-accel", 0, 60)}`);
-	airSetting("pad-range", () => `hid air joystick range ${clampWhole("pad-range", 3, 60)}`);
 	$("joy-center").addEventListener("click", () => act("pointer", () => shell.run("hid air center"),
 		"Centred: where your head is now is the middle."));
 
+	// The Game controller tab (firmware 0.20.2): its stick goes by the joystick's tilt and dead zone.
+	airSetting("pad-range", () => `hid air joystick range ${clampWhole("pad-range", 3, 60)}`, "gamepad");
+	airSetting("pad-deadzone", () => `hid air joystick deadzone ${Math.min(20, Math.max(0, Math.round(Number($("pad-deadzone").value) * 10) / 10))}`, "gamepad");
+	$("pad-center").addEventListener("click", () => act("gamepad", () => shell.run("hid air center"),
+		"Centred: where your head is now is the middle."));
+
 	let padOn = false; // as last read
-	$("pad-power").addEventListener("click", () => act("pointer", () => withPeer(async () => {
+	// The firmware turns the pointer off as the game controller goes on (0.20.3).
+	$("pad-power").addEventListener("click", () => act("gamepad", () => withPeer(async () => {
 		try {
 			await shell.run(`hid ${padOn ? "disable" : "enable"} gamepad`);
 		} finally {
 			await loadHidNow().catch(() => {});
 		}
-	}), "Applied and saved."));
+	}), !padOn && pointerOn ? "Game controller on. The pointer is now off for this device: only one of them can be on."
+		: "Applied and saved."));
 
 	// Mouse, keyboard and sensor settings are kept for each paired device. The
 	// board is told which one the commands are about ("hid peer"); to begin
@@ -1094,7 +1104,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			hidPeer = hid.peer.index;
 		}
 
-		for (const [id, row] of [["hid-peer", "hid-peer-row"], ["pointer-peer", "pointer-peer-row"]]) {
+		for (const [id, row] of [["hid-peer", "hid-peer-row"], ["pointer-peer", "pointer-peer-row"], ["pad-peer", "pad-peer-row"]]) {
 			const select = $(id);
 
 			$(row).hidden = !hid.peer;
@@ -1129,6 +1139,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		// Shown, and set, on the orientation viewer.
 		onForward(hid.air ? hid.air.forward : null);
 		$("hid-air").hidden = !hid.air;
+		// The Game controller tab: firmware 0.20.2 and later.
+		$("pad-settings").hidden = !hid.air?.joystick;
+		$("pad-none").hidden = Boolean(hid.air?.joystick);
+		$("pad-none").textContent = "This Cato's firmware has no game controller. Upgrade it (General tab, Upgrade) to use this tab.";
 		$("pointer-none").hidden = Boolean(hid.air);
 		$("pointer-none").textContent = "This Cato's firmware has no pointer.";
 		pointerOn = Boolean(hid.air?.on) && hid.enabled.includes("mouse");
@@ -1157,7 +1171,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 			padOn = hid.enabled.includes("gamepad");
 			$("air-movement-row").hidden = !joy;
-			$("pad-row").hidden = $("pad-note").hidden = !joy;
 			$("air-movement").value = joystick ? "joystick" : "turn";
 			for (const el of document.querySelectorAll("#hid-air .air-turn:not(#air-deadzone-warning)")) {
 				el.hidden = joystick || (el.id === "air-smooth-row" && hid.air.smooth === undefined);
@@ -1168,15 +1181,16 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 				deadzoneWarning();
 			}
 			for (const el of document.querySelectorAll("#hid-air .air-joy")) {
-				el.hidden = !joy || !(el.classList.contains("air-joy-pointer") ? joystick : joystick || padOn);
+				el.hidden = !joy || !joystick;
 			}
-			for (const el of document.querySelectorAll("#hid-air .air-pad")) {
-				el.hidden = !joy || !padOn;
+			for (const el of document.querySelectorAll("#pad-settings .pad-on")) {
+				el.hidden = !padOn;
 			}
 			$("pad-power").setAttribute("aria-pressed", String(padOn));
 			$("pad-power-label").textContent = padOn ? "Disable game controller" : "Enable game controller";
 			if (joy) {
 				$("joy-deadzone").value = joy.deadzone;
+				$("pad-deadzone").value = joy.deadzone;
 				$("joy-speed").value = joy.speed;
 				$("joy-accel").value = joy.accel;
 				$("pad-range").value = joy.range;
