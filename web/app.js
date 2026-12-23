@@ -207,12 +207,29 @@ function runningImage() {
 	return smpLinked() ? state.images.find((image) => image.slot === 0) ?? null : null;
 }
 
-/** The connected board already runs the published build. */
+/**
+ * The connected board already runs the published build: the very image, or
+ * the same version of the same build (Other versions says the same, history.js).
+ * The same source built again (the preview build of a release, a local
+ * build) is a different image, as the build records its commit, but nothing
+ * newer: not offered as an upgrade. A chosen build counts only as the very
+ * image, so it can always be installed.
+ */
 function boardUpToDate() {
 	const running = runningImage();
-	const latest = state.latest?.firmware;
+	const latest = state.latest;
 
-	return Boolean(running?.hash && latest?.hash) && smp.toHex(running.hash) === smp.toHex(latest.hash);
+	if (Boolean(running?.hash && latest?.firmware?.hash) && smp.toHex(running.hash) === smp.toHex(latest.firmware.hash)) {
+		return true;
+	}
+	if (!running || !latest || latest.chosen || !state.build) {
+		return false;
+	}
+	const version = versionOf(running.version) ?? state.firmwareVersion;
+	const published = versionOf(latest.info?.version);
+
+	return Boolean(version && published) && version.join(".") === published.join(".") &&
+		state.build.name === (latest.info.variant || "standard");
 }
 
 /** A version's [major, minor, patch], from "0.19.2" or "0.19.2+3", or null. */
