@@ -98,8 +98,9 @@ export function boardNameOf(device) {
 
 /**
  * Listens for the device's advertisements, for at most ms: resolves "heard"
- * once one comes, "quiet" if none does, and "unsupported" if the browser
- * cannot listen (no watchAdvertisements(), or it refuses).
+ * once one comes, "quiet" if none does, "unsupported" if the browser
+ * cannot listen (no watchAdvertisements(), or it refuses), and "aborted" at
+ * once when signal (an AbortSignal, optional) is aborted: the look given up.
  *
  * Chrome on a Mac lets go of a device it has not heard for a while, and,
  * scanning only while asked to, never hears it again by itself: connecting
@@ -107,24 +108,32 @@ export function boardNameOf(device) {
  * long the Cato has been back (issue 77, after an upgrade's restart).
  * Listening makes it scan, and it then finds the device again.
  */
-export async function hearDevice(device, ms) {
+export async function hearDevice(device, ms, signal = null) {
 	if (typeof device.watchAdvertisements !== "function") {
 		return "unsupported";
 	}
+	// Given up (signal): "aborted", at once, listening or not yet.
+	if (signal?.aborted) {
+		return "aborted";
+	}
 	const abort = new AbortController();
 	let onAdvert = null;
+	let onAbort = null;
 	const heard = new Promise((resolve) => {
 		onAdvert = () => resolve("heard");
+		onAbort = () => resolve("aborted");
 		device.addEventListener("advertisementreceived", onAdvert);
+		signal?.addEventListener("abort", onAbort);
 	});
 
 	try {
 		await device.watchAdvertisements({ signal: abort.signal });
 		return await Promise.race([heard, sleep(ms).then(() => "quiet")]);
 	} catch {
-		return "unsupported";
+		return signal?.aborted ? "aborted" : "unsupported";
 	} finally {
 		device.removeEventListener("advertisementreceived", onAdvert);
+		signal?.removeEventListener("abort", onAbort);
 		abort.abort();
 	}
 }
