@@ -147,6 +147,11 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 /* The name pushes what follows to the right, now that the status shows no more. */
 .device { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; min-width: 0; }
 #device-name { color: var(--muted); }
+/* While MyCato reconnects by itself (app.js, showReconnect()): when it tries
+   next, counting down, then that it is trying. Screen readers hear #status. */
+.reconnect-note { color: var(--warn); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* MyCato open more than once in this browser (pages.js). */
+#pages-note { white-space: normal; font-weight: 600; }
 /* A blink pattern: its colours in a row (colours.js). */
 .pattern { display: inline-flex; gap: 3px; align-items: center; }
 .pattern[hidden] { display: none; }
@@ -1479,6 +1484,17 @@ label.tip:hover::after, :focus-visible + label.tip::after {
 	pointer-events: none;
 }
 label.tip.tip-end:hover::after, :focus-visible + label.tip.tip-end::after { left: auto; right: 0; transform: none; }
+/* A long explanation's (i) (infotips.js): shows the explanation in its place,
+   and hides it again. 28 px to aim at, with a head mouse; lit while open. */
+.info-button { display: inline-flex; align-items: center; justify-content: center; flex: none;
+	inline-size: 28px; block-size: 28px; min-width: 0; min-height: 0; padding: 0; margin-inline-start: 6px;
+	vertical-align: middle; border: 1px solid transparent; border-radius: 50%; background: none;
+	color: var(--muted); font: inherit; cursor: pointer; }
+.info-button svg { inline-size: 18px; block-size: 18px; }
+.info-button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.info-button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+h2 > .info-button, h3 > .info-button, h4 > .info-button { margin-inline-start: 0; }
+.info-text { padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); }
 
 /* Lists of paired devices: the one MyCato runs on marked with an icon. */
 select.device-select, select.device-select::picker(select) { appearance: base-select; }
@@ -1921,7 +1937,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 
 <header>
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
-	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span></span>
+	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span><span id="reconnect-note" class="reconnect-note" aria-hidden="true" hidden></span><span id="pages-note" class="reconnect-note" role="status" hidden></span></span>
 	<span id="status" data-state="disconnected" role="status"></span>
 	<div id="sleep-menu" class="sleep-menu" hidden>
 		<button id="sleep-toggle" class="icon-button" aria-label="Sleep" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-controls="sleep-options"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M14.6 11.2A6.2 6.2 0 0 1 6.8 3.4a6.2 6.2 0 1 0 7.8 7.8z"/><path d="M11 2.6h3l-3 3.2h3" stroke-linecap="round"/></svg></button>
