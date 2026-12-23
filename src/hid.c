@@ -3044,6 +3044,8 @@ static int edit_save(const struct shell *sh)
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);
 	}
+	/* The game controller or the pointer may have gone on or off: its buttons' taps and gestures. */
+	pad_modes_changed();
 	return err;
 }
 
@@ -3174,6 +3176,13 @@ int hid_tap_pad(struct bt_conn *conn, uint16_t buttons)
 	atomic_set(&pad_buttons[bt_conn_index(conn)], buttons);
 	atomic_or(&pad_pressed[bt_conn_index(conn)], buttons);
 	return pad_send(conn, true);
+}
+
+bool hid_pad_on(struct bt_conn *conn)
+{
+	const struct hid_profile *profile = profile_for(conn);
+
+	return report_enabled(profile, INPUT_GAMEPAD) && !air_active(profile);
 }
 
 void hid_air_center(void)

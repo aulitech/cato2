@@ -7,6 +7,7 @@
 import { ask } from "./dialog.js";
 import { isMissing, parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
 import { CHANGED } from "./links.js";
+import { PAD_BUTTON_NAMES, PAD_TRIGGERS, padTriggerLabel, parsePad } from "./padbuttons.js";
 import { autoSave, cleanCatoName } from "./namefield.js";
 import { COLOURS, PATTERN_MAX, PATTERN_MIN, colourOf, patternValid, swatch } from "./colours.js";
 
@@ -997,6 +998,126 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		"Centred: where your head is now is the middle."));
 
 	let padOn = false; // as last read
+
+	// The game controller's buttons (firmware 0.21.1, "pad"): what presses each,
+	// for the device chosen above. A row for each, made once; the picture
+	// (padview.js) finds a row when its button is clicked.
+	const padSelects = PAD_BUTTON_NAMES.map((name, i) => {
+		const row = document.createElement("div");
+		const label = document.createElement("label");
+		const number = document.createElement("span");
+		const select = document.createElement("select");
+
+		row.className = "row";
+		number.className = "pad-num";
+		number.textContent = String(i + 1);
+		label.htmlFor = select.id = `pad-button-${i + 1}`;
+		label.append(number, ` ${name}`);
+		select.disabled = true;
+		select.add(new Option("Nothing", "none"));
+		for (const [group, list] of PAD_TRIGGERS) {
+			const optgroup = document.createElement("optgroup");
+
+			optgroup.label = group;
+			for (const [id, text] of list) {
+				optgroup.append(new Option(text, id));
+			}
+			select.add(optgroup);
+		}
+		row.append(label, select);
+		$("pad-buttons").append(row);
+		select.addEventListener("focus", () => padChosen(i + 1, false));
+		select.addEventListener("change", () => setPadButton(i + 1, select.value));
+		return select;
+	});
+	let padBond = null; // the device the rows are for, by bond number, as last read
+	let padLayouts = false; // the firmware has them ("pad", 0.21.1)
+
+	/** Marks a button's row, and the button in the picture; scrolls the row into view if asked. */
+	function padChosen(number, scroll) {
+		padSelects.forEach((select, i) => select.parentElement.classList.toggle("chosen", i + 1 === number));
+		window.dispatchEvent(new CustomEvent("pad-chosen", { detail: number }));
+		if (scroll) {
+			const select = padSelects[number - 1];
+
+			select.parentElement.scrollIntoView({ block: "center", behavior: "smooth" });
+			select.focus({ preventScroll: true });
+		}
+	}
+
+	window.addEventListener("pad-picked", ({ detail }) => padChosen(detail, true));
+
+	async function setPadButton(number, trigger) {
+		if (padBond === null) {
+			return;
+		}
+		let freed = [];
+
+		const ok = await act("gamepad", async () => {
+			try {
+				const lines = await shell.run(`pad button ${padBond} ${number} ${trigger}`);
+
+				freed = lines.map((line) => /^Button (\d+): none/.exec(line)?.[1]).filter(Boolean);
+			} finally {
+				await loadPad().catch(() => {});
+			}
+		}, "");
+		if (ok) {
+			const what = padTriggerLabel(trigger);
+
+			message("gamepad", trigger === "none"
+				? `Button ${number}: nothing presses it now.`
+				: `Button ${number}: ${what} presses it now.${freed.length
+					? ` Button${freed.length > 1 ? "s" : ""} ${freed.join(", ")} no longer: ${what} presses one button.` : ""}`);
+		}
+	}
+
+	$("pad-standard").addEventListener("click", () => {
+		if (padBond !== null) {
+			act("gamepad", async () => {
+				try {
+					await shell.run(`pad standard ${padBond}`);
+				} finally {
+					await loadPad().catch(() => {});
+				}
+			}, "Standard buttons again.");
+		}
+	});
+
+	/** The chosen device's buttons as the Cato has them; the rows hidden for firmware without them. */
+	async function loadPad() {
+		let devices;
+
+		try {
+			devices = parsePad(await shell.run("pad", { quiet: true }));
+		} catch (err) {
+			if (!isMissing(err)) {
+				throw err;
+			}
+			devices = null; // before firmware 0.21.1
+		}
+		const bond = hidPeer || (knownBonds.find(isMe) || knownBonds[0])?.index || null;
+		const device = devices?.find((d) => d.index === bond) ?? null;
+
+		padLayouts = Boolean(devices);
+		$("pad-buttons-group").hidden = !device;
+		padBond = device ? device.index : null;
+		if (!device) {
+			return;
+		}
+		device.buttons.forEach((trigger, i) => {
+			padSelects[i].value = trigger;
+			if (padSelects[i].value !== trigger) {
+				// A trigger this page does not know (newer firmware): shown by its name.
+				padSelects[i].add(new Option(trigger, trigger));
+				padSelects[i].value = trigger;
+			}
+		});
+		$("pad-standard-note").textContent = device.standard ? "These are the standard buttons." : "";
+		window.dispatchEvent(new CustomEvent("pad-layout", {
+			detail: device.buttons.map((trigger, i) => `Button ${i + 1}, ${PAD_BUTTON_NAMES[i]}: ${padTriggerLabel(trigger)}`),
+		}));
+	}
 	// The firmware turns the pointer off as the game controller goes on (0.20.3).
 	$("pad-power").addEventListener("click", () => act("gamepad", () => withPeer(async () => {
 		try {
@@ -1143,6 +1264,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		$("pad-settings").hidden = !hid.air?.joystick;
 		$("pad-none").hidden = Boolean(hid.air?.joystick);
 		$("pad-none").textContent = "This Cato's firmware has no game controller. Upgrade it (General tab, Upgrade) to use this tab.";
+		if (hid.air?.joystick) {
+			// Not awaited with the rest: the buttons fill in when the Cato answers.
+			loadPad().catch(() => {});
+		} else {
+			$("pad-buttons-group").hidden = true;
+		}
 		$("pointer-none").hidden = Boolean(hid.air);
 		$("pointer-none").textContent = "This Cato's firmware has no pointer.";
 		pointerOn = Boolean(hid.air?.on) && hid.enabled.includes("mouse");
@@ -2046,7 +2173,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		row.className = "row tap-action";
 		kind.id = id;
 		// The game controller's kinds only where the firmware has them (or one is set already).
-		kind.append(...TAP_KINDS.filter(([v]) => joystickSupported || !JOYSTICK_KINDS.includes(v) || v === chosen.kind)
+		// Game controller buttons are set on its own tab from firmware 0.21.1 (padLayouts):
+		// a device's Tapper and gestures press none.
+		kind.append(...TAP_KINDS.filter(([v]) => v === chosen.kind ||
+			((joystickSupported || !JOYSTICK_KINDS.includes(v)) && !(v === "pad" && padLayouts)))
 			.map(([v, text]) => new Option(text, v)));
 		kind.value = chosen.kind;
 		showDetail(chosen.kind, chosen.kind === "keys" ? chosen.report : chosen.kind === "consumer"

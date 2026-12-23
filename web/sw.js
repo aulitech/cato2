@@ -46,6 +46,7 @@ const FILES = [
 	"cato.stl",
 	"orientation.js",
 	"padview.js",
+	"padbuttons.js",
 	"buffers.js",
 	"sleepmenu.js",
 	"roles.js",

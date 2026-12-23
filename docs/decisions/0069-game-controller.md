@@ -1,6 +1,6 @@
 # 69. The Cato is also a game controller
 
-- **Status:** Accepted, changed by [70](0070-game-controller-tab.md) (its controls moved to a tab of their own) and [71](0071-pointer-or-game-controller.md) (never on with the pointer for one device)
+- **Status:** Accepted, changed by [70](0070-game-controller-tab.md) (its controls moved to a tab of their own), [71](0071-pointer-or-game-controller.md) (never on with the pointer for one device) and [73](0073-game-controller-button-layouts.md) (its buttons pressed by a layout of their own)
 - **Date:** 2026-12-22
 - **Part:** Firmware and MyCato
 - **Source:** firmware 0.20.2, web app 0.25.3
