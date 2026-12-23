@@ -284,7 +284,7 @@ Watching runs the motion sensor faster, which uses a little more battery. It sto
 
 Makes the Cato also a game controller, for games and apps that take one (Cato firmware 0.20.2 or later). Each paired device has its own setting.
 
-- **The picture** of a controller shows what the Cato sends, live: the left stick moves as you tilt your head, and a button lights while a tap or gesture presses it. Buttons carry the numbers the Tapper and Gestures tabs use. Under it, MyCato says whether a device is listening, and gives the stick and the buttons down in words. The right stick doesn't move: the Cato has one stick. Cato firmware 0.20.4 or later.
+- **The picture** of a controller, drawn like the TV tab's remote, shows what the Cato sends, live: the left stick moves as you tilt your head, and a button sinks and turns blue while a tap or gesture presses it. Buttons carry the numbers the Tapper and Gestures tabs use. Under it, MyCato says whether a device is listening, and gives the stick and the buttons down in words. The right stick doesn't move: the Cato has one stick. Cato firmware 0.20.4 or later.
 - **Device**: the paired device it is for; the same choice as on the Pointer tab.
 - **Enable game controller** / **Disable game controller**: turns it on and off for that device; its light is lit while it is on. Tilting your head moves its stick: the further you tilt from where your head rests, the further the stick goes.
 - For each device, either the pointer or the game controller is on, not both: enabling the game controller turns that device's pointer off, and **Enable pointer** on the Pointer tab turns its game controller off. MyCato says so when it happens. Cato firmware 0.20.3 or later.

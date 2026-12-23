@@ -42,10 +42,23 @@ function el(name, attrs = {}, parent = null) {
 	return node;
 }
 
-/** A labelled button: the shape, then its number on it. */
-function button(parent, number, shape, label = { x: 0, y: 0 }) {
+/**
+ * A labelled button drawn as one of the TV remote's rubber keys: its dark edge
+ * showing under it, the key, then its number on it. Held, the key sinks onto
+ * its edge and turns blue, as a held key does on the remote.
+ */
+function button(parent, number, shape, label = { x: 0, y: 0 }, { edge = true } = {}) {
 	const group = el("g", { class: "pv-button", "data-button": number }, parent);
 
+	if (edge) {
+		const under = shape.cloneNode();
+
+		under.removeAttribute("fill");
+		under.setAttribute("class", "pv-edge");
+		under.setAttribute("transform", "translate(0 3)");
+		group.append(under);
+	}
+	shape.classList.add("pv-top");
 	group.append(shape);
 	const text = el("text", { x: label.x, y: label.y, class: "pv-number" }, group);
 
@@ -57,38 +70,38 @@ function drawController(svg) {
 	svg.setAttribute("viewBox", "0 0 400 250");
 	svg.innerHTML = `
 <defs>
-	<linearGradient id="pv-body" x1="0" y1="0" x2="0" y2="1">
-		<stop offset="0" stop-color="#4b5563"/>
-		<stop offset="0.55" stop-color="#2b313b"/>
-		<stop offset="1" stop-color="#1b1f26"/>
+	<!-- The TV remote's colours (index.html, #tv-pad): its body, its keys, a held key. -->
+	<linearGradient id="pv-body" x1="0.2" y1="0" x2="0.8" y2="1">
+		<stop offset="0" stop-color="#3d434d"/>
+		<stop offset="0.45" stop-color="#23272e"/>
+		<stop offset="1" stop-color="#16191e"/>
 	</linearGradient>
-	<radialGradient id="pv-sheen" cx="0.35" cy="0.15" r="0.75">
-		<stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+	<radialGradient id="pv-sheen" cx="0.35" cy="0.1" r="0.7">
+		<stop offset="0" stop-color="#ffffff" stop-opacity="0.12"/>
 		<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
 	</radialGradient>
-	<radialGradient id="pv-well" cx="0.5" cy="0.4" r="0.6">
-		<stop offset="0" stop-color="#0b0d10"/>
-		<stop offset="1" stop-color="#232830"/>
-	</radialGradient>
-	<radialGradient id="pv-cap" cx="0.4" cy="0.3" r="0.75">
-		<stop offset="0" stop-color="#6b7280"/>
-		<stop offset="0.7" stop-color="#30363f"/>
-		<stop offset="1" stop-color="#16191e"/>
-	</radialGradient>
-	<radialGradient id="pv-key" cx="0.4" cy="0.3" r="0.8">
-		<stop offset="0" stop-color="#5b626d"/>
-		<stop offset="1" stop-color="#1f242b"/>
-	</radialGradient>
-	<linearGradient id="pv-shoulder" x1="0" y1="0" x2="0" y2="1">
-		<stop offset="0" stop-color="#5b626d"/>
-		<stop offset="1" stop-color="#262b33"/>
+	<linearGradient id="pv-key" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#4a515c"/>
+		<stop offset="0.55" stop-color="#343a43"/>
+		<stop offset="1" stop-color="#2a2f37"/>
 	</linearGradient>
-	<filter id="pv-shadow" x="-10%" y="-10%" width="120%" height="130%">
-		<feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" flood-opacity="0.35"/>
-	</filter>
-	<filter id="pv-glow" x="-50%" y="-50%" width="200%" height="200%">
-		<feGaussianBlur stdDeviation="3" result="blur"/>
-		<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+	<linearGradient id="pv-held" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="#1f6fb2"/>
+		<stop offset="1" stop-color="#17578d"/>
+	</linearGradient>
+	<radialGradient id="pv-cap" cx="0.45" cy="0.3" r="0.75">
+		<stop offset="0" stop-color="#5a626e"/>
+		<stop offset="1" stop-color="#2e343c"/>
+	</radialGradient>
+	<radialGradient id="pv-ring" cx="0.5" cy="0.35" r="0.7">
+		<stop offset="0" stop-color="#3a4049"/>
+		<stop offset="1" stop-color="#22262d"/>
+	</radialGradient>
+	${[["green", "#4aa36a", "#2f7a4b"], ["red", "#d0453d", "#9e2a23"], ["purple", "#9466d1", "#64409a"], ["yellow", "#d1a640", "#9c7a22"]]
+		.map(([name, top, bottom]) => `<linearGradient id="pv-${name}" x1="0" y1="0" x2="0" y2="1">
+		<stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`).join("\n\t")}
+	<filter id="pv-shadow" x="-10%" y="-10%" width="120%" height="135%">
+		<feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity="0.35"/>
 	</filter>
 </defs>`;
 	const shoulders = el("g", {}, svg);
@@ -96,46 +109,51 @@ function drawController(svg) {
 	const controls = el("g", {}, svg);
 
 	// Triggers (7, 8) behind the bumpers (5, 6), on top of the body.
-	button(shoulders, 7, el("path", { d: "M80 26 q4 -24 38 -25 q30 0 38 20 z", class: "pv-shoulder" }), { x: 118, y: 16 });
-	button(shoulders, 8, el("path", { d: "M320 26 q-4 -24 -38 -25 q-30 0 -38 20 z", class: "pv-shoulder" }), { x: 282, y: 16 });
-	button(shoulders, 5, el("rect", { x: 66, y: 21, width: 100, height: 18, rx: 9, class: "pv-shoulder" }), { x: 116, y: 34 });
-	button(shoulders, 6, el("rect", { x: 234, y: 21, width: 100, height: 18, rx: 9, class: "pv-shoulder" }), { x: 284, y: 34 });
+	button(shoulders, 7, el("path", { d: "M80 26 q4 -24 38 -25 q30 0 38 20 z", fill: "url(#pv-key)", class: "pv-shoulder" }), { x: 118, y: 16 });
+	button(shoulders, 8, el("path", { d: "M320 26 q-4 -24 -38 -25 q-30 0 -38 20 z", fill: "url(#pv-key)", class: "pv-shoulder" }), { x: 282, y: 16 });
+	button(shoulders, 5, el("rect", { x: 66, y: 21, width: 100, height: 18, rx: 9, fill: "url(#pv-key)", class: "pv-shoulder" }), { x: 116, y: 34 });
+	button(shoulders, 6, el("rect", { x: 234, y: 21, width: 100, height: 18, rx: 9, fill: "url(#pv-key)", class: "pv-shoulder" }), { x: 284, y: 34 });
 
 	// The body: two grips joined across the middle.
 	const outline = "M110 46 C150 40 250 40 290 46 C345 52 372 92 386 150 C398 200 388 238 356 242 "
 		+ "C330 245 312 222 296 200 C286 186 274 180 260 180 L140 180 C126 180 114 186 104 200 "
 		+ "C88 222 70 245 44 242 C12 238 2 200 14 150 C28 92 55 52 110 46 Z";
 
-	el("path", { d: outline, fill: "url(#pv-body)", stroke: "#0f1216", "stroke-width": 2 }, body);
+	el("path", { d: outline, fill: "url(#pv-body)", stroke: "#0d0f12", "stroke-width": 2 }, body);
 	el("path", { d: outline, fill: "url(#pv-sheen)" }, body);
+	// The name, as at the foot of the remote.
+	el("text", { x: 200, y: 76, class: "pv-brandmark", "aria-hidden": "true" }, body).textContent = "CATO";
 
 	// The left stick, the Cato's: a well, and a cap that moves (11 when pressed in).
-	el("circle", { cx: LEFT_STICK.x, cy: LEFT_STICK.y, r: 34, fill: "url(#pv-well)", stroke: "#0b0d10", "stroke-width": 2 }, controls);
+	el("circle", { cx: LEFT_STICK.x, cy: LEFT_STICK.y, r: 34, class: "pv-well" }, controls);
 	el("circle", { cx: LEFT_STICK.x, cy: LEFT_STICK.y, r: STICK_TRAVEL, class: "pv-reach" }, controls);
-	const cap = button(controls, 11, el("circle", { cx: 0, cy: 0, r: 22, fill: "url(#pv-cap)", class: "pv-cap" }), { x: 0, y: 5 });
+	const cap = button(controls, 11, el("circle", { cx: 0, cy: 0, r: 22, fill: "url(#pv-cap)", class: "pv-cap" }), { x: 0, y: 5 },
+	                   { edge: false });
 
 	cap.setAttribute("id", "pv-stick");
 	cap.setAttribute("transform", `translate(${LEFT_STICK.x} ${LEFT_STICK.y})`);
 	cap.insertBefore(el("circle", { cx: 0, cy: 0, r: 15, class: "pv-cap-ring" }), cap.querySelector("text"));
 
 	// The right stick: still, as the Cato has no second one; it presses (12).
-	el("circle", { cx: RIGHT_STICK.x, cy: RIGHT_STICK.y, r: 30, fill: "url(#pv-well)", stroke: "#0b0d10", "stroke-width": 2 }, controls);
+	el("circle", { cx: RIGHT_STICK.x, cy: RIGHT_STICK.y, r: 30, class: "pv-well" }, controls);
 	button(controls, 12, el("circle", { cx: RIGHT_STICK.x, cy: RIGHT_STICK.y, r: 20, fill: "url(#pv-cap)", class: "pv-cap pv-still" }),
-	       { x: RIGHT_STICK.x, y: RIGHT_STICK.y + 5 });
+	       { x: RIGHT_STICK.x, y: RIGHT_STICK.y + 5 }, { edge: false });
 
-	// The pad (13 up, 14 down, 15 left, 16 right).
-	el("rect", { x: DPAD.x - 34, y: DPAD.y - 11, width: 68, height: 22, rx: 4, fill: "#15181d" }, controls);
-	el("rect", { x: DPAD.x - 11, y: DPAD.y - 34, width: 22, height: 68, rx: 4, fill: "#15181d" }, controls);
-	const arm = (dx, dy, w, h) => el("rect", { x: DPAD.x + dx, y: DPAD.y + dy, width: w, height: h, rx: 3, fill: "url(#pv-key)", class: "pv-key" });
+	// The pad (13 up, 14 down, 15 left, 16 right): a cross of keys on a raised
+	// ring, as the remote's directions sit on theirs.
+	el("circle", { cx: DPAD.x, cy: DPAD.y + 3, r: 40, fill: "#0d0f12" }, controls);
+	el("circle", { cx: DPAD.x, cy: DPAD.y, r: 40, fill: "url(#pv-ring)", class: "pv-ring" }, controls);
+	const arm = (dx, dy, w, h) => el("rect", { x: DPAD.x + dx, y: DPAD.y + dy, width: w, height: h, rx: 5, fill: "url(#pv-key)", class: "pv-key" });
 
 	button(controls, 13, arm(-10, -33, 20, 22), { x: DPAD.x, y: DPAD.y - 17 });
 	button(controls, 14, arm(-10, 11, 20, 22), { x: DPAD.x, y: DPAD.y + 27 });
 	button(controls, 15, arm(-33, -10, 22, 20), { x: DPAD.x - 22, y: DPAD.y + 5 });
 	button(controls, 16, arm(11, -10, 22, 20), { x: DPAD.x + 22, y: DPAD.y + 5 });
 
-	// Face buttons (1 bottom, 2 right, 3 left, 4 top), each its own colour.
-	for (const [number, dx, dy, hue] of [[1, 0, 24, "#3f8f5a"], [2, 24, 0, "#a5463f"], [3, -24, 0, "#3f6fa5"], [4, 0, -24, "#a5893f"]]) {
-		button(controls, number, el("circle", { cx: FACE.x + dx, cy: FACE.y + dy, r: 13, fill: hue, class: "pv-face" }),
+	// Face buttons (1 bottom, 2 right, 3 left, 4 top), each its own colour,
+	// shaded as the remote's red power key is. None blue: blue is held.
+	for (const [number, dx, dy, hue] of [[1, 0, 24, "green"], [2, 24, 0, "red"], [3, -24, 0, "purple"], [4, 0, -24, "yellow"]]) {
+		button(controls, number, el("circle", { cx: FACE.x + dx, cy: FACE.y + dy, r: 13, fill: `url(#pv-${hue})`, class: "pv-face" }),
 		       { x: FACE.x + dx, y: FACE.y + dy + 5 });
 	}
 

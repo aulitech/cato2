@@ -1798,10 +1798,14 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	.dock-buttons button:not([data-dock="popout"]) { display: none; }
 }
 
-/* The Game controller tab's picture (padview.js). */
+/* The Game controller tab's picture (padview.js), drawn as the TV remote is
+   (#tv-pad): its dark body, rubber keys on a dark edge that sink when held and
+   turn blue, the directions on a raised ring, the name on the body. */
 .pad-view {
-	margin: 0.5rem 0 1rem;
+	margin: 0.5rem auto 1rem;
 	max-inline-size: 30rem;
+	user-select: none;
+	-webkit-user-select: none;
 }
 .pad-view svg {
 	display: block;
@@ -1821,27 +1825,39 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	color: var(--text);
 	font-variant-numeric: tabular-nums;
 }
+.pad-view .pv-brandmark {
+	fill: rgb(255 255 255 / 0.35);
+	font: 600 11px system-ui, sans-serif;
+	letter-spacing: 0.3em;
+	text-anchor: middle;
+}
 .pad-view .pv-number {
-	fill: #e5e7eb;
+	fill: #e7e9ec;
 	font: 600 11px system-ui, sans-serif;
 	text-anchor: middle;
 	pointer-events: none;
-	opacity: 0.85;
 }
-.pad-view .pv-shoulder {
-	fill: url(#pv-shoulder);
-	stroke: #0f1216;
-	stroke-width: 1.5;
+.pad-view .pv-edge {
+	fill: #0d0f12;
+}
+.pad-view .pv-top {
+	stroke: #0d0f12;
+	stroke-width: 1;
+}
+.pad-view .pv-well {
+	fill: #121418;
+	stroke: rgb(255 255 255 / 0.1);
+	stroke-width: 1;
+}
+.pad-view .pv-ring {
+	stroke: rgb(255 255 255 / 0.12);
+	stroke-width: 1;
 }
 .pad-view .pv-reach {
 	fill: none;
 	stroke: #ffffff;
 	stroke-opacity: 0.08;
 	stroke-dasharray: 2 3;
-}
-.pad-view .pv-cap {
-	stroke: #0b0d10;
-	stroke-width: 1.5;
 }
 .pad-view .pv-cap-ring {
 	fill: none;
@@ -1850,22 +1866,24 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	stroke-width: 2;
 }
 .pad-view .pv-still {
-	opacity: 0.75;
+	opacity: 0.8;
 }
-.pad-view .pv-face {
-	stroke: #0b0d10;
-	stroke-width: 1.5;
+.pad-view .pv-button {
+	cursor: pointer;
 }
-.pad-view .pv-button > :first-child {
-	transition: fill 60ms linear;
+.pad-view .pv-top, .pad-view .pv-number {
+	transition: transform 60ms, fill 60ms;
 }
-.pad-view .pv-button.down > :first-child {
-	fill: #38bdf8;
-	filter: url(#pv-glow);
+.pad-view .pv-button.down .pv-top {
+	fill: url(#pv-held);
+	stroke: #7cc4ff;
+	stroke-width: 2;
+}
+.pad-view .pv-button.down .pv-edge ~ .pv-top, .pad-view .pv-button.down .pv-edge ~ .pv-number {
+	transform: translateY(2px);
 }
 .pad-view .pv-button.down .pv-number {
-	fill: #0b1720;
-	opacity: 1;
+	fill: #fff;
 }
 .pad-view #pv-stick {
 	transition: transform 40ms linear;
@@ -1874,10 +1892,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	opacity: 0.55;
 	filter: grayscale(0.6);
 }
-.pad-view .pv-button {
-	cursor: pointer;
-}
-.pad-view .pv-button.chosen > :first-child {
+.pad-view .pv-button.chosen .pv-top {
 	stroke: var(--accent);
 	stroke-width: 3;
 }
@@ -1896,7 +1911,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	border-radius: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
-	.pad-view #pv-stick, .pad-view .pv-button > :first-child {
+	.pad-view #pv-stick, .pad-view .pv-top, .pad-view .pv-number {
 		transition: none;
 	}
 }

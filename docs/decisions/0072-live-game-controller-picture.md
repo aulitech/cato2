@@ -1,6 +1,6 @@
 # 72. A live picture of the game controller, from the orientation stream
 
-- **Status:** Accepted
+- **Status:** Accepted; its look changed by [75](0075-game-controller-picture-in-remote-style.md)
 - **Date:** 2026-12-22
 - **Part:** Firmware and MyCato
 - **Source:** firmware 0.20.4, web app 0.25.5
