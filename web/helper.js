@@ -111,7 +111,7 @@ const ASK_USER = [
 const COMMAND_TABS = [
 	[/^name\b/, ["device"]], [/^blink\b/, ["blink"]], [/^imu\b/, ["imu"]],
 	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid air (joystick|center)\b/, ["pointer", "gamepad"]], [/^hid air\b/, ["pointer"]],
-	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]],
+	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]], [/^pad\b/, ["gamepad"]],
 	[/^hid (enable|disable)\b/, ["hid", "pointer"]],
 	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures"]], [/^tv\b/, ["tv"]],
 	[/^start\b/, ["device", "pointer"]], [/^(sleep|reboot|factory_reset|crash)\b/, ["device"]],

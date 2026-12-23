@@ -419,6 +419,10 @@ static void scan_conn(struct bt_conn *conn, void *data)
 	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2) {
 		return;
 	}
+	/* Its game controller on: its buttons say what is wanted, not its gestures (pad.c). */
+	if (pad_wants(conn, NULL, &scan->chip, &scan->stream)) {
+		return;
+	}
 	peer = peer_find(bt_conn_get_dst(conn));
 	if (!peer) {
 		return;
@@ -464,6 +468,11 @@ static K_WORK_DEFINE(acting_work, acting_handler);
 static void acting_update(void)
 {
 	k_work_submit(&acting_work);
+}
+
+void gesture_acting_update(void)
+{
+	acting_update();
 }
 
 static void on_security(struct bt_conn *conn, bt_security_t level, enum bt_security_err err)
@@ -531,6 +540,21 @@ static int trigger_index(const char *name)
 		}
 	}
 	return -1;
+}
+
+const char *gesture_trigger_name(int trigger)
+{
+	return trigger >= 0 && trigger < TRIGGERS ? triggers[trigger] : NULL;
+}
+
+int gesture_trigger_index(const char *name)
+{
+	return trigger_index(name);
+}
+
+bool gesture_trigger_is_chip(int trigger)
+{
+	return trigger >= 0 && trigger < CHIP_TRIGGERS;
 }
 
 /* A gesture seen: its trigger carried out, should any device act on gestures. */

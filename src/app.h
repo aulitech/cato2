@@ -431,6 +431,26 @@ void tap_action_print(char *out, size_t size, const struct tap_action *action);
  * as taps are. Ignored while a hold or the wheel is under way. Any thread.
  */
 void tap_gesture(uint8_t trigger);
+/* tap.c: look again at whether taps are to be detected (pad.c). Any thread. */
+void tap_detection_update(void);
+
+/*
+ * pad.c: each paired device's game controller buttons (firmware 0.21.1):
+ * which tap or gesture presses each, used while its game controller is on
+ * (hid_pad_on()) in place of its Tapper and Gestures actions.
+ * pad_action(): for tap.c (taps 1 to 4, or 0 and a gesture trigger); true if
+ * the buttons govern this device, with *action its button, or none.
+ * pad_wants(): true if they govern it, and sets those of *taps, *chip and
+ * *stream (any may be NULL) its buttons need detected; leaves the rest.
+ * pad_modes_changed(): a device's game controller or pointer went on or off,
+ * or its buttons changed: detection is looked at again. Any thread.
+ */
+#define PAD_BUTTONS 16
+bool pad_action(struct bt_conn *conn, int taps, int trigger, struct tap_action *action);
+bool pad_wants(struct bt_conn *conn, bool *taps, bool *chip, bool *stream);
+void pad_modes_changed(void);
+/* hid.c: whether this device's game controller is on (and so its pointer off). */
+bool hid_pad_on(struct bt_conn *conn);
 
 /*
  * imu.c: the chip's own gestures, for the Gestures tab while it watches:
@@ -462,6 +482,16 @@ bool gesture_listening(void);
  * on: true, and *action (maybe none). For tap.c, which holds its own lock.
  */
 bool gesture_action(const bt_addr_le_t *addr, uint8_t trigger, struct tap_action *action);
+/*
+ * gesture.c: the triggers by number, as "gesture act" names them (NULL past
+ * the last); a name's number, or -1; whether the chip detects it (or the
+ * motion stream). gesture_acting_update(): look again at what detection is
+ * wanted (pad.c). Any thread.
+ */
+const char *gesture_trigger_name(int trigger);
+int gesture_trigger_index(const char *name);
+bool gesture_trigger_is_chip(int trigger);
+void gesture_acting_update(void);
 void gesture_sample(const float turn_dps[3], const float up[3], int8_t forward, float dt,
 		    uint32_t now);
 void gesture_chip_event(const char *name, const char *detail);
