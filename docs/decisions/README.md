@@ -90,6 +90,7 @@ are when each decision was first made.
 | [78](0078-reconnect-countdown-in-top-bar.md) | A countdown in the top bar while MyCato reconnects | 2026-12-23 | MyCato | Accepted |
 | [79](0079-stop-and-switch-at-once.md) | Stopping and switching Catos happen at once, and reconnecting listens all the time | 2026-12-23 | MyCato | Accepted |
 | [80](0080-warn-when-mycato-is-open-twice.md) | The top bar says when MyCato is open twice in one browser | 2026-12-23 | MyCato | Accepted |
+| [81](0081-ios-app-changes-skip-firmware-builds.md) | Changes to the iOS app don't build the firmware | 2026-12-23 | Build | Accepted |
 
 ## Adding a record
 

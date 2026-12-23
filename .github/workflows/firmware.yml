@@ -23,12 +23,16 @@ on:
   push:
     branches: [main, preview]
     # Nothing here goes into the firmware: a push that changes only these
-    # (the web app, its server functions, tools, brand files, documents)
-    # builds and publishes nothing. One that also changes anything else does.
+    # (the web app, its server functions, the iOS app, tools, brand files,
+    # documents) builds and publishes nothing; one that also changes anything
+    # else does. The iOS app's version follows the web app's, so without
+    # mobile/ here every web release would rebuild the firmware and replace
+    # the current release's files with a new build of the same version.
     paths-ignore:
       - "web/**"
       - "netlify/**"
       - "netlify.toml"
+      - "mobile/**"
       - "tools/**"
       - "brand/**"
       - "**.md"

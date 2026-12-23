@@ -368,7 +368,7 @@ device details and email addresses.
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `firmware.yml` | a push to `preview` or `main` that changes firmware files (pushes that change only `web/`, `netlify/`, `tools/`, `brand/`, Markdown or `LICENSE` skip it); or by hand | builds the variants in the SDK's Docker image, signs them with `MCUBOOT_SIGNING_KEY`, publishes a release, then runs the catalog workflow |
+| `firmware.yml` | a push to `preview` or `main` that changes firmware files (pushes that change only `web/`, `netlify/`, `mobile/`, `tools/`, `brand/`, Markdown or `LICENSE` skip it, so a web-only release, which also raises the iOS app's version, builds nothing); or by hand | builds the variants in the SDK's Docker image, signs them with `MCUBOOT_SIGNING_KEY`, publishes a release, then runs the catalog workflow |
 | `catalog.yml` | after each firmware build; when a release is published, edited or deleted; or by hand | copies the releases' files onto the `firmware` branch, where MyCato reads them |
 
 | From | Release | Builds |
