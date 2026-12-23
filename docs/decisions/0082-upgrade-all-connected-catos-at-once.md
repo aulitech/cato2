@@ -1,6 +1,6 @@
 # 82. Upgrade all connected Catos at once, beside the current upgrade
 
-- **Status:** Accepted; what it installs changed by [83](0083-upgrade-all-installs-the-chosen-build.md)
+- **Status:** Accepted; what it installs changed by [83](0083-upgrade-all-installs-the-chosen-build.md); uploads one at a time since [84](0084-upgrade-all-uploads-one-at-a-time.md)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web/upgradeall.js, web/app.js, web/index.html (web 0.29.1)
