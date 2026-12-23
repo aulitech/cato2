@@ -75,7 +75,7 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 		light.className = "cato-tab-bt";
 		light.innerHTML = BT;
 		light.title = status === "off" ? `${called}: not connected. Press to connect`
-			: status === "connecting" ? `${called}: connecting. Press to stop or forget`
+			: status === "connecting" ? `${called}: connecting. Press to stop`
 			: `${called}: connected. Press to disconnect or forget`;
 		light.setAttribute("aria-label", light.title);
 		light.addEventListener("click", () => onLight(cato.id, status));

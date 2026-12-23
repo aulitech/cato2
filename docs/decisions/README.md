@@ -67,7 +67,7 @@ are when each decision was first made.
 | [55](0055-tv-web-logos-tv-shows.md) | Find on the web finds TV shows' pictures too, from TVmaze | 2026-12-21 | MyCato, site | Accepted; changed by 56 |
 | [56](0056-tv-web-logos-films.md) | Find on the web finds films' posters too, from Apple's store for now | 2026-12-21 | MyCato, site | Accepted |
 | [57](0057-firmware-newer-than-release.md) | A Cato running firmware newer than the latest release is not offered the release | 2026-12-21 | MyCato | Accepted |
-| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted |
+| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted; changed by 79 |
 | [59](0059-upgrade-modal.md) | Upgrade in a modal dialog, not closed while an upgrade runs | 2026-12-22 | MyCato | Accepted |
 | [60](0060-one-to-six-colours.md) | A blink pattern of 1 to 6 colours | 2026-12-22 | Firmware and MyCato | Accepted |
 | [61](0061-cato-settings-tab.md) | A Cato settings tab: every setting, read only, to copy or save | 2026-12-22 | MyCato | Accepted |
@@ -81,9 +81,15 @@ are when each decision was first made.
 | [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted, changed by [70](0070-game-controller-tab.md), [71](0071-pointer-or-game-controller.md) and [73](0073-game-controller-button-layouts.md) |
 | [70](0070-game-controller-tab.md) | The game controller has a tab of its own | 2026-12-22 | MyCato | Accepted |
 | [71](0071-pointer-or-game-controller.md) | A device has the pointer or the game controller, not both | 2026-12-22 | Firmware and MyCato | Accepted |
-| [72](0072-live-game-controller-picture.md) | A live picture of the game controller, from the orientation stream | 2026-12-22 | Firmware and MyCato | Accepted |
+| [72](0072-live-game-controller-picture.md) | A live picture of the game controller, from the orientation stream | 2026-12-22 | Firmware and MyCato | Accepted; look changed by 75 |
 | [73](0073-game-controller-button-layouts.md) | Each device has its own game controller buttons | 2026-12-23 | Firmware and MyCato | Accepted |
 | [74](0074-tv-remote-drawn-as-a-remote.md) | The TV tab's remote is drawn as a remote | 2026-12-23 | MyCato | Accepted |
+| [75](0075-game-controller-picture-in-remote-style.md) | The game controller's picture is drawn in the TV remote's style | 2026-12-23 | MyCato | Accepted |
+| [76](0076-same-version-is-up-to-date.md) | A Cato running the latest version is up to date, whichever build of it | 2026-12-23 | MyCato | Accepted |
+| [77](0077-long-explanations-behind-info.md) | Long explanations are behind an (i) | 2026-12-23 | MyCato | Accepted |
+| [78](0078-reconnect-countdown-in-top-bar.md) | A countdown in the top bar while MyCato reconnects | 2026-12-23 | MyCato | Accepted |
+| [79](0079-stop-and-switch-at-once.md) | Stopping and switching Catos happen at once, and reconnecting listens all the time | 2026-12-23 | MyCato | Accepted |
+| [80](0080-warn-when-mycato-is-open-twice.md) | The top bar says when MyCato is open twice in one browser | 2026-12-23 | MyCato | Accepted |
 
 ## Adding a record
 

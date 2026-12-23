@@ -11,6 +11,8 @@ import { initControls } from "./controls.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
+import { initInfoTips } from "./infotips.js";
+import { initPages } from "./pages.js";
 import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
@@ -104,6 +106,7 @@ const ui = {
 	connect: $("connect"), // hidden: the Catos' tabs, Add a Cato and Disconnect do what it did
 	status: $("status"),
 	deviceName: $("device-name"),
+	reconnectNote: $("reconnect-note"),
 	devicePattern: $("device-pattern"),
 	terminal: $("terminal"),
 	clear: $("clear"),
@@ -171,6 +174,12 @@ const state = {
 	controlBusyUntil: 0, // another MyCato has the Admin Link: not tried again before this
 };
 
+// Reconnecting by itself (showReconnect()): when the next look for the Cato
+// begins, while waiting between looks, 0 while one is under way; the top
+// bar's countdown's timer, while it shows.
+let retryAt = 0;
+let reconnectTicker = null;
+
 // A build made for one flash layout cannot be installed over Bluetooth on a
 // board that has another: that replaces the firmware only, and it would be
 // put where it was not built to run. The USB upgrade replaces the bootloader
@@ -207,12 +216,29 @@ function runningImage() {
 	return smpLinked() ? state.images.find((image) => image.slot === 0) ?? null : null;
 }
 
-/** The connected board already runs the published build. */
+/**
+ * The connected board already runs the published build: the very image, or
+ * the same version of the same build (Other versions says the same, history.js).
+ * The same source built again (the preview build of a release, a local
+ * build) is a different image, as the build records its commit, but nothing
+ * newer: not offered as an upgrade. A chosen build counts only as the very
+ * image, so it can always be installed.
+ */
 function boardUpToDate() {
 	const running = runningImage();
-	const latest = state.latest?.firmware;
+	const latest = state.latest;
 
-	return Boolean(running?.hash && latest?.hash) && smp.toHex(running.hash) === smp.toHex(latest.hash);
+	if (Boolean(running?.hash && latest?.firmware?.hash) && smp.toHex(running.hash) === smp.toHex(latest.firmware.hash)) {
+		return true;
+	}
+	if (!running || !latest || latest.chosen || !state.build) {
+		return false;
+	}
+	const version = versionOf(running.version) ?? state.firmwareVersion;
+	const published = versionOf(latest.info?.version);
+
+	return Boolean(version && published) && version.join(".") === published.join(".") &&
+		state.build.name === (latest.info.variant || "standard");
 }
 
 /** A version's [major, minor, patch], from "0.19.2" or "0.19.2+3", or null. */
@@ -408,6 +434,10 @@ const orientation = initOrientation({
 });
 // The Game controller tab's picture, from the orientation stream.
 const padView = initPadView({ orientation });
+// Long explanations behind an (i).
+initInfoTips();
+// MyCato open in another tab or window too: said in the top bar.
+initPages({ note: $("pages-note") });
 const controls = initControls({
 	shell,
 	onForward: (axis) => orientation.showForward(axis),
@@ -1038,7 +1068,8 @@ function showCatos() {
 
 	if (shown) {
 		states.set(shown, state.cc ? "connected"
-			: state.linkWait || state.restoring || choosing || ui.status.dataset.state === "connecting" ? "connecting" : "off");
+			: state.linkWait || state.restoring || switchingTo === shown || ui.status.dataset.state === "connecting"
+				? "connecting" : "off");
 	}
 	catoList.render(shown, states, !BLUETOOTH || Boolean(helper?.guest));
 }
@@ -1053,10 +1084,12 @@ async function listedDevice(id) {
 
 /**
  * A Cato's tab chosen: it is shown, at once if it is connected behind, or
- * once it connects; the one shown before stays connected, behind.
+ * once it connects; the one shown before stays connected, behind. Pressed
+ * while another Cato is being connected to or reconnected, that is given up
+ * at once (cancelLooks()) and this one is taken.
  */
 function selectCato(id) {
-	if (choosing || connectRun || state.disconnecting || (state.cc && state.cc.device.id === id)) {
+	if (connectRun || state.disconnecting || (state.cc && state.cc.device.id === id) || switchingTo === id) {
 		return;
 	}
 	if (state.busy) {
@@ -1068,16 +1101,17 @@ function selectCato(id) {
 		return;
 	}
 	const name = catoList.get(id)?.name || "The Cato";
+	const previous = choosing;
 
-	choosing = (async () => {
-		// Whatever was being done to reach the Cato shown before is given up.
-		state.linkGen++;
-		state.linkWait = false;
-		state.restoring = false;
-		autoAttempt?.close(false);
-		while (linking || behindRun) {
-			await (linking || behindRun).catch(() => {});
-		}
+	// Whatever was being done to reach a Cato is given up, at once.
+	state.linkGen++;
+	const gen = state.linkGen;
+
+	state.linkWait = false;
+	state.restoring = false;
+	cancelLooks();
+	switchingTo = id;
+	const run = (async () => {
 		const before = state.cc;
 
 		if (before) {
@@ -1088,7 +1122,6 @@ function selectCato(id) {
 		rememberControl(id);
 		catoList.note(id, { paused: false });
 		state.autoLink = true;
-		switchingTo = id;
 		const ready = behind.get(id);
 
 		if (ready && !ready.closed) {
@@ -1097,8 +1130,20 @@ function selectCato(id) {
 		}
 		setStatus("connecting", "Connecting…");
 		updateControls();
+		// The looks given up end at once; waited for, so that two
+		// connections to one Cato are never opened together.
+		await previous?.catch(() => {});
+		while (linking || behindRun) {
+			await (linking || behindRun).catch(() => {});
+		}
+		if (gen !== state.linkGen) {
+			return; // another tab pressed, or stopped, meanwhile
+		}
 		const found = await autoLink(true);
 
+		if (gen !== state.linkGen) {
+			return;
+		}
 		if (!found && rememberedControl() === id && state.autoLink && !linked()) {
 			if (!knownDevices.has(id) && !await listedDevice(id)) {
 				state.autoLink = false;
@@ -1113,15 +1158,29 @@ function selectCato(id) {
 	})().catch((err) => {
 		log(`Could not show ${name}: ${err.message}`, "error");
 	}).finally(() => {
-		choosing = null;
-		switchingTo = null;
+		if (choosing === run) {
+			choosing = null;
+		}
+		if (switchingTo === id && gen === state.linkGen) {
+			switchingTo = null;
+		}
 		updateControls();
+		showCatos();
 	});
+
+	choosing = run;
+	showCatos();
 }
 
 /** Connects, behind, each Cato known and not connected that can be reached. */
 async function lookBehind() {
+	const signal = lookAbort.signal;
+
 	for (const { id } of catoList.all()) {
+		// Given up (cancelLooks()): a Cato was pressed, and is connected to first.
+		if (signal.aborted) {
+			return;
+		}
 		const free = () => {
 			const cato = catoList.get(id);
 
@@ -1138,7 +1197,9 @@ async function lookBehind() {
 		if (!device || !await keystore.get(id)) {
 			continue;
 		}
-		if (!device.gatt?.connected && await links.hearDevice(device, HEAR_MS) === "quiet" && hearingWorks) {
+		const heard = device.gatt?.connected ? "connected" : await links.hearDevice(device, HEAR_MS, signal);
+
+		if (heard === "aborted" || (heard === "quiet" && hearingWorks)) {
 			continue;
 		}
 		if (!free()) {
@@ -1260,8 +1321,25 @@ function confirmTakeover(other) {
  * said in the log. Only when asked (enrol) does it set up a key: never when
  * reconnecting by itself.
  */
-// The link a reconnect by itself is opening, to be closed if it is given up.
+// The link a reconnect by itself is opening, to be closed if it is given up;
+// and the one a look for the Catos behind is opening (lookBehind()).
 let autoAttempt = null;
+let behindAttempt = null;
+// Aborted to give up every look for a Cato under way at once (cancelLooks()):
+// their listening ends, and the links they are opening close.
+let lookAbort = new AbortController();
+
+/**
+ * Gives up, at once, every look for a Cato under way: the one for the Cato
+ * shown and the one for the Catos behind. They end with nothing found, so a
+ * Cato pressed next is connected to without waiting for them.
+ */
+function cancelLooks() {
+	lookAbort.abort();
+	lookAbort = new AbortController();
+	autoAttempt?.close(false);
+	behindAttempt?.close(false);
+}
 
 async function openControl(device, enrol = true, { behind: quiet = false } = {}) {
 	const link = new links.ControlLink(device, {
@@ -1271,6 +1349,8 @@ async function openControl(device, enrol = true, { behind: quiet = false } = {})
 	// A Cato connected behind is not the one a reconnect is for.
 	if (!enrol && !quiet) {
 		autoAttempt = link;
+	} else if (quiet) {
+		behindAttempt = link;
 	}
 	try {
 		return await link.open();
@@ -1296,10 +1376,18 @@ async function openControl(device, enrol = true, { behind: quiet = false } = {})
 		if (autoAttempt === link) {
 			autoAttempt = null;
 		}
+		if (behindAttempt === link) {
+			behindAttempt = null;
+		}
 	}
 }
 
-const LINK_WAIT_EVERY_MS = 3000;
+// Between looks for the Cato while waiting for it: none after a look that
+// listened its whole time (HEAR_MS), so it is always being listened for and
+// is connected to as soon as it is heard; this long after one that ended at
+// once (the browser cannot listen, or the Cato refused).
+const LINK_WAIT_EVERY_MS = 2000;
+const LOOK_LISTENED_MS = 1000;
 
 /**
  * The link went by itself (switched off, out of range, restarted): the board
@@ -1316,13 +1404,29 @@ function linkLost(taken = false) {
 	updateControls();
 }
 
-/** Looks for the board every few seconds, while waiting for it. */
+/**
+ * Looks for the board while waiting for it: listening all the time where
+ * the browser can, else every few seconds.
+ */
 async function waitForLinks() {
+	let looked = LOOK_LISTENED_MS; // how long the last look took: none yet
+
 	while (state.linkWait && !linked()) {
-		await sleep(LINK_WAIT_EVERY_MS);
+		if (looked < LOOK_LISTENED_MS) {
+			retryAt = Date.now() + LINK_WAIT_EVERY_MS;
+			showReconnect();
+			await sleep(LINK_WAIT_EVERY_MS);
+			retryAt = 0;
+			showReconnect();
+		}
 		// Not while an upgrade waits for the board to restart: waitForReboot() looks then.
 		if (state.linkWait && !linked() && !state.expectDisconnect) {
+			const began = Date.now();
+
 			await autoLink();
+			looked = Date.now() - began;
+		} else {
+			await sleep(LINK_WAIT_EVERY_MS);
 		}
 	}
 	if (!linked() && !state.linkWait) {
@@ -1357,8 +1461,10 @@ async function findLinks(any) {
 		// Not if reconnecting was given up meanwhile (gen), even should a
 		// new Connect have begun since.
 		if (found && !(gen === state.linkGen && state.autoLink && adoptCc(found))) {
-			// Given up for another Cato meanwhile: this one stays connected, behind.
-			if (gen !== state.linkGen && !found.closed && found.device.id !== rememberedControl()) {
+			// Given up for another Cato meanwhile: this one stays connected,
+			// behind, unless it was given up by being stopped (paused).
+			if (gen !== state.linkGen && !found.closed && found.device.id !== rememberedControl() &&
+			    !catoList.get(found.device.id)?.paused) {
 				keepBehind(found);
 			} else {
 				found.close();
@@ -1384,6 +1490,7 @@ let lastLookFailed = "";
 
 async function findControl(asked = false) {
 	const id = rememberedControl();
+	const signal = lookAbort.signal;
 
 	if (!id || !BLUETOOTH) {
 		lastLookFailed = BLUETOOTH ? "no Cato remembered in this browser" : "no Bluetooth in this browser";
@@ -1408,7 +1515,12 @@ async function findControl(asked = false) {
 	// quiet too, until listening has once been seen to work in this page,
 	// in case a browser listens but never hears.
 	if (!device.gatt?.connected) {
-		const heard = await links.hearDevice(device, HEAR_MS);
+		const heard = await links.hearDevice(device, HEAR_MS, signal);
+
+		if (heard === "aborted") {
+			lastLookFailed = "given up";
+			return null;
+		}
 
 		if (!hearingSaid && heard !== "quiet") {
 			hearingSaid = true;
@@ -1630,6 +1742,36 @@ function reconnecting() {
 }
 
 /**
+ * The top bar, while reconnecting by itself: "Reconnecting…" while it
+ * listens, "Reconnecting in 2s", counting down, while it waits to look again;
+ * and "Connecting…" while a Cato's tab pressed is first connected to. Hidden at
+ * once when the Cato is back or reconnecting is given up, and while an
+ * upgrade waits for the Cato to restart (its dialog says so). Called at each
+ * change, and every quarter second while it shows.
+ */
+function showReconnect() {
+	// A tab pressed, its Cato being connected to for the first time: "Connecting…".
+	const first = Boolean(switchingTo) && !state.cc && !reconnecting();
+	const on = (reconnecting() || first) && !state.expectDisconnect;
+
+	if (!on) {
+		clearInterval(reconnectTicker);
+		reconnectTicker = null;
+		ui.reconnectNote.hidden = true;
+		ui.reconnectNote.textContent = "";
+		return;
+	}
+	reconnectTicker ??= setInterval(showReconnect, 250);
+	const left = Math.ceil((retryAt - Date.now()) / 1000);
+	const text = first ? "Connecting…" : left > 0 ? `Reconnecting in ${left}s` : "Reconnecting…";
+
+	if (ui.reconnectNote.textContent !== text) {
+		ui.reconnectNote.textContent = text;
+	}
+	ui.reconnectNote.hidden = false;
+}
+
+/**
  * Gives up reconnecting, at once: the wait ends, a connection being opened
  * is closed, and a look begun before counts for nothing (linkGen).
  */
@@ -1638,8 +1780,9 @@ function stopReconnecting() {
 	state.linkWait = false;
 	state.restoring = false;
 	state.autoLink = false;
+	switchingTo = null;
 	rememberControl(null);
-	autoAttempt?.close(false);
+	cancelLooks();
 	setStatus("disconnected", "Disconnected");
 	updateControls();
 }
@@ -2511,11 +2654,14 @@ function setStatus(kind, text) {
 		ui.status.title = "";
 		ui.status.removeAttribute("aria-label");
 	}
+	showReconnect();
 }
 
 function updateControls() {
 	const connected = linked();
 	const smpConnected = smpLinked();
+
+	showReconnect();
 
 	// One button, two states: Connect, and Disconnect for as long as there is
 	// a connection or one is being won back.
@@ -2596,15 +2742,16 @@ async function catoLight(id, status) {
 		selectCato(id);
 		return;
 	}
+	// Being connected to: stopped at once, nothing asked.
+	if (status === "connecting") {
+		disconnectCato(id);
+		return;
+	}
 	if (connectRun || choosing || state.disconnecting || state.busy) {
 		return;
 	}
 	const name = catoList.get(id)?.name || "the Cato";
-	const answer = status === "connecting"
-		? await ask(`Stop connecting to ${name}, or forget it?\n\nStop: MyCato stops trying until you press its tab. ` +
-			"Forget: MyCato throws away its key for the Cato and takes it off the list; connecting again sets up a new key.",
-		{ action: "Stop connecting", alternative: "Forget" })
-		: await ask(`Disconnect or forget ${name}?\n\nDisconnect: MyCato lets go of the Cato until you press its tab. ` +
+	const answer = await ask(`Disconnect or forget ${name}?\n\nDisconnect: MyCato lets go of the Cato until you press its tab. ` +
 			"Forget: MyCato throws away its key for the Cato and takes it off the list; connecting again sets up a new key.",
 		{ action: "Disconnect", alternative: "Forget" });
 
@@ -2620,6 +2767,13 @@ async function catoLight(id, status) {
  * it is not connected again by itself until its tab is pressed.
  */
 function disconnectCato(id) {
+	// The Cato shown, being connected to (its tab pressed, or reconnecting):
+	// stopped at once, whatever is under way.
+	if (!state.cc && rememberedControl() === id && (reconnecting() || switchingTo === id) &&
+	    !connectRun && !state.busy) {
+		stopReconnecting();
+		return;
+	}
 	if (connectRun || choosing || state.disconnecting || state.busy) {
 		return;
 	}
