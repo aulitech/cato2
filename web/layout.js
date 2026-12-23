@@ -21,6 +21,8 @@ const FIRST = "device";
 // History went into Upgrade, as Other versions, and Upgrade into General
 // (web app 0.23.1).
 const RENAMED = { builds: "device", history: "device", firmware: "device" };
+// Tabs taken away, and the tab shown instead of one: Calibrate opens from the Pointer tab (web app 0.25.1).
+const REMOVED = { start: "pointer" };
 
 function load() {
 	let layout;
@@ -31,10 +33,10 @@ function load() {
 		return {};
 	}
 	if (Array.isArray(layout.order)) {
-		layout.order = [...new Set(layout.order.map((name) => RENAMED[name] || name))];
+		layout.order = [...new Set(layout.order.filter((name) => !(name in REMOVED)).map((name) => RENAMED[name] || name))];
 	}
-	if (RENAMED[layout.tab]) {
-		layout.tab = RENAMED[layout.tab];
+	if (RENAMED[layout.tab] || REMOVED[layout.tab]) {
+		layout.tab = RENAMED[layout.tab] || REMOVED[layout.tab];
 	}
 	return layout;
 }

@@ -45,7 +45,7 @@ are when each decision was first made.
 | [33](0033-bluetooth-tx-notify-on-its-own-work-queue.md) | Bluetooth's sent-packet work on a work queue of its own | 2026-12-14 | Firmware | Superseded by [34](0034-hid-sends-through-one-gate.md) |
 | [34](0034-hid-sends-through-one-gate.md) | HID reports go out through one gate the work queue waits for briefly | 2026-12-14 | Firmware | Accepted; extended by [44](0044-hid-joins-and-leaves-off-the-lock.md) |
 | [35](0035-upgrade-and-names-on-the-general-tab.md) | Upgrade and the names on the General tab; Start becomes Calibrate, Blink becomes LED | 2026-12-15 | MyCato | Accepted |
-| [36](0036-calibrate-checks-in-full-screen.md) | Calibrate's checks run in full screen | 2026-12-15 | MyCato | Accepted |
+| [36](0036-calibrate-checks-in-full-screen.md) | Calibrate's checks run in full screen | 2026-12-15 | MyCato | Accepted, changed by [64](0064-calibrate-as-a-guided-setup.md) |
 | [37](0037-downloads-tried-twice-and-explained.md) | Downloads for upgrades are tried twice, and a failure is explained | 2026-12-17 | MyCato | Accepted |
 | [38](0038-a-feature-is-missing-only-when-its-command-is.md) | A feature is missing only when the shell says its command is | 2026-12-20 | MyCato, firmware | Accepted |
 | [39](0039-refuse-broken-links-without-pausing.md) | Refuse a broken link without pausing advertising | 2026-12-20 | firmware | Accepted |
@@ -71,6 +71,17 @@ are when each decision was first made.
 | [59](0059-upgrade-modal.md) | Upgrade in a modal dialog, not closed while an upgrade runs | 2026-12-22 | MyCato | Accepted |
 | [60](0060-one-to-six-colours.md) | A blink pattern of 1 to 6 colours | 2026-12-22 | Firmware and MyCato | Accepted |
 | [61](0061-cato-settings-tab.md) | A Cato settings tab: every setting, read only, to copy or save | 2026-12-22 | MyCato | Accepted |
+| [62](0062-imu-fifo-and-smoothing.md) | Readings from the IMU's FIFO, and pointer smoothing | 2026-12-22 | Firmware and MyCato | Accepted |
+| [63](0063-pointer-calibration-from-recorded-turns.md) | Pointer calibration from the Cato's recorded turns | 2026-12-22 | Firmware and MyCato | Accepted |
+| [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md) |
+| [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted |
+| [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted |
+| [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
+| [68](0068-joystick-pointer.md) | A joystick pointer: tilt from rest sets the speed | 2026-12-22 | Firmware and MyCato | Accepted |
+| [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted, changed by [70](0070-game-controller-tab.md) and [71](0071-pointer-or-game-controller.md) |
+| [70](0070-game-controller-tab.md) | The game controller has a tab of its own | 2026-12-22 | MyCato | Accepted |
+| [71](0071-pointer-or-game-controller.md) | A device has the pointer or the game controller, not both | 2026-12-22 | Firmware and MyCato | Accepted |
+| [72](0072-live-game-controller-picture.md) | A live picture of the game controller, from the orientation stream | 2026-12-22 | Firmware and MyCato | Accepted |
 
 ## Adding a record
 

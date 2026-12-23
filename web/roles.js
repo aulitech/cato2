@@ -26,6 +26,8 @@ const FULL_OFFLINE = ["roles", "help", "device"];
 const FULL = "full"; // the built-in role's id
 // Tabs hidden whatever the role (none for now).
 const SWITCHED_OFF = [];
+// Technical tabs, shown only with Developer mode on (Settings), whatever the role (web app 0.25.2).
+const DEVELOPER_TABS = ["roles", "imu", "hid", "mic", "files"];
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
 const CONTROLS = "button, input, select, textarea";
 const NAME_MAX = 30;
@@ -39,12 +41,12 @@ const BUILT_IN = [
 	{
 		id: "standard",
 		name: "Standard",
-		// Calibrate and everything but the technical tabs, all read and write
+		// Everything but the technical tabs (Calibrate with Pointer), all read and write
 		// (Cato settings shows the technical ones' settings, changing none); Help
 		// and General (for Upgrade) also with no board, as in Full access; no console.
 		tabs: {
-			start: "write", device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
-			tv: "write", help: "write", "cato-settings": "write",
+			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
+			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
 			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
 		connectedOnly: { help: false, device: false },
@@ -53,8 +55,8 @@ const BUILT_IN = [
 	{
 		id: "limited",
 		name: "Limited",
-		// Calibrate, General (with Upgrade), Pointer, TV and Help, all read and write; Help also with no Cato.
-		tabs: { start: "write", device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
+		// General (with Upgrade), Pointer (with Calibrate), TV and Help, all read and write; Help also with no Cato.
+		tabs: { device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
 		connectedOnly: { help: false },
 		console: false,
 	},
@@ -162,7 +164,7 @@ export function initRoles() {
 
 			card.dataset.access = access;
 			tab.hidden = access === "none" || SWITCHED_OFF.includes(name) ||
-				(name === "roles" && !document.body.classList.contains("developer"));
+				(DEVELOPER_TABS.includes(name) && !document.body.classList.contains("developer"));
 			// For layout.js, which dims the tab and keeps it shut with no board.
 			tab.dataset.offline = connectedOnly(role, name) ? "off" : "on";
 			restrict(card);

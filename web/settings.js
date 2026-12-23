@@ -23,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 
 const REPORTS = {
 	mouse: "Mouse", keyboard: "Keyboard", accel: "Accelerometer", gyro: "Gyroscope",
-	orientation: "Orientation", consumer: "Media keys",
+	orientation: "Orientation", consumer: "Media keys", gamepad: "Game controller",
 };
 const STEPS = { names: "Names", quiet: "Quiet", fit: "Fit", screen: "Screen", pointer: "Pointer" };
 
@@ -202,9 +202,19 @@ export function initSettings({ shell, eachPeer, describeAction, version }) {
 							["Speed", `${air.speedX} across, ${air.speedY} up and down`],
 							["Acceleration", `${air.accel}°/s`],
 							["Dead zone", `${air.deadzone}°/s`],
+							...(air.smooth === undefined ? [] : [["Smoothing", air.smooth ? `${air.smooth} of 10` : "Off"]]),
 							["Axes", air.auto ? "Automatic" : `${axis(air.axisX)} across; ${axis(air.axisY)} up and down`],
 							["Facing the screen", `Axis ${axis(air.forward)}`],
 						);
+						if (air.joystick) {
+							const joy = air.joystick;
+
+							rows.push(
+								["Moves by", joy.on ? "Joystick (tilt)" : "Turning"],
+								["Joystick", `Dead zone ${joy.deadzone}°, speed ${joy.speed} counts/s per °, ` +
+									`acceleration ${joy.accel ? `${joy.accel}°` : "off"}, full stick at ${joy.range}°`],
+							);
+						}
 						if (air.floor !== undefined) {
 							rows.push(["Slowest and fastest", `${air.floor} and ${air.ceiling} counts/s`]);
 						}

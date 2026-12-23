@@ -325,7 +325,7 @@ export function initOrientation({ setForward }) {
 	let streaming = false;
 	let forward = null; // the axis pointing at the screen, once the board has said
 	let place = {}; // left, top, width, height: what the user chose, if anything
-	// Others reading the orientation (the Calibrate tab): the stream runs while
+	// Others reading the orientation (Calibrate): the stream runs while
 	// there is one, as it does while the panel shows.
 	const listeners = new Set();
 
@@ -367,7 +367,8 @@ export function initOrientation({ setForward }) {
 		}
 		if (q) {
 			for (const listener of listeners) {
-				listener(q);
+				// The whole frame too: the game controller follows (padview.js).
+				listener(q, event.target.value);
 			}
 		}
 	}
@@ -549,8 +550,9 @@ export function initOrientation({ setForward }) {
 
 	return {
 		/**
-		 * Has listener([x, y, z, w]) called with each orientation the board
-		 * sends, the stream running meanwhile. Returns what stops it.
+		 * Has listener([x, y, z, w], frame) called with each orientation the
+		 * board sends, and the frame it came in (a DataView), the stream
+		 * running meanwhile. Returns what stops it.
 		 */
 		listen(listener) {
 			listeners.add(listener);

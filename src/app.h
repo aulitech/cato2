@@ -5,6 +5,7 @@
 #ifndef APP_H_
 #define APP_H_
 
+#include <zephyr/kernel.h>
 #include <zephyr/bluetooth/conn.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -55,7 +56,12 @@ void control_disconnected(struct bt_conn *conn);
  * without waiting, saying whether there was room.
  */
 bool control_orientation_wanted(void);
-void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2]);
+/* The game controller for MyCato's view after the orientation (hid.c pad_view()). */
+#define PAD_VIEW_LEN      7
+#define PAD_VIEW_ON       BIT(0)
+#define PAD_VIEW_HEARD    BIT(1)
+#define PAD_VIEW_SNOOZING BIT(2)
+void control_orientation(const uint8_t quaternion[8], const uint8_t d6d[2], const uint8_t pad[PAD_VIEW_LEN]);
 void control_status_changed(void);
 /* battery.c: whether the Cato is charging, as last looked at (every second). */
 bool battery_charging(void);
@@ -152,6 +158,23 @@ int imu_init(void);
 int imu_sample(float accel_g[3], float gyro_dps[3]);
 
 /*
+ * imu.c: streaming from the chip's FIFO, for hid.c's sensor thread alone.
+ * imu_fifo_start() starts it and gives the time between readings, in
+ * seconds; it fails while the IMU sleeps, or with a sensor off.
+ * imu_fifo_wait() waits for INT1 to say a reading is ready (-EAGAIN when the
+ * timeout comes first). imu_fifo_read() gives the readings waiting, oldest
+ * first, up to max (IMU_FIFO_MAX at most), with the current ranges, and the
+ * time between them; 0 if none, or if the FIFO had to start afresh (more were
+ * waiting than max, or a sensor's rate changed). Negative: an error, and
+ * streaming from the FIFO is over if it is -ENODEV.
+ */
+#define IMU_FIFO_MAX 32
+int imu_fifo_start(float *period_s);
+void imu_fifo_stop(void);
+int imu_fifo_wait(k_timeout_t timeout);
+int imu_fifo_read(float accel_g[][3], float gyro_dps[][3], int max, float *period_s);
+
+/*
  * imu.c: which way up the board is, from the IMU's 6D orientation detection:
  * the axis direction within 30 degrees of straight up, or none while the
  * board is between positions. Kept up to date by the IMU's INT1 interrupt.
@@ -244,7 +267,8 @@ void link_stat_piece(bool first, bool last);
  * a send found no buffer free. Mouse reports finding none are logged too, as
  * pointer movement held back.
  */
-enum link_sender { LINK_MOUSE, LINK_KEYBOARD, LINK_CONSUMER, LINK_SENSOR, LINK_6D, LINK_SENDERS };
+enum link_sender { LINK_MOUSE, LINK_KEYBOARD, LINK_CONSUMER, LINK_SENSOR, LINK_6D, LINK_GAMEPAD,
+		   LINK_SENDERS };
 void link_sent(enum link_sender who);
 void link_no_buffer(enum link_sender who);
 /* The Admin Link's frames in flight at most (control.c's tx_credits). */
@@ -287,7 +311,11 @@ int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
  * hid_tap_motion_watch() keeps the sensors going while it is wanted (a
  * count: true adds one, false takes one away). hid_tap_keys(): a keyboard report,
  * modifiers and up to six keys (all 0 lets go). hid_tap_consumer(): a
- * consumer control usage (0 lets go).
+ * consumer control usage (0 lets go). hid_tap_pad(): the game controller's
+ * buttons down (bit 0 is button 1; 0 lets go), with the stick where it is;
+ * -EPERM if the game controller is off for that host. Not on the system work
+ * queue. hid_air_center(): every joystick takes where the head is now as
+ * where it rests ("hid air center"). Any thread.
  */
 int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons);
 void hid_tap_wheel(struct bt_conn *conn, bool on);
@@ -296,6 +324,8 @@ uint32_t hid_tap_still_ms(struct bt_conn *conn);
 void hid_tap_motion_watch(bool on);
 int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6]);
 int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
+int hid_tap_pad(struct bt_conn *conn, uint16_t buttons);
+void hid_air_center(void);
 
 /*
  * hid.c: while hid_shake_watch(true), the Cato being shaken (turned quickly

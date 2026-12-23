@@ -21,7 +21,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 - **The page's tabs.** Each tab looks after one part of the Cato shown. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
-While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on.
+While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on. The technical tabs, IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under Settings).
 
 Every change you make on a tab goes to the Cato straight away and the Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
 
@@ -70,18 +70,20 @@ Nap and Sleep ask first. A Cato that wakes from either starts up again, as after
 
 **Button 1.** Button 1 is normally the blue button, subject to customization: a Cato set up differently may use another button. Press it twice quickly to put the Cato to sleep. Its light blinks magenta for 6 seconds first: press the button once during that time to stay awake. Press the button again to wake the Cato.
 
-## Calibrate tab
+## Calibrate
 
-Setting up a Cato for the person who wears it, in four steps, after entering their name at the top of the General tab. It comes after the General tab, which is always the first. Do the steps in order; each shows **✓ Done** once it is done, and can be done again. What is done, and the names, are kept on the Cato, so any computer that connects to it shows them.
+Setting up a Cato for the person who wears it, in four short steps, about 3 minutes in all. Press **Calibrate**, at the top of the Pointer tab: it opens in a large window of its own over MyCato. Enter the wearer's name at the top of the General tab first (Calibrate reminds you, with a button to go there). Close it with the × or Esc at any time: a check under way stops, and what is done is kept.
 
-1. **Quiet the Cato.** Press **Turn off pointer, keys and clicks**. For every paired device, the pointer is switched off and the Cato stops sending mouse, keyboard and other input, all but its orientation, so nothing moves, types or clicks while it is put on. MyCato says what it turned off for each device. Switch the pointer on again afterwards on the Pointer tab.
-2. **Put the Cato on.** Put it on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Sit as you will use it, facing the screen, and press **Check the fit**. A green circle shows near the middle of MyCato's window, with what to do beside it: look at the circle and keep still; shake your head a little, then nod a little, a few times, staying near the circle; look back at the circle and keep still. The movements are small, and the circle is well away from the screen's edges, so a head mouse does not open the Dock or a hot corner. If the Cato's tilt changed, it may have moved: fasten it more firmly and check again.
-3. **Face the screen.** Wearing the Cato, press **Find my screen**. Two green circles show, one under the other, near the middle of MyCato's window: look at the upper one and keep still, then look down at the lower one and hold there. MyCato works out which side of the Cato faces the screen, and sets it for every paired device: the pointer and the gestures go by it. The Orientation panel (the cube in the top row) shows it. If it says the movement was too small, or more of a turn to the side, try again looking straight down at the lower circle. Keep MyCato's window large, so that the circles are well apart.
-4. **Pointer speed.** Sets how far the pointer moves for each turn of your head, across and up and down, and its acceleration, for every paired device. Wearing the Cato, press **Measure**. Look at the circle on the left and keep still; then at the one on the right, moving at your usual pace, and keep still; then at the upper circle, and down at the lower one, the same way. MyCato knows how far apart the circles are on the screen and measures how far your head turned between them, so the pointer will move about as far as you look. The acceleration is set from how fast you moved: at your usual pace the pointer lands on what you look at, slower moves go less far, for precise work, and quicker ones further. MyCato says the settings it chose. Switch the pointer on, and fine-tune it, on the Pointer tab. The circles are on the screen of the computer MyCato runs on: for a device with a different screen, fine-tune it on the Pointer tab, or do this step again from that computer.
+It guides you one screen at a time. It starts with **Begin**; a bar at the top shows the four steps and which one you are on. Each step says in a sentence or two what will happen, with one big button to do it. When a step is done it says so, and **Next** takes you on; **Back** goes to the step before. If something goes wrong, the step says what, and its button says **Try again**. What is done, and the names, are kept on the Cato, so any computer that connects to it shows them, and Calibrate opens where you left off. At the end, **All done** has **Close**, to go back to the Pointer tab and turn the pointer on there, and **Start again**.
 
-Steps 2 to 4 run in full screen, showing only the step you are on. When one is done, the next shows, still in full screen, ready to start; after step 4, MyCato goes back to its window. If a step goes wrong or you press **Stop**, it stays, so you can try again. **Leave full screen**, under the step, or **Esc** goes back to the window at any time. A step your helper starts runs in full screen only if you are in it already, and on an iPhone the steps run in the window as it is. Steps 2 to 4 go by the Cato's orientation alone: the pointer can stay off, and the computer need not be connected to the Cato as a mouse.
+1. **Turn off the pointer.** Press **Turn off the pointer**. For every paired device, the pointer is switched off and the Cato stops sending mouse, keyboard and other input, all but its orientation, so nothing moves, types or clicks while it is put on. Switch the pointer on again afterwards on the Pointer tab.
+2. **Put the Cato on.** Put it on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Sit as you will use it, facing the screen, and press **Start**. A green circle shows near the middle of MyCato's window, with what to do beside it: look at the circle and keep still; shake your head a little, then nod a little, a few times, staying near the circle; look back at the circle and keep still. The movements are small, and the circle is well away from the screen's edges, so a head mouse does not open the Dock or a hot corner. If the Cato's tilt changed, it may have moved: fasten it more firmly and check again.
+3. **Find the screen.** Wearing the Cato, press **Start**. Two green circles show, one under the other, near the middle of MyCato's window: look at the upper one and keep still, then look down at the lower one and hold there. MyCato works out which side of the Cato faces the screen, and sets it for every paired device: the pointer and the gestures go by it. The Orientation panel (the cube in the top row) shows it. If it says the movement was too small, or more of a turn to the side, try again looking straight down at the lower circle. Keep MyCato's window large, so that the circles are well apart.
+4. **Set the pointer.** Sets the pointer for how you move, for every paired device: speed across and up and down, acceleration, dead zone, smoothing, floor and ceiling. Wearing the Cato, press **Start**. Eight green circles light in turn, near the middle of the window: far apart, closer and close across, then down and up. Look at each as it lights, at your usual pace, and keep still on it until the next lights; the dimmed circle shows where the next one is. It takes about a minute. Meanwhile the Cato records how your head turns. MyCato then tries the settings on those very turns, as the Cato's pointer would move, and keeps those that would have brought the pointer onto each circle most closely, smoothly and without lag: a dead zone just above the small movements you make while keeping still, so the pointer stays put; smoothing as much as your movements need and no more; speed and acceleration so that near and far circles are both reached; a floor only if it clearly helps; and a ceiling a good way above your quickest move, so a sudden jerk cannot throw the pointer. MyCato says the settings it chose, and how close the pointer would have landed, with the settings before for comparison. If your moves differed a lot from one another, it suggests doing the step again. With Cato firmware before 0.20.1 the step sets only speed and acceleration, from the circles on the left and right and the upper and lower ones. Switch the pointer on, and fine-tune it, on the Pointer tab. The circles are on the screen of the computer MyCato runs on: for a device with a different screen, fine-tune it on the Pointer tab, or do this step again from that computer.
 
-While a check runs, a large countdown, beside the circle and under what to do on the tab, says how many seconds are left: of keeping still on a circle (3 seconds; small movements and a slow sway are fine, but a turn of more than about 5° starts it again from 3), of shaking and nodding, or of holding your look down. While MyCato waits for you to move, it says instead how long until it gives up (a minute). **Stop** ends a check part way. The top of the tab says whether the Cato is moving or keeping still. The Calibrate tab is in the Standard and Limited roles.
+Steps 2 to 4 run in full screen, and each says so, in a **Heads up** box, before you press **Start**. When one is done it stays, in full screen, with **Next** to go on to the next; after step 4, **Finish** goes back to Calibrate's window. If a step goes wrong or you press **Stop**, it stays, so you can try again. **Leave full screen**, under the step, or **Esc** goes back to Calibrate's window at any time. A step your helper starts runs in full screen only if you are in it already, and on an iPhone the steps run in the window as it is. Steps 2 to 4 go by the Cato's orientation alone: the pointer can stay off, and the computer need not be connected to the Cato as a mouse.
+
+While a check runs, a large countdown, beside the circle and under what to do, says how many seconds are left: of keeping still on a circle (3 seconds; small movements and a slow sway are fine, but a turn of more than about 5° starts it again from 3), of shaking and nodding, or of holding your look down. While MyCato waits for you to move, it says instead how long until it gives up (a minute). **Stop** ends a check part way. The top of the window says whether the Cato is moving or keeping still. Calibrate goes with the Pointer tab: a role that can change the Pointer tab can calibrate.
 
 ## General tab
 
@@ -146,7 +148,7 @@ The light is dark while the Cato sleeps: press Button 1 to wake it.
 
 ## IMU tab
 
-The IMU is the Cato's motion sensor: an accelerometer (it feels movement and which way is down) and a gyroscope (it feels turning). This tab shows the live readings and how the sensor is set up.
+Shows with **Developer mode** on (under Settings). The IMU is the Cato's motion sensor: an accelerometer (it feels movement and which way is down) and a gyroscope (it feels turning). This tab shows the live readings and how the sensor is set up.
 
 - **Accel** and **Gyro** show the readings as they change, and **Temp** the sensor's temperature. **Up** says which side of the Cato points up.
 - **Pause** stops the live readings. While they run, typing in the console is switched off; Pause gives it back.
@@ -169,10 +171,10 @@ Up to four devices can be connected at the same time, and MyCato beside them.
 
 ## HID tab
 
-HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone or TV. Each paired device has its own settings, so one computer can use the Cato as a mouse while another only gets its motion.
+Shows with **Developer mode** on (under Settings). HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone or TV. Each paired device has its own settings, so one computer can use the Cato as a mouse while another only gets its motion.
 
 - **Settings for** chooses which paired device you are setting up.
-- **Reports the Cato sends**: tick what the Cato is to that device: **Mouse**, **Keyboard**, **Accelerometer**, **Gyroscope**, **Orientation** (motion data for apps that use it), and **Consumer control** (media keys such as volume and play). Everything is off until you tick it.
+- **Reports the Cato sends**: tick what the Cato is to that device: **Mouse**, **Keyboard**, **Accelerometer**, **Gyroscope**, **Orientation** (motion data for apps that use it), **Consumer control** (media keys such as volume and play), and **Game controller** (firmware 0.20.2 or later; the same as **Enable game controller** on the Game controller tab). Everything is off until you tick it.
 - **Mouse**: **Move**, **Left click**, **Right click**, **Scroll up** and **Scroll down** send those to the chosen device, to try it out.
 - **Key**: type a key (such as `a`, `enter` or `ctrl+c`) and press **Tap** to press it on the chosen device.
 - **Text**: type some text and press **Type** to have the Cato type it. It assumes a US keyboard layout on the device.
@@ -184,20 +186,34 @@ The device chosen may be the one you are using, so clicks and keys may land on t
 
 With the pointer enabled, turning the Cato moves the mouse pointer, like a presentation remote or an air mouse.
 
+- **Calibrate**, at the top: sets the Cato up for the person who wears it, step by step, and sets the pointer for how they move. See Calibrate.
 - **Device**: the paired device the settings and buttons are for; each has its own. It is the same choice as **Settings for** on the HID tab: changing one changes the other.
 - **Sync**: choose another device to keep its pointer settings and this one's the same: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Choosing it copies its settings here; from then on, a change on either device changes both, and on any other device synced with them. While synced, a warning under Sync names the devices a change here also changes. Choose **None** to stop syncing this device. The buttons and modifier keys are not synced, and Guard, Idle and Focus are the same for every device.
 
 **How the pointer and its buttons work**, at the top of the tab, explains it all. Select it to close or open it; MyCato remembers which. When the window is wide enough, the buttons sit to the right of the settings.
 
-- **Enable pointer** / **Disable pointer**, under Device and Sync, turns it on and off; its light is lit while it is on. Enabling it also switches on the Mouse report (HID tab), which carries its movement. Ticking **Mouse** on the HID tab does not enable the pointer, and unticking it disables the pointer.
+- **Enable pointer** / **Disable pointer**, under Device and Sync, turns it on and off; its light is lit while it is on. Enabling it also switches on the Mouse report (HID tab), which carries its movement. It turns that device's game controller off, if it was on (Game controller tab): a device has one or the other. Ticking **Mouse** on the HID tab does not enable the pointer, and unticking it disables the pointer.
 
 - **Speed X** and **Y**: how far the pointer moves for each degree you turn the Cato, sideways (X) and up and down (Y).
 - **Acceleration**: with it, slow turns move the pointer a little, for precise work, and fast turns move it a lot, to cross the screen. The number is the turning speed at which the pointer moves at the set speed. 0 turns acceleration off.
 - **Dead zone**: turns slower than this are ignored, so a small tremor or shake does not move the pointer. Raise it if the pointer drifts or jitters. It goes in tenths of a degree per second, such as 1.5; 2 is the usual. Below 1, the sensor's own drift can move the pointer while you keep still, and the tab warns you.
+- **Smoothing**, 0 to 10: smooths out small jerks and tremor, most in slow, careful turns; fast turns still follow closely. Higher is smoother but the pointer lags a little more behind your head. 5 is the usual; 0 turns it off. Cato firmware 0.20.1 or later.
 - **Floor** and **Ceiling**, in counts a second: once you turn faster than the dead zone, the pointer moves at least as fast as the floor, so slow turns are not too slow; and never faster than the ceiling, however fast you turn. 0 means none. The floor stays below the ceiling.
 - **Directions**: **Automatic, from gravity** works however the Cato is held or worn, as long as it knows where your screen is. Show it in the **Orientation** panel: a screen is drawn beside the Cato, and pressing the dot on another side moves it there. **Fixed gyroscope axes** lets you choose by hand which turn moves the pointer which way.
 
 If the pointer creeps by itself, let the Cato rest still for a second or two: it then corrects itself.
+
+**Joystick** (Cato firmware 0.20.2 or later). **Moves by** chooses how your head moves the pointer:
+
+- **Turning**, the usual: the pointer moves as fast as you turn your head, and stops when you stop. The settings above are for this.
+- **Joystick**: tilt your head away from where it rests and the pointer keeps moving that way, faster the further you tilt; bring your head back to stop it. It suits someone who finds it easier to hold a tilt than to turn smoothly. Its own settings show instead of Turning's:
+  - **Dead zone**, in degrees: tilting less than this moves nothing (5 is the usual). While your head rests inside it, the joystick slowly takes where your head is as the middle, so it does not drift. The Game controller tab's stick has the same dead zone.
+  - **Speed**: how fast the pointer moves for each degree you tilt past the dead zone.
+  - **Acceleration**, in degrees: with it, a small tilt moves the pointer slowly, for precision, and a big one fast; the speed applies at this tilt past the dead zone. 0 turns it off.
+  - **Center**: takes where your head is now as the middle. It does this by itself when the joystick starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper or Gestures tab.
+
+  Floor, Ceiling and Directions apply to both. Up and down and sideways go by the same directions as turning.
+
 
 **Buttons.** Beside or below the settings is a mouse with a button for each mouse action. Each button's icon is a small mouse with the button it uses filled in (left, right, or the wheel in the middle) and a mark for the action: one dot a click, two dots a double-click, an arrow down a hold, arrows up and down the wheel. Point at one to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand**: set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one. They act for the device chosen under **Device**, but not straight away, so that you can point at what you want first:
 
@@ -229,6 +245,8 @@ Tap the Cato one to four times to make it click, press a key or control media, f
   - **Keys**: select the box, then press the keys together, as you would to use them, for example Control, Shift and T: they show as keycaps. Up to six keys and any modifiers, left and right ones told apart. Some combinations the computer keeps for itself (such as Command-Tab) cannot be taken this way.
   - **Media control**: play/pause, volume, next track and more.
   - **Sleep**: the Cato goes to sleep a second later, **Until moved** or **Until the reset button**.
+  - **Game controller button**: presses one of the game controller's buttons, 1 to 16 (see the Game controller tab). Cato firmware 0.20.2 or later.
+  - **Center joystick**: the joystick takes where your head is now as the middle (see the Pointer tab's Joystick). Cato firmware 0.20.2 or later.
 - While this tab shows, the Cato listens for taps, and the heading shows the last ones: how many, and the direction of each, such as **−Z** (a knock on the top) or **+X**. Use it to find a tap that counts reliably.
 
 The Cato listens for taps only while a device with Taps on is connected, or while this tab shows: listening runs its motion sensor faster, which uses a little more battery.
@@ -254,13 +272,30 @@ Try the gestures the Cato can recognise, to find out which work well for you, an
 - A gesture does nothing while a hold or the wheel is under way, so moving your head to drag or scroll does not set off another.
 - Pointing can look like a gesture, look and hold above all, and quick pointing like a flick. Choose gestures you would not make while pointing, or make them harder to set off with **Tune…**.
 - Roll and hold acts as soon as it begins, not again when you straighten up.
+- The actions are those of the Tapper tab, **Game controller button** and **Center joystick** among them.
+- With the pointer on **Joystick**, a tilt you hold moves the pointer, and a nod or head tilt may move it a little before it is seen: choose gestures well away from the tilts you use.
 - Steps act on every step.
 
 Watching runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. So does having a head gesture set for a connected device, all the time it is connected, as the air mouse does. This tab shows with Full access.
 
+## Game controller tab
+
+Makes the Cato also a game controller, for games and apps that take one (Cato firmware 0.20.2 or later). Each paired device has its own setting.
+
+- **The picture** of a controller shows what the Cato sends, live: the left stick moves as you tilt your head, and a button lights while a tap or gesture presses it. Buttons carry the numbers the Tapper and Gestures tabs use. Under it, MyCato says whether a device is listening, and gives the stick and the buttons down in words. The right stick doesn't move: the Cato has one stick. Cato firmware 0.20.4 or later.
+- **Device**: the paired device it is for; the same choice as on the Pointer tab.
+- **Enable game controller** / **Disable game controller**: turns it on and off for that device; its light is lit while it is on. Tilting your head moves its stick: the further you tilt from where your head rests, the further the stick goes.
+- For each device, either the pointer or the game controller is on, not both: enabling the game controller turns that device's pointer off, and **Enable pointer** on the Pointer tab turns its game controller off. MyCato says so when it happens. Cato firmware 0.20.3 or later.
+- **Dead zone**, in degrees: tilting less than this leaves the stick in the middle. While your head rests inside it, the middle slowly follows your head, so the stick does not drift. It is the same setting as the Pointer tab's joystick dead zone.
+- **Full stick at**: how far past the dead zone you tilt for the stick to reach its edge.
+- **Center**: takes where your head is now as the middle. It does this by itself when the game controller starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper or Gestures tab.
+- **Buttons**: taps and gestures press its 16 buttons. Choose **Game controller button** on the Tapper or Gestures tab.
+
+A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again. The Game controller tab is in the Standard role.
+
 ## Files tab
 
-The Cato has about 1.1 MB of storage of its own for files. This tab shows the files on it, read again each time the tab shows.
+Shows with **Developer mode** on (under Settings). The Cato has about 1.1 MB of storage of its own for files. This tab shows the files on it, read again each time the tab shows.
 
 - **Send a file…** copies a file from your computer to the Cato.
 - **Download** saves a file to your computer, and **Delete** removes it from the Cato.
@@ -271,7 +306,7 @@ A file is checked when it arrives, and only then put in place, so a transfer tha
 
 ## Mic tab
 
-The Cato has a microphone. This tab records from it.
+Shows with **Developer mode** on (under Settings). The Cato has a microphone. This tab records from it.
 
 - **Record** starts a recording and **Stop** ends it. Tick **Listen while recording** to hear it as it comes.
 - **Gain** is how sensitive the microphone is. Raise it if recordings are too quiet. The Cato keeps it.
@@ -386,7 +421,7 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 The menu button at the end of the top row opens:
 
 - **Helper**: invite someone elsewhere to help with your Cato (see Helper sessions).
-- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU and Connections tabs and in Upgrade, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the Roles tab); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
+- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU and Connections tabs and in Upgrade, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the IMU, HID, Files, Mic and Roles tabs); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
 - **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
@@ -395,11 +430,11 @@ The menu button at the end of the top row opens:
 
 **The pointer does not move when I turn the Cato.** On the Pointer tab, choose your computer under **Device** and press **Enable pointer**; its light comes on. Then check the Pointer tab's settings, and in the Orientation panel that the screen is on the side you face.
 
-**The pointer drifts or jitters.** Let the Cato rest still for a second so it can correct itself. If it still drifts, raise the **Dead zone** on the Pointer tab, to 2 °/s or more. A dead zone below 1 °/s with a **Floor** above 0 can push the pointer into a corner and keep it there.
+**The pointer drifts or jitters.** Let the Cato rest still for a second so it can correct itself. If it still drifts, raise the **Dead zone** on the Pointer tab, to 2 °/s or more. If it is jumpy while you move, raise **Smoothing** on the Pointer tab, a step or two at a time. A dead zone below 1 °/s with a **Floor** above 0 can push the pointer into a corner and keep it there.
 
 **The pointer moves the wrong way.** Use **Automatic, from gravity** on the Pointer tab, and show where your screen is in the Orientation panel.
 
-**My computer does not see the Cato as a mouse or keyboard.** The Cato sends nothing until you tick it on the HID tab, for that computer.
+**My computer does not see the Cato as a mouse or keyboard.** The Cato sends nothing until it is switched on for that computer: **Enable pointer** on the Pointer tab for the mouse, or, with Developer mode on, the HID tab for the rest.
 
 **The battery reads full while charging.** It reads high while on USB. Unplug it for a true reading.
 

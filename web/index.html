@@ -675,6 +675,11 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .message { margin: 0; min-height: 1.45em; font-size: 12px; color: var(--muted); }
 .message.error { color: var(--error); }
 .note { margin: 0; font-size: 12px; color: var(--muted); }
+/* Running text stays readable at any width: no line longer than about 80
+   characters (WCAG 1.4.8). Ordinary text is narrower than zeros: 56ch, the
+   width of 54 of them, holds about 76 characters. Lines are shorter only on
+   narrow screens. */
+p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-label, #firmware-status { max-inline-size: 54ch; }
 .note.sync-warning { color: var(--warn); font-weight: 600; }
 
 /* Mic tab (mic.js): the waveform is drawn in the theme's colours. */
@@ -1212,19 +1217,43 @@ dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
-/* Calibrate tab (start.js; the names on the General tab): big buttons, one step at a time, what to do next in large type. */
+/* Calibrate (start.js; the names on the General tab): big buttons, one step at a time, what to do next in large type. */
 .start-big { min-height: 44px; padding: 8px 18px; font-size: 15px; }
 .start-step { margin: 6px 0 0; min-height: 1.4em; font-size: 18px; font-weight: 600; }
 .start-done { color: var(--accent); font-weight: 600; }
 /* A step brought to the top of the view (start.js) keeps a little room above its heading. */
-#panel-start .card-subhead { scroll-margin-top: 8px; }
-/* Steps 2 to 4 in full screen: this tab alone, and of it only the step under way or next (start.js). */
-.start-block { display: flex; flex-direction: column; gap: 12px; }
-#panel-start:fullscreen { overflow: auto; background: var(--bg); padding: clamp(16px, 4vw, 48px); }
-#panel-start:fullscreen .start-intro, #panel-start:fullscreen .start-block.off-full { display: none; }
-#panel-start:fullscreen .card-subhead { font-size: 20px; }
-#panel-start:fullscreen .note { font-size: 15px; }
-#panel-start:not(:fullscreen) .start-full-exit { display: none; }
+#calibrate .start-title { scroll-margin-top: 8px; }
+/* The guided setup (start.js): one screen at a time, the progress above it, Back and Next under it. */
+.start-block { display: flex; flex-direction: column; gap: 14px; }
+.start-block:not(.current) { display: none; }
+.start-title { font-size: 20px; margin: 4px 0 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.start-text { font-size: 16px; line-height: 1.45; margin: 0; max-width: 54ch; }
+.start-warn { color: var(--warn); }
+/* Said before Start, so full screen does not come as a surprise. */
+.start-full-warning { border-left: 4px solid var(--warn); background: var(--inset); padding: 10px 14px; border-radius: 6px; }
+.start-full-warning::before { content: "Heads up: "; font-weight: 700; color: var(--warn); }
+#calibrate:not(:fullscreen) .start-step:empty, #calibrate:not(:fullscreen) .start-count:empty { display: none; }
+.start-result:empty { display: none; }
+.start-result { font-size: 16px; max-width: 54ch; }
+.start-nav { margin-top: 20px; }
+.start-nav:not(:has(button:not([hidden]))) { display: none; }
+.start-progress { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0 0 8px; }
+.start-progress li { flex: 1; padding-top: 8px; border-top: 4px solid var(--border); color: var(--muted); font-size: 13px; }
+.start-progress li.done { border-top-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.start-progress li.current { border-top-color: var(--accent); color: var(--text); font-weight: 600; }
+/* Calibrate's window (start.js): large, so the circles are well apart even out of full screen. */
+dialog.calibrate-dialog { width: min(1000px, calc(100vw - 32px)); height: calc(100dvh - 48px); max-height: none; }
+dialog.calibrate-dialog[open] { display: flex; flex-direction: column; }
+.start-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 20px clamp(16px, 4vw, 40px); }
+#calibrate .page-head { gap: 12px; }
+#calibrate .page-head h2 { font-size: 18px; margin-right: auto; }
+/* Steps 2 to 4 in full screen: the window alone, larger (start.js). */
+#calibrate:fullscreen { width: 100vw; height: 100vh; max-width: none; border: none; border-radius: 0; background: var(--bg); }
+#calibrate:fullscreen .start-body { padding: clamp(16px, 4vw, 48px); }
+#calibrate:fullscreen .start-title { font-size: 26px; }
+#calibrate:fullscreen .start-text, #calibrate:fullscreen .start-result { font-size: 19px; }
+#calibrate:fullscreen .start-full-warning { display: none; } /* already in it */
+#calibrate:not(:fullscreen) .start-full-exit { display: none; }
 .start-full-exit { align-self: flex-start; }
 /* General: the parts other modules enable (controls.js leaves them be), spaced as the card is. */
 .card-body > [data-own-state] { display: flex; flex-direction: column; gap: 12px; }
@@ -1259,6 +1288,10 @@ dialog.upgrade-dialog .upgrade-section { overflow-y: auto; min-height: 0; }
 .start-dot[data-at="left"] { left: calc(50% - clamp(140px, 22vw, 360px)); }
 /* What to do shows on the inner side, towards the middle. */
 .start-dot[data-at="right"] { left: calc(50% + clamp(140px, 22vw, 360px)); flex-direction: row-reverse; transform: translate(calc(-100% + 28px), -50%); }
+/* Middling and near (pointer step): a third of the way out, what to do on the outer side, clear of the other. */
+.start-dot[data-at="near-left"], .start-dot[data-at="near-right"], .start-dot[data-at="half"] { top: calc(36% + clamp(180px, 28vh, 300px) / 2); }
+.start-dot[data-at="near-left"] { left: calc(50% - clamp(140px, 22vw, 360px) / 3); flex-direction: row-reverse; transform: translate(calc(-100% + 28px), -50%); }
+.start-dot[data-at="near-right"] { left: calc(50% + clamp(140px, 22vw, 360px) / 3); }
 .start-dot[hidden] { display: none; }
 .start-dot-ring { flex: none; width: 56px; height: 56px; box-sizing: border-box; border: 5px solid var(--accent); border-radius: 50%;
 	background: radial-gradient(circle, var(--accent) 0 7px, transparent 8px); opacity: 0.35; }
@@ -1697,6 +1730,88 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	#console-resizer, body[data-dock] #console-resizer { width: auto; height: 5px; cursor: row-resize; }
 	.dock-buttons button:not([data-dock="popout"]) { display: none; }
 }
+
+/* The Game controller tab's picture (padview.js). */
+.pad-view {
+	margin: 0.5rem 0 1rem;
+	max-inline-size: 30rem;
+}
+.pad-view svg {
+	display: block;
+	inline-size: 100%;
+	block-size: auto;
+	aspect-ratio: 400 / 250;
+}
+.pad-view figcaption {
+	display: flex;
+	flex-direction: column;
+	gap: 0.2rem;
+	margin-top: 0.4rem;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+#pad-view-readout {
+	color: var(--text);
+	font-variant-numeric: tabular-nums;
+}
+.pad-view .pv-number {
+	fill: #e5e7eb;
+	font: 600 11px system-ui, sans-serif;
+	text-anchor: middle;
+	pointer-events: none;
+	opacity: 0.85;
+}
+.pad-view .pv-shoulder {
+	fill: url(#pv-shoulder);
+	stroke: #0f1216;
+	stroke-width: 1.5;
+}
+.pad-view .pv-reach {
+	fill: none;
+	stroke: #ffffff;
+	stroke-opacity: 0.08;
+	stroke-dasharray: 2 3;
+}
+.pad-view .pv-cap {
+	stroke: #0b0d10;
+	stroke-width: 1.5;
+}
+.pad-view .pv-cap-ring {
+	fill: none;
+	stroke: #000;
+	stroke-opacity: 0.35;
+	stroke-width: 2;
+}
+.pad-view .pv-still {
+	opacity: 0.75;
+}
+.pad-view .pv-face {
+	stroke: #0b0d10;
+	stroke-width: 1.5;
+}
+.pad-view .pv-button > :first-child {
+	transition: fill 60ms linear;
+}
+.pad-view .pv-button.down > :first-child {
+	fill: #38bdf8;
+	filter: url(#pv-glow);
+}
+.pad-view .pv-button.down .pv-number {
+	fill: #0b1720;
+	opacity: 1;
+}
+.pad-view #pv-stick {
+	transition: transform 40ms linear;
+}
+.pad-view.off svg {
+	opacity: 0.55;
+	filter: grayscale(0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+	.pad-view #pv-stick, .pad-view .pv-button > :first-child {
+		transition: none;
+	}
+}
 </style>
 </head>
 <body class="no-board">
@@ -1785,70 +1900,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		</div>
 	</nav>
 	<main id="controls">
-		<section class="card" data-card="start">
-			<div class="card-head">
-				<h2>Calibrate</h2>
-				<span id="start-live" class="note" role="status"></span>
-			</div>
-			<div class="card-body">
-				<p class="note start-intro">Four steps to set up a Cato for the person who wears it, once their name is in (General tab). Do them in order; each can be done again.</p>
-
-				<div class="start-block" data-step="quiet">
-					<h3 class="card-subhead"><span>1. Quiet the Cato</span> <span id="start-quiet-done" class="start-done"></span></h3>
-					<p class="note">While the Cato is put on and set up, it should not move the pointer, type or click. This turns all of that off for every paired device, and leaves only the Cato's orientation on. Switch the pointer on again afterwards, on the Pointer tab.</p>
-					<div class="row">
-						<button id="start-quiet" class="primary start-big" disabled>Turn off pointer, keys and clicks</button>
-					</div>
-					<p id="start-quiet-message" class="message" role="status"></p>
-				</div>
-
-				<div class="start-block" data-step="fit">
-					<h3 class="card-subhead"><span>2. Put the Cato on</span> <span id="start-fit-done" class="start-done"></span></h3>
-					<p class="note">Put the Cato on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Then sit as you will use it, facing the screen, and press <b>Check the fit</b>. MyCato shows a green circle near the middle of its window, away from the screen's edges, and asks you to look at it and keep still, shake and nod your head a little, and keep still again. It tells you whether the Cato stayed in place.</p>
-					<div class="row">
-						<button id="start-fit" class="primary start-big" disabled>Check the fit</button>
-					</div>
-					<p id="start-fit-step" class="start-step" aria-live="polite"></p>
-					<p id="start-fit-count" class="start-count" aria-hidden="true"></p>
-					<p id="start-fit-message" class="message" role="status"></p>
-				</div>
-
-				<div class="start-block" data-step="screen">
-					<h3 class="card-subhead"><span>3. Face the screen</span> <span id="start-screen-done" class="start-done"></span></h3>
-					<p class="note">Shows the Cato where your screen is, for the pointer and the gestures. Wearing the Cato, press <b>Find my screen</b> and follow what it says: look at the upper green circle and keep still, then look down to the lower circle and hold there. Both are well away from the screen's edges.</p>
-					<div class="row">
-						<button id="start-screen" class="primary start-big" disabled>Find my screen</button>
-					</div>
-					<p id="start-screen-step" class="start-step" aria-live="polite"></p>
-					<p id="start-screen-count" class="start-count" aria-hidden="true"></p>
-					<p id="start-screen-message" class="message" role="status"></p>
-				</div>
-
-				<div class="start-block" data-step="pointer">
-					<h3 class="card-subhead"><span>4. Pointer speed</span> <span id="start-pointer-done" class="start-done"></span></h3>
-					<p class="note">Sets how far the pointer moves for each turn of your head, across and up and down, and its acceleration, from how you look between circles at your usual pace, for every paired device. Measured from the Cato's orientation alone: the pointer can stay off. Wearing the Cato, press <b>Measure</b> and follow what it says: look at each green circle in turn and keep still on it, moving between them as you normally would. Keep MyCato's window large.</p>
-					<div class="row">
-						<button id="start-pointer" class="primary start-big" disabled>Measure</button>
-					</div>
-					<p id="start-pointer-step" class="start-step" aria-live="polite"></p>
-					<p id="start-pointer-count" class="start-count" aria-hidden="true"></p>
-					<p id="start-pointer-message" class="message" role="status"></p>
-				</div>
-
-				<button id="start-cancel" class="start-big" data-read hidden>Stop</button>
-				<!-- In full screen only (start.js): steps 2 to 4 run there, one at a time. -->
-				<button id="start-full-exit" class="start-full-exit" type="button" data-read>Leave full screen</button>
-				<p id="start-none" class="note" hidden></p>
-				<p id="start-remote" class="note" hidden></p>
-			</div>
-		</section>
-
 		<section class="card" data-card="device">
 			<div class="card-head">
 				<h2>General</h2>
 			</div>
 			<div class="card-body">
-				<!-- The names are the Calibrate tab's (start.js), kept here at the top. -->
+				<!-- The names are Calibrate's (start.js), kept here at the top. -->
 				<div data-own-state>
 					<!-- Each name field saves itself when left (namefield.js); at most 32 characters wide. -->
 					<div class="row">
@@ -2118,6 +2175,10 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<h2>Pointer</h2>
 			</div>
 			<div class="card-body">
+				<div class="row pointer-calibrate">
+					<button id="pointer-calibrate" class="primary start-big" disabled>Calibrate</button>
+					<span class="note">Sets the Cato up for the person who wears it, step by step: about 3 minutes.</span>
+				</div>
 				<details id="pointer-help" class="pointer-help" data-read open>
 					<summary>How the pointer and its buttons work</summary>
 					<p class="note">
@@ -2129,6 +2190,14 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						the pointer less than that and faster turns more. Automatic directions
 						work however the Cato is held, as long as it knows where the screen
 						is: show it in the Orientation panel.
+					</p>
+					<p class="note">
+						Moves by Joystick: instead of following your turns, the pointer keeps
+						moving while your head is tilted away from where it rests, faster
+						the further you tilt, and stops when you come back. Small tilts,
+						inside its dead zone, move nothing. Center takes where your head is
+						now as the middle. The Game controller tab uses the same tilt for
+						its stick.
 					</p>
 					<p class="note">
 						Sync keeps this device's settings the same as another's: speed,
@@ -2183,28 +2252,60 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 								<span id="air-power-label">Enable pointer</span>
 							</button>
 						</div>
-						<div class="row">
+						<div class="row" id="air-movement-row" hidden>
+							<label for="air-movement" class="tip" data-tip="Turning: the pointer moves as fast as you turn your head, and stops when you stop. Joystick: tilt your head away from where it rests and the pointer keeps moving that way, faster the further you tilt; come back to rest to stop it">Moves by</label>
+							<select id="air-movement" disabled>
+								<option value="turn">Turning</option>
+								<option value="joystick">Joystick</option>
+							</select>
+						</div>
+						<div class="row air-turn">
 							<label for="air-deadzone">Dead zone</label>
 							<input id="air-deadzone" type="number" min="0" max="20" step="0.1" disabled>
 							<span class="note">°/s</span>
 						</div>
-						<p class="note sync-warning" id="air-deadzone-warning" role="status" hidden>Below 1 °/s, the sensor's own drift can move the pointer while you keep still, and push it into a corner. 2 °/s is the usual.</p>
-						<div class="row">
+						<p class="note sync-warning air-turn" id="air-deadzone-warning" role="status" hidden>Below 1 °/s, the sensor's own drift can move the pointer while you keep still, and push it into a corner. 2 °/s is the usual.</p>
+						<div class="row air-turn" id="air-smooth-row" hidden>
+							<label for="air-smooth" class="tip" data-tip="Smooths out small jerks and tremor, most in slow turns. Higher is smoother but lags a little more">Smoothing</label>
+							<input id="air-smooth" type="number" min="0" max="10" step="1" disabled>
+							<span class="note">0 to 10 (0 = off)</span>
+						</div>
+						<div class="row air-turn">
 							<label for="air-speed-x">Speed X</label>
 							<input id="air-speed-x" type="number" min="1" max="200" disabled>
 							<label for="air-speed-y">Y</label>
 							<input id="air-speed-y" type="number" min="1" max="200" disabled>
+						</div>
+						<div class="row air-turn">
+							<label for="air-accel">Acceleration</label>
+							<input id="air-accel" type="number" min="0" max="250" disabled>
+							<span class="note">°/s (0 = off)</span>
+						</div>
+						<!-- Joystick (firmware 0.20.2): for the pointer in joystick mode and the game controller. -->
+						<div class="row air-joy" hidden>
+							<label for="joy-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests moves nothing. While you rest inside it, the joystick slowly takes where your head is as the middle. The game controller's stick has the same">Dead zone</label>
+							<input id="joy-deadzone" type="number" min="0" max="20" step="0.5" disabled>
+							<span class="note">°</span>
+						</div>
+						<div class="row air-joy" hidden>
+							<label for="joy-speed" class="tip" data-tip="How fast the pointer moves for each degree you tilt past the dead zone">Speed</label>
+							<input id="joy-speed" type="number" min="1" max="200" disabled>
+							<span class="note">counts/s per °</span>
+						</div>
+						<div class="row air-joy" hidden>
+							<label for="joy-accel" class="tip" data-tip="With acceleration, a small tilt moves the pointer slowly, for precision, and a big one fast. The speed applies at this tilt past the dead zone">Acceleration</label>
+							<input id="joy-accel" type="number" min="0" max="60" disabled>
+							<span class="note">° (0 = off)</span>
+						</div>
+						<div class="row air-joy" hidden>
+							<button id="joy-center" disabled>Center</button>
+							<span class="note">Takes where your head is now as the middle.</span>
 						</div>
 						<div class="row" id="air-limits" hidden>
 							<label for="air-floor" class="tip" data-tip="Past the dead zone, the pointer moves at least this many counts a second (0: no floor)">Floor</label>
 							<input id="air-floor" class="digits4" type="number" min="0" max="2000" step="10" disabled>
 							<label for="air-ceiling" class="tip" data-tip="The pointer moves at most this many counts a second, however fast you turn (0: no ceiling)">Ceiling</label>
 							<input id="air-ceiling" class="digits5" type="number" min="0" max="30000" step="100" disabled>
-						</div>
-						<div class="row">
-							<label for="air-accel">Acceleration</label>
-							<input id="air-accel" type="number" min="0" max="250" disabled>
-							<span class="note">°/s (0 = off)</span>
 						</div>
 						<div class="row">
 							<label for="air-mode">Directions</label>
@@ -2313,6 +2414,54 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</details>
 				</div>
 				<p id="gesture-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="gamepad">
+			<div class="card-head">
+				<h2>Game controller</h2>
+			</div>
+			<div class="card-body">
+				<!-- Game controller (firmware 0.20.2; controls.js): the joystick's tilt as a stick, buttons from taps and gestures. -->
+				<div id="pad-settings" class="card-body-group" hidden>
+					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose <b>Game controller button</b> on the Tapper or Gestures tab.</p>
+					<!-- The controller as the Cato reports it (padview.js, firmware 0.20.4). -->
+					<figure id="pad-view" class="pad-view off">
+						<svg id="pad-view-svg" role="img" aria-labelledby="pad-view-caption"></svg>
+						<figcaption id="pad-view-caption">
+							<span id="pad-view-note"></span>
+							<span id="pad-view-readout"></span>
+						</figcaption>
+					</figure>
+					<div class="row" id="pad-peer-row" hidden>
+						<label for="pad-peer">Device</label>
+						<select id="pad-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+					</div>
+					<p class="note">For each device, either the pointer or the game controller is on, not both: enabling one turns the other off.</p>
+					<div class="row">
+						<button id="pad-power" class="power" aria-pressed="false" disabled>
+							<span class="led" aria-hidden="true"></span>
+							<span id="pad-power-label">Enable game controller</span>
+						</button>
+					</div>
+					<div class="row pad-on" hidden>
+						<label for="pad-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests leaves the stick in the middle. While you rest inside it, the middle slowly follows your head. The Pointer tab's joystick has the same">Dead zone</label>
+						<input id="pad-deadzone" type="number" min="0" max="20" step="0.5" disabled>
+						<span class="note">°</span>
+					</div>
+					<div class="row pad-on" hidden>
+						<label for="pad-range" class="tip" data-tip="How far past the dead zone you tilt for the stick to reach its edge">Full stick at</label>
+						<input id="pad-range" type="number" min="3" max="60" disabled>
+						<span class="note">° past the dead zone</span>
+					</div>
+					<div class="row pad-on" hidden>
+						<button id="pad-center" disabled>Center</button>
+						<span class="note">Takes where your head is now as the middle.</span>
+					</div>
+					<p class="note">A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again.</p>
+				</div>
+				<p id="pad-none" class="note" hidden></p>
+				<p class="message" role="status"></p>
 			</div>
 		</section>
 
@@ -2715,15 +2864,6 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </aside>
 
-<!-- Where to look during the Calibrate tab's checks (start.js): near the middle of the
-     window, away from the screen's edges, which a head mouse would reach. -->
-<div id="start-target" class="start-target" hidden aria-hidden="true">
-	<div class="start-dot" data-at="middle"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
-	<div class="start-dot" data-at="below"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
-	<div class="start-dot" data-at="left"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
-	<div class="start-dot" data-at="right"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
-</div>
-
 <dialog id="gesture-tune-dialog" class="tune" aria-labelledby="gesture-tune-title" aria-describedby="gesture-tune-how">
 	<h2 id="gesture-tune-title"></h2>
 	<p id="gesture-tune-how" class="tune-how"></p>
@@ -2913,7 +3053,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade and the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics here, and adds the Roles tab.</p>
+				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade and the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics here, and adds the IMU, HID, Files, Mic and Roles tabs.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>
@@ -3021,6 +3161,107 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 <dialog id="help-preview" class="page notes-viewer" aria-labelledby="help-preview-title">
 	<div class="page-head"><h2 id="help-preview-title">Preview</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<pre id="help-preview-body"></pre>
+</dialog>
+
+<!-- Calibrate (start.js): the guided setup, opened from the Pointer tab; its checks run with it in full screen. -->
+<dialog id="calibrate" class="page calibrate-dialog" aria-labelledby="calibrate-title">
+	<div class="page-head"><h2 id="calibrate-title">Calibrate</h2><span id="start-live" class="note" role="status"></span><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+	<div class="start-body">
+		<!-- A guided setup, one screen at a time (start.js): Back and Next move between them. -->
+		<ol id="start-progress" class="start-progress" aria-label="Progress">
+			<li data-step="quiet">Pointer off</li>
+			<li data-step="fit">Put it on</li>
+			<li data-step="screen">Find the screen</li>
+			<li data-step="pointer">Set the pointer</li>
+		</ol>
+
+		<div class="start-block" data-step="welcome">
+			<h3 class="start-title">Set up the Cato</h3>
+			<p class="start-text">This sets the Cato up for the person who wears it, in 4 short steps. It takes about 3 minutes.</p>
+			<p class="start-text">You need the Cato nearby, and a chair facing this screen.</p>
+			<p id="start-noname" class="start-text start-warn" hidden>First, enter the wearer's name at the top of the General tab.</p>
+			<div class="row">
+				<button id="start-begin" class="primary start-big" disabled>Begin</button>
+				<button id="start-to-general" class="start-big" hidden>Go to the General tab</button>
+			</div>
+		</div>
+
+		<div class="start-block" data-step="quiet">
+			<h3 class="start-title"><span>Step 1 of 4: Turn off the pointer</span> <span id="start-quiet-done" class="start-done"></span></h3>
+			<p class="start-text">So that nothing moves, types or clicks while the Cato is put on. You can turn the pointer back on at the end.</p>
+			<div class="row">
+				<button id="start-quiet" class="primary start-big" disabled>Turn off the pointer</button>
+			</div>
+			<p id="start-quiet-message" class="message start-result" role="status"></p>
+		</div>
+
+		<div class="start-block" data-step="fit">
+			<h3 class="start-title"><span>Step 2 of 4: Put the Cato on</span> <span id="start-fit-done" class="start-done"></span></h3>
+			<p class="start-text">Put the Cato on where it is comfortable, firmly, so it cannot slip. Sit as you usually do, facing the screen.</p>
+			<p class="start-text">Then you will look at a green circle, keep still, shake and nod your head a little, and keep still again.</p>
+			<p class="start-text start-full-warning">When you press Start, MyCato fills the whole screen. To come back at any time, press <kbd>Esc</kbd> or <b>Leave full screen</b>.</p>
+			<div class="row">
+				<button id="start-fit" class="primary start-big" disabled>Start</button>
+			</div>
+			<p id="start-fit-step" class="start-step" aria-live="polite"></p>
+			<p id="start-fit-count" class="start-count" aria-hidden="true"></p>
+			<p id="start-fit-message" class="message start-result" role="status"></p>
+		</div>
+
+		<div class="start-block" data-step="screen">
+			<h3 class="start-title"><span>Step 3 of 4: Find the screen</span> <span id="start-screen-done" class="start-done"></span></h3>
+			<p class="start-text">You will look at a green circle and keep still, then look down at a circle below it and hold there.</p>
+			<p class="start-text start-full-warning">When you press Start, MyCato fills the whole screen. To come back at any time, press <kbd>Esc</kbd> or <b>Leave full screen</b>.</p>
+			<div class="row">
+				<button id="start-screen" class="primary start-big" disabled>Start</button>
+			</div>
+			<p id="start-screen-step" class="start-step" aria-live="polite"></p>
+			<p id="start-screen-count" class="start-count" aria-hidden="true"></p>
+			<p id="start-screen-message" class="message start-result" role="status"></p>
+		</div>
+
+		<div class="start-block" data-step="pointer">
+			<h3 class="start-title"><span>Step 4 of 4: Set the pointer</span> <span id="start-pointer-done" class="start-done"></span></h3>
+			<p class="start-text">Green circles light up one at a time, 8 in all. Look at each one at your usual speed, and keep still until the next one lights. It takes about a minute.</p>
+			<p class="start-text start-full-warning">When you press Start, MyCato fills the whole screen. To come back at any time, press <kbd>Esc</kbd> or <b>Leave full screen</b>.</p>
+			<div class="row">
+				<button id="start-pointer" class="primary start-big" disabled>Start</button>
+			</div>
+			<p id="start-pointer-step" class="start-step" aria-live="polite"></p>
+			<p id="start-pointer-count" class="start-count" aria-hidden="true"></p>
+			<p id="start-pointer-message" class="message start-result" role="status"></p>
+		</div>
+
+		<div class="start-block" data-step="finish">
+			<h3 class="start-title">All done</h3>
+			<p class="start-text">The Cato is set up. When you are ready to use it, close this and press <b>Enable pointer</b> on the Pointer tab.</p>
+			<div class="row">
+				<button id="start-to-pointer" class="primary start-big">Close</button>
+				<button id="start-again" class="start-big">Start again</button>
+			</div>
+		</div>
+
+		<div class="row start-nav">
+			<button id="start-back" class="start-big" data-read hidden>Back</button>
+			<button id="start-next" class="primary start-big" data-read hidden>Next</button>
+		</div>
+		<button id="start-cancel" class="start-big" data-read hidden>Stop</button>
+		<!-- In full screen only (start.js): steps 2 to 4 run there, one at a time. -->
+		<button id="start-full-exit" class="start-full-exit" type="button" data-read>Leave full screen</button>
+		<p id="start-none" class="note" hidden></p>
+		<p id="start-remote" class="note" hidden></p>
+		</div>
+	<!-- Where to look during the checks: near the middle of the window, away from
+	     the screen's edges, which a head mouse would reach. -->
+	<div id="start-target" class="start-target" hidden aria-hidden="true">
+		<div class="start-dot" data-at="middle"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+		<div class="start-dot" data-at="below"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+		<div class="start-dot" data-at="left"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+		<div class="start-dot" data-at="right"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+		<div class="start-dot" data-at="near-left"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+		<div class="start-dot" data-at="near-right"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+		<div class="start-dot" data-at="half"><span class="start-dot-ring"></span><span class="start-dot-text"><span class="start-dot-say"></span><span class="start-dot-count"></span></span></div>
+	</div>
 </dialog>
 
 <!-- Release notes, larger (Other versions, history.js). -->

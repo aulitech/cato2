@@ -405,10 +405,23 @@ Cato_1A2B:~$ imu save
 | `imu save` | keep the current configuration across resets |
 | `imu reset` | return to the defaults and forget the saved configuration |
 
-Everything the chip can do (filters, FIFO, interrupts, tap, free-fall, the
+**FIFO.** While anything wants the readings (the pointer, sensor reports,
+gestures, snooze, MyCato's orientation), the chip keeps each one, gyroscope
+and accelerometer together, in its FIFO at the slower of their rates (104 Hz
+at most), and raises INT1 as each is ready (firmware 0.20.1). So no reading
+is missed or read twice, and each comes with the chip's own spacing. INT1 is
+shared with the 6D position, taps and gestures: the FIFO is read first, and
+an event still latched is read after. Changing a sensor's rate starts the
+FIFO afresh; should it fail to start (a sensor's rate set to 0, say), the
+readings are polled 100 times a second instead, as before 0.20.1, and the
+FIFO is tried again each second. Otherwise the FIFO is off.
+
+Everything the chip can do (filters, interrupts, tap, free-fall, the
 pedometer and so on) is reachable with `imu reg write`. Changes apply
 immediately but last only until the next reset unless followed by `imu save`,
-which stores the chip's FIFO, interrupt, control and tap/wake-up registers.
+which stores the chip's interrupt, control and tap/wake-up registers (and
+FIFO control, but with the FIFO off and its signals off INT1: the FIFO is
+streaming's).
 The `sleep` command takes the IMU over; the saved or default configuration is
 restored when the Cato wakes.
 
@@ -534,7 +547,8 @@ Cato_1A2B:~$ hid mouse move 50 -20
 
 - `hid peer [number]` – show or choose the paired device the commands are about
 - `hid enable <report|all>`, `hid disable <report|all>` – `mouse`, `keyboard`,
-  `accel`, `gyro`, `orientation`, `consumer`
+  `accel`, `gyro`, `orientation`, `consumer`, `gamepad` (firmware 0.20.2; see
+  Joystick and game controller, below)
 - `hid rate <Hz>` – rate of the sensor reports, 1 to 100 Hz (default 50)
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
@@ -552,8 +566,10 @@ Cato_1A2B:~$ hid mouse move 50 -20
   and changes nothing. The link is kept under `hid/follow/<slot>`, apart
   from the peer's settings, which older firmware still reads
 - `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
-  `hid air floor <counts/s>`, `hid air ceiling <counts/s>`, `hid air forward <axis>`,
-  `hid air axes auto` or `hid air axes <x> <y>`
+  `hid air smooth <0-10>`, `hid air floor <counts/s>`, `hid air ceiling <counts/s>`,
+  `hid air forward <axis>`, `hid air axes auto` or `hid air axes <x> <y>`
+- `hid air mode turn|joystick`, `hid air joystick speed|deadzone|accel|range
+  <value>`, `hid air center` – the joystick (firmware 0.20.2), below
 - `hid key <key>` – tap one key: a character, a name (`enter` `esc` `tab`
   `space` `backspace` `delete` `insert` `home` `end` `pageup` `pagedown` `up`
   `down` `left` `right` `capslock` `f1`–`f12`), optionally with `ctrl` `shift`
@@ -572,9 +588,10 @@ mode, MTU and radio packet lengths it negotiated.
 **Air mouse** (called **Pointer** in MyCato, where it has a tab of its own:
 its Enable button sends `hid enable mouse` and `hid air on`, and the HID
 tab's Mouse report, switched off, also sends `hid air off`). With the mouse report enabled and `hid air on`, turning the
-Cato moves the pointer, like a presentation remote. A hundred times a second
-the gyroscope's turn rates, with its zero offset removed, become relative
-mouse movement:
+Cato moves the pointer, like a presentation remote. For each reading, 104 a
+second from the IMU's FIFO, the gyroscope's turn rates, with their zero offset
+removed and smoothed, become relative mouse movement, sent once for the
+readings read together (one, as a rule):
 
 - `hid air speed <x> [y]` – pointer counts per degree turned, 1 to 200,
   separately for sideways (X) and up-down (Y); one value sets both (default
@@ -595,6 +612,72 @@ mouse movement:
   ignored, so tremor and noise do not move the pointer, in tenths (`1.5`;
   default 2.0). Kept in tenths from firmware 0.11.1; a setting saved in whole
   degrees by an earlier version is read as such
+- `hid air smooth <0-10>` – smoothing (firmware 0.20.1; default 5, 0 for
+  none): a low-pass filter on the turn rates whose cut-off rises with the
+  turning speed, after the 1€ filter, so slow turns, where tremor and jolts
+  show most, are smoothed most, and fast ones follow closely. The level sets
+  the cut-off when nearly still, 10 Hz divided by the level (2 Hz, a lag of
+  about 80 ms, at 5); each degree per second of turning adds 0.1 Hz. Before
+  the dead zone, so a jolt smoothed below it does not move the pointer.
+  `hid` shows it at the end of the air mouse line (`smoothing 5`). Devices
+  with settings from earlier firmware get the default
+- `hid air record on` / `off` / `dump <from> <count>`, and `hid air record`
+  alone (firmware 0.20.1) – for MyCato's Calibrate: records the
+  pointer's turn rates as the chosen device's pointer works them out (its
+  axes, the zero offset removed, before smoothing), each the mean of two
+  readings (52 a second), in a ring of about a minute. `hid air record` says
+  `record on, 1234 entries at 52.0 Hz`; `dump` gives entries by number, up to
+  480, as lines of `d <number> <base64>` (12 entries a line, across then
+  down, int16 little endian, hundredths of a deg/s; -32768 where there were
+  no directions) and then `end <number>`. The pointer is not touched.
+  Recording stops by itself after a ring's worth with nothing asking
+
+**Joystick and game controller** (firmware 0.20.2). With `hid air mode
+joystick`, the pointer no longer follows the head's turns: it moves while the
+head is tilted away from where it rests, faster the further, and stops when
+the head comes back, like a joystick. The tilt is the turning since the head
+last rested, in the pointer's own directions (the same axes as turning,
+`auto` or fixed), so it means the same however the Cato is worn. `hid air
+mode turn` (the default) goes back. The settings, kept for each device and
+synced like the rest:
+
+- `hid air joystick deadzone <0-20.0>` – tilts smaller than this many degrees
+  move nothing (default 5.0). While the head rests inside it, the rest
+  position follows the head, over about 4 s, so the gyroscope's slow drift
+  goes whenever the head rests near the middle
+- `hid air joystick speed <1-200>` – pointer counts a second for each degree
+  past the dead zone (default 60)
+- `hid air joystick accel <0-60>` – quadratic acceleration: the tilt past the
+  dead zone, in degrees, at which the speed applies; smaller tilts move more
+  slowly, larger ones faster (default 10; 0 for none)
+- `hid air joystick range <3-60>` – the tilt past the dead zone that is the
+  game controller's full stick (default 15)
+- `hid air center` – every joystick takes where the head is now as where it
+  rests (it does so by itself when the joystick starts and on waking from
+  snooze). Taps and gestures can do it too: `center`
+
+The air mouse's floor and ceiling hold the joystick's pointer speed too; its
+speed, acceleration, dead zone and smoothing are for turning only. Tapper's
+wheel turns with the tilt up and down. `hid` shows the settings on a line of
+their own: `air joystick on, speed 60 counts/s per deg, dead zone 5.0 deg,
+accel 10 deg, range 15 deg` (on: the pointer goes by tilt).
+
+The game controller is a HID game pad in the mouse and keyboard service:
+report ID 8, 16 buttons and an X and Y stick from -32767 to 32767 (Y
+positive down), absolute. With `hid enable gamepad` for a device, the stick
+follows the same tilt as the joystick,
+with the dead zone as its middle and `range` past it as its edge; it is sent
+when it changes, and goes back to the middle while snoozing. Taps and
+gestures press its buttons: `pad <1-16>`. A computer that paired with
+earlier firmware may keep the old report map and show no game controller
+until the Cato is paired with it again.
+
+The pointer and the game controller are never both on for one device
+(firmware 0.20.3): `hid enable gamepad` turns that device's pointer off, and
+`hid air on` its game controller, each saying so (`Pointer off: …`, `Game
+controller off: …`); `hid enable all` leaves the game controller out. Should
+a device have both from firmware 0.20.2, the pointer wins: no game
+controller report is sent while its pointer is on.
 
 The pointer directions come from gravity (`hid air axes auto`, the default),
 so they are right however the Cato is held or mounted, and stay right when
@@ -620,11 +703,16 @@ the pointer creeps. Buttons and the wheel come from `hid mouse`, from
 **Orientation stream.** The fused orientation also goes to MyCato over its
 Control channel, while MyCato asks for it: the quaternion x, y, z, w (Cato to
 room, Z up) as little-endian 16-bit integers scaled by 10000, then the two
-bytes of HID report 6 (the 6D position), 50 times a second. The battery level
-and the 6D position also go to MyCato whenever either changes. Browsers keep
-web pages away from HID over GATT, so this is how MyCato gets them; it does
-not depend on which HID reports are enabled. The web app's **Orientation**
-panel uses it to draw the Cato turning in 3D.
+bytes of HID report 6 (the 6D position), 50 times a second. Since firmware
+0.20.4, seven bytes of the game controller follow: flags (bit 0 on for a
+connected device, bit 1 a device listens to it, bit 2 snoozing), then its
+report as that device gets it (16 buttons, then the stick X and Y, little
+endian; a button pressed since the last frame counts as down). The battery
+level and the 6D position also go to MyCato whenever either changes. Browsers
+keep web pages away from HID over GATT, so this is how MyCato gets them; it
+does not depend on which HID reports are enabled. The web app's
+**Orientation** panel uses it to draw the Cato turning in 3D, and the Game
+controller tab to draw the controller.
 
 **Control channel.** MyCato reaches the Cato through a second Bluetooth
 identity of the Cato's own, the Admin Link, advertised under the Cato's
@@ -733,9 +821,14 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   - `consumer <name|number>`, as `hid consumer` names them
   - `sleep <motion|reset>`: the Cato sleeps 1 s later (if two devices ask,
     until reset wins)
+  - `pad <1-16>`: presses that game controller button (firmware 0.20.2; with
+    `hid enable gamepad` for the device)
+  - `center`: the joystick takes where the head is now as where it rests
+    (firmware 0.20.2)
 
   `tap` lists them as `click:left`, `double:middle`, `hold:right`, `wheel`,
-  `keys:03:17` (modifiers, then keys, hex), `consumer:0cd`, `sleep:motion`.
+  `keys:03:17` (modifiers, then keys, hex), `consumer:0cd`, `sleep:motion`,
+  `pad:3`, `center`.
   MyCato's Tapper tab takes a key combination as it is pressed and shows it
   as keycaps. Settings kept by 0.10.1 are carried over.
 - `tap watch <s>` – look for taps this long whatever is connected (0 stops):
@@ -846,7 +939,7 @@ now (`own_subtrees` in `src/main.c`).
 
 ### Start
 
-`start.c` keeps what MyCato's Calibrate tab (and the names on its General tab) sets up, under `start/` in the
+`start.c` keeps what MyCato's Calibrate (on its Pointer tab, and the names on its General tab) sets up, under `start/` in the
 settings: the name of the person who wears the Cato, the name of whoever
 helped, and which of the tab's steps are done. The Cato does nothing with them
 itself. `start` shows them (`user "<name>"`, `helper "<name>"`, `done: <steps>`
@@ -1300,8 +1393,8 @@ afresh at one go, so nothing is lost between; for example:
 
 ```
 In the last 95 s:
-no send buffer: mouse 0, keyboard 0, consumer 0, sensor 0, 6D 0
-HID reports sent: mouse 4120, keyboard 6, consumer 0, sensor 0, 6D 2
+no send buffer: mouse 0, keyboard 0, consumer 0, sensor 0, 6D 0, gamepad 0
+HID reports sent: mouse 4120, keyboard 6, consumer 0, sensor 0, 6D 2, gamepad 0
 Admin Link: 2210 frames, 0 found no buffer, 312 waited for a slot, 0 dropped
 Admin Link: at most 4 in flight of 4, waited 1840 ms in all, at most 31 ms
 ATT send buffers: 8 free of 8 now, at most 5 in use

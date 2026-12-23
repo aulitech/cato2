@@ -353,7 +353,7 @@ static int cmd_link_info(const struct shell *sh, size_t argc, char **argv)
 
 static const char *const sender_names[LINK_SENDERS] = {
 	[LINK_MOUSE] = "mouse", [LINK_KEYBOARD] = "keyboard", [LINK_CONSUMER] = "consumer",
-	[LINK_SENSOR] = "sensor", [LINK_6D] = "6D",
+	[LINK_SENSOR] = "sensor", [LINK_6D] = "6D", [LINK_GAMEPAD] = "gamepad",
 };
 
 static struct k_spinlock full_lock;
