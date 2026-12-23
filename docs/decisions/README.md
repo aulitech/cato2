@@ -85,6 +85,7 @@ are when each decision was first made.
 | [73](0073-game-controller-button-layouts.md) | Each device has its own game controller buttons | 2026-12-23 | Firmware and MyCato | Accepted |
 | [74](0074-tv-remote-drawn-as-a-remote.md) | The TV tab's remote is drawn as a remote | 2026-12-23 | MyCato | Accepted |
 | [75](0075-game-controller-picture-in-remote-style.md) | The game controller's picture is drawn in the TV remote's style | 2026-12-23 | MyCato | Accepted |
+| [76](0076-same-version-is-up-to-date.md) | A Cato running the latest version is up to date, whichever build of it | 2026-12-23 | MyCato | Accepted |
 
 ## Adding a record
 
