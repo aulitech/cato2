@@ -285,6 +285,7 @@ export function standInServer(device, { battery, face, audio = null }) {
 export class ControlLink {
 	constructor(device, { keys, confirm, label, enrol = true, takeover = null }) {
 		this.mayEnrol = enrol;
+		this.timing = {}; // open()'s steps, see mark()
 		this.takeover = takeover; // (name) => Promise<boolean>: may this take over from that MyCato?
 		this.takenBy = null; // who took the Admin Link from this page
 		this.device = device;
@@ -335,6 +336,7 @@ export class ControlLink {
 					throw err;
 				}
 				this.device.gatt.disconnect();
+				this.retried = err.message;
 				await sleep(CC_RETRY_MS);
 			}
 		}
@@ -345,7 +347,11 @@ export class ControlLink {
 		const within = (promise, what) => Promise.race([promise, sleep(CC_CONNECT_MS).then(() => {
 			throw new Error(`${what}: no answer in time`);
 		})]);
+		this.step = "Bluetooth";
 		const server = await within(this.device.gatt.connect(), "Connecting");
+
+		this.mark("bluetooth");
+		this.step = "finding the channel";
 		const service = await within(server.getPrimaryService(CC_SERVICE), "Finding the Control service");
 
 		this.char = await within(service.getCharacteristic(CC_FRAME), "Finding the Control channel");
@@ -360,15 +366,34 @@ export class ControlLink {
 			});
 		};
 		await within(this.char.startNotifications(), "Starting notifications");
+		this.mark("channel");
+	}
+
+	/**
+	 * How long open()'s steps took, for MyCato's connection log: each mark is
+	 * the time since the step before, in ms; step is the one under way.
+	 */
+	mark(name) {
+		const now = performance.now();
+
+		this.timing[name] = (this.timing[name] ?? 0) + now - this.markedAt;
+		this.markedAt = now;
 	}
 
 	/** Connects and opens a session, setting up a key first if need be. */
 	async open() {
+		this.timing = {};
+		this.openedAt = this.markedAt = performance.now();
+		this.step = "Bluetooth";
 		await this.connect();
+		this.step = "hello";
 		this.device.addEventListener("gattserverdisconnected", this.onGattGone);
 		try {
 			let record = await this.keys.get(this.device.id);
 			let answer = await this.hello(record?.keyId);
+
+			this.mark("hello");
+			this.step = "session";
 
 			if (answer[0] === CC_NOTICE.BUSY) {
 				// Another MyCato is connected: taken over from it only if the
@@ -408,6 +433,8 @@ export class ControlLink {
 				throw new Error("The Cato answered something unexpected");
 			}
 			await this.session(record.ltk, answer);
+			this.mark("session");
+			this.step = null;
 			this.keyId = record.keyId;
 			this.openGate();
 			// The first sealed frame: tells the board the key is good (and keeps a new one).
