@@ -812,12 +812,63 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .gesture-seen summary { cursor: pointer; font-weight: 600; }
 
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
-#tv-pad { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0; user-select: none; -webkit-user-select: none; }
-#tv-pad button { min-width: 56px; touch-action: none; }
+/* Drawn as a remote in the hand: a dark body, rubber keys that press in, a
+   ring for the directions round a raised OK, rockers for volume and channel. */
+#tv-pad {
+	display: flex; flex-direction: column; align-items: center; gap: 14px;
+	inline-size: min(100%, 316px); margin: 10px auto 18px; padding: 20px 16px 16px;
+	border-radius: 44px 44px 56px 56px;
+	background: linear-gradient(160deg, #3d434d 0%, #23272e 45%, #16191e 100%);
+	box-shadow: 0 14px 28px rgb(0 0 0 / 0.35), 0 3px 6px rgb(0 0 0 / 0.3),
+		inset 0 1px 1px rgb(255 255 255 / 0.18), inset 0 -2px 4px rgb(0 0 0 / 0.45);
+	user-select: none; -webkit-user-select: none;
+}
+/* The name at the foot. */
+.tv-brandmark { margin-top: 2px; font: 600 12px/1 system-ui, sans-serif; letter-spacing: 0.3em;
+	text-transform: uppercase; color: rgb(255 255 255 / 0.35); }
+#tv-pad button[data-tv] {
+	min-width: 52px; min-height: 44px; padding: 6px 10px; touch-action: none;
+	border: 1px solid #0d0f12; border-radius: 14px;
+	color: #e7e9ec; font-size: 13px; font-weight: 600;
+	background: linear-gradient(180deg, #4a515c 0%, #343a43 55%, #2a2f37 100%);
+	box-shadow: 0 3px 0 #0d0f12, 0 4px 6px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.16);
+	transition: transform 60ms, box-shadow 60ms, background-color 60ms;
+}
+#tv-pad button[data-tv]:hover:not(:disabled) { background: linear-gradient(180deg, #555d69 0%, #3c434d 55%, #2f353e 100%); }
+#tv-pad button[data-tv]:active:not(:disabled), #tv-pad button.held {
+	transform: translateY(2px);
+	box-shadow: 0 1px 0 #0d0f12, 0 1px 2px rgb(0 0 0 / 0.4), inset 0 2px 4px rgb(0 0 0 / 0.45);
+}
+#tv-pad button.held { background: linear-gradient(180deg, #1f6fb2, #17578d); color: #fff; }
+#tv-pad button[data-tv]:disabled { color: rgb(231 233 236 / 0.45); cursor: default; }
+#tv-pad button:focus-visible { outline: 3px solid var(--info); outline-offset: 3px; }
 #tv-pad button[hidden] { display: none; }
-#tv-pad button.held { background: var(--accent); color: var(--accent-text, #fff); border-color: var(--accent); }
-.tv-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; }
-.tv-rocker { display: flex; flex-direction: column; gap: 4px; }
+/* The app buttons (tvshortcuts.js), in the remote under its keys: each its
+   service's tile, raised like a key; Edit and the editing tools dark keys. */
+#tv-pad .tv-apps { inline-size: 100%; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 0.08); }
+#tv-pad .tv-shortcut > button.app-logo { border: 1px solid #0d0f12; border-radius: 10px;
+	box-shadow: 0 3px 0 #0d0f12, 0 4px 6px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.2);
+	transition: transform 60ms, box-shadow 60ms; }
+#tv-pad .tv-shortcut > button.app-logo:active:not(:disabled) { transform: translateY(2px);
+	box-shadow: 0 1px 0 #0d0f12, inset 0 2px 4px rgb(0 0 0 / 0.4); }
+#tv-pad .tv-apps button:not(.app-logo) { color: #e7e9ec; border: 1px solid #0d0f12;
+	background: linear-gradient(180deg, #4a515c 0%, #343a43 55%, #2a2f37 100%);
+	box-shadow: 0 2px 0 #0d0f12, 0 3px 5px rgb(0 0 0 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.16); }
+#tv-pad .tv-apps button:not(.app-logo):hover:not(:disabled) { background: linear-gradient(180deg, #555d69 0%, #3c434d 55%, #2f353e 100%); }
+#tv-pad .tv-apps button:not(.app-logo):disabled { color: rgb(231 233 236 / 0.45); }
+#tv-pad #tv-app-edit[aria-pressed="true"] { color: #7cc4ff; border-color: #1f6fb2; }
+#tv-pad .tv-app-panel .note { color: rgb(255 255 255 / 0.75); }
+.tv-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
+/* Volume and channel: one pill each, + above, − below, its name between. */
+.tv-rocker { display: flex; flex-direction: column; align-items: center; padding: 3px;
+	border-radius: 26px; background: #121418; box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 255 255 / 0.1); }
+#tv-pad .tv-rocker button { min-width: 48px; min-height: 40px; font-size: 18px; line-height: 1; }
+#tv-pad .tv-rocker button:first-child { border-radius: 22px 22px 8px 8px; }
+#tv-pad .tv-rocker button:last-of-type { border-radius: 8px 8px 22px 22px; }
+.tv-rocker-name { padding: 4px 0; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: rgb(255 255 255 / 0.55); }
+/* Media keys: round. */
+.tv-media { gap: 7px; }
+#tv-pad .tv-media button { min-width: 40px; inline-size: 40px; min-height: 40px; padding: 0; border-radius: 50%; font-size: 15px; }
 /* Shortcuts (tvshortcuts.js): a big button each, its Edit beside it; the editor's steps. */
 .tv-shortcuts { display: flex; flex-direction: column; gap: 8px; }
 .tv-shortcuts .note { margin: 0; }
@@ -891,14 +942,30 @@ dialog.tune .tv-shortcut-name input { width: 100%; box-sizing: border-box; heigh
 .tv-step .grow { min-width: 10em; }
 .tv-step-wait { display: inline-flex; align-items: center; gap: 4px; }
 dialog.tune .tv-step-add { justify-content: flex-start; }
-.tv-dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 44px); gap: 4px; }
-.tv-dpad button { min-width: 0 !important; }
-.tv-up { grid-column: 2; grid-row: 1; }
-.tv-left { grid-column: 1; grid-row: 2; }
-.tv-ok { grid-column: 2; grid-row: 2; border-radius: 50%; }
-.tv-right { grid-column: 3; grid-row: 2; }
-.tv-down { grid-column: 2; grid-row: 3; }
-.tv-power { color: var(--error); }
+/* The directions: a ring, each quarter a key, round a raised OK. */
+.tv-dpad { position: relative; inline-size: 184px; block-size: 184px; border-radius: 50%;
+	background: radial-gradient(circle at 50% 35%, #3a4049, #22262d 70%);
+	box-shadow: 0 4px 0 #0d0f12, 0 6px 10px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.14); }
+#tv-pad .tv-dpad button { position: absolute; min-width: 0; padding: 0; border: 0; border-radius: 12px;
+	background: transparent; box-shadow: none; color: #cfd3d8; font-size: 19px; }
+#tv-pad .tv-dpad button:hover:not(:disabled) { background: rgb(255 255 255 / 0.07); }
+#tv-pad .tv-dpad button:active:not(:disabled), #tv-pad .tv-dpad button.held { transform: none; background: rgb(0 0 0 / 0.3); box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5); }
+#tv-pad .tv-dpad button.held { color: #7cc4ff; }
+#tv-pad .tv-up { inset-block-start: 6px; inset-inline-start: 58px; inline-size: 68px; block-size: 50px; }
+#tv-pad .tv-down { inset-block-end: 6px; inset-inline-start: 58px; inline-size: 68px; block-size: 50px; }
+#tv-pad .tv-left { inset-inline-start: 6px; inset-block-start: 58px; inline-size: 50px; block-size: 68px; }
+#tv-pad .tv-right { inset-inline-end: 6px; inset-block-start: 58px; inline-size: 50px; block-size: 68px; }
+#tv-pad .tv-dpad .tv-ok { inset-block-start: 56px; inset-inline-start: 56px; inline-size: 72px; block-size: 72px; border-radius: 50%;
+	border: 1px solid #0d0f12; color: #e7e9ec; font-size: 15px;
+	background: radial-gradient(circle at 45% 30%, #5a626e, #2e343c 75%);
+	box-shadow: 0 3px 0 #0d0f12, 0 5px 8px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.18); }
+#tv-pad .tv-dpad .tv-ok:active:not(:disabled), #tv-pad .tv-dpad .tv-ok.held { transform: translateY(2px);
+	box-shadow: 0 1px 0 #0d0f12, inset 0 2px 5px rgb(0 0 0 / 0.5); }
+#tv-pad .tv-dpad .tv-ok.held { background: radial-gradient(circle at 45% 30%, #2b82c9, #17578d 75%); }
+/* Power: red, round. */
+#tv-pad button.tv-power { min-width: 44px; inline-size: 44px; padding: 0; border-radius: 50%; color: #fff; font-size: 18px;
+	background: linear-gradient(180deg, #d0453d, #9e2a23); }
+#tv-pad button.tv-power:disabled { color: rgb(255 255 255 / 0.55); background: linear-gradient(180deg, #7a3a36, #5a2723); }
 
 /* The iOS app (native.js): no window of its own for the console; its list of Catos. */
 html[data-app="ios"] [data-dock="popout"] { display: none !important; }
@@ -2573,7 +2640,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<label for="tv-brand">Brand</label>
 					<select id="tv-brand" class="grow"></select>
 				</div>
-				<div id="tv-pad" aria-label="Remote">
+				<div id="tv-pad" role="group" aria-label="Remote">
 					<div class="tv-row">
 						<button data-tv="power" class="tv-power" aria-label="Power">⏻&#xFE0E;</button>
 						<button data-tv="input">Input</button>
@@ -2593,16 +2660,18 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</div>
 					<div class="tv-row">
 						<div class="tv-rocker">
-							<button data-tv="volup" aria-label="Volume up">Vol +</button>
-							<button data-tv="voldown" aria-label="Volume down">Vol −</button>
+							<button data-tv="volup" aria-label="Volume up">+</button>
+							<span class="tv-rocker-name" aria-hidden="true">VOL</span>
+							<button data-tv="voldown" aria-label="Volume down">−</button>
 						</div>
 						<button data-tv="mute">Mute</button>
 						<div class="tv-rocker">
-							<button data-tv="chup" aria-label="Channel up">Ch +</button>
-							<button data-tv="chdown" aria-label="Channel down">Ch −</button>
+							<button data-tv="chup" aria-label="Channel up">+</button>
+							<span class="tv-rocker-name" aria-hidden="true">CH</span>
+							<button data-tv="chdown" aria-label="Channel down">−</button>
 						</div>
 					</div>
-					<div class="tv-row">
+					<div class="tv-row tv-media">
 						<button data-tv="prev" aria-label="Previous">⏮&#xFE0E;</button>
 						<button data-tv="rewind" aria-label="Rewind">⏪&#xFE0E;</button>
 						<button data-tv="playpause" aria-label="Play or pause">⏯&#xFE0E;</button>
@@ -2616,19 +2685,20 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button data-tv="info">Info</button>
 						<button data-tv="guide">Guide</button>
 					</div>
-				</div>
-				<div class="tv-apps" role="group" aria-label="Apps">
-					<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
-					<div class="tv-app-tools">
-						<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
-					</div>
-					<div id="tv-app-panel" class="tv-app-panel" hidden>
-						<p id="tv-app-arrange" class="note" role="status"></p>
-						<div class="row">
-							<button id="tv-app-add" type="button">Add an app…</button>
-							<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
+					<div class="tv-apps" role="group" aria-label="Apps">
+						<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
+						<div class="tv-app-tools">
+							<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
+						</div>
+						<div id="tv-app-panel" class="tv-app-panel" hidden>
+							<p id="tv-app-arrange" class="note" role="status"></p>
+							<div class="row">
+								<button id="tv-app-add" type="button">Add an app…</button>
+								<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
+							</div>
 						</div>
 					</div>
+					<div class="tv-brandmark" aria-hidden="true">Cato</div>
 				</div>
 				<div class="row">
 					<label for="tv-usage">Consumer control</label>
