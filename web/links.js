@@ -612,8 +612,9 @@ export class ControlLink {
 		} else if (channel === CC.SMP) {
 			this.onsmp?.(plain);
 		} else if (channel === CC.ORIENTATION && plain.length >= 8) {
-			// The quaternion as the characteristic had it; the 6D position after.
-			this.orientation.push(view(plain.subarray(0, 8)));
+			// The quaternion as the characteristic had it, then the 6D position
+			// and, firmware 0.20.4 on, the game controller (padview.js).
+			this.orientation.push(view(plain));
 		} else if (channel === CC.CHANGED && plain.length >= 4) {
 			// What the page does about it is no reason to end the session.
 			try {

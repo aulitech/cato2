@@ -81,6 +81,7 @@ are when each decision was first made.
 | [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted, changed by [70](0070-game-controller-tab.md) and [71](0071-pointer-or-game-controller.md) |
 | [70](0070-game-controller-tab.md) | The game controller has a tab of its own | 2026-12-22 | MyCato | Accepted |
 | [71](0071-pointer-or-game-controller.md) | A device has the pointer or the game controller, not both | 2026-12-22 | Firmware and MyCato | Accepted |
+| [72](0072-live-game-controller-picture.md) | A live picture of the game controller, from the orientation stream | 2026-12-22 | Firmware and MyCato | Accepted |
 
 ## Adding a record
 

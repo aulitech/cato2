@@ -149,7 +149,7 @@ before the session starts, only `hello` and the key setup travel, unencrypted.
 |---|---|---|
 | 1 shell | console text, a shell session of its own as the HID one is | both |
 | 2 SMP | MCUmgr packets in pieces: upgrades, files, image list | both |
-| 3 orientation | quaternion + 6D, while MyCato asks for it | Cato → MyCato |
+| 3 orientation | quaternion + 6D, then the game controller (7 bytes, firmware 0.20.4), while MyCato asks for it | Cato → MyCato |
 | 4 status | battery %, 6D position (2 bytes), flags (bit 0: charging, firmware 0.16.4); when the session opens and on change | Cato → MyCato |
 | 5 audio | the mic's ADPCM frames, while MyCato asks for them | Cato → MyCato |
 | 6 changed | which topics changed, a 32-bit mask; firmware 0.9.4 (below) | Cato → MyCato |

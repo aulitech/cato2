@@ -703,11 +703,16 @@ the pointer creeps. Buttons and the wheel come from `hid mouse`, from
 **Orientation stream.** The fused orientation also goes to MyCato over its
 Control channel, while MyCato asks for it: the quaternion x, y, z, w (Cato to
 room, Z up) as little-endian 16-bit integers scaled by 10000, then the two
-bytes of HID report 6 (the 6D position), 50 times a second. The battery level
-and the 6D position also go to MyCato whenever either changes. Browsers keep
-web pages away from HID over GATT, so this is how MyCato gets them; it does
-not depend on which HID reports are enabled. The web app's **Orientation**
-panel uses it to draw the Cato turning in 3D.
+bytes of HID report 6 (the 6D position), 50 times a second. Since firmware
+0.20.4, seven bytes of the game controller follow: flags (bit 0 on for a
+connected device, bit 1 a device listens to it, bit 2 snoozing), then its
+report as that device gets it (16 buttons, then the stick X and Y, little
+endian; a button pressed since the last frame counts as down). The battery
+level and the 6D position also go to MyCato whenever either changes. Browsers
+keep web pages away from HID over GATT, so this is how MyCato gets them; it
+does not depend on which HID reports are enabled. The web app's
+**Orientation** panel uses it to draw the Cato turning in 3D, and the Game
+controller tab to draw the controller.
 
 **Control channel.** MyCato reaches the Cato through a second Bluetooth
 identity of the Cato's own, the Admin Link, advertised under the Cato's
