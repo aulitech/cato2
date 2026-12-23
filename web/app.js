@@ -13,6 +13,7 @@ import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
 import { initInfoTips } from "./infotips.js";
 import { initPages } from "./pages.js";
+import { initUpgradeAll } from "./upgradeall.js";
 import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
@@ -170,6 +171,7 @@ const state = {
 	autoLink: false, // take up the board's Control link by itself (Connect pressed, not Disconnect)
 	linkWait: false, // the Control link went by itself, and the board is waited for
 	restoring: false, // after a reload, the first look for the Cato connected to last
+	upgradingAll: false, // Upgrade all connected Catos under way (upgradeall.js)
 	linkGen: 0, // up by one when reconnecting is given up: a look begun before does not count
 	controlBusyUntil: 0, // another MyCato has the Admin Link: not tried again before this
 };
@@ -274,6 +276,9 @@ function buildCalled() {
  * build for its flash layout that it does not already run.
  */
 function bleUpgradeBlocker() {
+	if (state.upgradingAll) {
+		return "All connected Catos are being upgraded: wait until they are done.";
+	}
 	if (!smpLinked()) {
 		return "Connect to the Cato first.";
 	}
@@ -483,7 +488,7 @@ async function exclusive(task) {
 	}
 }
 
-const files = initFiles({ shell, exclusive, pipeline, busy: () => state.busy });
+const files = initFiles({ shell, exclusive, pipeline, busy: () => state.busy || state.upgradingAll });
 const mic = initMic({ shell, enqueue });
 // The firmware catalog is the repository's releases (.github/workflows/
 // firmware.yml), whose files the catalog workflow mirrors onto the "firmware"
@@ -1092,7 +1097,7 @@ function selectCato(id) {
 	if (connectRun || state.disconnecting || (state.cc && state.cc.device.id === id) || switchingTo === id) {
 		return;
 	}
-	if (state.busy) {
+	if (state.busy || state.upgradingAll) {
 		log("Wait until the upgrade is done to show another Cato.", "warn");
 		return;
 	}
@@ -3058,7 +3063,7 @@ async function updateModeThenDrive(drives, attempt) {
  * put into update mode; else the double-tap asked for.
  */
 async function upgradeOverUsb() {
-	if (!usbOffered() || state.busy) {
+	if (!usbOffered() || state.busy || state.upgradingAll) {
 		updateControls();
 		return;
 	}
@@ -3454,6 +3459,45 @@ const upgradeShown = () => {
 };
 
 new MutationObserver(upgradeShown).observe(upgradeDialog, { attributes: true, attributeFilter: ["open"] });
+
+// Upgrade all connected Catos at once (upgradeall.js), beside Upgrade's own
+// upgrade of the Cato shown. It looks at the Catos each time the dialog opens.
+const upgradeAll = initUpgradeAll({
+	connected: () => {
+		const shown = state.cc && !state.cc.remote ? [{
+			id: state.cc.device.id,
+			name: catoList.get(state.cc.device.id)?.name || state.boardName || "The Cato shown",
+		}] : [];
+
+		return [...shown, ...[...behind].filter(([, link]) => !link.closed).map(([id, link]) => ({
+			id, name: catoList.get(id)?.name || link.name || "A Cato",
+		}))];
+	},
+	linkOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? state.cc : behind.get(id) ?? null),
+	shellOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? shell : null),
+	nextSeq,
+	published: () => (state.published?.firmware ? state.published : null),
+	blocked: () => (!BLUETOOTH ? "This browser has no Bluetooth."
+		: state.busy ? "Wait until the upgrade under way is done."
+			: helper?.hosting || helper?.guest || state.cc?.remote ? "Not during a helper session."
+				: ""),
+	setRunning: (on) => {
+		state.upgradingAll = on;
+		showFirmwareStatus();
+		updateControls();
+	},
+	done: (ids) => {
+		if (state.cc && ids.includes(state.cc.device.id)) {
+			refreshSlots().catch(() => {});
+		}
+	},
+});
+
+new MutationObserver(() => {
+	if (upgradeOpen()) {
+		upgradeAll.refresh();
+	}
+}).observe(upgradeDialog, { attributes: true, attributeFilter: ["open"] });
 
 checkUsbMode();
 

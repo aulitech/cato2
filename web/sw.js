@@ -49,6 +49,7 @@ const FILES = [
 	"padbuttons.js",
 	"infotips.js",
 	"pages.js",
+	"upgradeall.js",
 	"buffers.js",
 	"sleepmenu.js",
 	"roles.js",

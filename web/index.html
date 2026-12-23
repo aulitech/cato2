@@ -1173,6 +1173,16 @@ input[type="file"] { width: 100%; }
 #firmware-status { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
 #firmware-status.ok { color: var(--ok); }
 #firmware-status.update { color: var(--warn); }
+/* Upgrade all connected Catos (upgradeall.js): a row each, its name, where it is, its upload. */
+.upgrade-all { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.upgrade-all h3 { margin: 0; font-size: 13px; }
+.upgrade-all-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.upgrade-all-row { display: grid; grid-template-columns: minmax(7em, max-content) 1fr; align-items: center; gap: 2px 10px; }
+.upgrade-all-row progress { grid-column: 1 / -1; inline-size: 100%; }
+.upgrade-all-name { font-weight: 600; }
+.upgrade-all-row[data-kind="ok"] .upgrade-all-text { color: var(--accent); }
+.upgrade-all-row[data-kind="warn"] .upgrade-all-text { color: var(--warn); }
+.upgrade-all-row[data-kind="error"] .upgrade-all-text { color: var(--error); }
 #usb-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 #usb-panel[hidden] { display: none; }
 #usb-result { margin: 0; }
@@ -3090,6 +3100,17 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<button id="upgrade-ble" class="primary ble-only" disabled>Upgrade over Bluetooth</button>
 			<button id="upgrade-usb" disabled>Upgrade over USB…</button>
 		</div>
+
+		<!-- Every connected Cato at once (upgradeall.js), with two or more connected. -->
+		<section id="upgrade-all" class="upgrade-all ble-only" aria-labelledby="upgrade-all-title" hidden>
+			<h3 id="upgrade-all-title">All connected Catos</h3>
+			<p class="note">Upgrades every connected Cato that needs the latest firmware, all at the same time, over Bluetooth. Each restarts once when its upload is done.</p>
+			<ul id="upgrade-all-list" class="upgrade-all-list"></ul>
+			<div class="row">
+				<button id="upgrade-all-start" class="primary" disabled>Upgrade at once</button>
+				<span id="upgrade-all-summary" class="note" role="status"></span>
+			</div>
+		</section>
 
 		<div id="usb-panel" hidden>
 			<p id="usb-result" class="note" aria-live="polite"></p>
