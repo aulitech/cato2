@@ -13,10 +13,13 @@
 // Each upgrade has its own MCUmgr bookkeeping (packets put together, requests
 // in flight), listening on its Cato's link beside whatever listened before
 // (MyCato's own, on the Cato shown), and takes its sequence numbers from
-// MyCato's one counter, so no answer is taken for another's. A Cato is only
-// upgraded if it runs the same build (standard, say) as the latest firmware,
-// an older version, and the flash layout it was built for; the others are
-// said and left alone. While this runs, MyCato's own Upgrade buttons, file
+// MyCato's one counter, so no answer is taken for another's. It installs the
+// build Upgrade installs: the latest firmware, or the one chosen in Other
+// versions. The latest goes only to a Cato that runs the same build (standard,
+// say) at an older version; a chosen build, older or another build, goes to
+// every Cato that does not already run that very image, as Upgrade does. Both
+// need the flash layout the build was made for. The others are said and left
+// alone. While this runs, MyCato's own Upgrade buttons, file
 // transfers and switching Catos wait (app.js), so nothing else uses the links
 // the same way.
 
@@ -190,6 +193,9 @@ class CatoUpgrade {
 		this.say = say;
 		this.mcumgr = new Mcumgr(hooks.nextSeq);
 		this.sha = null;
+		this.step = "starting";
+		this.sent = 0; // bytes the Cato has said it has
+		this.tuned = null; // { packetSize, depth }
 	}
 
 	link() {
@@ -224,8 +230,12 @@ class CatoUpgrade {
 	/** The image to the standby slot, several requests in flight (app.js, uploadImage()). */
 	async upload() {
 		const image = this.firmware.image;
+		this.step = "asking for the link's sizes";
 		const { packetSize, depth } = await this.tune();
 		const started = performance.now();
+
+		this.tuned = { packetSize, depth };
+		this.step = "uploading";
 		const flight = [];
 		let next = 0;
 		let done = 0;
@@ -274,6 +284,7 @@ class CatoUpgrade {
 					next = off;
 				}
 				done = off;
+				this.sent = done;
 				const rate = done / 1024 / Math.max((performance.now() - started) / 1000, 0.1);
 
 				this.say(`Uploading ${Math.round((done / image.length) * 100)}% · ${rate.toFixed(1)} kB/s`,
@@ -315,6 +326,7 @@ class CatoUpgrade {
 
 		try {
 			this.mcumgr.attach(this.link());
+			this.uploadStarted = performance.now();
 			await this.upload();
 			const uploaded = (await this.images()).find((image) => image.slot === 1);
 
@@ -329,8 +341,12 @@ class CatoUpgrade {
 			// It may restart before its answer gets through.
 			await this.mcumgr.request(smp.OP_WRITE, smp.GROUP_OS, smp.OS_RESET).catch(() => {});
 			this.mcumgr.detach();
+			this.uploadSeconds = (performance.now() - this.uploadStarted) / 1000;
+			this.step = "marking the image for a test boot";
 			this.say("Installing, then reconnecting…", 1);
+			this.step = "waiting for it to restart";
 			this.mcumgr.attach(await this.waitForRestart(old));
+			this.step = "checking what it runs";
 			const running = (await this.images()).find((image) => image.slot === 0);
 			const same = running?.hash && smp.toHex(running.hash) === smp.toHex(uploaded.hash);
 
@@ -346,8 +362,11 @@ class CatoUpgrade {
 			throw new Error(`It is still on its previous firmware: it did not take ${version}. Upgrade it over USB`);
 		} catch (err) {
 			const why = err.message.replace(/\.$/, "");
+			const size = this.firmware.image.length;
+			const far = this.step === "uploading" ? ` at ${Math.round((this.sent / size) * 100)}%` : "";
 
-			this.say(`Failed: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`, null, "error");
+			this.say(`Failed${far}: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`, null, "error");
+			this.failure = `failed while ${this.step}${far} (${this.sent} of ${size} bytes): ${why}.`;
 			return "error";
 		} finally {
 			this.mcumgr.detach();
@@ -361,10 +380,13 @@ class CatoUpgrade {
  *   linkOf(id)        that Cato's Control link now, or null
  *   shellOf(id)       a ShellRunner for it: MyCato's own for the Cato shown, else null
  *   nextSeq()         MyCato's MCUmgr sequence numbers
- *   published()       the latest firmware: { info, firmware }, or null while it loads
+ *   install()         the build Upgrade installs: { info, firmware, chosen }, chosen
+ *                     null for the latest firmware; or null while it loads
  *   blocked()         why nothing can be upgraded now (an upgrade, a helper session), or ""
  *   setRunning(bool)  while this runs: MyCato's own upgrade, files and switching wait
  *   done(ids)         the Catos upgraded, when all have ended
+ *   log(text, kind)   a line in Upgrade's log, which a report includes; kind
+ *                     "detail" for how the transfer went
  */
 export function initUpgradeAll(hooks) {
 	const $ = (id) => document.getElementById(id);
@@ -375,6 +397,7 @@ export function initUpgradeAll(hooks) {
 	let running = false;
 	let checked = []; // [{ id, name, version, build, slot, why }] at the last look
 	let looking = null;
+	let again = false; // asked to look again while looking
 
 	/** Runs "version" on a Cato: MyCato's shell for the one shown, else one of its own on the link. */
 	async function versionOf_(id) {
@@ -405,11 +428,37 @@ export function initUpgradeAll(hooks) {
 		}
 	}
 
+	/** The hash of the image a Cato runs, read over its link, or null. */
+	async function runningHash(id) {
+		const link = hooks.linkOf(id);
+
+		if (!link || link.closed) {
+			throw new Error("not connected");
+		}
+		const mcumgr = new Mcumgr(hooks.nextSeq);
+
+		mcumgr.attach(link);
+		try {
+			const state = await mcumgr.request(smp.OP_READ, smp.GROUP_IMAGE, smp.IMAGE_STATE);
+
+			return (state.images || []).find((image) => image.slot === 0)?.hash ?? null;
+		} finally {
+			mcumgr.detach();
+		}
+	}
+
 	/** Why a Cato is not upgraded by this, or "" if it is. */
 	function whyNot(cato, latest) {
 		const want = versionOf(latest.info.version);
 		const has = versionOf(cato.version);
+		const fits = latest.firmware.loadAddress === null || cato.slot === latest.firmware.loadAddress;
 
+		if (latest.chosen) {
+			if (cato.hash && latest.firmware.hash && smp.toHex(cato.hash) === smp.toHex(latest.firmware.hash)) {
+				return "it already runs the chosen build";
+			}
+			return fits ? "" : "its flash layout needs an upgrade over USB";
+		}
 		if (!has) {
 			return "its version could not be read";
 		}
@@ -419,10 +468,15 @@ export function initUpgradeAll(hooks) {
 		if (!older(has, want)) {
 			return `up to date (${cato.version})`;
 		}
-		if (latest.firmware.loadAddress !== null && cato.slot !== latest.firmware.loadAddress) {
+		if (!fits) {
 			return "its flash layout needs an upgrade over USB";
 		}
 		return "";
+	}
+
+	/** What the build is called in what this says. */
+	function called(latest) {
+		return latest.chosen ? latest.chosen.label : latest.info.version;
 	}
 
 	function row(cato) {
@@ -444,21 +498,22 @@ export function initUpgradeAll(hooks) {
 	}
 
 	function show() {
-		const latest = hooks.published();
+		const latest = hooks.install();
 		const blocked = hooks.blocked();
 		const ready = checked.filter((cato) => !cato.why);
 
 		list.replaceChildren(...checked.map((cato) => {
 			const { item, text } = row(cato);
 
-			text.textContent = cato.why ? `Left as it is: ${cato.why}.` : `${cato.version} → ${latest?.info.version}`;
+			text.textContent = cato.why ? `Left as it is: ${cato.why}.` : `${cato.version ?? "?"} → ${latest ? called(latest) : "?"}`;
 			return item;
 		}));
 		button.disabled = running || Boolean(blocked) || !latest || ready.length === 0;
 		button.textContent = ready.length > 1 ? `Upgrade ${ready.length} Catos at once`
 			: ready.length === 1 ? "Upgrade 1 Cato" : "Upgrade at once";
 		summary.textContent = blocked || (!latest ? "Checking for the latest firmware…"
-			: ready.length ? "" : "No connected Cato needs this upgrade.");
+			: ready.length ? "" : latest.chosen ? "Every connected Cato already runs the chosen build, or needs USB."
+				: "No connected Cato needs this upgrade.");
 	}
 
 	/** Reads what each connected Cato runs; shown only with two or more connected. */
@@ -472,12 +527,16 @@ export function initUpgradeAll(hooks) {
 		if (section.hidden) {
 			return;
 		}
-		const latest = hooks.published();
+		const latest = hooks.install();
 		const results = [];
 
 		for (const cato of catos) {
 			try {
 				const read = await versionOf_(cato.id);
+
+				if (latest?.chosen) {
+					read.hash = await runningHash(cato.id);
+				}
 
 				results.push({ ...cato, ...read, why: latest ? whyNot({ ...cato, ...read }, latest) : "the latest firmware is still loading" });
 			} catch (err) {
@@ -490,8 +549,18 @@ export function initUpgradeAll(hooks) {
 		}
 	}
 
+	/** Looks; asked again while looking (a build chosen meanwhile, say), it looks once more after. */
 	function refresh() {
-		looking ??= look().finally(() => {
+		if (looking) {
+			again = true;
+			return looking;
+		}
+		looking = (async () => {
+			do {
+				again = false;
+				await look();
+			} while (again);
+		})().finally(() => {
 			looking = null;
 		});
 		return looking;
@@ -502,7 +571,7 @@ export function initUpgradeAll(hooks) {
 			return;
 		}
 		await refresh();
-		const latest = hooks.published();
+		const latest = hooks.install();
 		const blocked = hooks.blocked();
 		const ready = checked.filter((cato) => !cato.why);
 
@@ -516,8 +585,10 @@ export function initUpgradeAll(hooks) {
 		let ended = 0;
 		const results = [];
 
+		hooks.log?.(`All connected Catos: installing ${called(latest)} on ` +
+			`${ready.map((c) => `${c.name} (${c.version ?? "?"})`).join(", ")} at once.`);
 		summary.textContent = `Upgrading ${ready.length === 1 ? "1 Cato" : `${ready.length} Catos at once`} to ` +
-			`${latest.info.version}. Keep them near this computer.`;
+			`${called(latest)}. Keep them near this computer.`;
 		const rows = new Map(checked.map((cato) => [cato.id, row(cato)]));
 
 		list.replaceChildren(...[...rows.values()].map((r) => r.item));
@@ -541,7 +612,16 @@ export function initUpgradeAll(hooks) {
 				},
 			});
 			const result = await upgrade.run();
+			const how = upgrade.tuned
+				? ` Requests of ${upgrade.tuned.packetSize} bytes, ${upgrade.tuned.depth} at a time` +
+					(upgrade.uploadSeconds ? `; upload ${upgrade.uploadSeconds.toFixed(1)} s.` : ".")
+				: "";
 
+			hooks.log?.(`${cato.name}: ${result === "error" ? upgrade.failure : `${text.textContent}`}`,
+				result === "error" ? "error" : result === "warn" ? "warn" : "ok");
+			if (how) {
+				hooks.log?.(`${cato.name}:${how}`, "detail");
+			}
 			results.push({ id: cato.id, result });
 			ended++;
 			summary.textContent = ended < ready.length ? `${ended} of ${ready.length} done…` : "";
@@ -553,7 +633,7 @@ export function initUpgradeAll(hooks) {
 
 		summary.textContent = failed
 			? `${good} of ${ready.length} upgraded; ${failed} failed (said beside it).`
-			: `${ready.length === 2 ? "Both" : ready.length === 1 ? "It is" : `All ${ready.length}`} upgraded to ${latest.info.version}.`;
+			: `${ready.length === 2 ? "Both" : ready.length === 1 ? "It is" : `All ${ready.length}`} upgraded to ${called(latest)}.`;
 		button.disabled = false;
 		hooks.done(results.filter((r) => r.result !== "error").map((r) => r.id));
 	}
@@ -561,7 +641,7 @@ export function initUpgradeAll(hooks) {
 	button.addEventListener("click", start);
 
 	return {
-		/** Looks again: the dialog opened, a Cato came or went, the latest firmware loaded. */
+		/** Looks again: the dialog opened, a Cato came or went, a build was chosen or loaded. */
 		refresh,
 		get running() {
 			return running;
