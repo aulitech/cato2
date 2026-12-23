@@ -23,7 +23,8 @@ const MODE_OPTIONS = [["high", "High perf."], ["low", "Low power"]];
 
 const HID_RATE_OPTIONS = [["10", "10 Hz"], ["25", "25 Hz"], ["50", "50 Hz"], ["100", "100 Hz"]];
 const HID_REPORTS = [["mouse", "Mouse"], ["keyboard", "Keyboard"], ["accel", "Accelerometer"],
-		     ["gyro", "Gyroscope"], ["orientation", "Orientation"], ["consumer", "Consumer control"]];
+		     ["gyro", "Gyroscope"], ["orientation", "Orientation"], ["consumer", "Consumer control"],
+		     ["gamepad", "Game controller"]];
 
 const LIVE_INTERVAL_MS = 400;
 // A pointer dead zone below this, in °/s, is under the gyroscope's own drift:
@@ -52,12 +53,16 @@ const BOND_NAME_MAX = 14; // as on the board
 const TAP_KINDS = [
 	["none", "Nothing"], ["left", "Left button"], ["right", "Right button"], ["middle", "Middle button"],
 	["keys", "Keys"], ["consumer", "Media control"], ["sleep", "Sleep"],
+	// Firmware 0.20.2: the game controller's buttons, and the joystick re-centred.
+	["pad", "Game controller button"], ["center", "Center joystick"],
 ];
+const JOYSTICK_KINDS = ["pad", "center"];
 const TAP_MODES = {
 	left: [["click", "Click"], ["double", "Double-click"], ["hold", "Hold until still"]],
 	right: [["click", "Click"], ["double", "Double-click"], ["hold", "Hold until still"]],
 	middle: [["click", "Click"], ["double", "Double-click"], ["wheel", "Wheel until still"]],
 	sleep: [["motion", "Until moved"], ["reset", "Until the reset button"]],
+	pad: Array.from({ length: 16 }, (_, i) => [String(i + 1), `Button ${i + 1}`]),
 };
 // Media controls: the name the firmware takes, its usage (as "tap" lists it), and a label.
 const TAP_CONTROLS = [
@@ -892,6 +897,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	let knownBonds = []; // as last listed, for the choice of device
 	let hidPeer = null; // the number of the device the settings shown are for
 	let airSupported = false; // firmware from before the air mouse has no such command
+	let joystickSupported = false; // the joystick and game controller: firmware 0.20.2
 
 	for (const [report, label] of HID_REPORTS) {
 		const wrapper = document.createElement("label");
@@ -970,6 +976,26 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	airSetting("air-axis-x", manualAxes);
 	airSetting("air-axis-y", manualAxes);
+
+	// The joystick (firmware 0.20.2): the pointer by tilt, and the game controller's stick.
+	const clampWhole = (id, min, max) => Math.min(max, Math.max(min, Math.round(Number($(id).value) || min)));
+
+	airSetting("air-movement", () => `hid air mode ${$("air-movement").value === "joystick" ? "joystick" : "turn"}`);
+	airSetting("joy-deadzone", () => `hid air joystick deadzone ${Math.min(20, Math.max(0, Math.round(Number($("joy-deadzone").value) * 10) / 10))}`);
+	airSetting("joy-speed", () => `hid air joystick speed ${clampWhole("joy-speed", 1, 200)}`);
+	airSetting("joy-accel", () => `hid air joystick accel ${clampWhole("joy-accel", 0, 60)}`);
+	airSetting("pad-range", () => `hid air joystick range ${clampWhole("pad-range", 3, 60)}`);
+	$("joy-center").addEventListener("click", () => act("pointer", () => shell.run("hid air center"),
+		"Centred: where your head is now is the middle."));
+
+	let padOn = false; // as last read
+	$("pad-power").addEventListener("click", () => act("pointer", () => withPeer(async () => {
+		try {
+			await shell.run(`hid ${padOn ? "disable" : "enable"} gamepad`);
+		} finally {
+			await loadHidNow().catch(() => {});
+		}
+	}), "Applied and saved."));
 
 	// Mouse, keyboard and sensor settings are kept for each paired device. The
 	// board is told which one the commands are about ("hid peer"); to begin
@@ -1099,6 +1125,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		const rate = String(hid.rate);
 
 		airSupported = Boolean(hid.air);
+		joystickSupported = Boolean(hid.air?.joystick);
 		// Shown, and set, on the orientation viewer.
 		onForward(hid.air ? hid.air.forward : null);
 		$("hid-air").hidden = !hid.air;
@@ -1124,6 +1151,36 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 				$("air-ceiling").value = hid.air.ceiling;
 				$("air-floor").dataset.board = hid.air.floor;
 			}
+			// The joystick and game controller, firmware 0.20.2 and later.
+			const joy = hid.air.joystick;
+			const joystick = Boolean(joy?.on);
+
+			padOn = hid.enabled.includes("gamepad");
+			$("air-movement-row").hidden = !joy;
+			$("pad-row").hidden = $("pad-note").hidden = !joy;
+			$("air-movement").value = joystick ? "joystick" : "turn";
+			for (const el of document.querySelectorAll("#hid-air .air-turn:not(#air-deadzone-warning)")) {
+				el.hidden = joystick || (el.id === "air-smooth-row" && hid.air.smooth === undefined);
+			}
+			if (joystick) {
+				$("air-deadzone-warning").hidden = true;
+			} else {
+				deadzoneWarning();
+			}
+			for (const el of document.querySelectorAll("#hid-air .air-joy")) {
+				el.hidden = !joy || !(el.classList.contains("air-joy-pointer") ? joystick : joystick || padOn);
+			}
+			for (const el of document.querySelectorAll("#hid-air .air-pad")) {
+				el.hidden = !joy || !padOn;
+			}
+			$("pad-power").setAttribute("aria-pressed", String(padOn));
+			$("pad-power-label").textContent = padOn ? "Disable game controller" : "Enable game controller";
+			if (joy) {
+				$("joy-deadzone").value = joy.deadzone;
+				$("joy-speed").value = joy.speed;
+				$("joy-accel").value = joy.accel;
+				$("pad-range").value = joy.range;
+			}
 			$("air-mode").value = hid.air.auto ? "auto" : "manual";
 			$("air-manual").hidden = hid.air.auto;
 			if (!hid.air.auto) {
@@ -1135,6 +1192,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		for (const [report, box] of Object.entries(hidSwitches)) {
 			box.checked = hid.enabled.includes(report);
 		}
+		// The game controller is firmware 0.20.2's.
+		hidSwitches.gamepad.parentElement.hidden = !hid.air?.joystick;
 		if (![...$("hid-rate").options].some((option) => option.value === rate)) {
 			$("hid-rate").add(new Option(`${rate} Hz`, rate));
 		}
@@ -1897,6 +1956,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 		case "sleep":
 			return { kind: "sleep", mode: action.value };
+		case "pad":
+			return { kind: "pad", mode: action.value };
+		case "center":
+			return { kind: "center" };
 		default:
 			return { kind: "none" };
 		}
@@ -1942,13 +2005,16 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			if (k === "left" || k === "right" || k === "middle") {
 				return value === "wheel" ? "wheel" : `${value} ${k}`;
 			}
-			return k === "sleep" ? `sleep ${value}` : k === "consumer" ? `consumer ${value}` : null;
+			if (k === "center") {
+				return "center";
+			}
+			return k === "sleep" || k === "pad" || k === "consumer" ? `${k} ${value}` : null;
 		};
 		const showDetail = (k, current) => {
 			let el = null;
 
 			if (TAP_MODES[k]) {
-				el = select(TAP_MODES[k], current, k === "sleep" ? "sleep until" : "how");
+				el = select(TAP_MODES[k], current, k === "sleep" ? "sleep until" : k === "pad" ? "button" : "how");
 			} else if (k === "consumer") {
 				el = select(TAP_CONTROLS.map(([v, , text]) => [v, text]), current, "control");
 			} else if (k === "keys") {
@@ -1965,15 +2031,17 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 		row.className = "row tap-action";
 		kind.id = id;
-		kind.append(...TAP_KINDS.map(([v, text]) => new Option(text, v)));
+		// The game controller's kinds only where the firmware has them (or one is set already).
+		kind.append(...TAP_KINDS.filter(([v]) => joystickSupported || !JOYSTICK_KINDS.includes(v) || v === chosen.kind)
+			.map(([v, text]) => new Option(text, v)));
 		kind.value = chosen.kind;
 		showDetail(chosen.kind, chosen.kind === "keys" ? chosen.report : chosen.kind === "consumer"
 			? chosen.control : chosen.mode);
 		kind.addEventListener("change", () => {
 			const el = showDetail(kind.value, kind.value === "keys" ? null : "");
 
-			if (kind.value === "none") {
-				send("none");
+			if (kind.value === "none" || kind.value === "center") {
+				send(kind.value);
 			} else if (kind.value === "keys") {
 				// Taken once pressed.
 				el.focus();

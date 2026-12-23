@@ -262,7 +262,8 @@ void link_stat_piece(bool first, bool last);
  * a send found no buffer free. Mouse reports finding none are logged too, as
  * pointer movement held back.
  */
-enum link_sender { LINK_MOUSE, LINK_KEYBOARD, LINK_CONSUMER, LINK_SENSOR, LINK_6D, LINK_SENDERS };
+enum link_sender { LINK_MOUSE, LINK_KEYBOARD, LINK_CONSUMER, LINK_SENSOR, LINK_6D, LINK_GAMEPAD,
+		   LINK_SENDERS };
 void link_sent(enum link_sender who);
 void link_no_buffer(enum link_sender who);
 /* The Admin Link's frames in flight at most (control.c's tx_credits). */
@@ -305,7 +306,11 @@ int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
  * hid_tap_motion_watch() keeps the sensors going while it is wanted (a
  * count: true adds one, false takes one away). hid_tap_keys(): a keyboard report,
  * modifiers and up to six keys (all 0 lets go). hid_tap_consumer(): a
- * consumer control usage (0 lets go).
+ * consumer control usage (0 lets go). hid_tap_pad(): the game controller's
+ * buttons down (bit 0 is button 1; 0 lets go), with the stick where it is;
+ * -EPERM if the game controller is off for that host. Not on the system work
+ * queue. hid_air_center(): every joystick takes where the head is now as
+ * where it rests ("hid air center"). Any thread.
  */
 int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons);
 void hid_tap_wheel(struct bt_conn *conn, bool on);
@@ -314,6 +319,8 @@ uint32_t hid_tap_still_ms(struct bt_conn *conn);
 void hid_tap_motion_watch(bool on);
 int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6]);
 int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
+int hid_tap_pad(struct bt_conn *conn, uint16_t buttons);
+void hid_air_center(void);
 
 /*
  * hid.c: while hid_shake_watch(true), the Cato being shaken (turned quickly

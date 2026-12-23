@@ -66,6 +66,7 @@ LOG_MODULE_REGISTER(hid, LOG_LEVEL_INF);
 #define REPORT_ID_ORIENTATION 5
 #define REPORT_ID_6D          6
 #define REPORT_ID_CONSUMER    7
+#define REPORT_ID_GAMEPAD     8
 
 /* Order in which the input reports are registered with the service. */
 enum {
@@ -75,13 +76,14 @@ enum {
 	INPUT_GYRO,
 	INPUT_ORIENTATION,
 	INPUT_CONSUMER,
+	INPUT_GAMEPAD,
 	INPUT_COUNT,
 };
 
 /* Each input report's ID, by its INPUT_ index. */
 static const uint8_t report_ids[INPUT_COUNT] = {
 	REPORT_ID_MOUSE, REPORT_ID_KEYBOARD, REPORT_ID_ACCEL, REPORT_ID_GYRO,
-	REPORT_ID_ORIENTATION, REPORT_ID_CONSUMER,
+	REPORT_ID_ORIENTATION, REPORT_ID_CONSUMER, REPORT_ID_GAMEPAD,
 };
 
 #define MOUSE_REPORT_LEN       6 /* buttons, X (2), Y (2), wheel */
@@ -91,6 +93,7 @@ static const uint8_t report_ids[INPUT_COUNT] = {
 #define ORIENTATION_REPORT_LEN 10 /* state, event, 4 x int16 */
 #define D6D_REPORT_LEN         2 /* enum imu_face, then the chip's position bits */
 #define CONSUMER_REPORT_LEN    2 /* one usage, little endian */
+#define GAMEPAD_REPORT_LEN     6 /* 16 buttons, X (2), Y (2) */
 
 /*
  * Sensor property (feature) report: connection type, reporting state, power
@@ -316,6 +319,37 @@ static const uint8_t pointer_report_map[] = {
 	0x95, 0x01,             /*   Report Count (1) */
 	0x81, 0x00,             /*   Input (Data, Array, Absolute) */
 	0xC0,                   /* End Collection */
+
+	/*
+	 * Game controller (firmware 0.20.2): a stick that the head's tilt from
+	 * where it rests moves (joy_update()), and 16 buttons that taps and
+	 * gestures press ("pad <1-16>"). Sent only while enabled for the
+	 * device ("hid enable gamepad").
+	 */
+	0x05, 0x01,             /* Usage Page (Generic Desktop) */
+	0x09, 0x05,             /* Usage (Game Pad) */
+	0xA1, 0x01,             /* Collection (Application) */
+	0x85, REPORT_ID_GAMEPAD, /* Report ID */
+	0x05, 0x09,             /*   Usage Page (Button) */
+	0x19, 0x01,             /*   Usage Minimum (1) */
+	0x29, 0x10,             /*   Usage Maximum (16) */
+	0x15, 0x00,             /*   Logical Minimum (0) */
+	0x25, 0x01,             /*   Logical Maximum (1) */
+	0x75, 0x01,             /*   Report Size (1) */
+	0x95, 0x10,             /*   Report Count (16) */
+	0x81, 0x02,             /*   Input (Data, Variable, Absolute) */
+	0x05, 0x01,             /*   Usage Page (Generic Desktop) */
+	0x09, 0x01,             /*   Usage (Pointer) */
+	0xA1, 0x00,             /*   Collection (Physical) */
+	0x09, 0x30,             /*     Usage (X) */
+	0x09, 0x31,             /*     Usage (Y) */
+	0x16, 0x01, 0x80,       /*     Logical Minimum (-32767) */
+	0x26, 0xFF, 0x7F,       /*     Logical Maximum (32767) */
+	0x75, 0x10,             /*     Report Size (16) */
+	0x95, 0x02,             /*     Report Count (2) */
+	0x81, 0x02,             /*     Input (Data, Variable, Absolute) */
+	0xC0,                   /*   End Collection */
+	0xC0,                   /* End Collection */
 };
 
 /* Report map of the sensor service. */
@@ -377,11 +411,12 @@ BUILD_ASSERT(sizeof(pointer_report_map) <= 512 && sizeof(sensor_report_map) <= 5
 static const uint8_t mouse_relative_mask[] = { 0x3E };
 
 BT_HIDS_DEF(pointer_hids, MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN, D6D_REPORT_LEN,
-	    CONSUMER_REPORT_LEN, KEYBOARD_LED_LEN, D6D_REPORT_LEN);
+	    CONSUMER_REPORT_LEN, GAMEPAD_REPORT_LEN, KEYBOARD_LED_LEN, D6D_REPORT_LEN);
 
-/* The 6D and consumer input reports' places among the mouse and keyboard service's. */
+/* The 6D, consumer and game controller input reports' places among the mouse and keyboard service's. */
 #define D6D_INPUT_INDEX      2
 #define CONSUMER_INPUT_INDEX 3
+#define GAMEPAD_INPUT_INDEX  4
 BT_HIDS_DEF(sensor_hids, SENSOR3_REPORT_LEN, SENSOR3_REPORT_LEN, ORIENTATION_REPORT_LEN,
 	    SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN, SENSOR_FEATURE_LEN);
 
@@ -396,10 +431,11 @@ static const struct {
 	[INPUT_GYRO] = { &sensor_hids, 1 },
 	[INPUT_ORIENTATION] = { &sensor_hids, 2 },
 	[INPUT_CONSUMER] = { &pointer_hids, CONSUMER_INPUT_INDEX },
+	[INPUT_GAMEPAD] = { &pointer_hids, GAMEPAD_INPUT_INDEX },
 };
 
 static const char *const report_names[INPUT_COUNT] = {
-	"mouse", "keyboard", "accel", "gyro", "orientation", "consumer",
+	"mouse", "keyboard", "accel", "gyro", "orientation", "consumer", "gamepad",
 };
 
 #define SENSOR_REPORTS (BIT(INPUT_ACCEL) | BIT(INPUT_GYRO) | BIT(INPUT_ORIENTATION))
@@ -416,6 +452,17 @@ static const char *const report_names[INPUT_COUNT] = {
 /* Smoothing levels ("hid air smooth"): see smooth_rates(). */
 #define AIR_SMOOTH_MAX     10
 #define AIR_SMOOTH_DEFAULT 5
+/* The joystick's settings ("hid air joystick"): see joy_update(). */
+#define JOY_SPEED_MIN        1
+#define JOY_SPEED_MAX        200
+#define JOY_SPEED_DEFAULT    60
+#define JOY_DEADZONE_MAX     200 /* tenths of a degree */
+#define JOY_DEADZONE_DEFAULT 50
+#define JOY_ACCEL_MAX        60
+#define JOY_ACCEL_DEFAULT    10
+#define JOY_RANGE_MIN        3
+#define JOY_RANGE_MAX        60
+#define JOY_RANGE_DEFAULT    15
 
 struct air_config {
 	uint8_t on;
@@ -430,7 +477,17 @@ struct air_config {
 	uint16_t floor;   /* past the dead zone, the pointer at least this fast (counts/s); 0: none */
 	uint16_t ceiling; /* the pointer at most this fast (counts/s); 0: none */
 	uint8_t smooth;   /* smoothing, 0 (none) to AIR_SMOOTH_MAX */
+	/* Joystick (firmware 0.20.2; joy_update()): */
+	uint8_t mode;         /* AIR_MODE_TURN or AIR_MODE_JOYSTICK */
+	uint8_t joy_speed;    /* pointer counts/s per degree of tilt past the dead zone */
+	uint8_t joy_deadzone; /* tilts smaller than this, in tenths of a degree, move nothing */
+	uint8_t joy_accel;    /* tilt (degrees past the dead zone) at which joy_speed applies; 0: none */
+	uint8_t joy_range;    /* tilt (degrees past the dead zone) that is the game controller's full stick */
 } __packed;
+
+/* How turning the Cato moves the pointer ("hid air mode"). */
+#define AIR_MODE_TURN     0 /* the pointer moves as fast as the head turns */
+#define AIR_MODE_JOYSTICK 1 /* the further the head tilts from rest, the faster */
 
 struct hid_profile {
 	uint8_t enabled; /* reports switched on with "hid enable", bit per INPUT_ index */
@@ -443,7 +500,7 @@ struct hid_profile {
  * PROFILE_FORMAT. Older records are shorter (see hid_settings_set()):
  * firmware 0.11.0 and before had no format and the dead zone in whole deg/s;
  * 0.11.1 had format 1, and no floor or ceiling; 0.11.2 to 0.20.0 had format 2,
- * and no smoothing.
+ * and no smoothing; 0.20.1 had format 3, and no joystick.
  */
 struct peer_profile {
 	bt_addr_le_t addr;
@@ -452,12 +509,15 @@ struct peer_profile {
 	uint8_t format;
 } __packed;
 
-#define PROFILE_FORMAT 3
+#define PROFILE_FORMAT 4
 /*
- * Records as earlier firmware kept them: format 2 without smoothing (1 byte);
- * 0.11.1's without floor and ceiling (4 bytes) too; 0.11.0's without format.
+ * Records as earlier firmware kept them: format 3 without the joystick (5
+ * bytes); format 2 without smoothing (1 byte) too; 0.11.1's without floor and
+ * ceiling (4 bytes) too; 0.11.0's without format.
  */
-#define PROFILE_LEN_FORMAT_2 (sizeof(struct peer_profile) - sizeof(uint8_t))
+#define PROFILE_JOY_BYTES    5
+#define PROFILE_LEN_FORMAT_3 (sizeof(struct peer_profile) - PROFILE_JOY_BYTES)
+#define PROFILE_LEN_FORMAT_2 (PROFILE_LEN_FORMAT_3 - sizeof(uint8_t))
 #define PROFILE_LEN_0_11_1   (PROFILE_LEN_FORMAT_2 - 2 * sizeof(uint16_t))
 #define PROFILE_LEN_0_11_0   (PROFILE_LEN_0_11_1 - 1)
 
@@ -480,7 +540,9 @@ static struct hid_profile defaults = {
 	.rate = SENSOR_RATE_DEFAULT,
 	.air = { .on = 0, .speed = 20, .deadzone = 20, .axis_x = -3, .axis_y = -1,
 		 .manual = 0, .forward = 2, .speed_y = 20, .accel = 60, .floor = 0, .ceiling = 0,
-		 .smooth = AIR_SMOOTH_DEFAULT },
+		 .smooth = AIR_SMOOTH_DEFAULT, .mode = AIR_MODE_TURN, .joy_speed = JOY_SPEED_DEFAULT,
+		 .joy_deadzone = JOY_DEADZONE_DEFAULT, .joy_accel = JOY_ACCEL_DEFAULT,
+		 .joy_range = JOY_RANGE_DEFAULT },
 };
 
 static struct peer_profile peers[CONFIG_BT_MAX_PAIRED];
@@ -591,6 +653,10 @@ static bool air_config_valid(const struct air_config *config)
 	       config->manual <= 1 &&
 	       abs(config->forward) >= 1 && abs(config->forward) <= 3 &&
 	       config->floor <= AIR_FLOOR_MAX && config->smooth <= AIR_SMOOTH_MAX &&
+	       config->mode <= AIR_MODE_JOYSTICK &&
+	       config->joy_speed >= JOY_SPEED_MIN && config->joy_speed <= JOY_SPEED_MAX &&
+	       config->joy_deadzone <= JOY_DEADZONE_MAX && config->joy_accel <= JOY_ACCEL_MAX &&
+	       config->joy_range >= JOY_RANGE_MIN && config->joy_range <= JOY_RANGE_MAX &&
 	       (config->ceiling == 0 ||
 		(config->ceiling >= AIR_CEILING_MIN && config->ceiling <= AIR_CEILING_MAX &&
 		 config->floor < config->ceiling));
@@ -613,7 +679,7 @@ static bool out_of_buffers(int err)
 static const enum link_sender report_sender[INPUT_COUNT] = {
 	[INPUT_MOUSE] = LINK_MOUSE, [INPUT_KEYBOARD] = LINK_KEYBOARD,
 	[INPUT_ACCEL] = LINK_SENSOR, [INPUT_GYRO] = LINK_SENSOR, [INPUT_ORIENTATION] = LINK_SENSOR,
-	[INPUT_CONSUMER] = LINK_CONSUMER,
+	[INPUT_CONSUMER] = LINK_CONSUMER, [INPUT_GAMEPAD] = LINK_GAMEPAD,
 };
 
 /*
@@ -837,11 +903,13 @@ int hid_connected(struct bt_conn *conn)
 }
 
 static void tap_state_clear(struct bt_conn *conn);
+static void pad_clear(struct bt_conn *conn);
 
 void hid_disconnected(struct bt_conn *conn)
 {
 	/* Nothing held over for the next host in this place. */
 	tap_state_clear(conn);
+	pad_clear(conn);
 	(void)hids_queue(conn, false);
 }
 
@@ -959,7 +1027,10 @@ int hid_init(void)
 	in[CONSUMER_INPUT_INDEX].id = REPORT_ID_CONSUMER;
 	in[CONSUMER_INPUT_INDEX].size = CONSUMER_REPORT_LEN;
 	in[CONSUMER_INPUT_INDEX].handler_ext = on_subscription;
-	pointer.inp_rep_group_init.cnt = 4;
+	in[GAMEPAD_INPUT_INDEX].id = REPORT_ID_GAMEPAD;
+	in[GAMEPAD_INPUT_INDEX].size = GAMEPAD_REPORT_LEN;
+	in[GAMEPAD_INPUT_INDEX].handler_ext = on_subscription;
+	pointer.inp_rep_group_init.cnt = 5;
 
 	pointer.outp_rep_group_init.reports[0].id = REPORT_ID_KEYBOARD;
 	pointer.outp_rep_group_init.reports[0].size = KEYBOARD_LED_LEN;
@@ -1262,7 +1333,49 @@ static struct {
 	 */
 	bool backlog;
 	uint32_t backlog_ms;
+	/*
+	 * Joystick (joy_update()): how far the head is tilted from where it
+	 * rests, in degrees across and down, once primed; the re-centring
+	 * ("hid air center") it last took. The sensor thread's alone.
+	 */
+	float joy[2];
+	bool joy_primed;
+	atomic_val_t joy_centred;
 } link_state[CONFIG_BT_MAX_CONN];
+
+/*
+ * The game controller's report for each connection (pad_send()): the stick,
+ * which the sensor thread sets (X in the low 16 bits, Y in the high), and the
+ * buttons, which Tapper's thread sets. pad_lock is held while one is put
+ * together and sent, and over pad_last, so that the two threads' reports go
+ * out in the order they were made and neither undoes the other's change.
+ */
+static atomic_t pad_stick[CONFIG_BT_MAX_CONN];
+static atomic_t pad_buttons[CONFIG_BT_MAX_CONN];
+static K_MUTEX_DEFINE(pad_lock);
+static struct {
+	bool valid;
+	uint32_t stick;
+	uint16_t buttons;
+} pad_last[CONFIG_BT_MAX_CONN]; /* pad_lock */
+/* Connections whose pad_last is out of date (bit per connection index): pad_send() forgets it. */
+static atomic_t pad_stale;
+/* Raised by "hid air center" and the center action: each joystick takes where the head is as rest. */
+static atomic_t joy_centre_generation;
+
+/*
+ * A connection ended: the next in its place starts with the stick in the
+ * middle and no button down. On the system work queue, so without pad_lock,
+ * which the sensor thread may hold while it waits for a send buffer.
+ */
+static void pad_clear(struct bt_conn *conn)
+{
+	uint8_t index = bt_conn_index(conn);
+
+	atomic_set(&pad_buttons[index], 0);
+	atomic_set(&pad_stick[index], 0);
+	atomic_set_bit(&pad_stale, index);
+}
 
 /* How long movement is kept for a link with no free send buffer. */
 #define BACKLOG_MS 250
@@ -1580,13 +1693,151 @@ static void air_flush(struct bt_conn *conn)
 	air_send(conn, report);
 }
 
+/*
+ * Joystick ("hid air mode joystick", firmware 0.20.2): tilting the head away
+ * from where it rests moves the pointer, the further the faster, and it
+ * keeps moving until the head comes back; the game controller's stick goes
+ * by the same tilt. The tilt is the turning since the head last rested, in
+ * the pointer's own directions (the same axes as turning, automatic or
+ * manual), so it means the same whichever way the Cato is worn.
+ *
+ * Within the dead zone nothing moves, and the rest position follows the
+ * head there, slowly (JOY_RECENTRE_S): a gyroscope drifts a little, and
+ * whenever the head rests near the middle, what drift there was goes. It
+ * starts afresh, where the head is then, each time the joystick starts, on
+ * waking from snooze, and with "hid air center".
+ */
+#define JOY_RECENTRE_S 4.0f
+#define JOY_TILT_MAX   90.0f
+
+/* The stick, -32767 to 32767 each way, packed for pad_stick[]. */
+static uint32_t pad_pack(float x, float y)
+{
+	int16_t ix = (int16_t)CLAMP(lroundf(x * 32767.0f), -32767, 32767);
+	int16_t iy = (int16_t)CLAMP(lroundf(y * 32767.0f), -32767, 32767);
+
+	return (uint16_t)ix | ((uint32_t)(uint16_t)iy << 16);
+}
+
+static void joy_update(struct bt_conn *conn, const struct hid_profile *profile,
+		       const float turn_dps[3], float dt)
+{
+	const struct air_config *air = &profile->air;
+	uint8_t index = bt_conn_index(conn);
+	float *joy = link_state[index].joy;
+	const float deadzone = air->joy_deadzone / 10.0f;
+	const atomic_val_t centre = atomic_get(&joy_centre_generation);
+	float rate[2];
+	float tilt;
+	float past;
+
+	if (air->manual) {
+		rate[0] = air_rate(turn_dps, air->axis_x);
+		rate[1] = air_rate(turn_dps, air->axis_y);
+	} else if (!air_auto_rates(air, turn_dps, rate)) {
+		return;
+	}
+	if (!link_state[index].joy_primed || link_state[index].joy_centred != centre) {
+		joy[0] = joy[1] = 0.0f;
+		link_state[index].joy_primed = true;
+		link_state[index].joy_centred = centre;
+	}
+	for (int i = 0; i < 2; i++) {
+		joy[i] = CLAMP(joy[i] + rate[i] * dt, -JOY_TILT_MAX, JOY_TILT_MAX);
+	}
+	tilt = sqrtf(joy[0] * joy[0] + joy[1] * joy[1]);
+	past = tilt - deadzone;
+	if (past <= 0.0f) {
+		/* Resting near the middle: the rest position comes to the head. */
+		const float keep = 1.0f - MIN(dt / JOY_RECENTRE_S, 1.0f);
+
+		joy[0] *= keep;
+		joy[1] *= keep;
+		atomic_set(&pad_stick[index], 0);
+		return;
+	}
+
+	/* The stick: the dead zone is its middle, and range past it its edge. */
+	const float reach = MIN(past / air->joy_range, 1.0f) / tilt;
+
+	atomic_set(&pad_stick[index], pad_pack(joy[0] * reach, joy[1] * reach));
+
+	if (!air_active(profile) || air->mode != AIR_MODE_JOYSTICK) {
+		return;
+	}
+	link_state[index].moved_ms = k_uptime_get_32();
+
+	/* The pointer: joy_speed per degree past the dead zone, or with the square of it. */
+	float pace = air->joy_speed * past;
+	float velocity[2];
+
+	if (air->joy_accel != 0) {
+		pace *= past / air->joy_accel;
+	}
+	pace = MAX(pace, (float)air->floor);
+	if (air->ceiling != 0) {
+		pace = MIN(pace, (float)air->ceiling);
+	}
+	velocity[0] = joy[0] / tilt * pace;
+	velocity[1] = joy[1] / tilt * pace;
+	if (link_state[index].wheel) {
+		/* Tapper's wheel: tilting up or down turns it, a notch per WHEEL_COUNTS. */
+		link_state[index].wheel_pending -= velocity[1] * dt / WHEEL_COUNTS;
+		return;
+	}
+	link_state[index].air_pending[0] += velocity[0] * dt;
+	link_state[index].air_pending[1] += velocity[1] * dt;
+}
+
+/*
+ * Sends one host the game controller's report, if it is on for that host and
+ * the report differs from the last one sent, or always. Any thread but the
+ * system work queue (pad_lock is waited for).
+ */
+static int pad_send(struct bt_conn *conn, bool always)
+{
+	uint8_t index = bt_conn_index(conn);
+	uint8_t report[GAMEPAD_REPORT_LEN];
+	uint32_t stick;
+	uint16_t buttons;
+	int err = 0;
+
+	if (!report_enabled(profile_for(conn), INPUT_GAMEPAD)) {
+		return -EPERM;
+	}
+	if (!atomic_test_bit(&subscribed, INPUT_GAMEPAD)) {
+		return -EACCES; /* no host listens to it: not worth a try each time */
+	}
+	k_mutex_lock(&pad_lock, K_FOREVER);
+	if (atomic_test_and_clear_bit(&pad_stale, index)) {
+		pad_last[index].valid = false;
+	}
+	stick = (uint32_t)atomic_get(&pad_stick[index]);
+	buttons = (uint16_t)atomic_get(&pad_buttons[index]);
+	if (always || !pad_last[index].valid || pad_last[index].stick != stick ||
+	    pad_last[index].buttons != buttons) {
+		sys_put_le16(buttons, &report[0]);
+		sys_put_le16((uint16_t)stick, &report[2]);
+		sys_put_le16((uint16_t)(stick >> 16), &report[4]);
+		err = send_to(conn, INPUT_GAMEPAD, report, sizeof(report));
+		if (err == 0) {
+			pad_last[index].valid = true;
+			pad_last[index].stick = stick;
+			pad_last[index].buttons = buttons;
+		}
+	}
+	k_mutex_unlock(&pad_lock);
+	return err;
+}
+
 /* Whether any connected host is to be sent sensor reports or pointer movement. */
 static void check_wanted(struct bt_conn *conn, void *user_data)
 {
 	const struct hid_profile *profile = profile_for(conn);
 	bool *wanted = user_data;
 
-	if (air_active(profile) || sensor_wanted(profile, INPUT_ACCEL) ||
+	if (air_active(profile) || report_enabled(profile, INPUT_GAMEPAD) ||
+	    sensor_wanted(profile, INPUT_ACCEL) ||
 	    sensor_wanted(profile, INPUT_GYRO) || sensor_wanted(profile, INPUT_ORIENTATION)) {
 		*wanted = true;
 	}
@@ -1869,12 +2120,22 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 		link_state[bt_conn_index(conn)].air_pending[0] = 0.0f;
 		link_state[bt_conn_index(conn)].air_pending[1] = 0.0f;
 		link_state[bt_conn_index(conn)].wheel_pending = 0.0f;
+		/* The stick back in the middle; on waking, the head rests wherever it is then. */
+		link_state[bt_conn_index(conn)].joy_primed = false;
+		atomic_set(&pad_stick[bt_conn_index(conn)], 0);
 		return;
 	}
-	if (air_active(profile)) {
+	const bool joystick = air_active(profile) && profile->air.mode == AIR_MODE_JOYSTICK;
+
+	if (air_active(profile) && !joystick) {
 		air_update(conn, &profile->air, sample->turn_dps, sample->dt);
 	} else {
 		link_state[bt_conn_index(conn)].smooth_primed = false;
+	}
+	if (joystick || report_enabled(profile, INPUT_GAMEPAD)) {
+		joy_update(conn, profile, sample->turn_dps, sample->dt);
+	} else {
+		link_state[bt_conn_index(conn)].joy_primed = false;
 	}
 	if (!air_active(profile) && atomic_get(&motion_watchers) != 0) {
 		/*
@@ -1902,6 +2163,8 @@ static void flush_samples(struct bt_conn *conn, void *user_data)
 	if (!atomic_get(&snoozing) && air_active(profile_for(conn))) {
 		air_flush(conn);
 	}
+	/* The stick, if it moved: also while snoozing, to bring it back to the middle. */
+	(void)pad_send(conn, false);
 }
 
 /* Readings taken together: from the FIFO, or one polled. The sensor thread's. */
@@ -2016,6 +2279,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 				state->wheel_pending = 0.0f;
 				state->backlog = false;
 				state->moved_ms = k_uptime_get_32();
+				state->joy_primed = false;
 			}
 			next = k_uptime_get();
 			last_sample = next - 1000 / SAMPLE_HZ;
@@ -2132,6 +2396,15 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 			return rc;
 		}
 		stored.profile.enabled &= ALL_REPORTS;
+		if (len <= PROFILE_LEN_FORMAT_3) {
+			/* No joystick then; the format byte fell where the mode is now. */
+			stored.profile.air.mode = defaults.air.mode;
+			stored.profile.air.joy_speed = defaults.air.joy_speed;
+			stored.profile.air.joy_deadzone = defaults.air.joy_deadzone;
+			stored.profile.air.joy_accel = defaults.air.joy_accel;
+			stored.profile.air.joy_range = defaults.air.joy_range;
+			stored.format = PROFILE_FORMAT;
+		}
 		if (len <= PROFILE_LEN_FORMAT_2) {
 			/* No smoothing then; the format byte fell where smoothing is now. */
 			stored.profile.air.smooth = AIR_SMOOTH_DEFAULT;
@@ -2827,6 +3100,20 @@ int hid_tap_consumer(struct bt_conn *conn, uint16_t usage)
 	return send_to(conn, INPUT_CONSUMER, report, sizeof(report));
 }
 
+int hid_tap_pad(struct bt_conn *conn, uint16_t buttons)
+{
+	if (buttons != 0 && atomic_get(&snoozing)) {
+		return 0;
+	}
+	atomic_set(&pad_buttons[bt_conn_index(conn)], buttons);
+	return pad_send(conn, true);
+}
+
+void hid_air_center(void)
+{
+	atomic_inc(&joy_centre_generation);
+}
+
 bool hid_consumer_listening(struct bt_conn *conn)
 {
 	const struct bt_hids_inp_rep *rep =
@@ -2917,6 +3204,12 @@ static void print_air(const struct shell *sh)
 		    edit->air.on ? "on" : "off", edit->air.speed, edit->air.speed_y, edit->air.accel,
 		    edit->air.deadzone / 10, edit->air.deadzone % 10, axes,
 		    forward, edit->air.floor, edit->air.ceiling, edit->air.smooth);
+	/* Firmware 0.20.2: "air joystick on" when the pointer goes by tilt (see joy_update()). */
+	shell_print(sh, "air joystick %s, speed %u counts/s per deg, dead zone %u.%u deg, "
+			"accel %u deg, range %u deg",
+		    edit->air.mode == AIR_MODE_JOYSTICK ? "on" : "off", edit->air.joy_speed,
+		    edit->air.joy_deadzone / 10, edit->air.joy_deadzone % 10, edit->air.joy_accel,
+		    edit->air.joy_range);
 
 	/* "air sync 2": follows bond 2; "air sync off". */
 	if (edit_peer != NULL && LINK(edit_peer)->following) {
@@ -3029,8 +3322,8 @@ static int set_enabled(const struct shell *sh, const char *name, bool on)
 		}
 	}
 	if (mask == 0) {
-		shell_error(sh, "Report must be mouse, keyboard, accel, gyro, orientation, consumer "
-				"or all");
+		shell_error(sh, "Report must be mouse, keyboard, accel, gyro, orientation, consumer, "
+				"gamepad or all");
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
@@ -3497,6 +3790,102 @@ static int cmd_air_smooth(const struct shell *sh, size_t argc, char **argv)
 	return edit_save(sh);
 }
 
+/* hid air mode turn|joystick: see joy_update(). */
+static int cmd_air_mode(const struct shell *sh, size_t argc, char **argv)
+{
+	bool joystick = strcmp(argv[1], "joystick") == 0;
+
+	if (!joystick && strcmp(argv[1], "turn") != 0) {
+		shell_error(sh, "Mode is turn or joystick");
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	edit->air.mode = joystick ? AIR_MODE_JOYSTICK : AIR_MODE_TURN;
+	return edit_save(sh);
+}
+
+/* hid air center: every joystick takes where the head is now as where it rests. */
+static int cmd_air_center(const struct shell *sh, size_t argc, char **argv)
+{
+	hid_air_center();
+	shell_print(sh, "Centred");
+	return 0;
+}
+
+/* A whole number from min to max, or -1. */
+static long whole_in(const char *text, long min, long max)
+{
+	int err = 0;
+	unsigned long value = shell_strtoul(text, 10, &err);
+
+	return err || value < (unsigned long)min || value > (unsigned long)max ? -1 : (long)value;
+}
+
+/* hid air joystick speed|deadzone|accel|range <value> */
+static int cmd_air_joy_speed(const struct shell *sh, size_t argc, char **argv)
+{
+	long value = whole_in(argv[1], JOY_SPEED_MIN, JOY_SPEED_MAX);
+
+	if (value < 0) {
+		shell_error(sh, "Joystick speed is %d to %d counts/s per degree", JOY_SPEED_MIN,
+			    JOY_SPEED_MAX);
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	edit->air.joy_speed = value;
+	return edit_save(sh);
+}
+
+static int cmd_air_joy_deadzone(const struct shell *sh, size_t argc, char **argv)
+{
+	int value = parse_tenths(argv[1]);
+
+	if (value < 0 || value > JOY_DEADZONE_MAX) {
+		shell_error(sh, "Joystick dead zone is 0 to %d.0 degrees, in tenths at most",
+			    JOY_DEADZONE_MAX / 10);
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	edit->air.joy_deadzone = value;
+	return edit_save(sh);
+}
+
+static int cmd_air_joy_accel(const struct shell *sh, size_t argc, char **argv)
+{
+	long value = whole_in(argv[1], 0, JOY_ACCEL_MAX);
+
+	if (value < 0) {
+		shell_error(sh, "Joystick acceleration is 0 (none) to %d degrees", JOY_ACCEL_MAX);
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	edit->air.joy_accel = value;
+	return edit_save(sh);
+}
+
+static int cmd_air_joy_range(const struct shell *sh, size_t argc, char **argv)
+{
+	long value = whole_in(argv[1], JOY_RANGE_MIN, JOY_RANGE_MAX);
+
+	if (value < 0) {
+		shell_error(sh, "Joystick range is %d to %d degrees", JOY_RANGE_MIN, JOY_RANGE_MAX);
+		return -EINVAL;
+	}
+	if (!edit_begin(sh)) {
+		return -ENOENT;
+	}
+	edit->air.joy_range = value;
+	return edit_save(sh);
+}
+
 /* "x", "+x", "-x" and so on: 0 if the text is not an axis. */
 static int8_t parse_axis(const char *text)
 {
@@ -3612,6 +4001,18 @@ SHELL_STATIC_SUBCMD_SET_CREATE(air_record_cmds,
 	SHELL_SUBCMD_SET_END
 );
 
+SHELL_STATIC_SUBCMD_SET_CREATE(air_joy_cmds,
+	SHELL_CMD_ARG(speed, NULL, "<1-200>  Pointer counts/s per degree of tilt past the dead zone",
+		      cmd_air_joy_speed, 2, 0),
+	SHELL_CMD_ARG(deadzone, NULL, "<0-20.0>  Tilts smaller than this, in degrees (tenths), "
+		      "move nothing", cmd_air_joy_deadzone, 2, 0),
+	SHELL_CMD_ARG(accel, NULL, "<0-60>  Quadratic acceleration: the tilt past the dead zone, "
+		      "in degrees, at which the speed applies. 0 turns it off", cmd_air_joy_accel, 2, 0),
+	SHELL_CMD_ARG(range, NULL, "<3-60>  The tilt past the dead zone, in degrees, that is the "
+		      "game controller's full stick", cmd_air_joy_range, 2, 0),
+	SHELL_SUBCMD_SET_END
+);
+
 SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 	SHELL_CMD(on, NULL, "Move the pointer by turning the Cato", cmd_air_on),
 	SHELL_CMD_ARG(sync, NULL, "<bond> | off  Take that device's settings (all but on) and keep "
@@ -3632,6 +4033,13 @@ SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
 		      "turns more, with more lag; 0 for none", cmd_air_smooth, 2, 0),
 	SHELL_CMD(record, &air_record_cmds, "Record the pointer's turn rates, for calibration",
 		  cmd_air_record),
+	SHELL_CMD_ARG(mode, NULL, "turn | joystick  Turn: the pointer moves as fast as the head "
+		      "turns. Joystick: the further the head tilts from rest, the faster", cmd_air_mode,
+		      2, 0),
+	SHELL_CMD(joystick, &air_joy_cmds, "The joystick's settings, for the pointer and the game "
+		  "controller", NULL),
+	SHELL_CMD(center, NULL, "The joystick takes where the head is now as where it rests",
+		  cmd_air_center),
 	SHELL_CMD_ARG(axes, NULL, "auto | <x> <y>  Work the axes out from gravity, or name the "
 		      "gyroscope axis for pointer X and Y (+x -x +y -y +z -z)", cmd_air_axes, 2, 1),
 	SHELL_CMD_ARG(forward, NULL, "<axis>  The Cato's axis that points at the screen, for "
@@ -3649,10 +4057,10 @@ SHELL_STATIC_SUBCMD_SET_CREATE(mouse_cmds,
 SHELL_STATIC_SUBCMD_SET_CREATE(hid_cmds,
 	SHELL_CMD_ARG(peer, NULL, "[number]  Show or choose the paired device the other "
 		      "commands are about, by its number in \"bonds\"", cmd_peer, 1, 1),
-	SHELL_CMD_ARG(enable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|all>  "
+	SHELL_CMD_ARG(enable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|gamepad|all>  "
 		      "Turn a report on", cmd_enable, 2, 0),
-	SHELL_CMD_ARG(disable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|all>  "
-		      "Turn a report off", cmd_disable, 2, 0),
+	SHELL_CMD_ARG(disable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|gamepad|"
+		      "all>  Turn a report off", cmd_disable, 2, 0),
 	SHELL_CMD(mouse, &mouse_cmds, "Send mouse movement, clicks and scrolling", NULL),
 	SHELL_CMD(air, &air_cmds, "Air mouse: show or change its settings", cmd_air),
 	SHELL_CMD_ARG(key, NULL, "<key>  Tap a key, e.g. enter, a, ctrl+c, shift+f5", cmd_key, 2, 0),

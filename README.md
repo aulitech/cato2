@@ -547,7 +547,8 @@ Cato_1A2B:~$ hid mouse move 50 -20
 
 - `hid peer [number]` – show or choose the paired device the commands are about
 - `hid enable <report|all>`, `hid disable <report|all>` – `mouse`, `keyboard`,
-  `accel`, `gyro`, `orientation`, `consumer`
+  `accel`, `gyro`, `orientation`, `consumer`, `gamepad` (firmware 0.20.2; see
+  Joystick and game controller, below)
 - `hid rate <Hz>` – rate of the sensor reports, 1 to 100 Hz (default 50)
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
@@ -567,6 +568,8 @@ Cato_1A2B:~$ hid mouse move 50 -20
 - `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
   `hid air smooth <0-10>`, `hid air floor <counts/s>`, `hid air ceiling <counts/s>`,
   `hid air forward <axis>`, `hid air axes auto` or `hid air axes <x> <y>`
+- `hid air mode turn|joystick`, `hid air joystick speed|deadzone|accel|range
+  <value>`, `hid air center` – the joystick (firmware 0.20.2), below
 - `hid key <key>` – tap one key: a character, a name (`enter` `esc` `tab`
   `space` `backspace` `delete` `insert` `home` `end` `pageup` `pagedown` `up`
   `down` `left` `right` `capslock` `f1`–`f12`), optionally with `ctrl` `shift`
@@ -628,6 +631,46 @@ readings read together (one, as a rule):
   down, int16 little endian, hundredths of a deg/s; -32768 where there were
   no directions) and then `end <number>`. The pointer is not touched.
   Recording stops by itself after a ring's worth with nothing asking
+
+**Joystick and game controller** (firmware 0.20.2). With `hid air mode
+joystick`, the pointer no longer follows the head's turns: it moves while the
+head is tilted away from where it rests, faster the further, and stops when
+the head comes back, like a joystick. The tilt is the turning since the head
+last rested, in the pointer's own directions (the same axes as turning,
+`auto` or fixed), so it means the same however the Cato is worn. `hid air
+mode turn` (the default) goes back. The settings, kept for each device and
+synced like the rest:
+
+- `hid air joystick deadzone <0-20.0>` – tilts smaller than this many degrees
+  move nothing (default 5.0). While the head rests inside it, the rest
+  position follows the head, over about 4 s, so the gyroscope's slow drift
+  goes whenever the head rests near the middle
+- `hid air joystick speed <1-200>` – pointer counts a second for each degree
+  past the dead zone (default 60)
+- `hid air joystick accel <0-60>` – quadratic acceleration: the tilt past the
+  dead zone, in degrees, at which the speed applies; smaller tilts move more
+  slowly, larger ones faster (default 10; 0 for none)
+- `hid air joystick range <3-60>` – the tilt past the dead zone that is the
+  game controller's full stick (default 15)
+- `hid air center` – every joystick takes where the head is now as where it
+  rests (it does so by itself when the joystick starts and on waking from
+  snooze). Taps and gestures can do it too: `center`
+
+The air mouse's floor and ceiling hold the joystick's pointer speed too; its
+speed, acceleration, dead zone and smoothing are for turning only. Tapper's
+wheel turns with the tilt up and down. `hid` shows the settings on a line of
+their own: `air joystick on, speed 60 counts/s per deg, dead zone 5.0 deg,
+accel 10 deg, range 15 deg` (on: the pointer goes by tilt).
+
+The game controller is a HID game pad in the mouse and keyboard service:
+report ID 8, 16 buttons and an X and Y stick from -32767 to 32767 (Y
+positive down), absolute. With `hid enable gamepad` for a device, the stick
+follows the same tilt as the joystick, whether or not the pointer is on,
+with the dead zone as its middle and `range` past it as its edge; it is sent
+when it changes, and goes back to the middle while snoozing. Taps and
+gestures press its buttons: `pad <1-16>`. A computer that paired with
+earlier firmware may keep the old report map and show no game controller
+until the Cato is paired with it again.
 
 The pointer directions come from gravity (`hid air axes auto`, the default),
 so they are right however the Cato is held or mounted, and stay right when
@@ -766,9 +809,14 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   - `consumer <name|number>`, as `hid consumer` names them
   - `sleep <motion|reset>`: the Cato sleeps 1 s later (if two devices ask,
     until reset wins)
+  - `pad <1-16>`: presses that game controller button (firmware 0.20.2; with
+    `hid enable gamepad` for the device)
+  - `center`: the joystick takes where the head is now as where it rests
+    (firmware 0.20.2)
 
   `tap` lists them as `click:left`, `double:middle`, `hold:right`, `wheel`,
-  `keys:03:17` (modifiers, then keys, hex), `consumer:0cd`, `sleep:motion`.
+  `keys:03:17` (modifiers, then keys, hex), `consumer:0cd`, `sleep:motion`,
+  `pad:3`, `center`.
   MyCato's Tapper tab takes a key combination as it is pressed and shows it
   as keycaps. Settings kept by 0.10.1 are carried over.
 - `tap watch <s>` – look for taps this long whatever is connected (0 stops):
@@ -1333,8 +1381,8 @@ afresh at one go, so nothing is lost between; for example:
 
 ```
 In the last 95 s:
-no send buffer: mouse 0, keyboard 0, consumer 0, sensor 0, 6D 0
-HID reports sent: mouse 4120, keyboard 6, consumer 0, sensor 0, 6D 2
+no send buffer: mouse 0, keyboard 0, consumer 0, sensor 0, 6D 0, gamepad 0
+HID reports sent: mouse 4120, keyboard 6, consumer 0, sensor 0, 6D 2, gamepad 0
 Admin Link: 2210 frames, 0 found no buffer, 312 waited for a slot, 0 dropped
 Admin Link: at most 4 in flight of 4, waited 1840 ms in all, at most 31 ms
 ATT send buffers: 8 free of 8 now, at most 5 in use
