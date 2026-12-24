@@ -127,6 +127,15 @@ const ui = {
 	log: $("log"),
 };
 
+// The Catos Chrome on a Mac is stuck on (links.js, Stuck), by id: how many
+// connections in a row found no answer to the service lookup. One may be a
+// slow link; from the second the top bar says what helps, which is only to
+// quit Chrome. Such a Cato is tried less often: each try takes 15 s, in which
+// no other Cato is connected to.
+const stuck = new Map(); // id → { times, until }
+const STUCK_TIMES = 2;
+const STUCK_RETRY_MS = 60000;
+
 // The Catos this browser knows, as tabs at the side (catos.js; see Catos, below).
 const catoList = initCatos({
 	nav: $("catos"),
@@ -1085,6 +1094,7 @@ function showCatos() {
 				? "connecting" : "off");
 	}
 	catoList.render(shown, states, !BLUETOOTH || Boolean(helper?.guest));
+	showStuck(); // one stopped or forgotten is not named any more
 }
 
 /** The browser's device for an id, from its list of devices the page may use. */
@@ -1193,7 +1203,7 @@ async function lookBehind() {
 
 		return Boolean(cato) && !cato.paused && id !== rememberedControl() && !behind.has(id) &&
 			state.cc?.device.id !== id && !state.busy && !choosing && !helper?.guest && !helper?.hosting &&
-			Date.now() >= (behindBusyUntil.get(id) ?? 0);
+			Date.now() >= (behindBusyUntil.get(id) ?? 0) && Date.now() >= (stuck.get(id)?.until ?? 0);
 	};
 	const looked = [];
 
@@ -1419,6 +1429,31 @@ function connectTurn() {
 	return before.then(() => release);
 }
 
+function noteStuck(device, isStuck) {
+	if (isStuck) {
+		const times = (stuck.get(device.id)?.times ?? 0) + 1;
+
+		stuck.set(device.id, { times, until: times >= STUCK_TIMES ? Date.now() + STUCK_RETRY_MS : 0 });
+	} else if (!stuck.delete(device.id)) {
+		return;
+	}
+	showStuck();
+}
+
+function showStuck() {
+	const note = $("stuck-note");
+	const names = [...stuck].filter(([id, { times }]) => times >= STUCK_TIMES && catoList.get(id) && !catoList.get(id).paused)
+		.map(([id]) => catoList.get(id).name || "a Cato");
+	const browser = navigator.userAgentData?.brands?.some(({ brand }) => brand === "Microsoft Edge") ? "Edge" : "Chrome";
+	const text = names.length
+		? `${browser} is stuck and can't reach ${names.join(" or ")}: quit ${browser} from its menu, then open MyCato again` : "";
+
+	if (note.textContent !== text) {
+		note.textContent = text;
+	}
+	note.hidden = !text;
+}
+
 async function openControl(device, enrol = true, { behind: quiet = false, why = "", heardMs = null } = {}) {
 	const link = new links.ControlLink(device, {
 		keys: keystore, confirm: confirmSetup, label: controlLabel(), enrol, takeover: confirmTakeover,
@@ -1437,9 +1472,14 @@ async function openControl(device, enrol = true, { behind: quiet = false, why = 
 		const opened = await link.open();
 
 		noteConnect(device, reason, heardMs, link, null);
+		noteStuck(device, false);
 		return opened;
 	} catch (err) {
 		noteConnect(device, reason, heardMs, link, err);
+		// Any answer from the Cato itself, a refusal, shows that Chrome reaches it.
+		if (err instanceof links.Stuck || err instanceof links.Refused) {
+			noteStuck(device, err instanceof links.Stuck);
+		}
 		if (err instanceof links.Refused && enrol) {
 			const why = {
 				"pairing-off": "The Cato is not accepting new browsers: its firmware has pairing switched off. " +
@@ -1589,6 +1629,11 @@ async function findControl(asked = false) {
 		: null;
 	const device = listed ?? knownDevices.get(id) ?? null;
 
+	// Chrome is stuck on it: left for a while, unless asked for (its tab pressed).
+	if (!asked && Date.now() < (stuck.get(id)?.until ?? 0)) {
+		lastLookFailed = "the browser is stuck on it: quit the browser and open it again";
+		return null;
+	}
 	if (!device || (!asked && !await keystore.get(device.id))) {
 		lastLookFailed = device ? "no key for the Cato in this browser"
 			: listing ? "the browser no longer lists the Cato"
@@ -3563,6 +3608,7 @@ const upgradeAll = initUpgradeAll({
 	linkOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? state.cc : behind.get(id) ?? null),
 	shellOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? shell : null),
 	nextSeq,
+	radioTurn: connectTurn,
 	install: () => (state.latest?.firmware ? state.latest : null),
 	blocked: () => (!BLUETOOTH ? "This browser has no Bluetooth."
 		: state.busy ? "Wait until the upgrade under way is done."

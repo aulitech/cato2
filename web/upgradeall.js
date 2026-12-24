@@ -348,6 +348,10 @@ class CatoUpgrade {
 		try {
 			this.say("Waiting for its turn to upload…", 0);
 			release = await this.turn();
+			// A Cato back from its restart waits for the upload to end before it
+			// is connected to: on a radio kept busy its new link would soon drop,
+			// which can leave Chrome unable to reach it (links.js, letGo()).
+			this.radio = await this.hooks.radioTurn();
 			this.mcumgr.attach(this.link());
 			this.uploadStarted = performance.now();
 			await this.uploadOrRetry();
@@ -367,6 +371,7 @@ class CatoUpgrade {
 			await this.mcumgr.request(smp.OP_WRITE, smp.GROUP_OS, smp.OS_RESET).catch(() => {});
 			this.mcumgr.detach();
 			// The next Cato uploads while this one restarts.
+			this.freeRadio();
 			release();
 			release = null;
 			this.say("Installing, then reconnecting…", 1);
@@ -395,9 +400,15 @@ class CatoUpgrade {
 			this.failure = `failed while ${this.step}${far} (${this.sent} of ${size} bytes): ${why}.`;
 			return "error";
 		} finally {
+			this.freeRadio();
 			release?.();
 			this.mcumgr.detach();
 		}
+	}
+
+	freeRadio() {
+		this.radio?.();
+		this.radio = null;
 	}
 
 	/**
@@ -418,12 +429,15 @@ class CatoUpgrade {
 			const old = this.mcumgr.link;
 			const deadline = Date.now() + RETRY_BACK_MS;
 
+			this.freeRadio(); // for this Cato to be connected to again
+
 			this.mcumgr.detach();
 			for (;;) {
 				const link = this.hooks.linkOf(this.id);
 
 				if (link && !link.closed && (link !== old || !old.closed)) {
-					this.mcumgr.attach(link);
+					this.radio = await this.hooks.radioTurn();
+					this.mcumgr.attach(this.link());
 					break;
 				}
 				if (Date.now() >= deadline) {
@@ -447,6 +461,8 @@ class CatoUpgrade {
  *   blocked()         why nothing can be upgraded now (an upgrade, a helper session), or ""
  *   setRunning(bool)  while this runs: MyCato's own upgrade, files and switching wait
  *   done(ids)         the Catos upgraded, when all have ended
+ *   radioTurn()       a promise of release(): the turn MyCato's connections to
+ *                     Catos take, so that none is made during an upload
  *   log(text, kind)   a line in Upgrade's log, which a report includes; kind
  *                     "detail" for how the transfer went
  */
