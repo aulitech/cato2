@@ -1390,7 +1390,8 @@ function noteConnect(device, why, heardMs, link, err) {
 	const t = link.timing || {};
 	const steps = [
 		heardMs !== null && heardMs !== undefined ? `heard ${seconds(heardMs)}` : "not listened for",
-		...["bluetooth", "channel", "hello", "session"].filter((k) => k in t).map((k) => `${k} ${seconds(t[k])}`),
+		...["waited", "bluetooth", "channel", "hello", "session"].filter((k) => k in t && (k !== "waited" || t[k] >= 50))
+			.map((k) => `${k} ${seconds(t[k])}`),
 	];
 	const all = (heardMs ?? 0) + (link.openedAt ? performance.now() - link.openedAt : 0);
 	const name = catoList.get(device.id)?.name || device.name || "A Cato";
@@ -1401,9 +1402,25 @@ function noteConnect(device, why, heardMs, link, err) {
 	connectLog.splice(0, Math.max(0, connectLog.length - CONNECT_LOG_SIZE));
 }
 
+// MyCato's connections to Catos, the shown one's and those behind alike, take
+// turns for the radio connection (links.js, open()): a promise of release().
+let connectQueue = Promise.resolve();
+
+function connectTurn() {
+	let release;
+	const mine = new Promise((resolve) => {
+		release = resolve;
+	});
+	const before = connectQueue;
+
+	connectQueue = connectQueue.then(() => mine);
+	return before.then(() => release);
+}
+
 async function openControl(device, enrol = true, { behind: quiet = false, why = "", heardMs = null } = {}) {
 	const link = new links.ControlLink(device, {
 		keys: keystore, confirm: confirmSetup, label: controlLabel(), enrol, takeover: confirmTakeover,
+		turn: connectTurn,
 	});
 
 	// A Cato connected behind is not the one a reconnect is for.

@@ -283,8 +283,11 @@ export function standInServer(device, { battery, face, audio = null }) {
  * set up: open() rejects with Refused("unknown") instead.
  */
 export class ControlLink {
-	constructor(device, { keys, confirm, label, enrol = true, takeover = null }) {
+	constructor(device, { keys, confirm, label, enrol = true, takeover = null, turn = null }) {
 		this.mayEnrol = enrol;
+		// () => a promise of release(): MyCato's connections to Catos take
+		// turns for the radio connection itself, see open().
+		this.turn = turn;
 		this.timing = {}; // open()'s steps, see mark()
 		this.takeover = takeover; // (name) => Promise<boolean>: may this take over from that MyCato?
 		this.takenBy = null; // who took the Admin Link from this page
@@ -384,8 +387,25 @@ export class ControlLink {
 	async open() {
 		this.timing = {};
 		this.openedAt = this.markedAt = performance.now();
-		this.step = "Bluetooth";
-		await this.connect();
+		// One radio connection at a time: the computer catches a Cato's
+		// advertisement in the gaps between its other links, and connections
+		// made together share those gaps. Only until the channel is found:
+		// the hello, a key's setup and the session don't hold up the next.
+		this.step = "waiting for its turn";
+		const release = this.turn ? await this.turn() : () => {};
+
+		try {
+			if (this.closed) {
+				throw new Error("Given up before connecting");
+			}
+			if (this.turn) {
+				this.mark("waited");
+			}
+			this.step = "Bluetooth";
+			await this.connect();
+		} finally {
+			release();
+		}
 		this.step = "hello";
 		this.device.addEventListener("gattserverdisconnected", this.onGattGone);
 		try {

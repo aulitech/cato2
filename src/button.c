@@ -75,6 +75,8 @@ static void warn_end(struct k_work *work)
 
 static void pressed(uint32_t now)
 {
+	/* Someone at the Cato: MyCato may be about to connect (control.c). */
+	control_hurry();
 	down = true;
 	down_ms = now;
 	ignore = false;

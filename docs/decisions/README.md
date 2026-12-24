@@ -95,6 +95,8 @@ are when each decision was first made.
 | [83](0083-upgrade-all-installs-the-chosen-build.md) | Upgrade all installs the build chosen in Other versions | 2026-12-23 | MyCato | Accepted |
 | [84](0084-upgrade-all-uploads-one-at-a-time.md) | Upgrade all uploads to one Cato at a time | 2026-12-23 | MyCato | Accepted |
 | [85](0085-listen-for-all-catos-at-once.md) | Listen for all away Catos at once, and time each connection | 2026-12-23 | MyCato | Accepted |
+| [86](0086-admin-link-advertises-every-20-ms-at-first.md) | The Admin Link advertises every 20 ms at first, and after a button press | 2026-12-23 | firmware | Accepted |
+| [87](0087-one-connection-to-a-cato-at-a-time.md) | MyCato connects to one Cato at a time | 2026-12-23 | MyCato | Accepted |
 
 ## Adding a record
 
