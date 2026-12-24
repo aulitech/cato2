@@ -1,6 +1,6 @@
 # 84. Upgrade all uploads to one Cato at a time
 
-- **Status:** Accepted
+- **Status:** Accepted; a Cato back from its restart is connected to and checked between uploads since [90](0090-links-not-let-go-mid-lookup.md)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web/upgradeall.js, web/index.html (web 0.29.3)

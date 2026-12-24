@@ -1,6 +1,6 @@
 # 87. MyCato connects to one Cato at a time
 
-- **Status:** Accepted
+- **Status:** Accepted; uploads take the same turn since [90](0090-links-not-let-go-mid-lookup.md)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web/links.js, web/app.js (web 0.29.5)
