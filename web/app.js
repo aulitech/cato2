@@ -1473,6 +1473,7 @@ async function openControl(device, enrol = true, { behind: quiet = false, why = 
 
 		noteConnect(device, reason, heardMs, link, null);
 		noteStuck(device, false);
+		battery.follow(link);
 		return opened;
 	} catch (err) {
 		noteConnect(device, reason, heardMs, link, err);
