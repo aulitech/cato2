@@ -152,6 +152,19 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; }
 .reconnect-note { color: var(--warn); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* MyCato open more than once in this browser (pages.js). */
 #pages-note { white-space: normal; font-weight: 600; }
+/* The top bar's messages, centred in it both ways, over the free space
+   between the name and the buttons. On a narrower window, where they might
+   reach the buttons, a centred row of their own under the rest; with none
+   shown, nothing. */
+.top-messages {
+	position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+	max-width: 40%; display: flex; flex-direction: column; align-items: center; gap: 2px;
+	text-align: center; pointer-events: none;
+}
+.top-messages:not(:has(> :not([hidden]))) { display: none; }
+@media (max-width: 999px) {
+	.top-messages { position: static; transform: none; max-width: none; flex-basis: 100%; order: 99; }
+}
 /* A blink pattern: its colours in a row (colours.js). */
 .pattern { display: inline-flex; gap: 3px; align-items: center; }
 .pattern[hidden] { display: none; }
@@ -1947,7 +1960,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 
 <header>
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
-	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span><span id="reconnect-note" class="reconnect-note" aria-hidden="true" hidden></span><span id="pages-note" class="reconnect-note" role="status" hidden></span></span>
+	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span></span>
+	<div class="top-messages"><span id="reconnect-note" class="reconnect-note" aria-hidden="true" hidden></span><span id="pages-note" class="reconnect-note" role="status" hidden></span></div>
 	<span id="status" data-state="disconnected" role="status"></span>
 	<div id="sleep-menu" class="sleep-menu" hidden>
 		<button id="sleep-toggle" class="icon-button" aria-label="Sleep" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-controls="sleep-options"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M14.6 11.2A6.2 6.2 0 0 1 6.8 3.4a6.2 6.2 0 1 0 7.8 7.8z"/><path d="M11 2.6h3l-3 3.2h3" stroke-linecap="round"/></svg></button>
