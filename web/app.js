@@ -13,6 +13,7 @@ import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
 import { initInfoTips } from "./infotips.js";
 import { initPages } from "./pages.js";
+import { initTopMessages } from "./topmessages.js";
 import { initUpgradeAll } from "./upgradeall.js";
 import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
@@ -443,6 +444,7 @@ const padView = initPadView({ orientation });
 initInfoTips();
 // MyCato open in another tab or window too: said in the top bar.
 initPages({ note: $("pages-note") });
+initTopMessages({ bar: document.querySelector("body > header"), messages: document.querySelector(".top-messages") });
 const controls = initControls({
 	shell,
 	onForward: (axis) => orientation.showForward(axis),

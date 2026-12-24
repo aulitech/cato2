@@ -97,7 +97,8 @@ are when each decision was first made.
 | [85](0085-listen-for-all-catos-at-once.md) | Listen for all away Catos at once, and time each connection | 2026-12-23 | MyCato | Accepted |
 | [86](0086-admin-link-advertises-every-20-ms-at-first.md) | The Admin Link advertises every 20 ms at first, and after a button press | 2026-12-23 | firmware | Accepted |
 | [87](0087-one-connection-to-a-cato-at-a-time.md) | MyCato connects to one Cato at a time | 2026-12-23 | MyCato | Accepted |
-| [88](0088-top-bar-messages-centred.md) | The top bar's messages are centred in it | 2026-12-24 | MyCato | Accepted |
+| [88](0088-top-bar-messages-centred.md) | The top bar's messages are centred in it | 2026-12-24 | MyCato | Accepted (changed by [89](0089-message-row-only-when-crowded.md)) |
+| [89](0089-message-row-only-when-crowded.md) | The top bar's messages get a row of their own only when it is crowded | 2026-12-24 | MyCato | Accepted |
 
 ## Adding a record
 
