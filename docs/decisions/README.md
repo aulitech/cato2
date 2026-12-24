@@ -100,6 +100,7 @@ are when each decision was first made.
 | [88](0088-top-bar-messages-centred.md) | The top bar's messages are centred in it | 2026-12-24 | MyCato | Accepted (changed by [89](0089-message-row-only-when-crowded.md)) |
 | [89](0089-message-row-only-when-crowded.md) | The top bar's messages get a row of their own only when it is crowded | 2026-12-24 | MyCato | Accepted |
 | [90](0090-links-not-let-go-mid-lookup.md) | A link is never let go in the middle of Chrome's service lookup | 2026-12-23 | MyCato | Accepted |
+| [91](0091-battery-reading-at-each-change.md) | A battery reading at each change, for every connected Cato | 2026-12-24 | MyCato | Accepted |
 
 ## Adding a record
 

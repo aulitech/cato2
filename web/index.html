@@ -178,6 +178,7 @@ header[data-crowded] .top-messages { position: static; transform: none; width: a
 #battery-chart .label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 #battery-chart .level { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 #battery-chart .dot { fill: var(--ok); }
+#battery-chart .charging { fill: var(--muted); opacity: .2; }
 #battery-body {
 	position: relative;
 	width: 26px;
@@ -3298,7 +3299,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<button id="battery-export">Export CSV…</button>
 			<span id="battery-export-note" class="note" role="status"></span>
 		</div>
-		<p class="note">These are the levels this browser read while it was connected to this Cato, kept here for 30 days. The line breaks where it was not connected. The level reads high while the Cato is charging over USB.</p>
+		<p class="note">These are the levels this browser read while it was connected to this Cato, kept here for 30 days. A reading is kept each time the level or charging changes. The line breaks where it was not connected, and the shaded parts are when it was charging. The level reads high while the Cato is charging over USB.</p>
 	</div>
 </dialog>
 
