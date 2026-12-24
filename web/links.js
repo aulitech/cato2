@@ -96,6 +96,36 @@ export function boardNameOf(device) {
 	return (device.name || "").replace(CC_NAME, "");
 }
 
+// Chrome on a Mac counts the service lookups it has under way for a device,
+// and never resets the count when the link drops in the middle of one: every
+// lookup on every later connection then waits for ever, until Chrome is quit
+// (BluetoothLowEnergyDeviceMac::discovery_pending_count_; decision 90). A
+// lookup starts by itself as soon as the link is up and ends when
+// getPrimaryService() answers. So a link is never let go in the middle of
+// one here: it is once the lookup has ended, or LOOKUP_SETTLE_MS later. The
+// next connection to that Cato waits for it: letting go late would cut it off.
+const LOOKUP_SETTLE_MS = 5000;
+const ON_MAC = /Mac/.test(navigator.platform ?? "");
+const settling = new Map(); // device id → the promise of its link let go
+
+function letGo(device, lookup) {
+	if (!lookup) {
+		device.gatt.disconnect();
+		return;
+	}
+	const done = Promise.race([lookup, sleep(LOOKUP_SETTLE_MS)]).then(() => {
+		if (settling.get(device.id) === done) {
+			settling.delete(device.id);
+		}
+		device.gatt.disconnect();
+	});
+
+	settling.set(device.id, done);
+}
+
+/** The browser connected but its service lookup never answered: see above. */
+export class Stuck extends Error {}
+
 /**
  * Listens for the device's advertisements, for at most ms: resolves "heard"
  * once one comes, "quiet" if none does, "unsupported" if the browser
@@ -297,6 +327,7 @@ export class ControlLink {
 		this.confirm = confirm;
 		this.label = label;
 		this.char = null;
+		this.lookup = null; // the browser's service lookup under way, see letGo()
 		this.closed = false;
 		this.state = "hello"; // then "open"
 		this.frameMax = CC_FRAME_DEFAULT;
@@ -335,7 +366,7 @@ export class ControlLink {
 				return await this.connectOnce();
 			} catch (err) {
 				// NotFoundError: no Control service, so not an Admin Link.
-				if (attempt >= 1 || this.closed || err instanceof Refused || err.name === "NotFoundError") {
+				if (attempt >= 1 || this.closed || err instanceof Refused || err instanceof Stuck || err.name === "NotFoundError") {
 					throw err;
 				}
 				this.device.gatt.disconnect();
@@ -354,8 +385,28 @@ export class ControlLink {
 		const server = await within(this.device.gatt.connect(), "Connecting");
 
 		this.mark("bluetooth");
+		if (this.closed) {
+			throw new Error("Given up while connecting");
+		}
 		this.step = "finding the channel";
-		const service = await within(server.getPrimaryService(CC_SERVICE), "Finding the Control service");
+		const asked = server.getPrimaryService(CC_SERVICE);
+		const ended = () => {
+			this.lookup = null;
+		};
+
+		this.lookup = asked.then(ended, ended);
+		const service = await within(asked, "Finding the Control service").catch((err) => {
+			// No answer in all that time: nothing left to wait for.
+			if (this.lookup && !this.closed) {
+				this.lookup = null;
+				throw ON_MAC ? new Stuck(err.message) : err;
+			}
+			throw err;
+		});
+
+		if (this.closed) {
+			throw new Error("Given up while connecting");
+		}
 
 		this.char = await within(service.getCharacteristic(CC_FRAME), "Finding the Control channel");
 		this.char.oncharacteristicvaluechanged = (event) => {
@@ -402,7 +453,16 @@ export class ControlLink {
 				this.mark("waited");
 			}
 			this.step = "Bluetooth";
+			// The last link to this Cato is let go first, if that is under way.
+			await settling.get(this.device.id);
 			await this.connect();
+		} catch (err) {
+			// Not left connecting, nor connected with no session.
+			if (!this.closed) {
+				this.closed = true;
+				letGo(this.device, this.lookup);
+			}
+			throw err;
 		} finally {
 			release();
 		}
@@ -800,6 +860,6 @@ export class ControlLink {
 		if (this.char) {
 			this.char.oncharacteristicvaluechanged = null;
 		}
-		this.device.gatt.disconnect();
+		letGo(this.device, this.lookup);
 	}
 }

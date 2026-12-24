@@ -87,16 +87,19 @@ are when each decision was first made.
 | [75](0075-game-controller-picture-in-remote-style.md) | The game controller's picture is drawn in the TV remote's style | 2026-12-23 | MyCato | Accepted |
 | [76](0076-same-version-is-up-to-date.md) | A Cato running the latest version is up to date, whichever build of it | 2026-12-23 | MyCato | Accepted |
 | [77](0077-long-explanations-behind-info.md) | Long explanations are behind an (i) | 2026-12-23 | MyCato | Accepted |
-| [78](0078-reconnect-countdown-in-top-bar.md) | A countdown in the top bar while MyCato reconnects | 2026-12-23 | MyCato | Accepted |
+| [78](0078-reconnect-countdown-in-top-bar.md) | A countdown in the top bar while MyCato reconnects | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
 | [79](0079-stop-and-switch-at-once.md) | Stopping and switching Catos happen at once, and reconnecting listens all the time | 2026-12-23 | MyCato | Accepted |
-| [80](0080-warn-when-mycato-is-open-twice.md) | The top bar says when MyCato is open twice in one browser | 2026-12-23 | MyCato | Accepted |
+| [80](0080-warn-when-mycato-is-open-twice.md) | The top bar says when MyCato is open twice in one browser | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
 | [81](0081-ios-app-changes-skip-firmware-builds.md) | Changes to the iOS app don't build the firmware | 2026-12-23 | Build | Accepted |
 | [82](0082-upgrade-all-connected-catos-at-once.md) | Upgrade all connected Catos at once, beside the current upgrade | 2026-12-23 | MyCato | Accepted (changed by [83](0083-upgrade-all-installs-the-chosen-build.md), [84](0084-upgrade-all-uploads-one-at-a-time.md)) |
 | [83](0083-upgrade-all-installs-the-chosen-build.md) | Upgrade all installs the build chosen in Other versions | 2026-12-23 | MyCato | Accepted |
-| [84](0084-upgrade-all-uploads-one-at-a-time.md) | Upgrade all uploads to one Cato at a time | 2026-12-23 | MyCato | Accepted |
+| [84](0084-upgrade-all-uploads-one-at-a-time.md) | Upgrade all uploads to one Cato at a time | 2026-12-23 | MyCato | Accepted (changed by [90](0090-links-not-let-go-mid-lookup.md)) |
 | [85](0085-listen-for-all-catos-at-once.md) | Listen for all away Catos at once, and time each connection | 2026-12-23 | MyCato | Accepted |
 | [86](0086-admin-link-advertises-every-20-ms-at-first.md) | The Admin Link advertises every 20 ms at first, and after a button press | 2026-12-23 | firmware | Accepted |
-| [87](0087-one-connection-to-a-cato-at-a-time.md) | MyCato connects to one Cato at a time | 2026-12-23 | MyCato | Accepted |
+| [87](0087-one-connection-to-a-cato-at-a-time.md) | MyCato connects to one Cato at a time | 2026-12-23 | MyCato | Accepted (changed by [90](0090-links-not-let-go-mid-lookup.md)) |
+| [88](0088-top-bar-messages-centred.md) | The top bar's messages are centred in it | 2026-12-24 | MyCato | Accepted (changed by [89](0089-message-row-only-when-crowded.md)) |
+| [89](0089-message-row-only-when-crowded.md) | The top bar's messages get a row of their own only when it is crowded | 2026-12-24 | MyCato | Accepted |
+| [90](0090-links-not-let-go-mid-lookup.md) | A link is never let go in the middle of Chrome's service lookup | 2026-12-23 | MyCato | Accepted |
 
 ## Adding a record
 

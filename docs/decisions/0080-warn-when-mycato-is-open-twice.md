@@ -1,6 +1,6 @@
 # 80. The top bar says when MyCato is open twice in one browser
 
-- **Status:** Accepted
+- **Status:** Accepted; its place changed by [88](0088-top-bar-messages-centred.md)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web app 0.28.3
