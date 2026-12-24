@@ -42,9 +42,9 @@ When it is connected, its tab shows its name and a small blue Bluetooth mark. Pr
 
 **One MyCato at a time.** If MyCato is open on another computer and connected to the Cato, MyCato here asks whether to take over. If you press **Take over**, the other one is disconnected and told who took over, and does not take the Cato back by itself.
 
-**MyCato open twice.** If MyCato is open in more than one tab or window of the same browser, the top bar says **MyCato is open twice: close one**. Two copies share the browser's one Bluetooth connection to each Cato and can stop each other connecting to it. Close all but one. If a Cato still won't connect, quit the browser completely and open MyCato again.
+**MyCato open twice.** If MyCato is open in more than one tab or window of the same browser, the middle of the top bar says **MyCato is open twice: close one**. Two copies share the browser's one Bluetooth connection to each Cato and can stop each other connecting to it. Close all but one. If a Cato still won't connect, quit the browser completely and open MyCato again.
 
-If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, its tab's Bluetooth mark pulses amber, and the top bar beside MyCato says **Reconnecting…** (or, if it has to wait before trying again, counts down: **Reconnecting in 2s**). Press the mark to stop trying, at once. Press another Cato's tab to show that Cato instead, at once.
+If the connection drops (the Cato restarted, went to sleep or went out of range), MyCato connects again by itself as soon as the Cato is back. While it is trying, its tab's Bluetooth mark pulses amber, and the middle of the top bar says **Reconnecting…** (or, if it has to wait before trying again, counts down: **Reconnecting in 2s**). Press the mark to stop trying, at once. Press another Cato's tab to show that Cato instead, at once.
 
 After you reload the page, MyCato connects to the Cato it used last by itself, if it is nearby; otherwise press its tab when it is nearby. After you disconnect, it waits until you press its tab.
 
