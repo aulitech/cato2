@@ -13,6 +13,7 @@ import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
 import { initInfoTips } from "./infotips.js";
 import { initPages } from "./pages.js";
+import { initUpgradeAll } from "./upgradeall.js";
 import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
@@ -170,6 +171,7 @@ const state = {
 	autoLink: false, // take up the board's Control link by itself (Connect pressed, not Disconnect)
 	linkWait: false, // the Control link went by itself, and the board is waited for
 	restoring: false, // after a reload, the first look for the Cato connected to last
+	upgradingAll: false, // Upgrade all connected Catos under way (upgradeall.js)
 	linkGen: 0, // up by one when reconnecting is given up: a look begun before does not count
 	controlBusyUntil: 0, // another MyCato has the Admin Link: not tried again before this
 };
@@ -274,6 +276,9 @@ function buildCalled() {
  * build for its flash layout that it does not already run.
  */
 function bleUpgradeBlocker() {
+	if (state.upgradingAll) {
+		return "All connected Catos are being upgraded: wait until they are done.";
+	}
 	if (!smpLinked()) {
 		return "Connect to the Cato first.";
 	}
@@ -483,7 +488,7 @@ async function exclusive(task) {
 	}
 }
 
-const files = initFiles({ shell, exclusive, pipeline, busy: () => state.busy });
+const files = initFiles({ shell, exclusive, pipeline, busy: () => state.busy || state.upgradingAll });
 const mic = initMic({ shell, enqueue });
 // The firmware catalog is the repository's releases (.github/workflows/
 // firmware.yml), whose files the catalog workflow mirrors onto the "firmware"
@@ -521,6 +526,9 @@ function consoleText() {
 		"",
 		"== Upgrade log ==",
 		...(upgradeLog.length ? upgradeLog : ["(empty)"]),
+		"",
+		"== Connections ==",
+		...(connectLog.length ? connectLog : ["(none)"]),
 		"",
 		"== Page errors and warnings ==",
 		...(pageLog.length ? pageLog : ["(none)"]),
@@ -1023,11 +1031,14 @@ function adoptCc(link, { switching = false } = {}) {
 // MyCato stays connected to every Cato it knows and can reach: the one shown
 // (state.cc), and the others behind, their Admin Links open and quiet, so that
 // choosing one of the Catos' tabs (catos.js) shows it at once. Those not
-// connected are looked for every BEHIND_EVERY_MS, one at a time.
+// connected are listened for all at once, again and again (watchBehind()),
+// and each is connected to as soon as it is heard.
 
 // The Catos connected and not shown: their Admin Links, by the browser's id.
 const behind = new Map();
-const BEHIND_EVERY_MS = 10000;
+const BEHIND_EVERY_MS = 10000; // after a look that could not listen
+const BEHIND_AGAIN_MS = 1000; // after one that listened its whole time
+const BEHIND_IDLE_MS = 2000; // with none to look for: nothing is listened for meanwhile
 const BEHIND_FIRST_MS = 2000; // after the page opens: the Cato shown is looked for at once
 // Another MyCato has a Cato's Admin Link: not tried again before this, by id.
 const behindBusyUntil = new Map();
@@ -1092,7 +1103,7 @@ function selectCato(id) {
 	if (connectRun || state.disconnecting || (state.cc && state.cc.device.id === id) || switchingTo === id) {
 		return;
 	}
-	if (state.busy) {
+	if (state.busy || state.upgradingAll) {
 		log("Wait until the upgrade is done to show another Cato.", "warn");
 		return;
 	}
@@ -1175,64 +1186,90 @@ function selectCato(id) {
 /** Connects, behind, each Cato known and not connected that can be reached. */
 async function lookBehind() {
 	const signal = lookAbort.signal;
+	const free = (id) => {
+		const cato = catoList.get(id);
+
+		return Boolean(cato) && !cato.paused && id !== rememberedControl() && !behind.has(id) &&
+			state.cc?.device.id !== id && !state.busy && !choosing && !helper?.guest && !helper?.hosting &&
+			Date.now() >= (behindBusyUntil.get(id) ?? 0);
+	};
+	const looked = [];
 
 	for (const { id } of catoList.all()) {
 		// Given up (cancelLooks()): a Cato was pressed, and is connected to first.
 		if (signal.aborted) {
-			return;
+			return 0;
 		}
-		const free = () => {
-			const cato = catoList.get(id);
-
-			return Boolean(cato) && !cato.paused && id !== rememberedControl() && !behind.has(id) &&
-				state.cc?.device.id !== id && !state.busy && !choosing && !helper?.guest && !helper?.hosting &&
-				Date.now() >= (behindBusyUntil.get(id) ?? 0);
-		};
-
-		if (!free()) {
+		if (!free(id)) {
 			continue;
 		}
 		const device = await listedDevice(id) ?? knownDevices.get(id);
 
-		if (!device || !await keystore.get(id)) {
-			continue;
-		}
-		const heard = device.gatt?.connected ? "connected" : await links.hearDevice(device, HEAR_MS, signal);
-
-		if (heard === "aborted" || (heard === "quiet" && hearingWorks)) {
-			continue;
-		}
-		if (!free()) {
-			continue;
-		}
-		try {
-			const link = await openControl(device, false, { behind: true });
-
-			if (free()) {
-				keepBehind(link);
-			} else {
-				link.close();
-			}
-		} catch (err) {
-			if (err instanceof links.Refused && err.reason === "busy") {
-				behindBusyUntil.set(id, Date.now() + BUSY_BACKOFF_MS);
-			} else if (err instanceof links.Refused && err.reason === "unknown") {
-				catoList.note(id, { paused: true });
-				log(`${catoList.get(id)?.name || "A Cato"} no longer knows this browser: choose its tab to set it up again.`, "warn");
-			}
+		if (device && await keystore.get(id)) {
+			looked.push({ id, device });
 		}
 	}
+
+	// Listened for all at once; each connected to as soon as it is heard, one
+	// connection at a time, in the order heard.
+	let connecting = Promise.resolve();
+	const connect = (id, device, heardMs) => {
+		connecting = connecting.then(async () => {
+			if (signal.aborted || !free(id)) {
+				return;
+			}
+			try {
+				const link = await openControl(device, false, { behind: true, heardMs });
+
+				if (free(id)) {
+					keepBehind(link);
+				} else {
+					link.close();
+				}
+			} catch (err) {
+				if (err instanceof links.Refused && err.reason === "busy") {
+					behindBusyUntil.set(id, Date.now() + BUSY_BACKOFF_MS);
+				} else if (err instanceof links.Refused && err.reason === "unknown") {
+					catoList.note(id, { paused: true });
+					log(`${catoList.get(id)?.name || "A Cato"} no longer knows this browser: choose its tab to set it up again.`, "warn");
+				}
+			}
+		});
+		return connecting;
+	};
+
+	await Promise.all(looked.map(async ({ id, device }) => {
+		const listening = performance.now();
+		const heard = device.gatt?.connected ? "connected" : await links.hearDevice(device, HEAR_MS, signal);
+
+		hearingWorks ||= heard === "heard";
+		if (heard === "aborted" || (heard === "quiet" && hearingWorks)) {
+			return;
+		}
+		await connect(id, device, heard === "heard" ? performance.now() - listening : null);
+	}));
+	return looked.length;
 }
 
 /** Looks for the Catos behind soon after the page opens, then every BEHIND_EVERY_MS. */
 async function watchBehind() {
-	for (let wait = BEHIND_FIRST_MS; ; wait = BEHIND_EVERY_MS) {
+	for (let wait = BEHIND_FIRST_MS; ; ) {
 		await sleep(wait);
+		wait = BEHIND_IDLE_MS;
 		if (BLUETOOTH && !helper?.guest) {
-			behindRun = lookBehind().catch(() => {}).finally(() => {
+			const started = performance.now();
+
+			behindRun = lookBehind().catch(() => 0).finally(() => {
 				behindRun = null;
 			});
-			await behindRun;
+			const looked = await behindRun;
+
+			// A look that listened is followed by the next straight away, so a
+			// Cato that comes back is heard within a few seconds; one that
+			// ended at once (the browser cannot listen) waits longer.
+			if (looked) {
+				wait = performance.now() - started >= LOOK_LISTENED_MS ? BEHIND_AGAIN_MS : BEHIND_EVERY_MS;
+			}
 		}
 	}
 }
@@ -1341,9 +1378,49 @@ function cancelLooks() {
 	behindAttempt?.close(false);
 }
 
-async function openControl(device, enrol = true, { behind: quiet = false } = {}) {
+// The last connections to a Cato, how long each step took, for a report
+// (consoleText()): heard (MyCato listening for it), Bluetooth (the browser
+// connecting), channel (finding the Admin Link's), hello and session (the key
+// exchange). Measured to see where connecting is slow.
+const connectLog = [];
+const CONNECT_LOG_SIZE = 40;
+
+function noteConnect(device, why, heardMs, link, err) {
+	const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+	const t = link.timing || {};
+	const steps = [
+		heardMs !== null && heardMs !== undefined ? `heard ${seconds(heardMs)}` : "not listened for",
+		...["waited", "bluetooth", "channel", "hello", "session"].filter((k) => k in t && (k !== "waited" || t[k] >= 50))
+			.map((k) => `${k} ${seconds(t[k])}`),
+	];
+	const all = (heardMs ?? 0) + (link.openedAt ? performance.now() - link.openedAt : 0);
+	const name = catoList.get(device.id)?.name || device.name || "A Cato";
+	const end = err ? `failed at ${link.step || "the end"} after ${seconds(all)}: ${err.message}` : `${seconds(all)} in all`;
+
+	connectLog.push(`${new Date().toLocaleTimeString()} ${name} (${why}): ${steps.join(", ")}; ${end}` +
+		(link.retried ? ` (Bluetooth tried twice: ${link.retried})` : ""));
+	connectLog.splice(0, Math.max(0, connectLog.length - CONNECT_LOG_SIZE));
+}
+
+// MyCato's connections to Catos, the shown one's and those behind alike, take
+// turns for the radio connection (links.js, open()): a promise of release().
+let connectQueue = Promise.resolve();
+
+function connectTurn() {
+	let release;
+	const mine = new Promise((resolve) => {
+		release = resolve;
+	});
+	const before = connectQueue;
+
+	connectQueue = connectQueue.then(() => mine);
+	return before.then(() => release);
+}
+
+async function openControl(device, enrol = true, { behind: quiet = false, why = "", heardMs = null } = {}) {
 	const link = new links.ControlLink(device, {
 		keys: keystore, confirm: confirmSetup, label: controlLabel(), enrol, takeover: confirmTakeover,
+		turn: connectTurn,
 	});
 
 	// A Cato connected behind is not the one a reconnect is for.
@@ -1352,9 +1429,15 @@ async function openControl(device, enrol = true, { behind: quiet = false } = {})
 	} else if (quiet) {
 		behindAttempt = link;
 	}
+	const reason = why || (quiet ? "behind" : enrol ? "pressed" : "reconnecting");
+
 	try {
-		return await link.open();
+		const opened = await link.open();
+
+		noteConnect(device, reason, heardMs, link, null);
+		return opened;
 	} catch (err) {
+		noteConnect(device, reason, heardMs, link, err);
 		if (err instanceof links.Refused && enrol) {
 			const why = {
 				"pairing-off": "The Cato is not accepting new browsers: its firmware has pairing switched off. " +
@@ -1514,8 +1597,13 @@ async function findControl(asked = false) {
 	// (links.hearDevice()). Unable to listen, it is tried all the same; and
 	// quiet too, until listening has once been seen to work in this page,
 	// in case a browser listens but never hears.
+	let heardMs = null;
+
 	if (!device.gatt?.connected) {
+		const listening = performance.now();
 		const heard = await links.hearDevice(device, HEAR_MS, signal);
+
+		heardMs = heard === "heard" ? performance.now() - listening : null;
 
 		if (heard === "aborted") {
 			lastLookFailed = "given up";
@@ -1534,7 +1622,7 @@ async function findControl(asked = false) {
 		}
 	}
 	try {
-		return await openControl(device, asked);
+		return await openControl(device, asked, { why: asked ? "asked" : "reconnecting", heardMs });
 	} catch (err) {
 		lastLookFailed = err instanceof links.Refused ? `refused (${err.reason})` : err.message;
 		if (err instanceof links.Refused && err.reason === "unknown") {
@@ -2210,12 +2298,14 @@ function setInstallBuild(build) {
  * back to that with null. Not while an upgrade runs.
  */
 function chooseBuild(build) {
-	if (state.busy) {
+	if (state.busy || state.upgradingAll) {
 		throw new Error("An upgrade is under way: choose a build when it is done.");
 	}
 	setInstallBuild(build || state.published);
 	showFirmwareStatus();
 	updateControls();
+	// Only ever called from Other versions, after upgradeAll exists.
+	upgradeAll.refresh();
 }
 
 /** One line on where the board stands against the latest build. */
@@ -3058,7 +3148,7 @@ async function updateModeThenDrive(drives, attempt) {
  * put into update mode; else the double-tap asked for.
  */
 async function upgradeOverUsb() {
-	if (!usbOffered() || state.busy) {
+	if (!usbOffered() || state.busy || state.upgradingAll) {
 		updateControls();
 		return;
 	}
@@ -3454,6 +3544,46 @@ const upgradeShown = () => {
 };
 
 new MutationObserver(upgradeShown).observe(upgradeDialog, { attributes: true, attributeFilter: ["open"] });
+
+// Upgrade all connected Catos at once (upgradeall.js), beside Upgrade's own
+// upgrade of the Cato shown. It looks at the Catos each time the dialog opens.
+const upgradeAll = initUpgradeAll({
+	connected: () => {
+		const shown = state.cc && !state.cc.remote ? [{
+			id: state.cc.device.id,
+			name: catoList.get(state.cc.device.id)?.name || state.boardName || "The Cato shown",
+		}] : [];
+
+		return [...shown, ...[...behind].filter(([, link]) => !link.closed).map(([id, link]) => ({
+			id, name: catoList.get(id)?.name || link.name || "A Cato",
+		}))];
+	},
+	linkOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? state.cc : behind.get(id) ?? null),
+	shellOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? shell : null),
+	nextSeq,
+	install: () => (state.latest?.firmware ? state.latest : null),
+	blocked: () => (!BLUETOOTH ? "This browser has no Bluetooth."
+		: state.busy ? "Wait until the upgrade under way is done."
+			: helper?.hosting || helper?.guest || state.cc?.remote ? "Not during a helper session."
+				: ""),
+	setRunning: (on) => {
+		state.upgradingAll = on;
+		showFirmwareStatus();
+		updateControls();
+	},
+	log: (text, kind) => log(text, kind),
+	done: (ids) => {
+		if (state.cc && ids.includes(state.cc.device.id)) {
+			refreshSlots().catch(() => {});
+		}
+	},
+});
+
+new MutationObserver(() => {
+	if (upgradeOpen()) {
+		upgradeAll.refresh();
+	}
+}).observe(upgradeDialog, { attributes: true, attributeFilter: ["open"] });
 
 checkUsbMode();
 

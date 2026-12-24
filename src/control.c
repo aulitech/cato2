@@ -127,8 +127,20 @@ BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at leas
  * Cato slowly at the 0.5 s used until firmware 0.16.3, and the fast period
  * was 30 s. Each advertisement costs a little battery: this is about 35 uA
  * more than 0.5 s, estimated, not measured.
+ *
+ * The first ADV_BURST_MS of the fast period, and ADV_BURST_MS after button 1
+ * is pressed while no MyCato is connected, it advertises every 20 ms, as
+ * Apple recommends for the first 30 s. Connecting is where the time goes: a
+ * Mac that had heard the Cato took 2 to 7 s to catch one of its 100 to 150 ms
+ * advertisements and connect, up to 26 s while busy with other links
+ * (measured with CoreBluetooth, firmware 0.22.0); the session after that
+ * takes about 1 s. More advertisements give each of its short listens more
+ * chances. Estimated, not measured: about 0.5 mA more, for those 30 s.
  */
 #define ADV_FAST_MS   120000
+#define ADV_BURST_MS  30000
+#define ADV_BURST_INT 32 /* 20 ms, in 0.625 ms units */
+#define ADV_BURST_MAX 40 /* 25 ms: room for the controller to place it */
 #define ADV_SLOW_INT  338 /* 211.25 ms, in 0.625 ms units */
 #define ADV_SLOW_MAX  354 /* 221.25 ms: room for the controller to place it */
 #define ADV_RETRY_MS  1000
@@ -1736,13 +1748,16 @@ static int adv_err;
  */
 static atomic_t adv_running;
 
+enum adv_rate { ADV_BURST, ADV_FAST, ADV_SLOW };
+
 /* Returns 0 once advertising, or with a connection to MyCato (nothing to advertise). */
-static int adv_restart(bool fast)
+static int adv_restart(enum adv_rate rate)
 {
+	bool fast = rate != ADV_SLOW;
 	struct bt_le_adv_param param = BT_LE_ADV_PARAM_INIT(
 		BT_LE_ADV_OPT_CONN,
-		fast ? BT_GAP_ADV_FAST_INT_MIN_2 : ADV_SLOW_INT,
-		fast ? BT_GAP_ADV_FAST_INT_MAX_2 : ADV_SLOW_MAX, NULL);
+		rate == ADV_BURST ? ADV_BURST_INT : fast ? BT_GAP_ADV_FAST_INT_MIN_2 : ADV_SLOW_INT,
+		rate == ADV_BURST ? ADV_BURST_MAX : fast ? BT_GAP_ADV_FAST_INT_MAX_2 : ADV_SLOW_MAX, NULL);
 	char name[CONFIG_BT_DEVICE_NAME_MAX + 1];
 	size_t len;
 	struct bt_data ad[2];
@@ -1797,7 +1812,7 @@ static int adv_restart(bool fast)
 		adv_state = "not advertising: trying again";
 	} else {
 		atomic_set(&adv_running, 1);
-		adv_state = fast ? "advertising, fast" : "advertising, slow";
+		adv_state = rate == ADV_BURST ? "advertising, every 20 ms" : fast ? "advertising, fast" : "advertising, slow";
 	}
 	/* The LED's pattern goes faster while it is fast (blink.c). */
 	blink_admin_fast(!err && fast);
@@ -1805,24 +1820,57 @@ static int adv_restart(bool fast)
 	return err;
 }
 
+/*
+ * The three run one after another on the system work queue: burst for
+ * ADV_BURST_MS, fast for the rest of ADV_FAST_MS, then slow. Each one
+ * scheduled cancels the others' (adv_next()), so only one is ever pending.
+ */
+static void adv_burst(struct k_work *work);
 static void adv_fast(struct k_work *work);
 static void adv_slow(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(adv_burst_work, adv_burst);
 static K_WORK_DELAYABLE_DEFINE(adv_fast_work, adv_fast);
 static K_WORK_DELAYABLE_DEFINE(adv_slow_work, adv_slow);
 
-static void adv_fast(struct k_work *work)
+/* Guards adv_next(): the button, the Bluetooth thread and the work queue may each call it. */
+static K_MUTEX_DEFINE(adv_next_lock);
+
+static void adv_next(struct k_work_delayable *next, uint32_t ms)
 {
-	if (adv_restart(true)) {
-		k_work_reschedule(&adv_fast_work, K_MSEC(ADV_RETRY_MS));
+	struct k_work_delayable *all[] = { &adv_burst_work, &adv_fast_work, &adv_slow_work };
+
+	k_mutex_lock(&adv_next_lock, K_FOREVER);
+	for (size_t i = 0; i < ARRAY_SIZE(all); i++) {
+		if (all[i] != next) {
+			k_work_cancel_delayable(all[i]);
+		}
+	}
+	k_work_reschedule(next, K_MSEC(ms));
+	k_mutex_unlock(&adv_next_lock);
+}
+
+static void adv_burst(struct k_work *work)
+{
+	if (adv_restart(ADV_BURST)) {
+		adv_next(&adv_burst_work, ADV_RETRY_MS);
 		return;
 	}
-	k_work_reschedule(&adv_slow_work, K_MSEC(ADV_FAST_MS));
+	adv_next(&adv_fast_work, ADV_BURST_MS);
+}
+
+static void adv_fast(struct k_work *work)
+{
+	if (adv_restart(ADV_FAST)) {
+		adv_next(&adv_fast_work, ADV_RETRY_MS);
+		return;
+	}
+	adv_next(&adv_slow_work, ADV_FAST_MS - ADV_BURST_MS);
 }
 
 static void adv_slow(struct k_work *work)
 {
-	if (adv_restart(false)) {
-		k_work_reschedule(&adv_slow_work, K_MSEC(ADV_RETRY_MS));
+	if (adv_restart(ADV_SLOW)) {
+		adv_next(&adv_slow_work, ADV_RETRY_MS);
 	}
 }
 
@@ -1835,8 +1883,24 @@ void control_advertise(void)
 	if (atomic_get(&adv_running)) {
 		return;
 	}
-	k_work_cancel_delayable(&adv_slow_work);
-	k_work_reschedule(&adv_fast_work, K_NO_WAIT);
+	adv_next(&adv_burst_work, 0);
+}
+
+/*
+ * Button 1 pressed: while no MyCato is connected, every 20 ms for
+ * ADV_BURST_MS, then as after start-up. Someone pressing it is often about
+ * to connect.
+ */
+void control_hurry(void)
+{
+	bool connected;
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	connected = cc.conn != NULL;
+	k_spin_unlock(&lock, key);
+	if (!connected && atomic_get(&adv_running)) {
+		adv_next(&adv_burst_work, 0);
+	}
 }
 
 /* ---------------------------------------------------------- connections --- */

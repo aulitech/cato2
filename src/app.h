@@ -44,6 +44,8 @@ void storage_follow_layout(void);
 bool storage_layout_settled(void);
 int control_set_prompt(const char *prompt);
 void control_advertise(void);
+/* Button 1 pressed: advertise every 20 ms for a while, if no MyCato is connected. */
+void control_hurry(void);
 bool control_owns(struct bt_conn *conn);
 void control_connected(struct bt_conn *conn);
 void control_disconnected(struct bt_conn *conn);
