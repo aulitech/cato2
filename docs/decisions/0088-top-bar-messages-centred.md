@@ -1,6 +1,6 @@
 # 88. The top bar's messages are centred in it
 
-- **Status:** Accepted
+- **Status:** Accepted; when they get a row changed by [89](0089-message-row-only-when-crowded.md)
 - **Date:** 2026-12-24
 - **Part:** MyCato
 - **Source:** web/index.html (web 0.30.1)
