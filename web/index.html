@@ -1212,6 +1212,7 @@ input[type="file"] { width: 100%; }
 .upgrade-all-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .upgrade-all-row { display: grid; grid-template-columns: minmax(7em, max-content) 1fr; align-items: center; gap: 2px 10px; }
 .upgrade-all-row progress { grid-column: 1 / -1; inline-size: 100%; }
+.upgrade-all-row button { grid-column: 2; justify-self: start; }
 .upgrade-all-name { font-weight: 600; }
 .upgrade-all-row[data-kind="ok"] .upgrade-all-text { color: var(--accent); }
 .upgrade-all-row[data-kind="warn"] .upgrade-all-text { color: var(--warn); }
@@ -3155,7 +3156,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<!-- Every connected Cato with one press (upgradeall.js), with two or more connected. -->
 		<section id="upgrade-all" class="upgrade-all ble-only" aria-labelledby="upgrade-all-title" hidden>
 			<h3 id="upgrade-all-title">All connected Catos</h3>
-			<p class="note">Upgrades every connected Cato that needs the build Upgrade installs, over Bluetooth, with one press. They receive it one after another and each restarts while the next receives it.</p>
+			<p class="note">Upgrades every connected Cato that needs the build Upgrade installs, with one press: over USB if it is plugged into this computer, else over Bluetooth, one after another. Each restarts while the next receives it.</p>
+			<label class="note" hidden><input id="upgrade-all-usb" type="checkbox" checked> Use USB for Catos that are plugged in. Turn this off if one is plugged into another computer.</label>
 			<ul id="upgrade-all-list" class="upgrade-all-list"></ul>
 			<div class="row">
 				<button id="upgrade-all-start" class="primary" disabled>Upgrade them all</button>

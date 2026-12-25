@@ -22,12 +22,27 @@
 // say) at an older version; a chosen build, older or another build, goes to
 // every Cato that does not already run that very image, as Upgrade does. Both
 // need the flash layout the build was made for. The others are said and left
-// alone. While this runs, MyCato's own Upgrade buttons, file
+// alone.
+//
+// A Cato plugged into a computer is upgraded over USB instead (decision 101),
+// one after another beside the Bluetooth uploads: put in update mode over its
+// link, the firmware written onto the drive it then shows (usb.js), and
+// checked once it is back, like the others. In update mode it has no
+// Bluetooth, and stays there until it has firmware or its button is pressed:
+// so only one that a computer is talking to over USB (not a charger) is put
+// there, looked at again just before, and in any doubt before that it goes
+// over Bluetooth. The first time, the browser has the user choose the drive,
+// which nobody can whose pointer is that very Cato: one with a device
+// connected goes over USB only if the browser knows its drive already. And
+// once one is left in update mode, no other is put there.
+//
+// While this runs, MyCato's own Upgrade buttons, file
 // transfers and switching Catos wait (app.js), so nothing else uses the links
 // the same way.
 
 import * as smp from "./smp.js";
-import { ShellRunner } from "./shell.js";
+import { runOnLink, ShellError } from "./shell.js";
+import * as usb from "./usb.js";
 
 const SMP_TIMEOUT_MS = 10000;
 const FIRST_UPLOAD_TIMEOUT_MS = 90000; // the first piece may wait for the slot to be erased
@@ -39,8 +54,22 @@ const RETRY_BACK_MS = 60000; // for a link that dropped during the upload to be 
 const CLOSED_CHECK_MS = 250; // how often requests in flight look whether their link closed
 const LEGACY_SLOT = 0x33000; // firmware before "version" said where it runs from
 
+const UPDATE_MODE_MS = 15000; // for the link to go, or the drive to show, once asked into update mode
+const DRIVE_WAIT_MS = 180000; // for the drive: to appear, or to be chosen the first time
+const DRIVE_OFFER_MS = 8000; // by when a drive the browser knows has appeared; then it is to be chosen
+const DRIVE_POLL_MS = 500;
+const STARTED_CHECK_MS = 10000; // watching that the new firmware stays up (app.js)
+const DRIVES_KEY = "cato-usb-drive-names"; // { <Cato id>: what its update drive is called }
+const USB_KEY = "cato-upgrade-all-usb"; // "off": over Bluetooth even where plugged in
+
+// The nRF52840's USB device, read with "devmem": the address a computer gave
+// it (0 for none, as on a charger), and the number of the last frame, which
+// moves every millisecond while a computer talks to it. The address alone can
+// be left from before the cable was pulled.
+const USB_ADDRESS = "devmem 0x40027470 32";
+const USB_FRAME = "devmem 0x40027520 32";
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const encoder = new TextEncoder();
 
 /** [major, minor, patch] of "0.22.0" or "0.22.0+3", or null. */
 function versionOf(text) {
@@ -56,6 +85,62 @@ function older(a, b) {
 		}
 	}
 	return false;
+}
+
+/** The value a "devmem" read answers, or null. */
+function parseRead(lines) {
+	const match = lines.map((line) => /^Read value (0x[0-9a-f]+)/i.exec(line)).find(Boolean);
+
+	return match ? parseInt(match[1], 16) : null;
+}
+
+/** Whether a computer is talking to the Cato over USB now; run(command) asks the Cato. */
+async function onComputer(run) {
+	try {
+		if (!parseRead(await run(USB_ADDRESS))) {
+			return false;
+		}
+		const before = parseRead(await run(USB_FRAME));
+
+		await sleep(20);
+		const after = parseRead(await run(USB_FRAME));
+
+		return before !== null && after !== null && before !== after;
+	} catch {
+		return false; // not a Cato that can say: over Bluetooth
+	}
+}
+
+/** Whether a device (not MyCato) is connected to the Cato: it may be someone's pointer. */
+async function inUse(run) {
+	try {
+		return (await run("bonds")).some((line) => /\(connected\)/.test(line));
+	} catch {
+		return true; // not known: taken to be
+	}
+}
+
+function driveNames() {
+	try {
+		return JSON.parse(localStorage.getItem(DRIVES_KEY)) || {};
+	} catch {
+		return {};
+	}
+}
+
+function keepDriveName(id, name) {
+	try {
+		localStorage.setItem(DRIVES_KEY, JSON.stringify({ ...driveNames(), [id]: name }));
+	} catch {
+		// Not kept: chosen again, or found among the drives known.
+	}
+}
+
+/** Whether a Cato's drive is among those of these names: its own if it is known, else whichever it has. */
+function driveKnown(id, names) {
+	const own = driveNames()[id];
+
+	return own !== undefined ? names.includes(own) : usb.UPDATE_DRIVES.every((name) => names.includes(name));
 }
 
 /** What "version" says: { version, build, slot }. */
@@ -203,8 +288,10 @@ class Mcumgr {
  * 0 to 1 while it uploads, kind "ok", "warn" or "error" when it ends.
  */
 class CatoUpgrade {
-	constructor({ id, name, hooks, firmware, say, turn }) {
+	constructor({ id, name, hooks, firmware, say, turn, overUsb = null }) {
 		this.turn = turn; // () => a promise of release(): uploads take turns
+		// null for Bluetooth, or { turn, drives, file, name, only, run, offer, stuck } (start()).
+		this.overUsb = overUsb;
 		this.id = id;
 		this.name = name;
 		this.hooks = hooks;
@@ -340,7 +427,188 @@ class CatoUpgrade {
 		}
 	}
 
+	/** Over USB where it is plugged in, else (or if that could not begin) over Bluetooth. */
 	async run() {
+		if (this.overUsb) {
+			const result = await this.runUsb();
+
+			if (result) {
+				return result;
+			}
+			this.wentBluetooth = true;
+		}
+		return this.runBluetooth();
+	}
+
+	/** Asks for update mode. True once its link has gone or its drive is there. */
+	async enterUpdateMode() {
+		const old = this.link();
+
+		try {
+			await this.overUsb.run("bootloader");
+		} catch (err) {
+			if (err instanceof ShellError) {
+				return false; // refused: not plugged in any more
+			}
+			// No prompt came back: it restarted before it could send one.
+		}
+		const deadline = Date.now() + UPDATE_MODE_MS;
+
+		while (Date.now() < deadline) {
+			if (old.closed || this.hooks.linkOf(this.id) !== old || await usb.mountedDrive(this.overUsb.drives)) {
+				return true;
+			}
+			await sleep(250);
+		}
+		return false;
+	}
+
+	/**
+	 * The drive the Cato shows in update mode: one the browser knows, or chosen
+	 * now. Null if it is back on a new link meanwhile: its button was pressed.
+	 */
+	async findDrive(old) {
+		const { drives, offer } = this.overUsb;
+		const deadline = Date.now() + DRIVE_WAIT_MS;
+		const offerAt = Date.now() + DRIVE_OFFER_MS;
+		let chosen = null;
+		let offered = false;
+
+		try {
+			while (Date.now() < deadline) {
+				const drive = chosen ?? await usb.mountedDrive(drives);
+
+				if (drive) {
+					return drive;
+				}
+				const link = this.hooks.linkOf(this.id);
+
+				if (link && link !== old && !link.closed) {
+					return null;
+				}
+				if (!offered && (!drives.length || Date.now() >= offerAt)) {
+					offered = true;
+					this.say(`Press Choose the drive and pick ${usb.DRIVE_NAMES}.`, null);
+					offer((picked) => {
+						drives.push(picked); // for the next Cato too
+						chosen = picked;
+					});
+				}
+				await sleep(DRIVE_POLL_MS);
+			}
+		} finally {
+			offer(null);
+		}
+		throw new Error("Its drive did not appear. Press its white button once to leave update mode, " +
+			"then upgrade it over Bluetooth");
+	}
+
+	/** The upgrade over USB: "ok", "warn" or "error"; null if it did not begin, the Cato as it was. */
+	async runUsb() {
+		const { drives, file, only } = this.overUsb;
+		let release = null;
+		let asked = false; // for update mode
+		let inUpdateMode = false;
+
+		// Not begun: over Bluetooth, unless its layout needs USB.
+		const notBegun = (why) => {
+			if (!only) {
+				this.hooks.log?.(`${this.name}: not over USB (${why}): over Bluetooth.`);
+				return null;
+			}
+			this.say(`Not upgraded: ${why}.`, null, "error");
+			this.failure = `not upgraded over USB: ${why}.`;
+			return "error";
+		};
+
+		try {
+			this.say("Waiting for its turn over USB…", null);
+			release = await this.overUsb.turn();
+			let bytes;
+
+			this.step = "downloading the USB firmware";
+			try {
+				bytes = await file();
+			} catch (err) {
+				return notBegun(err.message.replace(/\.$/, ""));
+			}
+			// Another Cato's drive could not be told from this one's.
+			if (this.overUsb.stuck.any || await usb.mountedDrive(drives)) {
+				return notBegun("another Cato is in update mode");
+			}
+			if (!driveKnown(this.id, drives.map((drive) => drive.name)) &&
+			    await inUse((command) => this.overUsb.run(command))) {
+				return notBegun("it is in use, and this browser has not opened its drive before");
+			}
+			if (!await onComputer((command) => this.overUsb.run(command))) {
+				return notBegun("it is not plugged into a computer any more");
+			}
+			this.say("Putting it in update mode…", null);
+			this.step = "putting it in update mode";
+			const old = this.link();
+
+			asked = true;
+			if (!await this.enterUpdateMode()) {
+				return notBegun("it did not go into update mode");
+			}
+			inUpdateMode = true;
+			this.step = "waiting for its drive";
+			this.say("In update mode: waiting for its drive…", null);
+			const drive = await this.findDrive(old);
+
+			if (!drive) {
+				inUpdateMode = false;
+				return notBegun("it left update mode");
+			}
+
+			this.step = "writing the firmware over USB";
+			const started = performance.now();
+			const taken = await usb.installOnDrive(drive, this.overUsb.name, bytes, (fraction) =>
+				this.say(`Installing over USB ${Math.round(fraction * 100)}%: leave it plugged in`, fraction));
+
+			this.uploadSeconds = (performance.now() - started) / 1000;
+			if (!taken) {
+				throw new Error("It did not take the firmware. Install it with Upgrade over USB");
+			}
+			this.say("Installed: checking that it starts…", 1);
+			this.step = "waiting for it to start";
+			if (!await usb.driveStaysGone(drive, STARTED_CHECK_MS)) {
+				throw new Error("It went back to update mode. Install it again with Upgrade over USB");
+			}
+			inUpdateMode = false;
+			keepDriveName(this.id, drive.name);
+			release(); // the next one's drive can be told from this one's now
+			release = null;
+			this.say("Reconnecting…", 1);
+			this.mcumgr.attach(await this.waitForRestart(old));
+			this.step = "checking what it runs";
+			const running = (await this.images()).find((image) => image.slot === 0);
+			const wanted = this.firmware.hash;
+
+			if (!running || (wanted && running.hash && smp.toHex(running.hash) !== smp.toHex(wanted))) {
+				throw new Error(`It runs ${running?.version ?? "something else"}, not what was installed. ` +
+					"Install it again with Upgrade over USB");
+			}
+			this.say(`Done over USB: version ${running.version}.`, 1, "ok");
+			return "ok";
+		} catch (err) {
+			const why = err.message.replace(/\.$/, "");
+
+			// Whatever went wrong, the Cato is as it was: Bluetooth can still do it.
+			if (!asked) {
+				return notBegun(why);
+			}
+			this.say(`Failed: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`, null, "error");
+			this.failure = `failed over USB while ${this.step}: ${why}.`;
+			return "error";
+		} finally {
+			this.overUsb.stuck.any ||= inUpdateMode;
+			release?.();
+			this.mcumgr.detach();
+		}
+	}
+
+	async runBluetooth() {
 		const version = this.firmware.version;
 
 		let release = null;
@@ -463,6 +731,9 @@ class CatoUpgrade {
  *   done(ids)         the Catos upgraded, when all have ended
  *   radioTurn()       a promise of release(): the turn MyCato's connections to
  *                     Catos take, so that none is made during an upload
+ *   usbDrives()       a promise of the update drives the page may write to, asking
+ *                     the user if it has to: straight after a press
+ *   usbFile(build)    a promise of the bytes of a build's USB firmware file
  *   log(text, kind)   a line in Upgrade's log, which a report includes; kind
  *                     "detail" for how the transfer went
  */
@@ -472,38 +743,25 @@ export function initUpgradeAll(hooks) {
 	const list = $("upgrade-all-list");
 	const button = $("upgrade-all-start");
 	const summary = $("upgrade-all-summary");
+	const useUsb = $("upgrade-all-usb");
 	let running = false;
-	let checked = []; // [{ id, name, version, build, slot, why }] at the last look
+	let starting = false; // pressed, and looking once more
+	// [{ id, name, version, build, slot, plugged, error }] at the last look, and
+	// what that comes to with the build to install (assess()): why, usb, only.
+	let checked = [];
+	let drivesKnown = []; // the names of the update drives this browser knows
 	let looking = null;
 	let again = false; // asked to look again while looking
 
-	/** Runs "version" on a Cato: MyCato's shell for the one shown, else one of its own on the link. */
-	async function versionOf_(id) {
+	/** Runs a command on a Cato: MyCato's shell for the one shown, else one of its own on the link. */
+	async function runOn(id, command, timeout) {
 		const own = hooks.shellOf(id);
+		const options = { quiet: true, ...(timeout ? { timeout } : {}) };
 
 		if (own) {
-			return parseVersion(await own.run("version", { quiet: true }));
+			return own.run(command, options);
 		}
-		const link = hooks.linkOf(id);
-
-		if (!link || link.closed) {
-			throw new Error("not connected");
-		}
-		const runner = new ShellRunner({ send: (text) => link.sendShell(encoder.encode(text)), display: () => {} });
-		const before = link.onshell;
-		const mine = (bytes) => {
-			runner.feed(bytes);
-			before?.(bytes);
-		};
-
-		link.onshell = mine;
-		try {
-			return parseVersion(await runner.run("version", { quiet: true }));
-		} finally {
-			if (link.onshell === mine) {
-				link.onshell = before;
-			}
-		}
+		return runOnLink(hooks.linkOf(id), command, options);
 	}
 
 	/** The hash of the image a Cato runs, read over its link, or null. */
@@ -529,7 +787,8 @@ export function initUpgradeAll(hooks) {
 	function whyNot(cato, latest) {
 		const want = versionOf(latest.info.version);
 		const has = versionOf(cato.version);
-		const fits = latest.firmware.loadAddress === null || cato.slot === latest.firmware.loadAddress;
+		// Over USB any layout does: the whole of it is written.
+		const fits = cato.usb || latest.firmware.loadAddress === null || cato.slot === latest.firmware.loadAddress;
 
 		if (latest.chosen) {
 			if (cato.hash && latest.firmware.hash && smp.toHex(cato.hash) === smp.toHex(latest.firmware.hash)) {
@@ -557,12 +816,35 @@ export function initUpgradeAll(hooks) {
 		return latest.chosen ? latest.chosen.label : latest.info.version;
 	}
 
+	/** What the last look comes to: why each is left alone, and which go over USB. */
+	function assess() {
+		const latest = hooks.install();
+
+		for (const cato of checked) {
+			const plugged = Boolean(cato.plugged && useUsb.checked && latest?.info.usb);
+
+			cato.usb = plugged && (!cato.inUse || driveKnown(cato.id, drivesKnown));
+			cato.note = plugged && !cato.usb ? ": it is in use, and this browser has not opened its drive before" : "";
+			cato.only = cato.usb && latest.firmware.loadAddress !== null && cato.slot !== latest.firmware.loadAddress;
+			cato.why = cato.error ? `it could not be asked (${cato.error})`
+				: latest ? whyNot(cato, latest) : "the latest firmware is still loading";
+		}
+		useUsb.closest("label").hidden = !checked.some((cato) => cato.plugged);
+		return checked.filter((cato) => !cato.why);
+	}
+
 	function row(cato) {
 		const item = document.createElement("li");
 		const name = document.createElement("span");
 		const text = document.createElement("span");
 		const bar = document.createElement("progress");
+		const drive = document.createElement("button");
 
+		drive.type = "button";
+		drive.className = "small primary";
+		drive.textContent = "Choose the drive…";
+		drive.setAttribute("aria-label", `Choose the drive of ${cato.name}`);
+		drive.hidden = true;
 		item.className = "upgrade-all-row";
 		name.className = "upgrade-all-name";
 		name.textContent = cato.name;
@@ -571,19 +853,19 @@ export function initUpgradeAll(hooks) {
 		bar.value = 0;
 		bar.hidden = true;
 		bar.setAttribute("aria-label", `${cato.name}: upload`);
-		item.append(name, text, bar);
-		return { item, text, bar };
+		item.append(name, text, bar, drive);
+		return { item, text, bar, drive };
 	}
 
 	function show() {
 		const latest = hooks.install();
 		const blocked = hooks.blocked();
-		const ready = checked.filter((cato) => !cato.why);
+		const ready = assess();
 
 		list.replaceChildren(...checked.map((cato) => {
 			const { item, text } = row(cato);
 
-			text.textContent = cato.why ? `Left as it is: ${cato.why}.` : `${cato.version ?? "?"} → ${latest ? called(latest) : "?"}`;
+			text.textContent = cato.why ? `Left as it is: ${cato.why}.` : `${cato.version ?? "?"} → ${latest ? called(latest) : "?"}, over ${cato.usb ? "USB" : "Bluetooth"}${cato.note}`;
 			return item;
 		}));
 		button.disabled = running || Boolean(blocked) || !latest || ready.length === 0;
@@ -610,19 +892,25 @@ export function initUpgradeAll(hooks) {
 
 		for (const cato of catos) {
 			try {
-				const read = await versionOf_(cato.id);
+				const read = parseVersion(await runOn(cato.id, "version"));
 
+				read.plugged = usb.DRIVE_SUPPORTED && await onComputer((command) => runOn(cato.id, command));
+
+				read.inUse = read.plugged && await inUse((command) => runOn(cato.id, command));
 				if (latest?.chosen) {
 					read.hash = await runningHash(cato.id);
 				}
 
-				results.push({ ...cato, ...read, why: latest ? whyNot({ ...cato, ...read }, latest) : "the latest firmware is still loading" });
+				results.push({ ...cato, ...read });
 			} catch (err) {
-				results.push({ ...cato, why: `it could not be asked (${err.message})` });
+				results.push({ ...cato, error: err.message });
 			}
 		}
+		const names = (await usb.rememberedDrives()).map((drive) => drive.name);
+
 		if (!running) {
 			checked = results;
+			drivesKnown = names;
 			show();
 		}
 	}
@@ -645,13 +933,28 @@ export function initUpgradeAll(hooks) {
 	}
 
 	async function start() {
-		if (running) {
+		if (running || starting) {
 			return;
 		}
-		await refresh();
+		starting = true;
+		let drives = [];
+
+		try {
+			// First, while the press still counts for the browser's permission.
+			const ask = assess().some((cato) => cato.usb);
+
+			if (ask) {
+				drives = await hooks.usbDrives().catch(() => []);
+			}
+			await refresh();
+			// Those it may write to: a refusal now counts as not known.
+			drivesKnown = drives.map((drive) => drive.name);
+		} finally {
+			starting = false;
+		}
 		const latest = hooks.install();
 		const blocked = hooks.blocked();
-		const ready = checked.filter((cato) => !cato.why);
+		const ready = assess();
 
 		if (!latest || blocked || !ready.length) {
 			show();
@@ -660,13 +963,15 @@ export function initUpgradeAll(hooks) {
 		running = true;
 		hooks.setRunning(true);
 		button.disabled = true;
+		useUsb.disabled = true;
 		let ended = 0;
 		const results = [];
 
 		hooks.log?.(`All connected Catos: installing ${called(latest)} on ` +
-			`${ready.map((c) => `${c.name} (${c.version ?? "?"})`).join(", ")}, one upload at a time.`);
+			`${ready.map((c) => `${c.name} (${c.version ?? "?"}, ${c.usb ? "USB" : "Bluetooth"})`).join(", ")}, one upload at a time.`);
 		summary.textContent = `Upgrading ${ready.length === 1 ? "1 Cato" : `${ready.length} Catos, one upload at a time,`} to ` +
-			`${called(latest)}. Keep them near this computer.`;
+			`${called(latest)}. Keep them near this computer` +
+			`${ready.some((c) => c.usb) ? ", and those on USB plugged in" : ""}.`;
 		const rows = new Map(checked.map((cato) => [cato.id, row(cato)]));
 
 		list.replaceChildren(...[...rows.values()].map((r) => r.item));
@@ -674,26 +979,68 @@ export function initUpgradeAll(hooks) {
 			rows.get(cato.id).text.textContent = `Left as it is: ${cato.why}.`;
 		}
 		// One upload at a time, in the order listed: each waits for the one before.
-		let queue = Promise.resolve();
-		const turn = () => {
-			let release;
-			const mine = new Promise((resolve) => {
-				release = resolve;
-			});
-			const before = queue;
+		// Those on USB take turns of their own, so that only one drive shows.
+		const turns = () => {
+			let queue = Promise.resolve();
 
-			queue = queue.then(() => mine);
-			return before.then(() => release);
+			return () => {
+				let release;
+				const mine = new Promise((resolve) => {
+					release = resolve;
+				});
+				const before = queue;
+
+				queue = queue.then(() => mine);
+				return before.then(() => release);
+			};
 		};
+		const turn = turns();
+		const usbTurn = turns();
+		const stuck = { any: false }; // one was left in update mode
+		let usbFile = null; // downloaded once
+		const file = () => (usbFile ??= hooks.usbFile(latest));
 
 		await Promise.all(ready.map(async (cato) => {
-			const { item, text, bar } = rows.get(cato.id);
+			const { item, text, bar, drive } = rows.get(cato.id);
+			let chosen = null; // told the drive picked with the row's button
+
+			drive.addEventListener("click", async () => {
+				drive.disabled = true;
+				try {
+					const picked = await usb.pickCatoDrive();
+
+					if (picked.kind === "bootloader") {
+						chosen?.(picked.drive);
+					} else {
+						text.textContent = `That is not its update drive. Press Choose the drive and pick ${usb.DRIVE_NAMES}.`;
+					}
+				} catch (err) {
+					text.textContent = err.name === "AbortError"
+						? `Nothing was chosen. Press Choose the drive and pick ${usb.DRIVE_NAMES}.`
+						: `The drive could not be opened (${err.message}).`;
+				} finally {
+					drive.disabled = false;
+				}
+			});
 			const upgrade = new CatoUpgrade({
 				id: cato.id,
 				name: cato.name,
 				hooks,
 				firmware: latest.firmware,
 				turn,
+				overUsb: cato.usb ? {
+					turn: usbTurn,
+					drives,
+					file,
+					name: latest.info.usb,
+					only: cato.only,
+					stuck,
+					run: (command) => runOn(cato.id, command, 3000),
+					offer: (tell) => {
+						chosen = tell;
+						drive.hidden = !tell;
+					},
+				} : null,
 				say: (words, fraction, kind) => {
 					text.textContent = words;
 					bar.hidden = fraction === null || kind !== undefined;
@@ -707,7 +1054,7 @@ export function initUpgradeAll(hooks) {
 			const how = upgrade.tuned
 				? ` Requests of ${upgrade.tuned.packetSize} bytes, ${upgrade.tuned.depth} at a time` +
 					(upgrade.uploadSeconds ? `; upload ${upgrade.uploadSeconds.toFixed(1)} s.` : ".")
-				: "";
+				: cato.usb && upgrade.uploadSeconds ? ` Written over USB in ${upgrade.uploadSeconds.toFixed(1)} s.` : "";
 
 			if (upgrade.retried) {
 				hooks.log?.(`${cato.name}: its upload stopped once (${upgrade.retried}) and was tried again.`, "warn");
@@ -730,10 +1077,26 @@ export function initUpgradeAll(hooks) {
 			? `${good} of ${ready.length} upgraded; ${failed} failed (said beside it).`
 			: `${ready.length === 2 ? "Both" : ready.length === 1 ? "It is" : `All ${ready.length}`} upgraded to ${called(latest)}.`;
 		button.disabled = false;
+		useUsb.disabled = false;
 		hooks.done(results.filter((r) => r.result !== "error").map((r) => r.id));
 	}
 
 	button.addEventListener("click", start);
+	try {
+		useUsb.checked = localStorage.getItem(USB_KEY) !== "off";
+	} catch {
+		// Not kept: on.
+	}
+	useUsb.addEventListener("change", () => {
+		try {
+			localStorage.setItem(USB_KEY, useUsb.checked ? "on" : "off");
+		} catch {
+			// Not kept: for this visit only.
+		}
+		if (!running) {
+			show();
+		}
+	});
 
 	return {
 		/** Looks again: the dialog opened, a Cato came or went, a build was chosen or loaded. */

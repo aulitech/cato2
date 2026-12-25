@@ -213,6 +213,33 @@ export class ShellRunner {
 	}
 }
 
+/**
+ * Runs one command quietly on a Cato's Admin Link that no ShellRunner has, a
+ * Cato connected and not shown: resolves and rejects as ShellRunner.run().
+ */
+export async function runOnLink(link, command, options = {}) {
+	if (!link || link.closed) {
+		throw new Error("not connected");
+	}
+	const encoder = new TextEncoder();
+	const runner = new ShellRunner({ send: (text) => link.sendShell(encoder.encode(text)), display: () => {} });
+	const before = link.onshell;
+	const mine = (bytes) => {
+		runner.feed(bytes);
+		before?.(bytes);
+	};
+
+	link.onshell = mine;
+	try {
+		return await runner.run(command, { ...options, quiet: true });
+	} finally {
+		// Not if the Cato has been shown meanwhile: its shell has the link then.
+		if (link.onshell === mine) {
+			link.onshell = before;
+		}
+	}
+}
+
 // ---------------------------------------------------------- Reply parsers ---
 
 export function parseBlink(lines) {
