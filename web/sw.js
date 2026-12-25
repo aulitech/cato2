@@ -15,6 +15,7 @@ const FILES = [
 	"app.js",
 	"native.js",
 	"battery.js",
+	"textclean.js",
 	"console.html",
 	"catos.js",
 	"colours.js",

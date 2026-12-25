@@ -475,9 +475,8 @@ export function initSettings({ shell, eachPeer, describeAction, version }) {
 		const file = `${(shown.name || "Cato").replace(/[\\/:*?"<>|]+/g, " ").trim()} settings ${day}.txt`;
 
 		try {
-			if (await saveText(asText(), file)) {
-				say(`Saved as ${file}.`);
-			}
+			await saveText(asText(), file);
+			say("");
 		} catch (err) {
 			say(`Could not save: ${err.message}`, true);
 		}

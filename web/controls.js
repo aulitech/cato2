@@ -9,7 +9,8 @@ import { isMissing, parseBlink, parseBonds, parseBroken, parseControlKeys, parse
 import { CHANGED } from "./links.js";
 import { PAD_BUTTON_NAMES, PAD_TRIGGERS, padTriggerLabel, parsePad } from "./padbuttons.js";
 import { autoSave, cleanCatoName } from "./namefield.js";
-import { COLOURS, PATTERN_MAX, PATTERN_MIN, colourOf, patternValid, swatch } from "./colours.js";
+import { COLOURS, PATTERN_MAX, showPattern, swatch } from "./colours.js";
+import { cleanAscii } from "./textclean.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,6 +47,7 @@ function deadzoneWarning() {
  * @param onPattern  (string) => void, called when the board's blink pattern is known
  * @param controlKeyId  () => the first four bytes (hex) of this browser's
  *                Control key for the board connected, or null
+ * @param cato    () => the link to the Cato shown: another one, another Cato or connection
  */
 const BOND_NAME_MAX = 14; // as on the board
 
@@ -215,7 +217,7 @@ const TAP_WATCH_S = 60;
 const TAP_WATCH_RENEW_MS = 45000;
 
 export function initControls({ shell, onName, onForward, onFactoryReset, onLive, onSnooze = () => {},
-	onPattern = () => {}, controlKeyId = () => null }) {
+	onPattern = () => {}, controlKeyId = () => null, cato = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'], [data-card='start'])");
 	let connected = false;
 	let liveTimer = null;
@@ -271,7 +273,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	function message(card, text = "", isError = false) {
 		// The card's own line, not one of a part with its own (General's names, Upgrade).
-		const el = document.querySelector(`[data-card="${card}"] .message:not([id])`) ??
+		// On the General tab each part has one, just under it: "name", "blink",
+		// "device" (the buttons) and "crash".
+		const el = document.querySelector(`[data-message="${card}"]`) ??
+			document.querySelector(`[data-card="${card}"] .message:not([id], [data-message])`) ??
 			document.querySelector(`[data-card="${card}"] .message`);
 
 		el.textContent = text;
@@ -297,15 +302,23 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	window.addEventListener("developer-mode", () => setEnabled(connected));
 
-	/** Runs one card action, reporting the board's error message if it fails. */
+	/**
+	 * Runs one card action, reporting the Cato's error message if it fails.
+	 * Says nothing once another Cato is shown: it is not about that one.
+	 */
 	async function act(card, action, done = "") {
+		const at = cato()?.device?.id;
+		const same = () => cato()?.device?.id === at;
+
 		message(card);
 		try {
 			await action();
-			message(card, done);
+			if (same()) {
+				message(card, done);
+			}
 			return true;
 		} catch (err) {
-			if (connected) {
+			if (connected && same()) {
 				message(card, err.message, true);
 			}
 			return false;
@@ -341,32 +354,41 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		if (document.activeElement !== $("name-input")) {
 			$("name-input").value = catoName;
 		}
+		nameField.update();
 		onName(catoName);
 	}
 
 	// Saved when left (namefield.js), as the Cato takes it.
-	autoSave({
+	const nameField = autoSave({
 		input: $("name-input"),
+		cato: () => cato()?.device?.id,
 		reset: $("name-reset"),
 		tab: "device",
 		saved: () => catoName,
 		clean: (text) => cleanCatoName(text, NAME_MAX),
-		save: async (name) => {
+		save: async (name, same) => {
 			const say = (text, isError = false) => {
 				$("name-message").textContent = text;
 				$("name-message").classList.toggle("error", isError);
 			};
 
 			say();
+			// Its devices reconnect then, to learn the name (firmware 0.23.2).
+			if (!(await ask(`${name ? `Rename the Cato to ${name}?` : "Give the Cato its first name again?"}\n\n` +
+				"Your devices and MyCato disconnect from it for about 10 seconds, so the pointer " +
+				"stops. They reconnect by themselves, and learn the new name.",
+				{ action: "Rename" }))) {
+				throw new Error("Cancelled"); // the old name shows again; nothing to say
+			}
 			try {
-				if (!name) {
-					throw new Error("The Cato needs a name.");
-				}
-				await shell.run(`name ${quote(name)}`);
+				// Blank: the Cato takes its first name again (Cato_ and 4 digits).
+				await shell.run(`name ${quote(name)}`, { when: same }).catch((err) => {
+					throw !name && /must not be empty/.test(err.message)
+						? new Error("Upgrade the Cato's firmware first: this one can't have a blank name.") : err;
+				});
 				await loadName();
-				say("Saved. Other devices may show the old name for a while.");
 			} catch (err) {
-				say(connected ? err.message : "", true);
+				say(connected && same() ? err.message : "", true);
 				throw err;
 			}
 		},
@@ -399,7 +421,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	}
 
-	$("crash-clear").addEventListener("click", () => act("device", async () => {
+	$("crash-clear").addEventListener("click", () => act("crash", async () => {
 		await shell.run("crash clear");
 		await loadCrash();
 	}, "Crash log cleared."));
@@ -407,12 +429,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	// General tab is shown (no Refresh button since web app 0.23.1).
 	window.addEventListener("developer-mode", () => {
 		if (connected && developerMode()) {
-			act("device", loadCrash);
+			act("crash", loadCrash);
 		}
 	});
 	window.addEventListener("tab-shown", ({ detail }) => {
 		if (detail === "device" && connected && developerMode()) {
-			act("device", loadCrash);
+			act("crash", loadCrash);
 		}
 	});
 
@@ -437,58 +459,121 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	});
 
-	// -------------------------------------------------------------- blink ---
+	// The box round the name looks like the text field: a press on the rest of
+	// it, the pattern included, goes to the end of the name.
+	$("name-box").addEventListener("mousedown", (event) => {
+		const input = $("name-input");
 
-	function drawBlinkPreview() {
-		$("blink-preview").replaceChildren(...[...$("blink-pattern").value].map(swatch));
+		if (event.target !== input && !input.disabled) {
+			event.preventDefault();
+			input.focus();
+			input.setSelectionRange(input.value.length, input.value.length);
+		}
+	});
+
+	// ------------------------------------- blink pattern (General tab) ---
+
+	// Each press is saved at once, so the light shows it: one save at a time,
+	// then the newest pattern if there have been presses meanwhile. A pattern
+	// is only ever sent to the Cato it was made for (cato()). One with no
+	// colours is not sent: the Cato keeps the last one until a colour is added.
+	let patternSaved = ""; // as the Cato last said
+	let patternDraft = null; // as shown here, not saved yet; null: nothing to save
+	let patternSaving = false;
+
+	const drawPattern = () => showPattern($("blink-preview"), patternDraft ?? patternSaved);
+
+	function dropPatternDraft() {
+		patternDraft = null;
+		drawPattern();
+	}
+
+	async function loadBlink() {
+		patternSaved = parseBlink(await shell.run("blink")).pattern;
+		drawPattern();
+		onPattern(patternSaved);
+	}
+
+	async function savePattern() {
+		if (patternSaving) {
+			return; // the save under way goes on to this one
+		}
+		const at = cato();
+		const same = () => cato() === at;
+
+		patternSaving = true;
+		try {
+			while (patternDraft && same()) {
+				const pattern = patternDraft;
+
+				await shell.run(`blink pattern ${quote(pattern)}`, { when: same });
+				if (!same()) {
+					break;
+				}
+				patternSaved = pattern;
+				onPattern(pattern);
+				if (patternDraft === pattern) {
+					patternDraft = null; // saved: the light shows it, nothing is said
+				}
+			}
+		} catch (err) {
+			if (same()) {
+				dropPatternDraft(); // what the Cato has shows again
+				if (connected) {
+					message("blink", err.message, true);
+					await loadBlink().catch(() => {});
+				}
+			}
+		} finally {
+			patternSaving = false;
+			if (patternDraft && !same()) {
+				savePattern(); // another Cato's, made meanwhile
+			}
+		}
+	}
+
+	function editPattern(pattern) {
+		patternDraft = pattern;
+		drawPattern();
+		message("blink", pattern ? "" : "Add at least one colour.");
+		if (pattern) {
+			savePattern();
+		}
 	}
 
 	for (const colour of COLOURS) {
 		const button = document.createElement("button");
 
+		button.type = "button";
 		button.append(swatch(colour.key));
 		button.title = `Add ${colour.name.toLowerCase()}`;
 		button.setAttribute("aria-label", button.title);
 		button.addEventListener("click", () => {
-			const input = $("blink-pattern");
+			const pattern = patternDraft ?? patternSaved;
 
-			if (input.value.length < PATTERN_MAX) {
-				input.value += colour.key;
-				drawBlinkPreview();
+			if (pattern.length >= PATTERN_MAX) {
+				message("blink", `${PATTERN_MAX} colours at most: delete one first.`);
+				return;
 			}
+			editPattern(pattern + colour.key);
 		});
-		$("blink-palette").append(button);
+		$("blink-delete").before(button);
 	}
 
-	$("blink-backspace").addEventListener("click", () => {
-		$("blink-pattern").value = $("blink-pattern").value.slice(0, -1);
-		drawBlinkPreview();
+	$("blink-delete").addEventListener("click", () => {
+		const pattern = patternDraft ?? patternSaved;
+
+		if (pattern) {
+			editPattern(pattern.slice(0, -1));
+		}
 	});
-	$("blink-pattern").addEventListener("input", drawBlinkPreview);
-
-	async function loadBlink() {
-		const blink = parseBlink(await shell.run("blink"));
-
-		$("blink-pattern").value = blink.pattern;
-		drawBlinkPreview();
-		onPattern(blink.pattern);
-	}
-
-	$("blink-apply").addEventListener("click", () => act("blink", async () => {
-		const pattern = $("blink-pattern").value.trim().toLowerCase();
-
-		if (!patternValid(pattern)) {
-			const wrong = [...pattern].find((key) => !colourOf(key));
-
-			throw new Error(wrong ? `"${wrong}" is not a colour: use the buttons`
-				: `Choose ${PATTERN_MIN} to ${PATTERN_MAX} colours`);
+	// Left with no colours: what the Cato has shows again.
+	window.addEventListener("tab-shown", () => {
+		if (patternDraft === "") {
+			message("blink");
+			dropPatternDraft();
 		}
-		try {
-			await shell.run(`blink pattern ${quote(pattern)}`);
-		} finally {
-			await loadBlink().catch(() => {});
-		}
-	}, "Applied and saved."));
+	});
 
 	// ---------------------------------------------------------------- imu ---
 
@@ -596,7 +681,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	$("imu-save").addEventListener("click", () => act("imu", async () => {
 		await shell.run("imu save");
 		await loadImu();
-	}, "Saved; applied again at every boot."));
+	}));
 
 	$("imu-reset").addEventListener("click", async () => {
 		if (await ask("Return the IMU to its default configuration?\n\nThe saved " +
@@ -608,18 +693,29 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		}
 	});
 
+	/** A register's address or value, as typed: "0x10" or "16". */
+	function regNumber(id) {
+		const text = cleanAscii($(id).value);
+
+		if (!/^(0x[0-9a-f]{1,2}|\d{1,3})$/i.test(text) || Number(text) > 0xff) {
+			throw new Error("Give a number from 0x00 to 0xff, such as 0x10.");
+		}
+		return text;
+	}
+
 	$("reg-read").addEventListener("click", () => act("imu", async () => {
 		const lines = await shell.run(
-			`imu reg read ${$("reg-read-addr").value.trim()} ${$("reg-read-count").value || 1}`,
+			`imu reg read ${regNumber("reg-read-addr")} ${$("reg-read-count").value || 1}`,
 			{ timeout: 8000 });
 
 		$("imu-reg-output").textContent = lines.join("\n");
 	}));
 
 	$("reg-write").addEventListener("click", () => act("imu", async () => {
-		const addr = $("reg-write-addr").value.trim();
+		const addr = regNumber("reg-write-addr");
+		const value = regNumber("reg-write-value");
 
-		await shell.run(`imu reg write ${addr} ${$("reg-write-value").value.trim()}`);
+		await shell.run(`imu reg write ${addr} ${value}`);
 		$("imu-reg-output").textContent = (await shell.run(`imu reg read ${addr}`)).join("\n");
 		await loadImu();
 	}, "Written."));
@@ -674,14 +770,18 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			name.maxLength = BOND_NAME_MAX;
 			name.value = bond.name;
 			name.placeholder = "Name this device";
+			name.dataset.clean = "ascii";
 			name.setAttribute("aria-label", `Name of paired device ${bond.index}`);
 			name.addEventListener("change", () => act("bonds", async () => {
+				const text = cleanCatoName(name.value, BOND_NAME_MAX);
+
 				try {
-					await shell.run(`bonds name ${bond.index} ${name.value.trim()}`.trim());
+					// In quotes: the shell would take an apostrophe for one.
+					await shell.run(`bonds name ${bond.index}${text ? ` ${quote(text)}` : ""}`);
 				} finally {
 					await loadBonds().catch(() => {});
 				}
-			}, "Saved."));
+			}));
 			address.className = "note mono developer-hidden";
 			address.textContent = bond.address;
 			row.insertCell().append(name, address);
@@ -919,7 +1019,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			} finally {
 				await loadHidNow().catch(() => {});
 			}
-		}), "Applied and saved."));
+		})));
 		wrapper.append(box, ` ${label}`);
 		$("hid-reports").append(wrapper);
 		hidSwitches[report] = box;
@@ -937,7 +1037,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		} finally {
 			await loadHidNow().catch(() => {});
 		}
-	}), "Applied and saved."));
+	})));
 
 	// The pointer's movement goes in mouse reports: enabling it switches those on too.
 	let pointerOn = false; // as last read
@@ -958,7 +1058,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			await loadHidNow().catch(() => {});
 		}
 	}), !pointerOn && padOn ? "Pointer on. The game controller is now off for this device: only one of them can be on."
-		: "Applied and saved."));
+		: ""));
 
 	const airSpeed = () => `hid air speed ${$("air-speed-x").value} ${$("air-speed-y").value}`;
 
@@ -1126,7 +1226,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			await loadHidNow().catch(() => {});
 		}
 	}), !padOn && pointerOn ? "Game controller on. The pointer is now off for this device: only one of them can be on."
-		: "Applied and saved."));
+		: ""));
 
 	// Mouse, keyboard and sensor settings are kept for each paired device. The
 	// board is told which one the commands are about ("hid peer"); to begin
@@ -1378,7 +1478,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	hidAction("hid-scroll-up", "hid mouse scroll 3");
 	hidAction("hid-scroll-down", "hid mouse scroll -3");
 	hidAction("hid-key-send", () => {
-		const key = $("hid-key").value.trim();
+		const key = cleanAscii($("hid-key").value);
 
 		if (!key || /\s/.test(key)) {
 			throw new Error("Enter one key, such as enter or ctrl+c");
@@ -1387,11 +1487,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		return `hid key ${key}`;
 	});
 	hidAction("hid-type", () => {
-		if (!$("hid-text").value) {
+		const text = cleanAscii($("hid-text").value);
+
+		if (!text) {
 			throw new Error("Enter some text");
 		}
 		// Typing takes about 30 ms a character.
-		return `hid type ${quote($("hid-text").value)}`;
+		return `hid type ${quote(text)}`;
 	});
 
 	$("hid-rate").addEventListener("change", () => act("hid", () => withPeer(async () => {
@@ -1400,7 +1502,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		} finally {
 			await loadHidNow().catch(() => {});
 		}
-	}), "Applied and saved."));
+	})));
 
 	// ------------------------------------------------- pointer: buttons ---
 	//
@@ -2009,7 +2111,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		} finally {
 			await loadPanel().catch(() => {});
 		}
-	}, "Saved."));
+	}));
 
 	// How it works: open to begin with, then as this browser last left it.
 	const POINTER_HELP_KEY = "cato-pointer-help";
@@ -2037,7 +2139,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		} finally {
 			await loadPanel().catch(() => {});
 		}
-	}, "Saved."));
+	}));
 
 	$("panel-hand").addEventListener("change", () => act("pointer", async () => {
 		try {
@@ -2045,7 +2147,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		} finally {
 			await loadPanel().catch(() => {});
 		}
-	}, "Saved."));
+	}));
 
 	panelSetting("panel-guard", "tap panel guard", 0, 9999);
 	panelSetting("panel-idle", "tap panel idle", 100, 5000);
@@ -2054,9 +2156,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 
 	/** Reads everything again: when a Cato connects (app.js). */
 	async function refresh() {
-		await act("device", loadName);
+		dropPatternDraft(); // made for the Cato shown before
+		message("device"); // nor what was said of that one
+		message("crash");
+		await act("name", loadName);
 		if (developerMode()) {
-			await act("device", loadCrash);
+			await act("crash", loadCrash);
 		}
 		await act("blink", loadBlink);
 		await act("imu", loadImu);
@@ -2117,7 +2222,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 				} finally {
 					await loadTapper().catch(() => {});
 				}
-			}, "Saved."),
+			}),
 		});
 	}
 
@@ -2277,7 +2382,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 				} finally {
 					await loadTapper().catch(() => {});
 				}
-			}, "Saved."));
+			}));
 			head.append(on, onLabel);
 			box.append(title, head, ...bond.actions.map((action, i) => tapActionControls(bond, i + 1, action)));
 			return box;
@@ -2305,7 +2410,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		} finally {
 			await loadTapper().catch(() => {});
 		}
-	}, "Saved."));
+	}));
 
 	tapSetting("tap-gap", "tap gap", 100, 1500);
 	tapSetting("tap-threshold", "tap threshold", 1, 31);
@@ -2341,13 +2446,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	// where it shows: now, if its tab is in view, or else when the tab is next
 	// shown (or the window comes back). One read at a time each, and one more
 	// if the board says so again meanwhile. Quietly: a card's message, such as
-	// the "Saved." of a change made here, stays.
+	// why a change made here failed, stays.
 
 	const readers = [
 		// The name also shows at the top: read wherever the tab is.
 		{ topics: CHANGED.NAME, cards: ["device"], load: loadName, always: true },
 		// The pattern also shows at the top, beside the name: read wherever the tab is.
-		{ topics: CHANGED.BLINK, cards: ["blink"], load: loadBlink, always: true },
+		{ topics: CHANGED.BLINK, cards: ["device"], load: loadBlink, always: true },
 		{ topics: CHANGED.IMU, cards: ["imu"], load: loadImu },
 		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
@@ -2498,6 +2603,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		setConnected(value) {
 			connected = value;
 			setEnabled(value);
+			if (!value) {
+				dropPatternDraft();
+			}
 			// Snooze, for the Sleep button, read once connected.
 			snoozeReader.stale = value;
 			syncLive();

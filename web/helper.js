@@ -109,7 +109,7 @@ const ASK_USER = [
 // The tabs whose controls send a command: the helper's role must let them
 // change one of them. A command not here needs a role with the console.
 const COMMAND_TABS = [
-	[/^name\b/, ["device"]], [/^blink\b/, ["blink"]], [/^imu\b/, ["imu"]],
+	[/^name\b/, ["device"]], [/^blink\b/, ["device"]], [/^imu\b/, ["imu"]],
 	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid air (joystick|center)\b/, ["pointer", "gamepad"]], [/^hid air\b/, ["pointer"]],
 	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]], [/^pad\b/, ["gamepad"]],
 	[/^hid (enable|disable)\b/, ["hid", "pointer"]],

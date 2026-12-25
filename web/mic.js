@@ -649,7 +649,7 @@ export function initMic({ shell, enqueue }) {
 				name = suggested;
 			}
 			unsaved = false;
-			message(`Saved as ${name}.`);
+			message("");
 		} catch (err) {
 			if (err.name !== "AbortError") {
 				message(`Could not save: ${err.message}`, true);

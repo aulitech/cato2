@@ -10,21 +10,29 @@
 // or earlier firmware, has only the level, and no bolt shows.
 //
 // Pressing the gauge shows how the level has gone over time. The board keeps
-// no history: the readings are the ones this browser saw while connected,
-// kept per board in localStorage for KEEP_MS, across reloads and reconnects.
+// no history: this browser stores a reading at each change of the level or of
+// charging, of every Cato it is connected to, the one shown and those behind
+// (decision 91), per board in localStorage for KEEP_MS, across reloads and
+// reconnects. When each board was last connected is kept beside it, so that
+// a level that held and a time with no connection can be told apart.
 
 const SERVICE = "battery_service";
 const LEVEL = "battery_level";
 const RETRY_MS = 300;
 const RETRIES = 5;
 
-const STORE_KEY = "cato-battery"; // { <device id>: { name, points: [[seconds, percent], ...] } }
+// { <device id>: { name, points: [[seconds, percent, charging, ended], ...] } }:
+// charging is 1, 0, or null if the board does not say; ended, only on the
+// first reading after a break, is when the connection before it was last seen,
+// in seconds. Up to web 0.31.0 a reading was [seconds, percent] only.
+const STORE_KEY = "cato-battery";
+const SEEN_KEY = "cato-battery-seen"; // { <device id>: seconds, connected until then at least }
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
-// A reading is stored when the level changes, and at least this often while
-// connected, so that a level that stays put still draws as a line.
-const STEADY_MS = 10 * 60 * 1000;
-// Readings further apart than this were not one connection: the line breaks.
-const GAP_MS = 25 * 60 * 1000;
+const SEEN_EVERY_MS = 60 * 1000;
+// Not seen for longer than this: a break. A reload or a short drop is none.
+const BREAK_MS = 3 * 60 * 1000;
+// Readings of up to web 0.31.0 further apart than this were not one connection.
+const OLD_GAP_MS = 25 * 60 * 1000;
 const SVG = "http://www.w3.org/2000/svg";
 
 const $ = (id) => document.getElementById(id);
@@ -58,29 +66,80 @@ function loadHistory() {
 	return all;
 }
 
-/**
- * Adds a reading to a board's history. Read, changed and written back in one
- * go, so that another tab's readings in between are not lost.
- * @returns whether it was stored
- */
-function storeReading(device, percent) {
-	const all = loadHistory();
-	const entry = all[device.id] ?? { name: "", points: [] };
-	const last = entry.points.at(-1);
-	const now = Date.now();
-
-	if (last && last[1] === percent && now - last[0] * 1000 < STEADY_MS - 5000) {
-		return false;
-	}
-	entry.name = device.name ?? entry.name;
-	entry.points.push([Math.round(now / 1000), percent]);
-	all[device.id] = entry;
+function loadSeen() {
 	try {
-		localStorage.setItem(STORE_KEY, JSON.stringify(all));
+		const seen = JSON.parse(localStorage.getItem(SEEN_KEY));
+
+		return seen && typeof seen === "object" && !Array.isArray(seen) ? seen : {};
 	} catch {
-		return false; // storage full or switched off: the gauge works all the same
+		return {};
 	}
-	return true;
+}
+
+/** Until when (seconds) the board was connected after its last reading, as far as is known. */
+const seenUntil = (id, last) => Math.max(last[0], Number(loadSeen()[id]) || 0);
+
+/** Writes the history; with the storage full, without its oldest readings. */
+function saveHistory(all) {
+	for (let tries = 0; tries < 5; tries++) {
+		try {
+			localStorage.setItem(STORE_KEY, JSON.stringify(all));
+			return;
+		} catch {
+			for (const entry of Object.values(all)) {
+				entry.points.splice(0, Math.floor(entry.points.length / 4));
+			}
+		}
+	}
+	// Storage switched off: the gauge works all the same.
+}
+
+/**
+ * Notes that a board is connected now, with this level and charging state:
+ * a reading is stored if either changed, or if this is a new connection. Read,
+ * changed and written back in one go, so that another tab's readings in
+ * between are not lost.
+ */
+function noteLevel({ id, name }, percent, charging) {
+	const all = loadHistory();
+	const entry = all[id] ?? { name: "", points: [] };
+	const last = entry.points.at(-1);
+	const now = Math.round(Date.now() / 1000);
+	const until = last ? seenUntil(id, last) : 0;
+	// abs(): a computer's clock set back is a break too.
+	const broken = Boolean(last) && Math.abs(now - until) * 1000 > BREAK_MS;
+
+	if (!last || broken || last[1] !== percent || (last[2] ?? null) !== charging) {
+		entry.name = name || entry.name;
+		entry.points.push(broken ? [now, percent, charging, until] : [now, percent, charging]);
+		all[id] = entry;
+		saveHistory(all);
+	}
+	try {
+		const seen = Object.fromEntries(Object.entries(loadSeen()).filter(([other]) => all[other]));
+
+		localStorage.setItem(SEEN_KEY, JSON.stringify({ ...seen, [id]: now }));
+	} catch {
+		// as above
+	}
+}
+
+/**
+ * The readings as stretches of one level, oldest first: { start, end (ms),
+ * percent, charging, joined: the next one follows without a break }.
+ */
+function stretches(points, lastEnd) {
+	return points.map(([seconds, percent, charging], i) => {
+		const start = seconds * 1000;
+		const next = points[i + 1];
+		let end = lastEnd, joined = false;
+
+		if (next) {
+			joined = next.length < 4 && (next.length > 2 || next[0] * 1000 - start <= OLD_GAP_MS);
+			end = joined ? next[0] * 1000 : (next[3] ?? seconds) * 1000;
+		}
+		return { start, end: Math.max(start, end), percent, charging: charging === 1, joined };
+	});
 }
 
 function svg(tag, attributes, text) {
@@ -95,8 +154,8 @@ function svg(tag, attributes, text) {
 	return node;
 }
 
-/** Draws readings ([seconds, percent], oldest first) from "from" to "to" (ms). */
-function drawChart(chart, points, from, to) {
+/** Draws stretches (see above) from "from" to "to" (ms). */
+function drawChart(chart, parts, from, to) {
 	const W = 600, H = 260, LEFT = 40, RIGHT = 12, TOP = 10, BOTTOM = 28;
 	const x = (ms) => LEFT + ((ms - from) / Math.max(to - from, 1)) * (W - LEFT - RIGHT);
 	const y = (percent) => TOP + (1 - percent / 100) * (H - TOP - BOTTOM);
@@ -121,34 +180,52 @@ function drawChart(chart, points, from, to) {
 		}, label));
 	}
 
-	// One line for each stretch of readings without a gap.
-	let run = [];
-	const flush = () => {
-		if (run.length === 1) {
-			chart.append(svg("circle", { class: "dot", cx: run[0][0], cy: run[0][1], r: 2.5 }));
-		} else if (run.length > 1) {
-			chart.append(svg("polyline", { class: "level", points: run.map((p) => p.join(",")).join(" ") }));
-		}
-		run = [];
-	};
-	let before = null;
+	// Where it charged, shaded, under the line.
+	const shown = parts.filter((part) => part.end >= from && part.start <= to);
 
-	for (const [seconds, percent] of points) {
-		const ms = seconds * 1000;
+	for (const { start, end } of shown.filter((part) => part.charging)) {
+		const left = x(Math.max(start, from));
 
-		if (before !== null && ms - before > GAP_MS) {
-			flush();
-		}
-		run.push([x(ms).toFixed(1), y(percent).toFixed(1)]);
-		before = ms;
+		chart.append(svg("rect", {
+			class: "charging", x: left.toFixed(1), y: TOP,
+			width: Math.max(x(Math.min(end, to)) - left, 1).toFixed(1), height: H - TOP - BOTTOM,
+		}));
 	}
-	flush();
+
+	// One line for each connection: level until a change, then a step.
+	let run = [];
+
+	for (const { start, end, percent, joined } of shown) {
+		run.push([x(Math.max(start, from)), y(percent)], [x(Math.min(end, to)), y(percent)]);
+		if (joined) {
+			continue;
+		}
+		drawRun(chart, run);
+		run = [];
+	}
+	drawRun(chart, run);
+}
+
+function drawRun(chart, run) {
+	if (run.length === 0) {
+		return;
+	}
+	const flat = run.every((p) => p[1] === run[0][1]);
+
+	if (flat && run.at(-1)[0] - run[0][0] < 2) {
+		chart.append(svg("circle", { class: "dot", cx: run[0][0].toFixed(1), cy: run[0][1].toFixed(1), r: 2.5 }));
+	} else {
+		chart.append(svg("polyline", {
+			class: "level", points: run.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" "),
+		}));
+	}
 }
 
 function toCsv(points) {
-	const rows = points.map(([seconds, percent]) => `${new Date(seconds * 1000).toISOString()},${percent}`);
+	const rows = points.map(([seconds, percent, charging]) =>
+		`${new Date(seconds * 1000).toISOString()},${percent},${charging === 1 ? "yes" : charging === 0 ? "no" : ""}`);
 
-	return ["time,battery_percent", ...rows].join("\r\n") + "\r\n";
+	return ["time,battery_percent,charging", ...rows].join("\r\n") + "\r\n";
 }
 
 /** Saves text where the user chooses; false if they chose nowhere. */
@@ -191,7 +268,12 @@ async function saveText(text, name) {
 	return true;
 }
 
-/** @returns { setSource(server) }: call with the GATT server once connected, and with nothing after disconnecting. */
+/**
+ * @returns { setSource(server), follow(link) }: setSource() with the GATT
+ * server of the Cato shown once connected, and with nothing after
+ * disconnecting; follow() with each Admin Link opened, shown or behind, whose
+ * readings are then stored until it closes.
+ */
 export function initBattery() {
 	const gauge = $("battery");
 	const page = $("page-battery");
@@ -199,7 +281,8 @@ export function initBattery() {
 	let current = null; // the connection whose level is shown: an older one's late answer is dropped
 	let device = null; // { id, name } of the board connected, for its history
 	let percentNow = null;
-	let steady = 0;
+	let chargingNow = null; // null: the board does not say
+	const followed = new Set(); // the Admin Links open
 
 	function drawHistory() {
 		if (!page.open || !device) {
@@ -209,12 +292,13 @@ export function initBattery() {
 		const all = loadHistory()[device.id]?.points ?? [];
 		const to = Date.now();
 		const span = Number($("battery-range").value) * 60 * 60 * 1000;
-		const points = all.filter((p) => p[0] * 1000 >= to - span);
-		// From the first reading shown, so that a short history fills the chart.
-		const from = points.length > 1 ? Math.max(to - span, points[0][0] * 1000) : to - span;
+		const parts = stretches(all, percentNow !== null || all.length === 0 ? to : seenUntil(device.id, all.at(-1)) * 1000);
+		// From the first reading, so that a short history fills the chart.
+		const first = parts[0]?.start ?? to;
+		const from = to - first > SEEN_EVERY_MS ? Math.max(to - span, first) : to - span;
 
 		$("battery-title").textContent = device.name ? `Battery: ${device.name}` : "Battery";
-		drawChart($("battery-chart"), points, from, to);
+		drawChart($("battery-chart"), parts, from, to);
 		$("battery-summary").textContent = all.length === 0
 			? "No readings yet."
 			: `Now ${percentNow ?? all.at(-1)[1]}%. ${all.length} reading${all.length === 1 ? "" : "s"} since `
@@ -222,14 +306,38 @@ export function initBattery() {
 		$("battery-export").disabled = all.length === 0;
 	}
 
+	/** Stores the shown Cato's reading, if anything changed. */
 	function record() {
-		if (device && percentNow !== null && storeReading(device, percentNow)) {
+		if (device && percentNow !== null) {
+			noteLevel(device, percentNow, chargingNow);
 			drawHistory();
 		}
 	}
 
-	function show(percent, charging = false) {
+	function recordLink(link) {
+		const value = link.battery.value;
+
+		if (!link.closed && value?.byteLength >= 1) {
+			noteLevel({ id: link.device.id, name: link.name }, Math.min(100, value.getUint8(0)),
+				value.byteLength >= 2 ? value.getUint8(1) : null);
+		}
+	}
+
+	// Still connected: what tells a level that held from a break.
+	setInterval(() => {
+		record();
+		for (const link of followed) {
+			if (link.closed) {
+				followed.delete(link);
+			} else {
+				recordLink(link);
+			}
+		}
+	}, SEEN_EVERY_MS);
+
+	function show(percent, charging = null) {
 		percentNow = percent;
+		chargingNow = charging === null ? null : Number(charging);
 		gauge.hidden = percent === null;
 		if (percent === null) {
 			delete gauge.dataset.charging;
@@ -253,7 +361,7 @@ export function initBattery() {
 	/** A level value: the percent, and the charging byte if there is one. */
 	function showValue(value) {
 		if (value.byteLength >= 1) {
-			show(Math.min(100, value.getUint8(0)), value.byteLength >= 2 && value.getUint8(1) === 1);
+			show(Math.min(100, value.getUint8(0)), value.byteLength >= 2 ? value.getUint8(1) === 1 : null);
 		}
 	}
 
@@ -287,7 +395,7 @@ export function initBattery() {
 	$("battery-range").addEventListener("change", drawHistory);
 	// Readings stored by another tab connected to the same board.
 	window.addEventListener("storage", (event) => {
-		if (event.key === STORE_KEY) {
+		if (event.key === STORE_KEY || event.key === SEEN_KEY) {
 			drawHistory();
 		}
 	});
@@ -309,9 +417,8 @@ export function initBattery() {
 			const points = loadHistory()[id]?.points ?? [];
 			const file = `${(name || "cato").replace(/[^\w.-]+/g, "_")}-battery.csv`;
 
-			note.textContent = await saveText(toCsv(points), file)
-				? `Saved ${points.length} reading${points.length === 1 ? "" : "s"}.`
-				: "";
+			await saveText(toCsv(points), file);
+			note.textContent = "";
 		} catch (err) {
 			note.textContent = `Could not save: ${err.message}`;
 		} finally {
@@ -320,13 +427,20 @@ export function initBattery() {
 	});
 
 	return {
+		follow(link) {
+			if (link.closed || !link.battery || followed.has(link)) {
+				return;
+			}
+			followed.add(link);
+			link.battery.addEventListener("characteristicvaluechanged", () => recordLink(link));
+			recordLink(link); // what it said before this
+		},
 		async setSource(server) {
 			const connection = {};
 
 			if (characteristic) {
 				characteristic.removeEventListener("characteristicvaluechanged", onValue);
 			}
-			clearInterval(steady);
 			characteristic = null;
 			current = connection;
 			device = null;
@@ -341,7 +455,6 @@ export function initBattery() {
 				device = { id: server.device.id, name: server.device.name ?? "" };
 			}
 			$("battery-export-note").textContent = "";
-			steady = setInterval(record, STEADY_MS);
 			try {
 				const service = await attempt(() => server.getPrimaryService(SERVICE), connection);
 				const level = await attempt(() => service.getCharacteristic(LEVEL), connection);

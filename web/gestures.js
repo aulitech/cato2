@@ -373,7 +373,6 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		actsSay("");
 		try {
 			await shell.run(command, { quiet: true });
-			actsSay("Saved.");
 		} catch (err) {
 			actsSay(err.message, true);
 		} finally {
@@ -483,7 +482,7 @@ export function initGestures({ shell, actionControls, describeAction }) {
 					const lines = await shell.run(`gesture set ${id} ${value}`, { quiet: true });
 
 					showTune(parseTune(lines.find((text) => text.startsWith("tune ")) || ""));
-					say(others.length ? `Saved, for ${[gesture.name, ...others].join(", ")}.` : "Saved.");
+					say(others.length ? `Also set for ${others.join(", ")}.` : "");
 				} catch (err) {
 					say(err.message, true);
 					load();

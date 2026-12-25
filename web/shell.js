@@ -63,6 +63,17 @@ function failed(raw) {
 	return false;
 }
 
+/**
+ * One command is one line of plain characters: a line break in it would start
+ * a second one, and a control character edits the line. The fields it is made
+ * from are cleaned (textclean.js); this is for what was missed.
+ */
+function checkCommand(command) {
+	if (/[\u0000-\u001f\u007f-\u009f]/.test(command)) {
+		throw new Error("That text has characters the Cato cannot take.");
+	}
+}
+
 export class ShellRunner {
 	/**
 	 * @param send     async (string) => void, writes to the board
@@ -139,17 +150,29 @@ export class ShellRunner {
 	/**
 	 * Runs one command and resolves with its output lines. Rejects with a
 	 * ShellError carrying the board's message if the command reports an error.
-	 * With quiet, the exchange is kept out of the console.
+	 * With quiet, the exchange is kept out of the console. With when, it is
+	 * asked once the command's turn has come: false, and it is not sent
+	 * (another Cato is shown by then).
 	 */
-	run(command, { quiet = false, timeout = 4000 } = {}) {
+	run(command, { quiet = false, timeout = 4000, when = null } = {}) {
+		const check = () => {
+			checkCommand(command);
+			if (when && !when()) {
+				throw new Error("Not sent: another Cato is shown");
+			}
+		};
+
 		if (this.via) {
 			const via = this.via;
-			const result = this.queue.then(() => via(command, { quiet, timeout }));
+			const result = this.queue.then(() => {
+				check();
+				return via(command, { quiet, timeout });
+			});
 
 			this.queue = result.catch(() => {});
 			return result;
 		}
-		const result = this.queue.then(() => new Promise((resolve, reject) => {
+		const result = this.queue.then(check).then(() => new Promise((resolve, reject) => {
 			const active = { text: "", echo: echoOf(command), quiet, resolve, reject, timer: null };
 
 			active.timer = setTimeout(() => {
@@ -172,9 +195,10 @@ export class ShellRunner {
 	 */
 	fire(command) {
 		const via = this.via;
-		const result = this.queue.then(() => (via
-			? via(command, { fire: true })
-			: this.send(`${CLEAR_LINE}${command}\r`)));
+		const result = this.queue.then(() => {
+			checkCommand(command);
+			return via ? via(command, { fire: true }) : this.send(`${CLEAR_LINE}${command}\r`);
+		});
 
 		this.queue = result.catch(() => {});
 		return result;

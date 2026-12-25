@@ -35,6 +35,8 @@ try {
 	--panel: #ffffff;
 	--inset: #f2f2f2;
 	--border: #d4d4d4;
+	--button: #f0f0f0;
+	--button-border: #949494;
 	--text: #0f0f0f;
 	--muted: #525252;
 	--accent: #15803d;
@@ -66,6 +68,8 @@ try {
 		--panel: #1a1a1a;
 		--inset: #222222;
 		--border: #2e2e2e;
+		--button: #2b2b2b;
+		--button-border: #6b6b6b;
 		--text: #f2f2f2;
 		--muted: #b0b0b0;
 		--accent: #22c55e;
@@ -92,6 +96,8 @@ try {
 	--panel: #1a1a1a;
 	--inset: #222222;
 	--border: #2e2e2e;
+	--button: #2b2b2b;
+	--button-border: #6b6b6b;
 	--text: #f2f2f2;
 	--muted: #b0b0b0;
 	--accent: #22c55e;
@@ -178,6 +184,7 @@ header[data-crowded] .top-messages { position: static; transform: none; width: a
 #battery-chart .label { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 #battery-chart .level { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 #battery-chart .dot { fill: var(--ok); }
+#battery-chart .charging { fill: var(--muted); opacity: .2; }
 #battery-body {
 	position: relative;
 	width: 26px;
@@ -224,11 +231,13 @@ button, input, select {
 
 button {
 	padding: 6px 12px;
-	border: 1px solid var(--border);
+	border: 1px solid var(--button-border);
 	border-radius: 6px;
-	background: var(--panel);
+	background: var(--button);
 	cursor: pointer;
 }
+/* :where(), so that any button with a look of its own keeps it. */
+button:where(:hover:not(:disabled)) { background: color-mix(in srgb, var(--button), var(--text) 12%); }
 
 button.primary {
 	border-color: var(--accent);
@@ -238,6 +247,18 @@ button.primary {
 }
 
 button.danger { color: var(--error); }
+/* Upgrade, on General (app.js, showFirmwareStatus()): its word dim with nothing to
+   install, with the General tab's dot when there is. Dim, not disabled: it
+   still opens, for another version. */
+.general-actions { margin-top: 18px; } /* apart from the fields above */
+.upgrade-entry { display: inline-flex; align-items: center; gap: 8px; }
+#upgrade-open[data-state="current"] { color: var(--muted); }
+#upgrade-open[data-state="available"]::after {
+	content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px;
+	border-radius: 50%; background: var(--warn); vertical-align: middle;
+}
+/* Said by the button's look: kept for screen readers. */
+#firmware-badge.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The Bluetooth button (app.js sets its data-state): green to connect,
    pulsing green while connecting, blue while connected, pulsing red while
    disconnecting. */
@@ -683,7 +704,7 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 #controls > .card:not(.open) > .card-body { display: none; }
 
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.row > label { color: var(--muted); font-size: 12px; }
+.row > label, .row > .row-label { color: var(--muted); font-size: 12px; }
 .grow { flex: 1; }
 .spread { justify-content: space-between; }
 
@@ -1089,7 +1110,8 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 
 /* Blink pattern */
-#blink-preview { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; min-height: 18px; }
+/* As wide as 6 colours, so that the buttons beside it stay put as colours are added. */
+#blink-preview { display: flex; flex: none; gap: 3px; align-items: center; font-size: 14px; }
 .swatch {
 	width: 18px;
 	height: 18px;
@@ -1103,14 +1125,13 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 :root { --bar-width: 0.4em; --bar-height: 0.95em; }
 .pattern .swatch, #blink-preview .swatch { width: var(--bar-width); height: var(--bar-height); border-radius: calc(var(--bar-width) / 2); }
 #blink-palette button, .colour-palette button { display: inline-flex; padding: 4px; border-radius: 50%; }
-/* The pattern's letters and the colours to add, in one box: the letters' part
-   as wide as the 6 the Cato takes, the colours beside them. */
+/* The colours to add and the delete button, in one box; the pattern shows after the Cato's name. */
 .pattern-box { display: inline-flex; flex-wrap: wrap; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--inset); }
-.pattern-box:has(#blink-pattern:focus-visible) { outline: 2px solid var(--accent); outline-offset: -1px; }
-.pattern-box #blink-pattern { width: calc(6ch + 18px); border: none; background: none; outline: none; }
 #blink-palette { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 4px; }
-#blink-palette:empty { display: none; }
 #blink-palette button { border-color: transparent; background: none; }
+#blink-delete { align-items: center; color: var(--muted); }
+#blink-delete:hover:not(:disabled) { color: var(--text); }
+#blink-delete svg { inline-size: 22px; block-size: 18px; }
 #blink-palette button:hover:not(:disabled) { background: var(--panel); }
 /* The colours to enter in a key setup (app.js). */
 .colour-entry { display: grid; gap: 10px; margin-top: 8px; }
@@ -1322,7 +1343,6 @@ dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .start-block:not(.current) { display: none; }
 .start-title { font-size: 20px; margin: 4px 0 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .start-text { font-size: 16px; line-height: 1.45; margin: 0; max-width: 54ch; }
-.start-warn { color: var(--warn); }
 /* Said before Start, so full screen does not come as a surprise. */
 .start-full-warning { border-left: 4px solid var(--warn); background: var(--inset); padding: 10px 14px; border-radius: 6px; }
 .start-full-warning::before { content: "Heads up: "; font-weight: 700; color: var(--warn); }
@@ -1351,11 +1371,27 @@ dialog.calibrate-dialog[open] { display: flex; flex-direction: column; }
 .start-full-exit { align-self: flex-start; }
 /* General: the parts other modules enable (controls.js leaves them be), spaced as the card is. */
 .card-body > [data-own-state] { display: flex; flex-direction: column; gap: 12px; }
-#start-names-message:empty, #name-message:empty { display: none; } /* no gap until they say something */
+/* General: what a field has to say, on a row of its own just under it, in line
+   with the field. Empty, it takes no room (it undoes the gap above it), but
+   stays there, so that screen readers hear what comes. */
+.field-message { min-height: 0; margin-top: -8px; padding-inline-start: calc(6.8em + 8px); }
+.field-message:empty { margin-top: -12px; }
+.field-message[data-message="device"] { padding-inline-start: 0; }
+@media (max-width: 480px) { .field-message { padding-inline-start: 0; } }
 /* The name fields (namefield.js): as wide as --chars characters, the smaller of what the Cato takes and 32. */
-.row > label:has(+ .name-field) { flex: none; width: 6.8em; } /* the three fields start in line */
+.row > :is(label, .row-label):has(+ .name-field, + .name-box, + .pattern-box) { flex: none; width: 6.8em; } /* the names and the blink pattern start in line */
 .name-field { flex: 0 1 auto; width: calc(var(--chars) * 1ch + 18px); max-width: 100%; }
+/* The Cato's name and, right after it, its blink pattern, in what looks like
+   one text field, as wide as those above it: room for 6 colours too. The field is as
+   wide as its text; where the browser can't do that, the pattern is at the end. */
+.name-box { display: inline-flex; align-items: center; box-sizing: border-box; flex: 0 1 auto; width: calc(var(--chars) * 1ch + 18px); max-width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--inset); cursor: text; }
+.name-box input { flex: 0 1 auto; min-width: 1.5em; field-sizing: content; border: none; background: none; outline: none; }
+.name-box #blink-preview { margin-inline-end: 8px; }
+.name-box:has(input:focus) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.name-box:has(input:disabled) { cursor: default; }
+@supports not (field-sizing: content) { .name-box input { flex: 1 1 0; } }
 .field-reset { display: inline-flex; padding: 5px; border: none; background: none; color: var(--muted); cursor: pointer; }
+.field-reset:disabled { visibility: hidden; } /* nothing to put back; its room stays, so nothing moves */
 .field-reset:hover:not(:disabled) { color: var(--text); }
 .field-reset svg { width: 16px; height: 16px; }
 .upgrade-section { display: grid; gap: 10px; padding: 16px; }
@@ -1397,7 +1433,12 @@ dialog.upgrade-dialog .upgrade-section { overflow-y: auto; min-height: 0; }
 .start-dot-count { font-size: 40px; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .start-dot-count:empty { display: none; }
 dialog.ask .row { justify-content: flex-end; margin-top: 14px; }
-.ask-link { margin-right: auto; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
+/* In a dialog, what declines (Cancel, Decline, Not now) is at the left edge,
+   well away from what goes ahead, at the right edge, so that neither is
+   pressed for the other; wide gaps also where they wrap (decision 94). */
+dialog .decline, #tv-shortcut-delete { margin-inline-end: auto; }
+dialog .row:has(> .decline) { gap: 20px 24px; }
+.ask-link { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
 .ask-link:hover, .ask-link:focus-visible { background: var(--inset); }
 dialog.ask button.danger { border-color: var(--error); background: var(--error); color: #ffffff; font-weight: 600; }
 .page-head {
@@ -1516,7 +1557,9 @@ label.tip.tip-end:hover::after, :focus-visible + label.tip.tip-end::after { left
 .info-button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 .info-button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
 h2 > .info-button, h3 > .info-button, h4 > .info-button { margin-inline-start: 0; }
+[data-info] > .info-button { margin-inline-start: 0; }
 .info-text { padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); }
+#blink-info > :first-child { margin-top: 0; }
 
 /* Lists of paired devices: the one MyCato runs on marked with an icon. */
 select.device-select, select.device-select::picker(select) { appearance: base-select; }
@@ -2055,73 +2098,43 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<input id="start-user" class="name-field" style="--chars: 32" type="text" maxlength="40" autocomplete="name" spellcheck="false" disabled>
 						<button id="start-user-reset" class="field-reset" type="button" data-own-state aria-label="Put back your name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
 					</div>
+					<p id="start-user-message" class="message field-message" role="status"></p>
 					<div class="row">
 						<label for="start-helper">Helping you</label>
 						<input id="start-helper" class="name-field" style="--chars: 32" type="text" maxlength="40" autocomplete="off" spellcheck="false"
 						       placeholder="Name of the person helping, if anyone" disabled>
 						<button id="start-helper-reset" class="field-reset" type="button" data-own-state aria-label="Put back the helper's name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
 					</div>
-					<p id="start-names-message" class="message" role="status"></p>
+					<p id="start-helper-message" class="message field-message" role="status"></p>
 				</div>
 
 				<div class="row">
 					<label for="name-input">Cato's name</label>
-					<input id="name-input" class="name-field" style="--chars: 26" type="text" maxlength="26" spellcheck="false" disabled>
+					<!-- One text box to look at: the name, and the blink pattern right after it (controls.js). -->
+					<div id="name-box" class="name-box" style="--chars: 32">
+						<input id="name-input" data-clean="ascii" type="text" maxlength="26" spellcheck="false" disabled>
+						<span id="blink-preview" role="img" aria-label=""></span>
+					</div>
 					<button id="name-reset" class="field-reset" type="button" data-own-state aria-label="Put back the Cato's name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
 				</div>
-				<p id="name-message" class="message" role="status"></p>
+				<p id="name-message" class="message field-message" role="status" data-message="name"></p>
 				<div class="row">
-					<button id="reboot" disabled>Restart</button>
-				</div>
-				<!-- Upgrade, once a tab of its own: opened from here, in a dialog of its own (app.js, showUpgrade). -->
-				<div data-own-state>
-				<div class="row">
-					<button id="upgrade-open" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog">Upgrade</button>
-					<span id="firmware-badge" class="note"></span>
-				</div>
-				</div>
-				<div class="row">
-					<button id="factory-reset" class="danger" disabled>Reset to factory defaults</button>
-				</div>
-				<div id="crash-section" class="developer-hidden">
-					<h3 class="card-subhead">Crash log</h3>
-					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
-					<p id="crash-issue" class="note" role="status" hidden></p>
-					<div class="row">
-						<button id="crash-clear" class="small" disabled>Clear</button>
+					<span id="blink-label" class="row-label">Blink pattern</span>
+					<div class="pattern-box" role="group" aria-labelledby="blink-label">
+						<div id="blink-palette">
+							<!-- The colours to add go before it (controls.js). -->
+							<button id="blink-delete" type="button" aria-label="Delete the last colour" title="Delete the last colour" disabled><svg viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2h10a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 17 14H7L1.5 8z"/><path d="m9.5 5.5 5 5M14.5 5.5l-5 5"/></svg></button>
+						</div>
 					</div>
-					<p class="note">
-						Why the Cato last restarted by itself, after a crash or because it
-						stopped responding (the watchdog): the latest one only. While you are
-						signed in, MyCato files each crash as a GitHub issue by itself, with
-						nothing about you or your Cato in it.
-					</p>
+					<!-- Its (i) (infotips.js). Not the controls': works with no Cato too. -->
+					<span data-own-state data-info="blink-info" data-about="the blink pattern and what the light means"></span>
 				</div>
-				<p class="message"></p>
-			</div>
-		</section>
-
-		<section class="card" data-card="blink">
-			<div class="card-head"><h2>LED</h2></div>
-			<div class="card-body">
-				<p class="note">1 to 6 colours, each for a second, then 2 seconds dark. They show beside the
-					Cato's name, and setting up a new browser can be confirmed by entering them.</p>
-				<div class="row">
-					<label for="blink-pattern">Pattern</label>
-					<div class="pattern-box">
-						<input id="blink-pattern" class="mono" type="text" maxlength="6"
-						       spellcheck="false" autocapitalize="off" disabled>
-						<div id="blink-palette" role="group" aria-label="Add a colour"></div>
-					</div>
-					<button id="blink-backspace" class="small" disabled>Delete last</button>
-				</div>
-				<div id="blink-preview"></div>
-				<div class="row spread">
-					<p class="message"></p>
-					<button id="blink-apply" class="primary" disabled>Apply</button>
-				</div>
-				<h3 class="card-subhead">What the light means</h3>
-				<ul class="led-legend">
+				<p class="message field-message" role="status" data-message="blink"></p>
+				<div id="blink-info" class="info-text" hidden>
+					<p class="note">1 to 6 colours, each for a second, then 2 seconds dark. They show beside the
+						Cato's name, and tell your Catos apart.</p>
+					<h3 class="card-subhead">What the light means</h3>
+					<ul class="led-legend">
 					<li><span class="led led-full" aria-hidden="true"></span><span><b>Blue ×4, brighter each time</b>: four devices connected, no room for more</span></li>
 					<li><span class="led led-setup" aria-hidden="true"></span><span><b>4 bright colours</b>: a browser is setting up; enter them or shake the Cato</span></li>
 					<li><span class="led led-green" aria-hidden="true"></span><span><b>Green</b>: setup confirmed</span></li>
@@ -2132,6 +2145,32 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<li><span class="led led-transfer" aria-hidden="true"></span><span><b>Blue, white, cyan</b>: a file is being sent (Files tab)</span></li>
 					<li><span class="led" aria-hidden="true"></span><span><b>Dark</b>: asleep; press Button 1 to wake it</span></li>
 				</ul>
+				</div>
+				<div class="row general-actions">
+					<button id="reboot" disabled>Restart</button>
+					<!-- Upgrade, once a tab of its own: opened from here, in a dialog of its own (app.js, showUpgrade). -->
+					<span class="upgrade-entry" data-own-state>
+						<button id="upgrade-open" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="firmware-badge">Upgrade</button>
+						<span id="firmware-badge" class="note"></span>
+					</span>
+					<button id="factory-reset" class="danger" disabled>Reset to factory defaults</button>
+				</div>
+				<p class="message field-message" role="status" data-message="device"></p>
+				<div id="crash-section" class="developer-hidden">
+					<h3 class="card-subhead">Crash log</h3>
+					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
+					<p id="crash-issue" class="note" role="status" hidden></p>
+					<div class="row">
+						<button id="crash-clear" class="small" disabled>Clear</button>
+					</div>
+					<p class="message" role="status" data-message="crash"></p>
+					<p class="note">
+						Why the Cato last restarted by itself, after a crash or because it
+						stopped responding (the watchdog): the latest one only. While you are
+						signed in, MyCato files each crash as a GitHub issue by itself, with
+						nothing about you or your Cato in it.
+					</p>
+				</div>
 			</div>
 		</section>
 
@@ -2201,7 +2240,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<div class="card-body">
 						<div class="row">
 							<label for="reg-read-addr">Read</label>
-							<input id="reg-read-addr" data-read class="mono" type="text" placeholder="0x10"
+							<input id="reg-read-addr" data-clean="ascii" data-read class="mono" type="text" placeholder="0x10"
 							       size="6" disabled>
 							<label for="reg-read-count">count</label>
 							<input id="reg-read-count" data-read type="number" min="1" max="128" value="1"
@@ -2210,10 +2249,10 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						</div>
 						<div class="row">
 							<label for="reg-write-addr">Write</label>
-							<input id="reg-write-addr" class="mono" type="text" placeholder="0x10"
+							<input id="reg-write-addr" data-clean="ascii" class="mono" type="text" placeholder="0x10"
 							       size="6" disabled>
 							<label for="reg-write-value">value</label>
-							<input id="reg-write-value" class="mono" type="text" placeholder="0x40"
+							<input id="reg-write-value" data-clean="ascii" class="mono" type="text" placeholder="0x40"
 							       size="6" disabled>
 							<button id="reg-write" disabled>Write</button>
 						</div>
@@ -2290,13 +2329,13 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div class="row">
 					<label for="hid-key">Key</label>
-					<input id="hid-key" class="grow mono" type="text" placeholder="enter, ctrl+c, shift+f5"
+					<input id="hid-key" data-clean="ascii" class="grow mono" type="text" placeholder="enter, ctrl+c, shift+f5"
 					       spellcheck="false" autocapitalize="off" disabled>
 					<button id="hid-key-send" disabled>Tap</button>
 				</div>
 				<div class="row">
 					<label for="hid-text">Text</label>
-					<input id="hid-text" class="grow" type="text" maxlength="100"
+					<input id="hid-text" data-clean="typed" class="grow" type="text" maxlength="100"
 					       spellcheck="false" disabled>
 					<button id="hid-type" disabled>Type</button>
 				</div>
@@ -2756,7 +2795,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div class="row">
 					<label for="tv-usage">Consumer control</label>
-					<input id="tv-usage" class="grow mono" type="text" list="tv-usages"
+					<input id="tv-usage" data-clean="ascii" class="grow mono" type="text" list="tv-usages"
 					       placeholder="Volume Up (0x0e9), or a number" spellcheck="false"
 					       autocapitalize="off" disabled>
 					<datalist id="tv-usages"></datalist>
@@ -2764,7 +2803,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div class="row">
 					<label for="tv-key">Key</label>
-					<input id="tv-key" class="grow mono" type="text" placeholder="enter, esc, f5, ctrl+c"
+					<input id="tv-key" data-clean="ascii" class="grow mono" type="text" placeholder="enter, esc, f5, ctrl+c"
 					       spellcheck="false" autocapitalize="off" disabled>
 					<button id="tv-key-send" disabled>Tap</button>
 				</div>
@@ -3062,10 +3101,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<div class="row tv-step-add"><button id="tv-shortcut-add-step" type="button">Add a step</button></div>
 	<p id="tv-shortcut-note" class="message tune-note error" role="status"></p>
 	<div class="row">
+		<button id="tv-shortcut-cancel" class="decline" type="button">Cancel</button>
 		<button id="tv-shortcut-delete" class="danger" type="button">Delete</button>
-		<span class="grow"></span>
 		<button id="tv-shortcut-try" type="button">Try it</button>
-		<button id="tv-shortcut-cancel" type="button">Cancel</button>
 		<button id="tv-shortcut-save" class="primary" type="button">Save</button>
 	</div>
 </dialog>
@@ -3145,8 +3183,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<h2 id="ask-question"></h2>
 	<div id="ask-details"></div>
 	<div class="row">
+		<button id="ask-cancel" class="decline">Cancel</button>
 		<a id="ask-link" class="ask-link" hidden></a>
-		<button id="ask-cancel">Cancel</button>
 		<button id="ask-alternative" hidden></button>
 		<button id="ask-confirm" class="primary">OK</button>
 	</div>
@@ -3245,9 +3283,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<div id="helper-invite-box" class="helper-box" hidden>
 				<input id="helper-link" type="text" readonly aria-label="Link for your helper">
 				<div class="row">
-					<button id="helper-copy" class="primary big">Copy link</button>
-					<button id="helper-cancel" class="big">Cancel</button>
+					<button id="helper-cancel" class="big decline">Cancel</button>
 					<span id="helper-expires" class="note"></span>
+					<button id="helper-copy" class="primary big">Copy link</button>
 				</div>
 			</div>
 			<div id="helper-let-in" class="helper-box" hidden>
@@ -3255,8 +3293,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<label class="row">Their role <select id="helper-role"></select></label>
 				<p class="note">What they can change while they have control: the same as the role would give someone using this browser. Some things they can do only once you allow each.</p>
 				<div class="row">
+					<button id="helper-decline" class="big decline">Decline</button>
 					<button id="helper-allow" class="primary big">Let them in</button>
-					<button id="helper-decline" class="big">Decline</button>
 				</div>
 			</div>
 			<p id="helper-host-note" class="note" role="status"></p>
@@ -3274,8 +3312,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<button id="helper-sign-in-github" class="primary big">Sign in with GitHub</button>
 			</div>
 			<div class="row">
+				<button id="helper-not-now" class="big decline">Not now</button>
 				<button id="helper-join" class="primary big" hidden>Join</button>
-				<button id="helper-not-now" class="big">Not now</button>
 			</div>
 			<p id="helper-guest-note" class="note" role="status"></p>
 		</div>
@@ -3298,7 +3336,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<button id="battery-export">Export CSV…</button>
 			<span id="battery-export-note" class="note" role="status"></span>
 		</div>
-		<p class="note">These are the levels this browser read while it was connected to this Cato, kept here for 30 days. The line breaks where it was not connected. The level reads high while the Cato is charging over USB.</p>
+		<p class="note">These are the levels this browser read while it was connected to this Cato, kept here for 30 days. A reading is kept each time the level or charging changes. The line breaks where it was not connected, and the shaded parts are when it was charging. The level reads high while the Cato is charging over USB.</p>
 	</div>
 </dialog>
 
@@ -3345,7 +3383,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<h3 class="start-title">Set up the Cato</h3>
 			<p class="start-text">This sets the Cato up for the person who wears it, in 4 short steps. It takes about 3 minutes.</p>
 			<p class="start-text">You need the Cato nearby, and a chair facing this screen.</p>
-			<p id="start-noname" class="start-text start-warn" hidden>First, enter the wearer's name at the top of the General tab.</p>
+			<p id="start-noname" class="start-text" hidden>The wearer's name is blank. You can enter it at the top of the General tab, or go on without it.</p>
 			<div class="row">
 				<button id="start-begin" class="primary start-big" disabled>Begin</button>
 				<button id="start-to-general" class="start-big" hidden>Go to the General tab</button>

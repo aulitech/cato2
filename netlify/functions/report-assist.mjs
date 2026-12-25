@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 
-import { account, claude, env, github, handle, HttpError, issuesToken, json, need, readJson, reportRepo }
+import { account, claude, cleanText, env, github, handle, HttpError, issuesToken, json, need, readJson, reportRepo }
 	from "../lib/common.mjs";
 
 const MAX_BODY = 5_500_000; // screenshots included; Netlify takes 6 MB
@@ -160,7 +160,7 @@ async function readIssues() {
 	return list;
 }
 
-const text = (value, max = MAX_TEXT) => (typeof value === "string" ? value.slice(0, max) : "");
+const text = (value, max = MAX_TEXT) => cleanText(value, max);
 
 export default handle(async (req) => {
 	need("SESSION_SECRET", "ANTHROPIC_API_KEY");

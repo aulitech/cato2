@@ -27,6 +27,7 @@
 
 import { showGuide } from "./guide.js";
 import { SITE } from "./native.js";
+import { cleanLine, cleanText } from "./textclean.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_RECORDING_S = 5 * 60;
@@ -365,12 +366,12 @@ export function initReport({ account, collect }) {
 	function draftFromFields() {
 		return {
 			kind: ui.kind.value,
-			title: ui.title.value.trim(),
-			summary: ui.summary.value.trim(),
-			description: ui.description.value.trim(),
-			steps: ui.steps.value.split("\n").map((line) => line.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean),
-			expected: ui.expected.value.trim(),
-			actual: ui.actual.value.trim(),
+			title: cleanLine(ui.title.value, 120),
+			summary: cleanText(ui.summary.value),
+			description: cleanText(ui.description.value),
+			steps: cleanText(ui.steps.value).split("\n").map((line) => line.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean),
+			expected: cleanText(ui.expected.value),
+			actual: cleanText(ui.actual.value),
 		};
 	}
 
@@ -414,7 +415,7 @@ export function initReport({ account, collect }) {
 			input.type = "text";
 			input.placeholder = "Your answer";
 			input.addEventListener("input", () => {
-				entry.answer = input.value;
+				entry.answer = cleanLine(input.value);
 			});
 			row.append(label, input);
 			return row;
@@ -423,7 +424,7 @@ export function initReport({ account, collect }) {
 
 	async function review() {
 		const attempt = ++reviewing;
-		const text = ui.text.value.trim();
+		const text = cleanText(ui.text.value);
 
 		message();
 		if (!text) {
@@ -470,7 +471,7 @@ export function initReport({ account, collect }) {
 			review();
 		} else {
 			// No Claude on this site: the user writes the report themselves.
-			showDraft({ kind: "bug", title: "", summary: ui.text.value.trim(),
+			showDraft({ kind: "bug", title: "", summary: cleanText(ui.text.value),
 				    description: "", steps: [], expected: "", actual: "", questions: [] });
 			ui.title.focus();
 		}
@@ -700,7 +701,7 @@ export function initReport({ account, collect }) {
 				reportId: id,
 				draft,
 				transcript: spoken.trim(),
-				text: ui.text.value.trim(),
+				text: cleanText(ui.text.value),
 				emails,
 				setup: facts.setup,
 				files: files.map(({ name, kind, label }) => ({ name, kind, label })),
@@ -928,7 +929,7 @@ export function initReport({ account, collect }) {
 
 	function update() {
 		const user = account.get();
-		const said = Boolean(ui.text.value.trim());
+		const said = Boolean(cleanText(ui.text.value));
 
 		ui.record.classList.toggle("recording", Boolean(recording));
 		ui.record.querySelector("span").textContent = recording ? "Stop" : audio ? "Record again" : "Record";

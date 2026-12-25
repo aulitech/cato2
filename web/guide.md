@@ -62,7 +62,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 
 ## Battery, orientation and sleep
 
-**Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, a lightning bolt shows in the gauge (firmware 0.16.4 or later), and the level reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time (up to 30 days, while this browser was connected), and to save it as a spreadsheet file (CSV).
+**Battery.** The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, a lightning bolt shows in the gauge (firmware 0.16.4 or later), and the level reads higher than it really is, until you unplug it. Press the gauge to see a chart of the battery level over time, up to 30 days, and to save it as a spreadsheet file (CSV). MyCato keeps a reading each time the level changes by 1%, or charging starts or stops, for every Cato it is connected to, not only the one shown. The shaded parts of the chart are when the Cato was charging; the line breaks where MyCato was closed or the Cato was not connected.
 
 **Orientation.** Press the **orientation** button (the cube) in the top row to see the Cato turning in 3D, live, in a see-through panel over the page. Drag the panel by its heading to move it, and by its corner to change its size. The panel also says which way up the Cato is. It is where you tell the Cato where your screen is, for the pointer: see the Pointer tab.
 
@@ -78,7 +78,7 @@ Nap and Sleep ask first. A Cato that wakes from either starts up again, as after
 
 ## Calibrate
 
-Setting up a Cato for the person who wears it, in four short steps, about 3 minutes in all. Press **Calibrate**, at the top of the Pointer tab: it opens in a large window of its own over MyCato. Enter the wearer's name at the top of the General tab first (Calibrate reminds you, with a button to go there). Close it with the × or Esc at any time: a check under way stops, and what is done is kept.
+Setting up a Cato for the person who wears it, in four short steps, about 3 minutes in all. Press **Calibrate**, at the top of the Pointer tab: it opens in a large window of its own over MyCato. The wearer's name can be entered first, at the top of the General tab, or left blank (Calibrate says when it is, with a button to go there). Close it with the × or Esc at any time: a check under way stops, and what is done is kept.
 
 It guides you one screen at a time. It starts with **Begin**; a bar at the top shows the four steps and which one you are on. Each step says in a sentence or two what will happen, with one big button to do it. When a step is done it says so, and **Next** takes you on; **Back** goes to the step before. If something goes wrong, the step says what, and its button says **Try again**. What is done, and the names, are kept on the Cato, so any computer that connects to it shows them, and Calibrate opens where you left off. At the end, **All done** has **Close**, to go back to the Pointer tab and turn the pointer on there, and **Start again**.
 
@@ -95,14 +95,32 @@ While a check runs, a large countdown, beside the circle and under what to do, s
 
 The basics of the Cato.
 
-- **Your name** and **Helping you**, at the top: the name of the person who wears the Cato, and of the person helping, if anyone (up to 40 characters each). They are kept on the Cato, and a helper session shows them.
-- **Cato's name.** The name the Cato shows to computers, phones and TVs (up to 26 letters, digits, spaces and punctuation; accents are dropped). Computers remember names, so yours may show the old name for a while.
+- **Your name** and **Helping you**, at the top: the name of the person who wears the Cato, and of the person helping, if anyone (up to 40 characters each). Either can be blank. They are kept on the Cato, and a helper session shows them.
+- **Cato's name.** The name the Cato shows to computers, phones and TVs (up to 26 letters, digits, spaces and punctuation; accents are dropped). Left blank, the Cato takes its first name again: **Cato_** and 4 letters or digits of its own. When you change it, MyCato asks first: the Cato then disconnects from your devices and MyCato for about 10 seconds, so the pointer stops, and they reconnect by themselves: that is how they learn the new name.
 
-Each name is saved when you leave its field (press another field, elsewhere on the page, or Enter). Quotes, backslashes and extra spaces are taken out first, and the field shows the name as saved. The round arrow beside a field puts back the name it had when you opened the General tab, and saves that.
+Each name is saved when you leave its field (press another field, elsewhere on the page, or Enter). As in every text field, spaces before and after and characters that can't be seen are taken out; so are quotes, backslashes and extra spaces, and the field shows the name as saved. Once you change a name, a round arrow shows beside its field: it puts back the name it had when you opened the General tab, and saves that.
+
+- **Blink pattern** is the 1 to 6 colours the Cato's light shows, one after the other (a new Cato, or one reset to factory defaults, starts with 4 chosen at random). They show in the Cato's name box, right after the name. Press the colour buttons to add one (red, green, blue, yellow, cyan, magenta or white), and the delete button, right of white, to take the last one away. Each press is saved at once, and the Cato's light shows it. With all its colours deleted, the Cato keeps the last one until you add another. The same colour twice in a row shows as two blinks. The **(i)** beside the colour buttons shows what the light means (see The light, below).
 - **Restart** restarts the Cato. Nothing is lost.
-- **Upgrade** opens the firmware upgrade in a window of its own (see Upgrade, below). A dot on the General tab means an upgrade is on offer.
+- **Upgrade** opens the firmware upgrade in a window of its own (see Upgrade, below). The button is dim when the Cato has the latest firmware (it still opens, to choose another version). A dot on it, and on the General tab, means an upgrade is on offer.
 - **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
 - **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it. The Cato always restarts by itself after a crash. While you are signed in (Settings › Account), MyCato files each crash as a GitHub issue by itself, or adds it to the issue for the same crash, and says which under the log. The issue holds only the log and the firmware and MyCato versions: nothing about you or your Cato. Each crash is filed once.
+
+## The light
+
+The Cato's coloured light (LED) blinks its colours, the blink pattern you choose on the General tab, at half brightness (a quarter while a device is connected), while the Cato can be found by computers, phones and TVs (while it is advertising): each colour for a second, then 2 seconds dark, over and over. MyCato shows the same colours beside the Cato's name at the top, so you can tell which Cato is which. For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks twice as fast: MyCato finds the Cato quickest then, and quicker still in the first 30 seconds. Pressing the Cato's button while MyCato is not connected to it starts those 30 seconds again, so MyCato connects within a second or two. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
+
+**What the light means**, behind the (i) beside **Blink pattern** on the General tab, shows each way the light blinks, as it blinks, with what it means. At times the light shows something else instead of your pattern, at full brightness:
+
+- **4 colours, brightly, a second each**: a browser is setting up its key with the Cato, and the Cato is waiting for those colours to be entered or for a shake (see Connecting). They are chosen at random for each setup, not your pattern. It turns **green** once either has happened.
+- **Fast red**: an upgrade is being sent to the Cato over Bluetooth.
+- **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
+- **Blue, white and cyan, changing**: a file is being sent to or from the Cato (Files tab).
+- **Magenta, blinking**: the Cato goes to sleep in 6 seconds (Button 1 pressed twice); press Button 1 once to keep it awake.
+
+While a computer, phone or TV is connected, all of this is dimmer, at a quarter of full brightness at most; while the Cato snoozes, much dimmer, at a tenth at most.
+
+The light is dark while the Cato sleeps: press Button 1 to wake it.
 
 ## Upgrade
 
@@ -134,25 +152,6 @@ MyCato writes only to a drive named **AULI-UPDAT** or **XIAO-SENSE**. If you pic
 Older versions that are no longer kept are listed, but cannot be chosen.
 
 With Developer mode on, **Revert to the legacy firmware over USB**, at the end of the **Select different version** list, puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
-
-## LED tab
-
-The Cato's coloured light (LED) blinks its colours, a pattern you choose, at half brightness (a quarter while a device is connected), while the Cato can be found by computers, phones and TVs (while it is advertising): each colour for a second, then 2 seconds dark, over and over. MyCato shows the same colours beside the Cato's name at the top, so you can tell which Cato is which. For 2 minutes after the Cato starts, after MyCato connects or disconnects, and after any device disconnects, it blinks twice as fast: MyCato finds the Cato quickest then, and quicker still in the first 30 seconds. Pressing the Cato's button while MyCato is not connected to it starts those 30 seconds again, so MyCato connects within a second or two. When it cannot (four devices are connected, the most it takes), the light blinks blue four times, a little brighter each time, then rests, over and over.
-
-- **Pattern** is a row of 1 to 6 colours (a new Cato, or one reset to factory defaults, starts with 4 chosen at random), shown one after the other. Press the colour buttons beside the letters, in the same box, to add one (red, green, blue, yellow, cyan, magenta or white), and **Delete last** to take one away. The same colour twice in a row shows as two blinks. A longer pattern is harder for someone else to guess.
-- Press **Apply** to send it to the Cato.
-
-**What the light means**, at the bottom of the tab, shows each way the light blinks, as it blinks, with what it means. At times the light shows something else instead of your pattern, at full brightness:
-
-- **4 colours, brightly, a second each**: a browser is setting up its key with the Cato, and the Cato is waiting for those colours to be entered or for a shake (see Connecting). They are chosen at random for each setup, not your pattern. It turns **green** once either has happened.
-- **Fast red**: an upgrade is being sent to the Cato over Bluetooth.
-- **Pulsing yellow**: the Cato is installing new firmware, after it restarts at the end of an upgrade. This takes about 40 seconds; the Cato is not on Bluetooth meanwhile. A Cato shows this once it has had one upgrade over USB with firmware 0.9.6 or later.
-- **Blue, white and cyan, changing**: a file is being sent to or from the Cato (Files tab).
-- **Magenta, blinking**: the Cato goes to sleep in 6 seconds (Button 1 pressed twice); press Button 1 once to keep it awake.
-
-While a computer, phone or TV is connected, all of this is dimmer, at a quarter of full brightness at most; while the Cato snoozes, much dimmer, at a tenth at most.
-
-The light is dark while the Cato sleeps: press Button 1 to wake it.
 
 ## IMU tab
 
@@ -381,7 +380,7 @@ The report itself is public on GitHub, so leave out what you would rather not sh
 
 A role decides how much of MyCato a person gets: which tabs they see, whether each tab can be changed or only looked at, which tabs work with no Cato connected, and whether the console is there. This is useful when setting up a Cato for someone else.
 
-The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but LED, IMU, HID, Mic and Roles, and no console; and **Limited**, only the General, Pointer, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
+The Roles tab shows with **Developer mode** on (under Settings). Press **Add role**, give it a name, and choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**. Choose the role in use under **Settings**. Three roles are always there and can't be changed: **Full access**, everything; **Standard**, every tab but IMU, HID, Mic and Roles, and no console; and **Limited**, only the General, Pointer, TV and Help tabs (all of them usable, and Help also with no Cato connected) and no console.
 
 Roles are kept in this browser and only shape the page. They do not lock the Cato, and anyone can choose another role in Settings.
 
@@ -458,6 +457,6 @@ The menu button at the end of the top row opens:
 
 **My Cato won't connect over Bluetooth.** Wake it with its white button. If it is still not there, its firmware is older than the Control channel: upgrade it over USB (General tab, Upgrade).
 
-**I renamed the Cato but my computer shows the old name.** Computers remember names for a while. Forget the Cato in Bluetooth settings and pair again to see the new name at once.
+**I renamed the Cato but my computer shows the old name.** A computer reads the name some seconds after the Cato reconnects, which it does by itself after a rename: wait half a minute, then close the Bluetooth settings and open them again. With firmware older than 0.24.0, press **Restart** on the General tab first. You don't need to pair again. Under **Nearby Devices**, a Mac shows a Cato it is not paired with by the name it had when the two were last connected: it learns the new one once you press **Connect** there.
 
 **Most tabs are missing.** They need a connected Cato: press its tab, or **+** (Add a Cato).

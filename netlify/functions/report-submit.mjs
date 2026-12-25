@@ -16,13 +16,13 @@
 // contact.json in the report's folder of REPORT_FILES_REPO, and only if that
 // repository is private (team only). Otherwise they are not kept at all.
 
-import { account, BRANCH, ensureBranch, filesRepo, github, handle, HttpError, issuesToken, isPrivateRepo, json, need,
+import { account, BRANCH, cleanText, ensureBranch, filesRepo, github, handle, HttpError, issuesToken, isPrivateRepo, json, need,
 	putFile, readJson, reportFolder, reportRepo } from "../lib/common.mjs";
 
 const MAX_BODY = 300_000;
 const ISSUE_MAX = 60_000; // GitHub takes 65 536 characters
 
-const clip = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+const clip = cleanText;
 // Text from the user goes in as it is, but must not close the fences and
 // blocks it is put in, nor mention people.
 const safe = (value) => value.replace(/@(?=\w)/g, "@​").replace(/<(\/?)(details|summary)/gi, "&lt;$1$2");

@@ -29,6 +29,7 @@
 import { ask } from "./dialog.js";
 import { allLogos, buttonLogo, goodImage, imageLogo, showLogo, suggestLogos } from "./applogos.js";
 import { SITE } from "./native.js";
+import { cleanAscii, cleanLine } from "./textclean.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -409,7 +410,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			input.className = "grow";
 			input.setAttribute("aria-label", `Step ${index + 1}: text to type`);
 			input.addEventListener("input", () => {
-				step.text = input.value;
+				step.text = cleanLine(input.value, TEXT_MAX);
 			});
 			return input;
 		}
@@ -422,7 +423,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			input.className = "mono";
 			input.setAttribute("aria-label", `Step ${index + 1}: key`);
 			input.addEventListener("input", () => {
-				step.key = input.value.trim();
+				step.key = cleanAscii(input.value);
 			});
 			return input;
 		}
@@ -437,7 +438,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			input.setAttribute("aria-label", `Step ${index + 1}: media key`);
 			input.addEventListener("input", () => {
 				// "Volume Up (0x0e9)", as the list shows them, is its number.
-				step.usage = (/\((0x[0-9a-f]+)\)\s*$/i.exec(input.value)?.[1] || input.value).trim();
+				step.usage = cleanAscii(/\((0x[0-9a-f]+)\)\s*$/i.exec(input.value)?.[1] || input.value);
 			});
 			return input;
 		}
@@ -516,7 +517,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			ui.logoCredit.hidden = true;
 			return;
 		}
-		const q = ui.name.value.trim();
+		const q = cleanLine(ui.name.value, NAME_MAX);
 		const suggested = suggestLogos(q);
 		const own = [...suggested, ...allLogos().filter((logo) => !suggested.includes(logo))];
 		const pictures = [...editing.web];
@@ -582,7 +583,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 			return;
 		}
 		// A new or changed name: its best match, unless one was chosen by hand.
-		if (!editing.picked && ui.name.value.trim() !== editing.name) {
+		if (!editing.picked && cleanLine(ui.name.value, NAME_MAX) !== editing.name) {
 			editing.logo = suggestLogos(ui.name.value)[0]?.id ?? "";
 			editing.image = "";
 		}
@@ -597,7 +598,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 	 */
 	ui.logoFind.addEventListener("click", async () => {
 		const draftNow = editing;
-		const q = ui.name.value.trim();
+		const q = cleanLine(ui.name.value, NAME_MAX);
 
 		if (!draftNow?.app || draftNow.finding) {
 			return;
@@ -706,7 +707,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message }) {
 
 	/** The draft, checked; null (and the note says why) if it will not do. */
 	function draft({ named = true } = {}) {
-		const name = ui.name.value.trim();
+		const name = cleanLine(ui.name.value, NAME_MAX);
 
 		if (named && !name) {
 			ui.note.textContent = editing.app ? "Give the button the app's name." : "Give the shortcut a name, such as the show's.";

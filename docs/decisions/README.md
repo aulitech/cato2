@@ -19,7 +19,7 @@ are when each decision was first made.
 | [7](0007-guard-every-race.md) | Guard every race, and say which are left open | 2026-11-28 | firmware, MyCato | Accepted (standing rule) |
 | [8](0008-flash-layout-2-no-softdevice.md) | Flash layout 2: no SoftDevice | 2026-11-28 | firmware | Superseded by [26](0026-flash-layout-3-upgrade-slot-on-qspi.md) |
 | [9](0009-files-on-the-qspi-flash.md) | Files on the QSPI flash, stored only when checked | 2026-11-28 | firmware, MyCato | Accepted (area reduced by layout 3) |
-| [10](0010-roles-shape-the-page.md) | Roles shape the page; they do not lock the Cato | 2026-11-29 | MyCato | Accepted |
+| [10](0010-roles-shape-the-page.md) | Roles shape the page; they do not lock the Cato | 2026-11-29 | MyCato | Accepted (changed by [92](0092-blink-pattern-on-the-general-tab.md)) |
 | [11](0011-build-variants-and-the-release-catalog.md) | Build variants, and a catalog of releases | 2026-12-01 | firmware, CI, MyCato | Accepted |
 | [12](0012-sign-in-with-site-signed-tokens.md) | Sign-in with GitHub or Google, and tokens the site signs | 2026-12-01 | MyCato, Netlify Functions | Accepted |
 | [13](0013-problem-reports.md) | Problem reports: public issues, private files and email | 2026-12-01 | MyCato, Netlify Functions | Accepted |
@@ -44,7 +44,7 @@ are when each decision was first made.
 | [32](0032-mycato-diagnostics.md) | MyCato's diagnostics join by themselves, and only read | 2026-12-11 | MyCato, Netlify Functions, tools | Accepted |
 | [33](0033-bluetooth-tx-notify-on-its-own-work-queue.md) | Bluetooth's sent-packet work on a work queue of its own | 2026-12-14 | Firmware | Superseded by [34](0034-hid-sends-through-one-gate.md) |
 | [34](0034-hid-sends-through-one-gate.md) | HID reports go out through one gate the work queue waits for briefly | 2026-12-14 | Firmware | Accepted; extended by [44](0044-hid-joins-and-leaves-off-the-lock.md) |
-| [35](0035-upgrade-and-names-on-the-general-tab.md) | Upgrade and the names on the General tab; Start becomes Calibrate, Blink becomes LED | 2026-12-15 | MyCato | Accepted |
+| [35](0035-upgrade-and-names-on-the-general-tab.md) | Upgrade and the names on the General tab; Start becomes Calibrate, Blink becomes LED | 2026-12-15 | MyCato | Accepted (changed by [92](0092-blink-pattern-on-the-general-tab.md), [97](0097-put-back-arrow-only-when-changed.md)) |
 | [36](0036-calibrate-checks-in-full-screen.md) | Calibrate's checks run in full screen | 2026-12-15 | MyCato | Accepted, changed by [64](0064-calibrate-as-a-guided-setup.md) |
 | [37](0037-downloads-tried-twice-and-explained.md) | Downloads for upgrades are tried twice, and a failure is explained | 2026-12-17 | MyCato | Accepted |
 | [38](0038-a-feature-is-missing-only-when-its-command-is.md) | A feature is missing only when the shell says its command is | 2026-12-20 | MyCato, firmware | Accepted |
@@ -73,7 +73,7 @@ are when each decision was first made.
 | [61](0061-cato-settings-tab.md) | A Cato settings tab: every setting, read only, to copy or save | 2026-12-22 | MyCato | Accepted |
 | [62](0062-imu-fifo-and-smoothing.md) | Readings from the IMU's FIFO, and pointer smoothing | 2026-12-22 | Firmware and MyCato | Accepted |
 | [63](0063-pointer-calibration-from-recorded-turns.md) | Pointer calibration from the Cato's recorded turns | 2026-12-22 | Firmware and MyCato | Accepted |
-| [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md) |
+| [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md), [99](0099-names-can-be-blank.md) |
 | [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted |
 | [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted |
 | [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
@@ -100,6 +100,16 @@ are when each decision was first made.
 | [88](0088-top-bar-messages-centred.md) | The top bar's messages are centred in it | 2026-12-24 | MyCato | Accepted (changed by [89](0089-message-row-only-when-crowded.md)) |
 | [89](0089-message-row-only-when-crowded.md) | The top bar's messages get a row of their own only when it is crowded | 2026-12-24 | MyCato | Accepted |
 | [90](0090-links-not-let-go-mid-lookup.md) | A link is never let go in the middle of Chrome's service lookup | 2026-12-23 | MyCato | Accepted |
+| [91](0091-battery-reading-at-each-change.md) | A battery reading at each change, for every connected Cato | 2026-12-24 | MyCato | Accepted |
+| [92](0092-blink-pattern-on-the-general-tab.md) | The blink pattern on the General tab, what the light means behind its (i) | 2026-12-24 | MyCato | Accepted |
+| [93](0093-clearer-buttons-and-the-upgrade-button.md) | Clearer buttons; Upgrade shows whether there is one | 2026-12-24 | MyCato | Accepted |
+| [94](0094-cancel-apart-in-dialogs.md) | Cancel stands apart in dialogs | 2026-12-24 | MyCato | Accepted |
+| [95](0095-no-saved-messages.md) | Nothing is said when a change is saved | 2026-12-24 | MyCato | Accepted |
+| [96](0096-text-fields-are-cleaned.md) | Every text field is trimmed and cleaned | 2026-12-24 | MyCato and its functions | Accepted |
+| [97](0097-put-back-arrow-only-when-changed.md) | A name's put-back arrow shows only once the name is changed | 2026-12-24 | MyCato | Accepted |
+| [98](0098-messages-under-their-field.md) | On General, a message shows just under what it is about | 2026-12-24 | MyCato | Accepted |
+| [99](0099-names-can-be-blank.md) | The names on General can be blank | 2026-12-24 | MyCato and firmware | Accepted |
+| [100](0100-reconnect-after-a-rename.md) | After a rename, the Cato's devices reconnect | 2026-12-25 | Firmware and MyCato | Accepted |
 
 ## Adding a record
 

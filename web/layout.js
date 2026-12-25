@@ -21,8 +21,9 @@ const FIRST = "device";
 // History went into Upgrade, as Other versions, and Upgrade into General
 // (web app 0.23.1).
 const RENAMED = { builds: "device", history: "device", firmware: "device" };
-// Tabs taken away, and the tab shown instead of one: Calibrate opens from the Pointer tab (web app 0.25.1).
-const REMOVED = { start: "pointer" };
+// Tabs taken away, and the tab shown instead of one: Calibrate opens from the
+// Pointer tab (web app 0.25.1); LED's blink pattern is on General (0.31.2).
+const REMOVED = { start: "pointer", blink: "device" };
 
 function load() {
 	let layout;
