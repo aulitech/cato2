@@ -12,6 +12,7 @@ import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
 import { initInfoTips } from "./infotips.js";
+import { initTextClean } from "./textclean.js";
 import { initPages } from "./pages.js";
 import { initTopMessages } from "./topmessages.js";
 import { initUpgradeAll } from "./upgradeall.js";
@@ -451,6 +452,7 @@ const orientation = initOrientation({
 const padView = initPadView({ orientation });
 // Long explanations behind an (i).
 initInfoTips();
+initTextClean();
 // MyCato open in another tab or window too: said in the top bar.
 initPages({ note: $("pages-note") });
 initTopMessages({ bar: document.querySelector("body > header"), messages: document.querySelector(".top-messages") });
@@ -477,6 +479,7 @@ const controls = initControls({
 	// The blink pattern shows beside the name: the colours on the Cato's light.
 	onPattern: (pattern) => showDevicePattern(pattern, state.cc?.device.id ?? null),
 	// The board lists its MyCato keys by the first four bytes of their ids.
+	cato: () => state.cc,
 	controlKeyId: () => (state.cc?.keyId ? smp.toHex(state.cc.keyId.slice(0, 4)) : null),
 });
 
@@ -513,7 +516,8 @@ const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
 const gestures = initGestures({ shell, actionControls: controls.actionControls, describeAction: controls.describeAction });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    version: self.MYCATO_VERSION });
-const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name) });
+const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name),
+	cato: () => state.cc?.device?.id });
 // ------------------------------------------------------- Help: reports ---
 
 /** The board's console as the page shows it, the upgrade log and the page's own log. */
@@ -2425,6 +2429,10 @@ function showFirmwareStatus() {
 	ui.firmwareStatus.textContent = text;
 	ui.firmwareStatus.className = kind;
 	ui.firmwareBadge.textContent = badge;
+	// The button's look says the usual ones; the rest show beside it.
+	ui.firmwareBadge.classList.toggle("said", kind === "ok" || badge === "Update available");
+	$("upgrade-open").dataset.state = kind === "ok" ? "current" : kind === "update" ? "available" : "";
+	$("upgrade-open").title = badge;
 
 	if (latest) {
 		const built = new Date(latest.info.built);

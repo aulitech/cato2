@@ -300,8 +300,8 @@ ends, or a few seconds after it stops arriving.
 
 `name` shows the Cato's Bluetooth name and `name <new name>` changes it, up
 to 26 characters. Until it is given one, a Cato is called `Cato_` and the
-last four digits of its serial number, such as `Cato_1A2B`. The name is also
-the shell's prompt. The name is kept across resets. Phones and computers cache
+last four digits of its serial number, such as `Cato_1A2B`; `name ""` gives
+it that name again. The name is also the shell's prompt. The name is kept across resets. Phones and computers cache
 names, so a Cato they have already seen may show its old name for a while.
 
 ### Battery

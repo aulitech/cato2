@@ -16,6 +16,7 @@
 import { isMissing, parseBonds } from "./shell.js";
 import { CHANGED } from "./links.js";
 import { initTvShortcuts } from "./tvshortcuts.js";
+import { cleanAscii } from "./textclean.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -315,7 +316,7 @@ export function initTv({ shell, onTv }) {
 		message();
 		await release();
 		if (await run(`tv peer ${ui.peer.value}`)) {
-			message(ui.peer.value === "none" ? "No TV." : "Saved. Consumer control and keyboard " +
+			message(ui.peer.value === "none" ? "No TV." : "Consumer control and keyboard " +
 				"reports are on for it.");
 		}
 		await load();
@@ -427,7 +428,7 @@ export function initTv({ shell, onTv }) {
 
 	function usageTarget() {
 		// A number ("0x0e9", "233"), a name from the list, or both as the list shows them.
-		const text = ui.usage.value.trim();
+		const text = cleanAscii(ui.usage.value);
 		const number = /0x[0-9a-f]+/i.exec(text) || /^\d+$/.exec(text);
 		const named = USAGES.find(([, label]) => label.toLowerCase() === text.toLowerCase());
 		const value = number ? Number(number[0]) : named ? named[0] : NaN;
@@ -457,7 +458,7 @@ export function initTv({ shell, onTv }) {
 	});
 
 	ui.keySend.addEventListener("click", async () => {
-		const key = ui.key.value.trim();
+		const key = cleanAscii(ui.key.value);
 
 		message();
 		if (!key || /[\s"\\]/.test(key)) {

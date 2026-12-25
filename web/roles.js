@@ -16,6 +16,7 @@
 // comes and goes, and none of that is disturbed or has to be put back.
 
 import { ask } from "./dialog.js";
+import { cleanLine } from "./textclean.js";
 
 // { active: <role id>, roles: [{ id, name, tabs: { <tab>: level }, connectedOnly: { <tab>: boolean }, console }] }
 const STORE_KEY = "cato-roles";
@@ -47,7 +48,7 @@ const BUILT_IN = [
 		tabs: {
 			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
-			blink: "none", imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
+			imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
 		connectedOnly: { help: false, device: false },
 		console: false,
@@ -75,6 +76,7 @@ function renamed(byTab) {
 		}
 		delete byTab[old];
 	}
+	delete byTab.blink; // the LED tab: its blink pattern goes with General (web app 0.31.2)
 	return byTab;
 }
 
@@ -309,7 +311,7 @@ export function initRoles() {
 	$("role-form").addEventListener("submit", (event) => {
 		event.preventDefault();
 
-		const name = nameInput.value.trim().replace(/\s+/g, " ");
+		const name = cleanLine(nameInput.value, NAME_MAX);
 
 		// As stored now: another tab may have added or removed roles since.
 		store = load();
@@ -344,7 +346,7 @@ export function initRoles() {
 			store.roles.push(role);
 		}
 		save(store);
-		say(at >= 0 ? `${name} was saved.` : `${name} was added. Choose it under Settings to put it in use.`);
+		say(at >= 0 ? "" : `${name} was added. Choose it under Settings to put it in use.`);
 		fillForm(null);
 		refresh();
 	});

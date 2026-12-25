@@ -259,7 +259,7 @@ export function countsFor(cssPixels, platform = navigator.userAgentData?.platfor
  * @param controls     initControls()'s: quietReports(), setForwardAll(), setPointerAll()
  * @param showTab      (name) => shows that tab
  */
-export function initStart({ shell, orientation, controls, showTab = () => {} }) {
+export function initStart({ shell, orientation, controls, showTab = () => {}, cato = () => undefined }) {
 	const ui = {
 		live: $("start-live"),
 		none: $("start-none"),
@@ -295,6 +295,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {} }) 
 	let supported = true; // the firmware has "start"
 	let running = null; // the step under way: "quiet", "fit", "screen" or "pointer"
 	const names = { user: "", helper: "" }; // as the Cato last said
+	const nameFields = []; // their fields, which save themselves (namefield.js)
 	let stopRun = null; // stops the check under way
 
 	// The names are on the General tab, the steps in Calibrate's window.
@@ -380,7 +381,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {} }) 
 		// Next once the step is done; it can also be passed by, once done before.
 		ui.next.hidden = !DOING.includes(screen) || !done.includes(screen) || running === screen;
 		ui.next.textContent = screen === "pointer" ? "Finish" : "Next";
-		// The wearer's name comes first, on the General tab.
+		// The wearer's name, on the General tab, can be left blank.
 		const noName = supported && available && !names.user;
 
 		ui.noName.hidden = !noName;
@@ -486,6 +487,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {} }) 
 				ui[field].value = names[field];
 			}
 		}
+		nameFields.forEach((field) => field.update());
 		showDone(start.done);
 		update();
 	}
@@ -544,38 +546,37 @@ export function initStart({ shell, orientation, controls, showTab = () => {} }) 
 
 	// ----------------------------------------------------------- 1. names ---
 
-	// On the General tab, each saved when left (namefield.js). The step is
-	// done once the wearer's name is in.
+	// On the General tab, each saved when left (namefield.js); either can be
+	// blank. The step is done while the wearer's name is in.
 	for (const field of ["user", "helper"]) {
-		autoSave({
+		nameFields.push(autoSave({
 			input: ui[field],
+			cato,
 			reset: $(`start-${field}-reset`),
 			tab: "device",
 			saved: () => names[field],
 			clean: (text) => cleanPersonName(text, NAME_CHARS, NAME_BYTES),
-			save: async (name) => {
-				say("names");
+			save: async (name, same) => {
+				say(field);
 				try {
-					if (field === "user" && !name) {
-						throw new Error("Enter the name of the person who wears the Cato.");
-					}
 					const problem = nameProblem(name);
 
 					if (problem) {
 						throw new Error(problem);
 					}
-					await shell.run(name ? `start ${field} "${nameArgument(name)}"` : `start ${field}`, { quiet: true });
+					await shell.run(name ? `start ${field} "${nameArgument(name)}"` : `start ${field}`, { quiet: true, when: same });
 					if (field === "user") {
-						await shell.run("start done names", { quiet: true });
+						await shell.run(name ? "start done names" : "start done names off", { quiet: true, when: same });
 					}
 					await load();
-					say("names", field === "user" ? `Saved: ${name}.` : name ? `Saved: helped by ${name}.` : "Saved: no helper.");
 				} catch (err) {
-					say("names", available ? err.message : "The Cato disconnected. Connect it and try again.", true);
+					if (same()) {
+						say(field, available ? err.message : "The Cato disconnected. Connect it and try again.", true);
+					}
 					throw err;
 				}
 			},
-		});
+		}));
 	}
 
 	// ----------------------------------------------------------- 2. quiet ---
@@ -1198,6 +1199,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {} }) 
 				names.helper = "";
 				ui.user.value = "";
 				ui.helper.value = "";
+				nameFields.forEach((field) => field.update());
 				// Afresh with the next Cato: from where it left off.
 				placed = false;
 				screen = "welcome";
@@ -1205,7 +1207,8 @@ export function initStart({ shell, orientation, controls, showTab = () => {} }) 
 				failed.clear();
 				showDone([]);
 				for (const step of STEPS) {
-					say(step);
+					// The names have a line each, on the General tab.
+					(step === "names" ? ["user", "helper"] : [step]).forEach((part) => say(part));
 				}
 				for (const step of CHECKS) {
 					instruct(step);
