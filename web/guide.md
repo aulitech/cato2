@@ -457,6 +457,6 @@ The menu button at the end of the top row opens:
 
 **My Cato won't connect over Bluetooth.** Wake it with its white button. If it is still not there, its firmware is older than the Control channel: upgrade it over USB (General tab, Upgrade).
 
-**I renamed the Cato but my computer shows the old name.** A computer reads the name some seconds after the Cato reconnects, which it does by itself after a rename: wait half a minute, then close the Bluetooth settings and open them again. With firmware older than 0.23.2, press **Restart** on the General tab first. You don't need to pair again. Under **Nearby Devices**, a Mac shows a Cato it is not paired with by the name it had when the two were last connected: it learns the new one once you press **Connect** there.
+**I renamed the Cato but my computer shows the old name.** A computer reads the name some seconds after the Cato reconnects, which it does by itself after a rename: wait half a minute, then close the Bluetooth settings and open them again. With firmware older than 0.24.0, press **Restart** on the General tab first. You don't need to pair again. Under **Nearby Devices**, a Mac shows a Cato it is not paired with by the name it had when the two were last connected: it learns the new one once you press **Connect** there.
 
 **Most tabs are missing.** They need a connected Cato: press its tab, or **+** (Add a Cato).
