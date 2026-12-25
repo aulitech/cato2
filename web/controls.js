@@ -373,6 +373,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 			};
 
 			say();
+			// Its devices reconnect then, to learn the name (firmware 0.23.2).
+			if (!(await ask(`${name ? `Rename the Cato to ${name}?` : "Give the Cato its first name again?"}\n\n` +
+				"Your devices and MyCato disconnect from it for about 10 seconds, so the pointer " +
+				"stops. They reconnect by themselves, and learn the new name.",
+				{ action: "Rename" }))) {
+				throw new Error("Cancelled"); // the old name shows again; nothing to say
+			}
 			try {
 				// Blank: the Cato takes its first name again (Cato_ and 4 digits).
 				await shell.run(`name ${quote(name)}`, { when: same }).catch((err) => {

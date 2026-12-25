@@ -245,6 +245,18 @@ static void stat_command(bool done)
 	k_spin_unlock(&stat_lock, key);
 }
 
+bool link_mcumgr_active(void)
+{
+	int64_t last;
+	bool any;
+	k_spinlock_key_t key = k_spin_lock(&stat_lock);
+
+	last = MAX(MAX(st.ended, st.piece_first), st.recv_at);
+	any = last != 0;
+	k_spin_unlock(&stat_lock, key);
+	return any && k_ticks_to_ms_floor64(k_uptime_ticks() - last) < LINK_AWAKE_MS;
+}
+
 static enum mgmt_cb_return on_command_done(uint32_t event, enum mgmt_cb_return prev_status,
 					   int32_t *rc, uint16_t *group, bool *abort_more,
 					   void *data, size_t data_size)

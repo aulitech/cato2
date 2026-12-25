@@ -96,7 +96,7 @@ While a check runs, a large countdown, beside the circle and under what to do, s
 The basics of the Cato.
 
 - **Your name** and **Helping you**, at the top: the name of the person who wears the Cato, and of the person helping, if anyone (up to 40 characters each). Either can be blank. They are kept on the Cato, and a helper session shows them.
-- **Cato's name.** The name the Cato shows to computers, phones and TVs (up to 26 letters, digits, spaces and punctuation; accents are dropped). Left blank, the Cato takes its first name again: **Cato_** and 4 letters or digits of its own. Computers remember names, so yours may show the old name for a while.
+- **Cato's name.** The name the Cato shows to computers, phones and TVs (up to 26 letters, digits, spaces and punctuation; accents are dropped). Left blank, the Cato takes its first name again: **Cato_** and 4 letters or digits of its own. When you change it, MyCato asks first: the Cato then disconnects from your devices and MyCato for about 10 seconds, so the pointer stops, and they reconnect by themselves: that is how they learn the new name.
 
 Each name is saved when you leave its field (press another field, elsewhere on the page, or Enter). As in every text field, spaces before and after and characters that can't be seen are taken out; so are quotes, backslashes and extra spaces, and the field shows the name as saved. Once you change a name, a round arrow shows beside its field: it puts back the name it had when you opened the General tab, and saves that.
 
@@ -457,6 +457,6 @@ The menu button at the end of the top row opens:
 
 **My Cato won't connect over Bluetooth.** Wake it with its white button. If it is still not there, its firmware is older than the Control channel: upgrade it over USB (General tab, Upgrade).
 
-**I renamed the Cato but my computer shows the old name.** Computers remember names for a while. Forget the Cato in Bluetooth settings and pair again to see the new name at once.
+**I renamed the Cato but my computer shows the old name.** A computer reads the name some seconds after the Cato reconnects, which it does by itself after a rename: wait half a minute, then close the Bluetooth settings and open them again. With firmware older than 0.23.2, press **Restart** on the General tab first. You don't need to pair again. Under **Nearby Devices**, a Mac shows a Cato it is not paired with by the name it had when the two were last connected: it learns the new one once you press **Connect** there.
 
 **Most tabs are missing.** They need a connected Cato: press its tab, or **+** (Add a Cato).
