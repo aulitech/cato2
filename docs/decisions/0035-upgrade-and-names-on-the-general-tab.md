@@ -1,6 +1,6 @@
 # 35. Upgrade and the names on the General tab; Start becomes Calibrate, Blink becomes LED
 
-- **Status:** Accepted
+- **Status:** Accepted; the LED tab moved into General by [92](0092-blink-pattern-on-the-general-tab.md); the names' reset button changed by [97](0097-put-back-arrow-only-when-changed.md)
 - **Date:** 2026-12-15
 - **Part:** MyCato
 - **Source:** web app 0.23.1

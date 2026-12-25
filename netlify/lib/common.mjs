@@ -40,6 +40,18 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+/**
+ * Text from outside made fit to keep: trimmed, at most max characters, and
+ * without control characters and those that disguise text, as the page cleans
+ * its fields (web/textclean.js). Not relied on the page for: anyone can call
+ * these functions. "" for what is no text.
+ */
+export function cleanText(value, max) {
+	return typeof value !== "string" ? "" : value.replace(/\r\n?|[\u2028\u2029]/g, "\n")
+		.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, "")
+		.trim().slice(0, max).replace(/[\ud800-\udbff]$/, "").toWellFormed();
+}
+
 export const env = (name) => process.env[name] || "";
 
 export function json(body, status = 200, headers = {}) {

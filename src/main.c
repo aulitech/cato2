@@ -387,24 +387,38 @@ K_THREAD_DEFINE(prompt_tid, 1024, prompt_thread, NULL, NULL, NULL,
 		K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
 
 /*
- * A board that has not been named is Cato_xxxx, the last four digits of its
- * serial number, so that boards side by side can be told apart. Call after
- * the Bluetooth settings, which hold a name given with "name", are loaded.
+ * The name of a Cato that has not been given one: Cato_xxxx, the last four
+ * digits of its serial number, so that Catos side by side can be told apart.
+ */
+static void default_name(char name[sizeof("Cato_xxxx")])
+{
+	size_t len = strlen(serial);
+
+	if (len < 4) {
+		strcpy(name, CONFIG_BT_DEVICE_NAME); /* no serial number */
+		return;
+	}
+	snprintk(name, sizeof("Cato_xxxx"), "Cato_%s", &serial[len - 4]);
+	for (char *c = &name[5]; *c != '\0'; c++) {
+		*c = toupper((unsigned char)*c);
+	}
+}
+
+BUILD_ASSERT(sizeof(CONFIG_BT_DEVICE_NAME) <= sizeof("Cato_xxxx"));
+
+/*
+ * Call after the Bluetooth settings, which hold a name given with "name", are
+ * loaded.
  */
 static void set_default_name(void)
 {
 	char name[sizeof("Cato_xxxx")];
-	size_t len = strlen(serial);
 	int err;
 
-	if (strcmp(bt_get_name(), CONFIG_BT_DEVICE_NAME) != 0 || len < 4) {
+	if (strcmp(bt_get_name(), CONFIG_BT_DEVICE_NAME) != 0) {
 		return;
 	}
-
-	snprintk(name, sizeof(name), "Cato_%s", &serial[len - 4]);
-	for (char *c = &name[5]; *c != '\0'; c++) {
-		*c = toupper((unsigned char)*c);
-	}
+	default_name(name);
 
 	err = bt_set_name(name);
 	if (err) {
@@ -468,8 +482,8 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 		}
 	}
 	if (len == 0) {
-		shell_error(sh, "Name must not be empty");
-		return -EINVAL;
+		/* Blank: its own name again. With none it could not be told apart. */
+		default_name(name);
 	}
 
 	err = bt_set_name(name);
@@ -487,7 +501,7 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-SHELL_CMD_ARG_REGISTER(name, NULL, "[new name]  Show or change the Cato's Bluetooth name",
+SHELL_CMD_ARG_REGISTER(name, NULL, "[new name]  Show or change the Cato's Bluetooth name (\"\": its first one)",
 		       cmd_name, 1, SHELL_OPT_ARG_CHECK_SKIP);
 
 /*

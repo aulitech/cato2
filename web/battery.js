@@ -417,9 +417,8 @@ export function initBattery() {
 			const points = loadHistory()[id]?.points ?? [];
 			const file = `${(name || "cato").replace(/[^\w.-]+/g, "_")}-battery.csv`;
 
-			note.textContent = await saveText(toCsv(points), file)
-				? `Saved ${points.length} reading${points.length === 1 ? "" : "s"}.`
-				: "";
+			await saveText(toCsv(points), file);
+			note.textContent = "";
 		} catch (err) {
 			note.textContent = `Could not save: ${err.message}`;
 		} finally {

@@ -1,6 +1,6 @@
 # 10. Roles shape the page; they do not lock the Cato
 
-- **Status:** Accepted
+- **Status:** Accepted; Standard and Limited can set the blink pattern, on General, since [92](0092-blink-pattern-on-the-general-tab.md)
 - **Date:** 2026-11-29, built-in roles 2026-12-05
 - **Part:** MyCato
 - **Source:** commit 7353de1; b9552b1, 0316110 (PR #20)

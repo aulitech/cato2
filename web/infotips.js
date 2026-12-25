@@ -11,6 +11,10 @@
 // card's or page's own. In Settings, the (i) follows the setting's name. A
 // heading with more than one explanation gets one (i) for them all.
 //
+// An explanation of more than one paragraph is a part of its own, hidden in the
+// page, with its (i) where an element says so: data-info, the part's id, and
+// data-about, what it is about (General's blink pattern).
+//
 // Explanations already in a <details> (Pointer's "How it works") are left
 // there. The (i) is never made inert on a read-only tab (roles.js): it only
 // shows text.
@@ -27,7 +31,7 @@ const words = (element) => element.textContent.replace(/\s+/g, " ").trim();
 /** The explanations to hide: long, fixed, not already behind a disclosure. */
 function explanations(root) {
 	return [...root.querySelectorAll("p.note:not([id]):not([role])")]
-		.filter((p) => !p.closest("details") && words(p).length > LONG);
+		.filter((p) => !p.closest("details, .info-text") && words(p).length > LONG);
 }
 
 /**
@@ -107,6 +111,12 @@ function infoButton(about) {
 export function initInfoTips(root = document) {
 	const byHeading = new Map();
 
+	for (const place of root.querySelectorAll("[data-info]")) {
+		const button = infoButton(place.dataset.about);
+
+		button.setAttribute("aria-controls", place.dataset.info);
+		place.append(button);
+	}
 	for (const p of explanations(root)) {
 		p.id = `info-${++made}`;
 		p.hidden = true;
