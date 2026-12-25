@@ -93,6 +93,8 @@ export function autoSave({ input, reset, tab, saved, clean, save, cato }) {
 	input.addEventListener("input", update);
 	input.addEventListener("keydown", (event) => {
 		if (event.key === "Enter") {
+			// Not passed on: it would press a button of what saving asks.
+			event.preventDefault();
 			input.blur(); // leaving it saves it ("change")
 		}
 	});

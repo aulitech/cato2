@@ -448,10 +448,49 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
 	.recycled = recycled,
 };
 
+/*
+ * A computer reads a device's name some seconds after it connects, and keeps
+ * it until it connects again. So after a rename each device is let go: it
+ * comes back by itself, and reads the new one. MyCato's Admin Link too, which
+ * a Mac lists by name like the others. Not a device still pairing (no bond
+ * yet), whose pairing would be lost; and not during a transfer or an upgrade,
+ * but once it is over.
+ */
+#define RENAME_DROP_MS  1000 /* for the answer, and MyCato's reading the name back */
+#define RENAME_RETRY_MS 5000 /* a transfer is under way: looked at again */
+
+static void rename_drop(struct bt_conn *conn, void *data)
+{
+	struct bt_conn_info info;
+
+	ARG_UNUSED(data);
+	if (control_owns(conn) || bt_conn_get_info(conn, &info) != 0 ||
+	    info.state != BT_CONN_STATE_CONNECTED ||
+	    bt_conn_get_security(conn) < BT_SECURITY_L2 ||
+	    !bt_le_bond_exists(info.id, info.le.dst)) {
+		return;
+	}
+	LOG_INF("Renamed: letting a device reconnect, to read the name");
+	(void)bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+}
+
+static void rename_work_handler(struct k_work *work)
+{
+	if (link_mcumgr_active()) {
+		k_work_reschedule(k_work_delayable_from_work(work), K_MSEC(RENAME_RETRY_MS));
+		return;
+	}
+	bt_conn_foreach(BT_CONN_TYPE_LE, rename_drop, NULL);
+	control_let_go();
+}
+
+static K_WORK_DELAYABLE_DEFINE(rename_work, rename_work_handler);
+
 static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 {
 	char name[CONFIG_BT_DEVICE_NAME_MAX + 1] = "";
 	size_t len = 0;
+	bool changed;
 	int err;
 
 	if (argc == 1) {
@@ -486,6 +525,7 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 		default_name(name);
 	}
 
+	changed = strcmp(name, bt_get_name()) != 0;
 	err = bt_set_name(name);
 	if (err) {
 		shell_error(sh, "Could not set the name (err %d)", err);
@@ -496,6 +536,10 @@ static int cmd_name(const struct shell *sh, size_t argc, char **argv)
 	/* Takes effect now if advertising; otherwise when advertising next starts. */
 	app_advertising_update();
 	update_prompt();
+	if (changed) {
+		/* Once the answer is out; several renames in a row count as one. */
+		k_work_reschedule(&rename_work, K_MSEC(RENAME_DROP_MS));
+	}
 
 	/* Bluetooth stores the name in settings itself. */
 	return 0;

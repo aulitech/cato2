@@ -1247,6 +1247,19 @@ static void next_expired(struct k_work *work)
 	}
 }
 
+void control_let_go(void)
+{
+	struct bt_conn *conn;
+	k_spinlock_key_t key = k_spin_lock(&lock);
+
+	conn = cc.conn && cc.state == ST_OPEN && !cc.evicting ? bt_conn_ref(cc.conn) : NULL;
+	k_spin_unlock(&lock, key);
+	if (conn) {
+		bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		bt_conn_unref(conn);
+	}
+}
+
 static void evict(struct k_work *work)
 {
 	struct bt_conn *conn;

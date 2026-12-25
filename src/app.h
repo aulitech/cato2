@@ -47,6 +47,9 @@ void control_advertise(void);
 /* Button 1 pressed: advertise every 20 ms for a while, if no MyCato is connected. */
 void control_hurry(void);
 bool control_owns(struct bt_conn *conn);
+
+/* Lets go of the MyCato in session, if any: it reconnects by itself. */
+void control_let_go(void);
 void control_connected(struct bt_conn *conn);
 void control_disconnected(struct bt_conn *conn);
 
@@ -259,6 +262,8 @@ void link_init(void);
 void link_keep_awake(void);
 /* link.c: an upgrade or file transfer is under way (MCUmgr in use, as above). */
 bool link_transfer_active(void);
+/* MCUmgr alone (an upgrade, a file), in the last 3 s: not the shell or live views. */
+bool link_mcumgr_active(void);
 /* standby.c: the running image is confirmed: the standby slot may be erased, when idle. */
 void standby_erase_soon(void);
 /* link.c: a piece of an MCUmgr packet came in (control.c), for "link stats". */

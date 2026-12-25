@@ -109,6 +109,7 @@ are when each decision was first made.
 | [97](0097-put-back-arrow-only-when-changed.md) | A name's put-back arrow shows only once the name is changed | 2026-12-24 | MyCato | Accepted |
 | [98](0098-messages-under-their-field.md) | On General, a message shows just under what it is about | 2026-12-24 | MyCato | Accepted |
 | [99](0099-names-can-be-blank.md) | The names on General can be blank | 2026-12-24 | MyCato and firmware | Accepted |
+| [100](0100-reconnect-after-a-rename.md) | After a rename, the Cato's devices reconnect | 2026-12-25 | Firmware and MyCato | Accepted |
 
 ## Adding a record
 
