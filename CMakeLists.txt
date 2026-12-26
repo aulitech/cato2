@@ -13,6 +13,7 @@ project(xiao_nrf52840_sense_plus)
 
 target_sources(app PRIVATE
   src/main.c
+  src/backup.c
   src/battery.c
   src/blink.c
   src/bonds.c

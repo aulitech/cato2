@@ -9,3 +9,7 @@ web/local-build
 
 # tools/icons dependencies (npm install there)
 node_modules/
+
+# Keys and settings for running things locally: never in the repository.
+.env
+.env.*

@@ -30,6 +30,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   - [Gestures](#gestures)
   - [Start](#start)
   - [Files](#files)
+  - [Online backup](#online-backup)
   - [Microphone](#microphone)
   - [TV remote](#tv-remote)
   - [Sleep](#sleep)
@@ -92,7 +93,7 @@ for one reading), read the battery (`battery`), list and manage files
 consumer control input and use the Cato as an air mouse (`hid`), set what
 taps do and the Pointer tab's mouse buttons (`tap`), work a paired TV (`tv`),
 see MyCato's Admin Link and its keys (`control`) and the Bluetooth links
-(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
+(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), make an online backup (`backup`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
 firmware version and build (`version`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
@@ -168,7 +169,7 @@ microphone stream and the TV remote are optional, Kconfig options in the
 | `CONFIG_APP_TV` | y | TV remote and `tv` (`src/tv.c`) |
 | `CONFIG_APP_BUILD_NAME` | `custom` | the build's name, which `version` reports |
 
-The builds published to the catalog are listed in `variants/variants.json`,
+The builds there are, are listed in `variants/variants.json`,
 each with a `variants/<id>.conf` of its options:
 
 | Build | Leaves out | Flash (of 463 kB) | RAM (of 256 KB) |
@@ -186,8 +187,17 @@ west build -p -b xiao_ble/nrf52840/sense --sysbuild -- -DEXTRA_CONF_FILE=$PWD/va
 A build of a part left out has no shell command for it, and MyCato's tab for
 it says so. Settings of a part are kept while a build without it runs, and
 apply again when a build with it is installed. To add a build, add its
-`.conf` and an entry in `variants.json`; the workflow builds every one listed
-for `main` (previews build Standard only).
+`.conf` and an entry in `variants.json`.
+
+Only Standard is built and published by itself. Remote and Core are built on
+request: run the workflow by hand, on the branch wanted, with all builds:
+
+```sh
+gh workflow run firmware.yml --ref main -f variants=all
+```
+
+A Cato running one of them is not offered newer Standard firmware by Upgrade
+all; it can be chosen under Other versions.
 
 ## First flash (USB)
 
@@ -1103,6 +1113,27 @@ Link, encrypted like the firmware upgrade. Another client of the Control
 channel can use them too, by the same steps: upload to `/lfs/<name>.part`,
 then `files commit` in the shell.
 
+### Online backup
+
+The start of an online archive ([docs/archive.md](docs/archive.md)); nothing is
+kept online yet. `backup` says whether backup is on, how much would be kept, and
+a mark that changes whenever any of it does (firmware 0.25.1 and later):
+
+```
+Cato_1A2B:~$ backup
+backup not chosen, 18 settings, 619 bytes, mark 16cb76fe97e9df55
+```
+
+`backup on` and `backup off` keep the user's choice until a factory reset.
+`backup seal <main | preview> <number>` prints everything stored, pairings
+included, as one message in base64 that only that site can read
+(`src/backup.c`); the number, 32 hex digits, comes from the site. The site's
+side is `netlify/lib/archive.mjs`, with its tests:
+
+```sh
+node --test netlify/lib/archive.test.mjs
+```
+
 ### Microphone
 
 The Cato's PDM microphone is streamed to MyCato over its Admin Link while
@@ -1904,14 +1935,13 @@ public.
 
 The catalog of published firmware is the repository's
 [GitHub releases](https://github.com/aulitech/cato2/releases). GitHub
-Actions (`.github/workflows/firmware.yml`) builds the variants in
-`variants/variants.json` with the project's signing key: every one for
-`main`, only `standard` for `preview`.
+Actions (`.github/workflows/firmware.yml`) builds the Standard build with the
+project's signing key, and the [others](#builds-variants) only when asked to.
 
 | Pushed to | Release | |
 | --- | --- | --- |
-| `main` | `firmware-v<version>` | one per firmware version, every build: the catalog's stable builds |
-| `preview` | `firmware-preview` | a prerelease, the Standard build only, replaced on every push |
+| `main` | `firmware-v<version>` | one per firmware version: the catalog's stable builds |
+| `preview` | `firmware-preview` | a prerelease, replaced on every push |
 
 Each release carries, for each build, `<id>-cato.zip` (upgrade over
 Bluetooth) and `<id>-usb-upgrade.uf2` (USB), and `catalog.json`, which

@@ -155,8 +155,8 @@ west build -p -b xiao_ble/nrf52840/sense --sysbuild -- -DEXTRA_CONF_FILE=$PWD/va
 - `-p` starts afresh. Use it when switching variant or signing key. Later
   builds of the same configuration can be `west build -d build`.
 - Variants: `standard`, `remote` and `core`, each a `variants/<id>.conf`
-  listed in `variants/variants.json`. CI builds every variant for `main`, and
-  only `standard` for `preview`. See the README's
+  listed in `variants/variants.json`. Only `standard` is built, here and by CI,
+  unless another is asked for. See the README's
   [Builds](README.md#builds-variants) to add one.
 - Outputs: `build/usb-upgrade.uf2` (MCUboot and the signed firmware, for USB)
   and `build/cato.zip` (the Bluetooth upgrade package).
@@ -309,6 +309,7 @@ is public.
 | Secret | Kept in | Used by |
 | --- | --- | --- |
 | MCUboot signing key (ECDSA P-256 PEM) | the maintainer's `~/.mcuboot/cato2.pem`, with a backup off the computer; the GitHub Actions secret `MCUBOOT_SIGNING_KEY` (the PEM text) | local builds; `firmware.yml` |
+| The archive's private keys (P-256 PEM), one for each site | the maintainer's `~/.mycato/archive-main.pem` and `archive-preview.pem`; not on Netlify yet, and to be backed up off the computer before they are used. Their public halves are in `src/backup.c` | opening Catos' backups ([docs/archive.md](docs/archive.md)) |
 | `SESSION_SECRET` | Netlify environment variables, one value per context (Production, `branch:preview`) | signs sign-ins and account tokens |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Netlify, per context; each from its own GitHub OAuth App (one for each host) | Sign in with GitHub |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Netlify, per context; one Google OAuth client with both redirect URIs | Sign in with Google |
@@ -360,6 +361,8 @@ device details and email addresses.
   Bluetooth upgrades again. If the key is lost, Catos can only be upgraded
   over USB. So keep it backed up, and don't rotate it without a reason (see
   the README's [Signing key](README.md#signing-key)).
+- **The archive's keys:** don't, without a reason. A new one needs new firmware on
+  every Cato, and losing one loses that site's backups.
 - **If a secret leaks:** revoke it at its source at once (GitHub, Google,
   Anthropic, Netlify), then set the new one. Removing it from git history is
   not enough.
@@ -368,12 +371,12 @@ device details and email addresses.
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `firmware.yml` | a push to `preview` or `main` that changes firmware files (pushes that change only `web/`, `netlify/`, `mobile/`, `tools/`, `brand/`, Markdown or `LICENSE` skip it, so a web-only release, which also raises the iOS app's version, builds nothing); or by hand | builds the variants in the SDK's Docker image, signs them with `MCUBOOT_SIGNING_KEY`, publishes a release, then runs the catalog workflow |
+| `firmware.yml` | a push to `preview` or `main` that changes firmware files (pushes that change only `web/`, `netlify/`, `mobile/`, `tools/`, `brand/`, Markdown or `LICENSE` skip it, so a web-only release, which also raises the iOS app's version, builds nothing); or by hand | builds `standard` in the SDK's Docker image (`-f variants=all` when run by hand: `remote` and `core` too), signs it with `MCUBOOT_SIGNING_KEY`, publishes a release, then runs the catalog workflow |
 | `catalog.yml` | after each firmware build; when a release is published, edited or deleted; or by hand | copies the releases' files onto the `firmware` branch, where MyCato reads them |
 
 | From | Release | Builds |
 | --- | --- | --- |
-| `main` | `firmware-v<version>`, marked Latest | every variant |
+| `main` | `firmware-v<version>`, marked Latest | `standard`; the others on request |
 | `preview` | `firmware-preview`, a prerelease replaced on every push | `standard` only |
 
 - Watch a run with `gh run list --workflow firmware.yml` and
@@ -408,7 +411,7 @@ device details and email addresses.
 
 There is no automated test suite in the repository.
 
-- **Firmware:** build every variant you touched, flash a Cato, and exercise
+- **Firmware:** build `standard` (another variant only if asked to), flash a Cato, and exercise
   the change on its console. Also check the change from MyCato on the
   preview site.
 - **MyCato:** test against a Cato in Chrome or Edge, locally or on the
