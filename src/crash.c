@@ -6,7 +6,10 @@
  *
  * - A fault (a bad memory access, a stack overflow, an assertion): Zephyr
  *   calls k_sys_fatal_error_handler(), which records the reason, the thread,
- *   where it was and the fault registers, and restarts.
+ *   where it was and, in the reason, what kind of fault, and restarts. (The
+ *   fault's status register says the kind too, but Zephyr has read and cleared
+ *   it by then: until firmware 0.24.1 the kind was looked for there, and every
+ *   fault was logged as "unknown", in an "ISR".)
  * - A hang: the hardware watchdog (WDT) resets the Cato WDT_TIMEOUT_MS after
  *   it was last fed. A timer feeds it every FEED_MS, but only while two checks
  *   pass: the system work queue, where most of the firmware's work runs, has
@@ -59,7 +62,7 @@
 
 LOG_MODULE_REGISTER(crash, LOG_LEVEL_INF);
 
-#define CRASH_MAGIC 0xc4a54ed3 /* ...d2 before the work queue's wait: a different record */
+#define CRASH_MAGIC 0xc4a54ed4 /* ...d3 before the time, ...d2 before the work queue's wait */
 
 /*
  * Kept high in RAM, clear of the memory that this firmware, MCUboot and the
@@ -88,7 +91,7 @@ struct crash_record {
 	uint32_t reason;
 	uint32_t pc;
 	uint32_t lr;
-	uint32_t cfsr;      /* the fault's status (SCB->CFSR), 0 if none */
+	uint32_t cfsr;      /* the fault's status (SCB->CFSR): 0, as Zephyr has cleared it */
 	uint32_t uptime_s;  /* how long after starting */
 	char thread[16];
 	/* The system work queue late: what it waited for, and who held it. */
@@ -96,6 +99,7 @@ struct crash_record {
 	char holder[16];    /* the thread holding it, if a mutex */
 	uint32_t work_pcs[STACK_PCS];
 	uint32_t holder_pcs[STACK_PCS];
+	uint32_t time; /* when, as clock_now() */
 };
 
 /* The crash log as kept: the latest crash. */
@@ -111,18 +115,21 @@ struct crash_log {
 	char holder[16];
 	uint32_t work_pcs[STACK_PCS];
 	uint32_t holder_pcs[STACK_PCS];
+	uint32_t time; /* firmware 0.24.1: a log from before ends here, and reads as 0 */
 } __packed;
 
-static void record(uint32_t reason, uint32_t pc, uint32_t lr, uint32_t cfsr)
+/* in_isr: it happened in an interrupt, not in the current thread. */
+static void record(uint32_t reason, uint32_t pc, uint32_t lr, uint32_t cfsr, bool in_isr)
 {
 	struct crash_record *rec = CRASH_RECORD;
-	const char *name = k_is_in_isr() && reason < 0x100 ? "ISR" : k_thread_name_get(k_current_get());
+	const char *name = in_isr ? "ISR" : k_thread_name_get(k_current_get());
 
 	rec->reason = reason;
 	rec->pc = pc;
 	rec->lr = lr;
 	rec->cfsr = cfsr;
 	rec->uptime_s = k_uptime_get_32() / 1000;
+	rec->time = clock_now();
 	strncpy(rec->thread, name ? name : "?", sizeof(rec->thread) - 1);
 	rec->thread[sizeof(rec->thread) - 1] = '\0';
 	rec->wait_obj = 0;
@@ -209,7 +216,13 @@ static void record_work_wait(void)
 
 void k_sys_fatal_error_handler(unsigned int reason, const struct arch_esf *esf)
 {
-	record(reason, esf ? esf->basic.pc : 0, esf ? esf->basic.lr : 0, SCB->CFSR);
+	/*
+	 * This runs in the fault's own handler, so k_is_in_isr() is always true:
+	 * the status saved as the fault struck says what it interrupted.
+	 */
+	const bool in_isr = esf != NULL && (esf->basic.xpsr & IPSR_ISR_Msk) != 0;
+
+	record(reason, esf ? esf->basic.pc : 0, esf ? esf->basic.lr : 0, SCB->CFSR, in_isr);
 	LOG_PANIC();
 	sys_reboot(SYS_REBOOT_COLD);
 	CODE_UNREACHABLE;
@@ -246,13 +259,13 @@ static void feed_timer_fn(struct k_timer *timer)
 		return;
 	}
 	if (now - (uint32_t)atomic_get(&work_seen_ms) > WORK_LATE_MS) {
-		record(REASON_WATCHDOG_WORK, 0, 0, 0);
+		record(REASON_WATCHDOG_WORK, 0, 0, 0, false);
 		record_work_wait();
 		feeding = false;
 		return;
 	}
 	if (now - (uint32_t)atomic_get(&low_seen_ms) > LOW_LATE_MS) {
-		record(REASON_WATCHDOG_LOW, 0, 0, 0);
+		record(REASON_WATCHDOG_LOW, 0, 0, 0, false);
 		feeding = false;
 		return;
 	}
@@ -267,7 +280,7 @@ static void wdt_isr(const void *arg)
 {
 	nrf_wdt_event_clear(NRF_WDT, NRF_WDT_EVENT_TIMEOUT);
 	if (CRASH_RECORD->magic != CRASH_MAGIC) {
-		record(REASON_WATCHDOG, 0, 0, 0);
+		record(REASON_WATCHDOG, 0, 0, 0, false);
 	}
 }
 
@@ -332,6 +345,43 @@ static const char *reason_text(uint32_t reason)
 		return "watchdog, reason not known (interrupts locked out?)";
 	case REASON_LOCKUP:
 		return "CPU lockup (a fault while handling a fault)";
+	/* What the Cortex-M4 can fault with, as Zephyr tells them apart. */
+	case K_ERR_ARM_MEM_DATA_ACCESS:
+		return "CPU fault: memory management fault (data at a protected address)";
+	case K_ERR_ARM_MEM_INSTRUCTION_ACCESS:
+		return "CPU fault: memory management fault (code run from a protected address)";
+	case K_ERR_ARM_MEM_STACKING:
+	case K_ERR_ARM_MEM_UNSTACKING:
+	case K_ERR_ARM_MEM_FP_LAZY_STATE_PRESERVATION:
+		return "CPU fault: memory management fault (on the stack: an overflow?)";
+	case K_ERR_ARM_MEM_GENERIC:
+		return "CPU fault: memory management fault";
+	case K_ERR_ARM_BUS_PRECISE_DATA_BUS:
+		return "CPU fault: bus fault (data at an address that is not there)";
+	case K_ERR_ARM_BUS_IMPRECISE_DATA_BUS:
+		return "CPU fault: bus fault (data written to an address that is not there, "
+		       "a little before this)";
+	case K_ERR_ARM_BUS_INSTRUCTION_BUS:
+		return "CPU fault: bus fault (code run from an address that is not there)";
+	case K_ERR_ARM_BUS_STACKING:
+	case K_ERR_ARM_BUS_UNSTACKING:
+	case K_ERR_ARM_BUS_FP_LAZY_STATE_PRESERVATION:
+		return "CPU fault: bus fault (on the stack: an overflow?)";
+	case K_ERR_ARM_BUS_GENERIC:
+		return "CPU fault: bus fault";
+	case K_ERR_ARM_USAGE_DIV_0:
+		return "CPU fault: usage fault (divide by zero)";
+	case K_ERR_ARM_USAGE_UNALIGNED_ACCESS:
+		return "CPU fault: usage fault (unaligned access)";
+	case K_ERR_ARM_USAGE_UNDEFINED_INSTRUCTION:
+		return "CPU fault: usage fault (undefined instruction)";
+	case K_ERR_ARM_USAGE_ILLEGAL_EPSR:
+	case K_ERR_ARM_USAGE_ILLEGAL_EXC_RETURN:
+		return "CPU fault: usage fault (a jump to a bad address)";
+	case K_ERR_ARM_USAGE_GENERIC:
+	case K_ERR_ARM_USAGE_STACK_OVERFLOW:
+	case K_ERR_ARM_USAGE_NO_COPROCESSOR:
+		return "CPU fault: usage fault";
 	default:
 		return "unknown";
 	}
@@ -355,9 +405,10 @@ static const char *fault_kind(uint32_t cfsr)
 /*
  * "crash":
  *   firmware 0.12.1, 1234 s after starting
- *   reason: CPU fault: bus fault (an address that is not there)
+ *   time: 2026-12-26 09:31:07 UTC        (if MyCato had set the clock)
+ *   reason: CPU fault: bus fault (data at an address that is not there)
  *   thread: BT RX
- *   pc 0x00012345, lr 0x00023456, cfsr 0x00008200
+ *   pc 0x00012345, lr 0x00023456
  * and, the system work queue late, what it waited for:
  *   work queue waiting on 0x20001234, a mutex held by "hid_sensor_tid"
  *   work queue code: 0x0001a2b3 0x...
@@ -382,10 +433,18 @@ static void print_log(const struct shell *sh, const struct crash_log *log)
 	const char *kind = log->reason == K_ERR_CPU_EXCEPTION ? fault_kind(log->cfsr) : NULL;
 
 	shell_print(sh, "firmware %s, %u s after starting", log->version, log->uptime_s);
+	if (log->time != 0) {
+		char when[CLOCK_TEXT_SIZE];
+
+		clock_text(log->time, when, sizeof(when));
+		shell_print(sh, "time: %s UTC", when);
+	}
 	shell_print(sh, "reason: %s%s%s", reason_text(log->reason), kind ? ": " : "", kind ? kind : "");
 	shell_print(sh, "thread: %s", log->thread[0] ? log->thread : "unknown");
-	if (log->pc || log->lr || log->cfsr) {
+	if (log->cfsr) {
 		shell_print(sh, "pc 0x%08x, lr 0x%08x, cfsr 0x%08x", log->pc, log->lr, log->cfsr);
+	} else if (log->pc || log->lr) {
+		shell_print(sh, "pc 0x%08x, lr 0x%08x", log->pc, log->lr);
 	}
 	if (log->wait_obj != 0) {
 		if (log->holder[0] != '\0') {
@@ -414,8 +473,9 @@ static int log_loaded(const char *key, size_t len, settings_read_cb read_cb, voi
 {
 	struct log_read *read = param;
 
-	if (key == NULL && len == sizeof(read->log) &&
-	    read_cb(cb_arg, &read->log, sizeof(read->log)) == sizeof(read->log)) {
+	/* One kept by firmware before 0.24.1 has no time. */
+	if (key == NULL && (len == sizeof(read->log) || len == offsetof(struct crash_log, time)) &&
+	    read_cb(cb_arg, &read->log, len) == (ssize_t)len) {
 		read->log.thread[sizeof(read->log.thread) - 1] = '\0';
 		read->log.version[sizeof(read->log.version) - 1] = '\0';
 		read->log.holder[sizeof(read->log.holder) - 1] = '\0';
@@ -504,6 +564,7 @@ void crash_report(void)
 		log.lr = rec->lr;
 		log.cfsr = rec->cfsr;
 		log.uptime_s = rec->uptime_s;
+		log.time = rec->time;
 		memcpy(log.thread, rec->thread, sizeof(log.thread));
 		log.wait_obj = rec->wait_obj;
 		memcpy(log.holder, rec->holder, sizeof(log.holder));

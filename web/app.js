@@ -963,6 +963,7 @@ function holding() {
 }
 
 function busyEnded() {
+	tellTimes(); // those that came back meanwhile
 	if (state.autoLink) {
 		autoLink();
 	}
@@ -1043,6 +1044,7 @@ function adoptCc(link, { switching = false } = {}) {
 	};
 	linksChanged();
 	showCatos();
+	tellTime(link);
 	return true;
 }
 
@@ -1099,6 +1101,46 @@ async function learnName(link) {
 	}
 }
 
+const CLOCK_AGAIN_MS = 12 * 60 * 60 * 1000; // set again after this long: the Cato's count drifts
+const CLOCK_CHECK_MS = 10 * 60 * 1000;
+
+/**
+ * Tells a Cato the date and time (firmware 0.24.1, "clock set"): once on each
+ * connection, as it forgets them when it restarts; and again when they are old
+ * or this computer's time zone has changed (travel, summer time).
+ */
+async function tellTime(link) {
+	const offset = -new Date().getTimezoneOffset();
+	const told = link.clock;
+
+	// Not a helper's page: the Cato's time is its user's, not the helper's.
+	if (link.remote || link.closed || told?.never || state.busy || state.upgradingAll ||
+	    (told && told.offset === offset && Math.abs(Date.now() - told.at) < CLOCK_AGAIN_MS)) {
+		return;
+	}
+	link.clock = { at: Date.now(), offset }; // at once: asked twice, it is told once
+	const command = `clock set ${Math.round(Date.now() / 1000)} ${offset}`;
+
+	try {
+		await (state.cc === link ? shell.run(command, { quiet: true, when: () => state.cc === link })
+			: runOnLink(link, command));
+	} catch (err) {
+		// Firmware without a clock is not asked again; anything else is, at the next check.
+		link.clock = isMissing(err) ? { never: true } : null;
+	}
+}
+
+/** Each Cato connected that has not been told the time, or not lately. */
+function tellTimes() {
+	for (const link of [state.cc, ...behind.values()]) {
+		if (link) {
+			tellTime(link);
+		}
+	}
+}
+
+setInterval(tellTimes, CLOCK_CHECK_MS);
+
 /** Keeps a Cato's link open, behind, saying nothing to the page. */
 function keepBehind(link) {
 	const id = link.device.id;
@@ -1123,7 +1165,7 @@ function keepBehind(link) {
 	knownDevices.set(id, link.device);
 	catoList.note(id, { name: link.name || undefined });
 	showCatos();
-	learnName(link);
+	learnName(link).then(() => tellTime(link));
 }
 
 /** The Catos' tabs: which is shown, and which are connected. */
@@ -3672,6 +3714,9 @@ const upgradeAll = initUpgradeAll({
 		state.upgradingAll = on;
 		showFirmwareStatus();
 		updateControls();
+		if (!on) {
+			tellTimes(); // each forgot it as it restarted
+		}
 	},
 	log: (text, kind) => log(text, kind),
 	done: (ids) => {
