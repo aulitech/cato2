@@ -1115,8 +1115,9 @@ then `files commit` in the shell.
 
 ### Online backup
 
-The start of an online archive ([docs/archive.md](docs/archive.md)); nothing is
-kept online yet. `backup` says whether backup is on, how much would be kept, and
+Keeps a Cato's settings and pairings online, encrypted, once someone turns it on
+for that Cato ([docs/archive.md](docs/archive.md)). Restoring a backup is not
+built yet, so MyCato's **Archive** tab shows only in Developer mode. `backup` says whether backup is on, how much would be kept, and
 a mark that changes whenever any of it does (firmware 0.25.1 and later):
 
 ```
@@ -1127,7 +1128,9 @@ backup not chosen, 18 settings, 619 bytes, mark 16cb76fe97e9df55
 `backup on` and `backup off` keep the user's choice until a factory reset.
 `backup seal <main | preview> <number>` prints everything stored, pairings
 included, as one message in base64 that only that site can read
-(`src/backup.c`); the number, 32 hex digits, comes from the site. The site's
+(`src/backup.c`); the number, 32 hex digits, comes from the site. MyCato passes
+the message on (`web/archive.js`) to `POST /api/archive`, which needs the
+server variable `ARCHIVE_KEY` ([Setting it up](#setting-it-up)). The site's
 side is `netlify/lib/archive.mjs`, with its tests:
 
 ```sh
@@ -1906,6 +1909,7 @@ them.
 | `ANTHROPIC_API_KEY` | Claude |
 | `CLAUDE_MODEL` | optional, `claude-opus-5-5` by default |
 | `ACCOUNT_NOT_BEFORE` | optional, a date such as `2026-12-01T00:00:00Z`: sign-ins from before it are refused and not renewed, so those users sign in again |
+| `ARCHIVE_KEY` | [online backup](#online-backup): the private half of the site's archive key, PKCS#8 DER in base64; its public half is in the firmware (`src/backup.c`), so `main` and `preview` each work only with their own. Without it, online backup is not offered |
 | `HELPER_DIAGNOSTICS_ACCOUNTS` | optional: verified email addresses, separated by commas, of the accounts MyCato's diagnostics sign in with (see [Helper sessions](#helper-sessions)) |
 
 MyCato is served at `cng.auli.tech` (from `main`) and `preview.cng.auli.tech`

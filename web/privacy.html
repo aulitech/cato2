@@ -25,17 +25,17 @@ a { color: var(--accent); }
 </head>
 <body>
 <h1>MyCato privacy</h1>
-<p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 21 December 2026</p>
+<p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 26 December 2026</p>
 
 <p>MyCato is the web app that sets up, controls and upgrades a Cato. This page says what it collects, why, where
 it goes and who can see it. In short: almost everything stays on your computer and your Cato, and nothing
-leaves them unless you send a problem report.</p>
+leaves them unless you send a problem report, invite a helper or turn on online backup.</p>
 
 <h2>Your Cato and this browser</h2>
-<p>MyCato talks to your Cato directly from your browser, over Bluetooth or USB. What it reads from the board
+<p>MyCato talks to your Cato directly from your browser, over Bluetooth or USB. What it reads from the Cato
 (its settings, sensor readings, recordings from its microphone, its files) is shown to you and is not sent
 to us. The app keeps its own settings in your browser: appearance, the arrangement of tabs, roles, the TV
-brand you chose, the board's battery history for 30 days, and your sign-in if you sign in. Clearing the site's
+brand you chose, the Cato's battery history for 30 days, and your sign-in if you sign in. Clearing the site's
 data in your browser removes them.</p>
 
 <h2>Helper sessions</h2>
@@ -61,6 +61,17 @@ your Cato's settings and console, and what a problem report holds (MyCato's vers
 browser and system). They change nothing unless you give them control. What they read is kept by AULI's team, for
 as long as it helps to support you, and is never published. Untick the setting, or turn Developer mode off, and
 the invitation is taken back.</p>
+
+<h2>Online backup</h2>
+<p>Online backup is off until someone turns it on for a Cato, in the Archive tab (for now, only in Developer
+mode). MyCato then sends our server a backup whenever the Cato's settings change: all its settings, the names on the General tab
+(which may include yours and your helper's), and its paired devices with their names, addresses and pairing keys.
+<strong>Back up now</strong> sends one without turning it on, and <strong>Look for online backups</strong> sends the same as proof that you have the Cato, but it is not kept.
+If you are signed in, your account's name and its GitHub user name or Google account number are noted with the backup. The Cato's files are not included.</p>
+<p>The Cato encrypts each backup so that only our server can read it, and the server encrypts it again to keep it, with
+<a href="https://www.netlify.com/privacy/">Netlify</a>, who host MyCato. We hold the key, so we could read it; MyCato gives
+nobody, our staff included, a way to look through backups. Anyone with the Cato connected to their own MyCato can see
+when its backups were made and the names in them, and delete them. A helper in a helper session cannot. If you set up a Cato for someone else, ask them before you turn it on.</p>
 
 <h2>Firmware and hosting</h2>
 <p>The app is served by Netlify, and its firmware catalog and files come from GitHub. Like any website,
@@ -92,7 +103,7 @@ see everything before it is sent, and choose what goes with it.</p>
 		does not use this to train its models, and keeps it only as its
 		<a href="https://www.anthropic.com/legal/privacy">privacy policy</a> describes.</li>
 	<li><strong>What a report holds.</strong> The report as you approved it, your words and the transcript, and what
-		you chose to include: the recording, the configuration of the app and the board (which can name your
+		you chose to include: the recording, the configuration of the app and the Cato (which can name your
 		paired devices and their Bluetooth addresses), the console log, screenshots, and the email addresses you
 		ticked. Each can be viewed before sending, and left out.</li>
 	<li><strong>Where it goes.</strong> The report itself is <strong>public</strong>: it becomes an issue (or, if you
@@ -132,6 +143,8 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 	<li>Your sign-in: in your browser until you sign out. Our server keeps nothing of it.</li>
 	<li>A helper invitation: until it is used, cancelled or declined, and never more than 10 minutes (30 for
 		MyCato's diagnostics). Nothing of the session itself is kept, but for what MyCato's diagnostics read.</li>
+	<li>Online backups: the last 20 different ones of each Cato, until they are deleted in the Archive tab. What stays
+		after that is only when they were deleted, not whose they were.</li>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
 	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>
