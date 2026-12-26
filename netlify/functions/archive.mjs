@@ -41,11 +41,11 @@ function blobStore() {
 			}
 		},
 		delete: (key) => store.delete(key),
-		async keys(prefix, max) {
+		async keys(prefix, max, { expires = false } = {}) {
 			const { blobs } = await store.list({ prefix });
 
 			return Promise.all(blobs.slice(0, max).map(async ({ key }) => ({
-				key, expires: (await store.getMetadata(key))?.metadata?.expires,
+				key, ...(expires && { expires: (await store.getMetadata(key))?.metadata?.expires }),
 			})));
 		},
 	};

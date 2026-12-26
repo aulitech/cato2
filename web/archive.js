@@ -29,6 +29,11 @@
 // question before a reset (confirmReset()) says so, and offers to sign in, or to
 // back up first; and an account that signs in is noted at once.
 //
+// A backup can also go onto another Cato, a replacement, for someone signed in
+// whose account is noted with it ("others"). The original is then marked as
+// replaced on the site, and the tab says so when it is next connected: both would
+// answer the same devices.
+//
 // Races: one look at a Cato at a time, and one more if it changes meanwhile;
 // a command goes only to the Cato it is for (the page may show another by its
 // turn); an answer is shown only if its Cato still is; a backup begun before
@@ -68,8 +73,8 @@ const KINDS = [
 const kindOf = (name) => KINDS.find(([start]) => name.startsWith(start))[1];
 const listed = (texts) => new Intl.ListFormat("en", { type: "conjunction" }).format(texts);
 
-/** What a comparison (compare() on the site) comes to, as sentences: none if nothing that matters differs. */
-export function changesText({ changes, names, devices }) {
+/** What a comparison (compare() on the site) comes to, as sentences: none if nothing that matters differs. another: with another Cato's backup. */
+export function changesText({ changes, names, devices }, another = false) {
 	const text = [];
 	const quote = (name) => (name ? `“${name}”` : "none");
 
@@ -86,7 +91,7 @@ export function changesText({ changes, names, devices }) {
 	};
 
 	if (devices.back.length) {
-		text.push(`Paired again: ${who(devices.back)}.`);
+		text.push(`${another ? "Paired with" : "Paired again"}: ${who(devices.back)}.`);
 	}
 	if (devices.gone.length) {
 		text.push(`No longer paired: ${who(devices.gone)}. To use one again, forget the Cato on it and pair it.`);
@@ -97,7 +102,7 @@ export function changesText({ changes, names, devices }) {
 	const kinds = [...new Set(changes.map(({ name }) => kindOf(name)).filter(Boolean))];
 
 	if (kinds.length) {
-		text.push(`Settings that go back: ${listed(kinds)}.`);
+		text.push(`Settings that ${another ? "change" : "go back"}: ${listed(kinds)}.`);
 	}
 	return text;
 }
@@ -159,6 +164,9 @@ const RESTORE_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor"
 	'stroke-linejoin="round" aria-hidden="true"><path d="M3 9a6 6 0 1 0 1.9-4.4L3 6.4M3 3v3.4h3.4M9 5.8V9l2.3 1.4"/></svg>';
 const DELETE_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" ' +
 	'stroke-linejoin="round" aria-hidden="true"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg>';
+// A list.
+const OLDER_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" ' +
+	'aria-hidden="true"><path d="M3 4.5h.01M3 9h.01M3 13.5h.01M6.5 4.5h8.5M6.5 9h8.5M6.5 13.5h8.5"/></svg>';
 /** As when(), with no comma in it: "Dec 26 2026 9:37 AM". */
 const day = (at) => when(at).replace(/,/g, "");
 const field = (name, none) => (!name ? none : name.includes(",") ? `“${name}”` : name);
@@ -180,10 +188,15 @@ export function initArchive({ run, shown, links, busy, account }) {
 		tools: $("archive-tools"), toggle: $("archive-toggle"), now: $("archive-now"), erase: $("archive-erase"),
 		look: $("archive-look"), undo: $("archive-undo"), restoreNote: $("archive-restore-note"),
 		template: $("archive-template"), list: $("archive-list"), message: $("archive-message"), signIn: $("archive-sign-in"),
+		others: $("archive-others"), othersCard: $("archive-others-card"), othersTitle: $("archive-others-title"),
+		othersList: $("archive-others-list"), othersBack: $("archive-others-back"), othersClose: $("archive-others-close"),
+		othersMore: $("archive-others-more"),
+		retired: $("archive-retired"), retiredText: $("archive-retired-text"), keep: $("archive-keep"), reset: $("archive-reset"),
 	};
 	const cards = new WeakMap(); // link -> what is known of its Cato's backups
 	const restoring = new Map(); // the browser's id for a Cato -> { undo, at, timer }: until it is back, and checked
 	let shownList = null; // what the list was last made from
+	let shownOthers = null; // and the one of other Catos
 	let available = false;
 	let acting = null; // the link of the Cato a button here is at work on
 
@@ -252,6 +265,11 @@ export function initArchive({ run, shown, links, busy, account }) {
 		ui.restoreNote.hidden = !status || status.undo !== null;
 		ui.on.disabled = ui.notNow.disabled = ui.now.disabled = ui.toggle.disabled = ui.look.disabled = ui.undo.disabled = !ready;
 		ui.erase.disabled = !ready || !last;
+		ui.others.hidden = typeof status?.undo !== "boolean" || !account.get() || card.others?.who === whoIs(account.get());
+		ui.others.disabled = ui.keep.disabled = ui.reset.disabled = !ready;
+		ui.retired.hidden = !status || !card.retired;
+		ui.retiredText.textContent = card?.retired ? `A backup of this Cato was put on another one on ${when(card.retired)}. Used near the same devices, they take connections from each other. If the other one replaces this one, reset this one to factory defaults.` : "";
+		renderOthers(status, card, ready);
 		ui.message.textContent = card?.note || "";
 		ui.message.classList.toggle("error", Boolean(card?.error));
 		renderList(status, card?.backups, ready);
@@ -259,10 +277,73 @@ export function initArchive({ run, shown, links, busy, account }) {
 
 		if (signIn && ui.signIn.dataset.offered !== account.offered().join()) {
 			ui.signIn.dataset.offered = account.offered().join(); // known a moment after the page opens
-			ui.signIn.replaceChildren(signInNode("You are not signed in. After a factory reset, this Cato's online backups can only be restored by someone who was signed in when they were made."));
+			ui.signIn.replaceChildren(signInNode("You are not signed in. After a factory reset, this Cato's online backups can only be restored by someone who was signed in when they were made. You also need to be signed in to put another Cato's backup on this one."));
 		}
 		ui.signIn.hidden = !signIn;
-		$("tab-archive")?.classList.toggle("flagged", Boolean(enabled() && status && status.choice === ""));
+		$("tab-archive")?.classList.toggle("flagged", Boolean(enabled() && status && (status.choice === "" || card.retired)));
+	}
+
+	/** A button with only an icon, for a task on the Cato shown. */
+	function iconButton(icon, tip, label, task, kind = "") {
+		const made = document.createElement("button");
+
+		made.className = `icon-button ${kind}`.trim();
+		made.innerHTML = icon;
+		made.dataset.tip = tip;
+		made.ariaLabel = label;
+		made.addEventListener("click", () => act(task));
+		return made;
+	}
+
+	/** A line of a list: a button before the text, or none, and one after it, or none. */
+	function lineWith(text, before, after) {
+		const line = document.createElement("li");
+
+		line.append(...[before, Object.assign(document.createElement("span"), { textContent: text }), after].filter(Boolean));
+		return line;
+	}
+
+	/** The other Catos the account can restore from: the last backup of each, or all of one of them (card.other). */
+	function renderOthers(status, card, ready) {
+		const others = status && card.others?.who === whoIs(account.get()) ? card.others : null; // not another account's
+		const one = others?.catos.find(({ of }) => of === card.other);
+		const is = JSON.stringify([others, one?.of]);
+
+		ui.othersCard.hidden = !others;
+		ui.othersBack.hidden = !one;
+		if (is !== shownOthers) {
+			shownOthers = is;
+			const lines = one ? one.backups.map((backup) => ({ of: one.of, backup }))
+				: (others?.catos || []).map(({ of, backups }) => ({ of, backup: backups[0], older: backups.length > 1 }));
+
+			ui.othersTitle.textContent = one ? `All backups of ${field(one.backups[0].name, "the Cato with no name")}` : "Other Catos: the last backup of each";
+			ui.othersMore.hidden = !others?.more;
+			ui.othersList.replaceChildren(...lines.map(({ of, backup, older }) => {
+				const name = backup.name || "a Cato with no name";
+
+				return lineWith(lineOf(backup),
+					iconButton(RESTORE_ICON, "Restore onto this Cato…", `Restore the backup of ${name} of ${day(backup.at)} onto this Cato…`,
+						(link, its) => restore(link, its, backup, of)),
+					older && iconButton(OLDER_ICON, "Older backups", `Older backups of ${name}`, async (link, its) => {
+						its.other = of;
+					}, "older"));
+			}));
+			if (others && !lines.length) {
+				ui.othersList.append(lineWith("None. A Cato is listed once it was backed up while you were signed in."));
+			}
+			ui.othersList.classList.toggle("empty", !lines.length);
+			ui.othersList.scrollTop = 0;
+		}
+		ui.othersBack.disabled = ui.othersClose.disabled = !ready;
+		for (const button of ui.othersList.querySelectorAll("button")) {
+			button.disabled = !ready;
+		}
+	}
+
+	/** What the site said of a Cato's own backups. */
+	function told(card, { backups, retired }) {
+		card.backups = backups;
+		card.retired = retired ?? null;
 	}
 
 	/** A line for each backup, as the template above them says. Made again only when it differs: a button stays under the pointer. */
@@ -277,30 +358,11 @@ export function initArchive({ run, shown, links, busy, account }) {
 			const { scrollTop } = ui.list;
 
 			ui.template.classList.toggle("indented", canRestore && Boolean(backups?.length));
-			ui.list.replaceChildren(...(status && backups || []).map((backup) => {
-				const line = document.createElement("li");
-				const text = document.createElement("span");
-
-				const button = (icon, verb, task) => {
-					const made = document.createElement("button");
-
-					made.className = "icon-button";
-					made.innerHTML = icon;
-					made.dataset.tip = `${verb} this backup…`;
-					made.ariaLabel = `${verb} the backup of ${day(backup.at)}…`;
-					made.addEventListener("click", () => act((to, its) => task(to, its, backup)));
-					line.append(made);
-					return made;
-				};
-
-				text.textContent = lineOf(backup);
-				if (canRestore) {
-					button(RESTORE_ICON, "Restore", restore);
-				}
-				line.append(text);
-				button(DELETE_ICON, "Delete", remove).classList.add("danger");
-				return line;
-			}));
+			ui.list.replaceChildren(...(status && backups || []).map((backup) => lineWith(lineOf(backup),
+				canRestore && iconButton(RESTORE_ICON, "Restore this backup…", `Restore the backup of ${day(backup.at)}…`,
+					(link, its) => restore(link, its, backup)),
+				iconButton(DELETE_ICON, "Delete this backup…", `Delete the backup of ${day(backup.at)}…`,
+					(link, its) => remove(link, its, backup), "danger"))));
 			if (none) {
 				ui.list.append(Object.assign(document.createElement("li"), { textContent: none }));
 			}
@@ -344,7 +406,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 		const user = await account.fresh().catch(() => account.get());
 		const result = await withProof(link, "save", {}, user);
 
-		card.backups = result.backups;
+		told(card, result);
 		remember(link, result.mark, whoIs(user));
 		return result;
 	}
@@ -372,6 +434,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 						say(link, ""); // it works now; what else is said, such as "Restored.", stays
 					}
 				}
+				await list(link, true); // once a link: it may have been replaced by another Cato meanwhile
 			} catch (err) {
 				if (!link.closed && card.status?.choice === "on") {
 					card.saveError = `The last backup did not work: ${err.message.replace(/\.$/, "")}. MyCato tries again by itself.`;
@@ -396,7 +459,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 	}
 
 	/** The backups of a Cato that is backed up, when the tab shows: read once a link, then as they change from here. */
-	async function list(link) {
+	async function list(link, quiet = false) {
 		const card = cardOf(link);
 
 		if (!free(link) || card.status?.choice !== "on" || card.backups || card.listing || card.failed || acting) {
@@ -404,12 +467,16 @@ export function initArchive({ run, shown, links, busy, account }) {
 		}
 		card.listing = true;
 		try {
-			const { backups } = await withProof(link, "list");
+			const result = await withProof(link, "list");
 
-			card.backups ??= backups; // not over what a backup made meanwhile said
+			if (!card.backups) { // not over what a backup made meanwhile said
+				told(card, result);
+			}
 		} catch (err) {
 			card.failed = true; // until the tab is next shown
-			say(link, err.message, true);
+			if (!quiet) {
+				say(link, err.message, true);
+			}
 		} finally {
 			card.listing = false;
 			render();
@@ -471,7 +538,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 		if (card.status?.choice === "on") {
 			await choose(link, "off");
 		}
-		card.backups = (await withProof(link, "erase")).backups;
+		card.backups = (await withProof(link, "erase")).backups; // what is said of a replacement stays
 		remember(link, null);
 		say(link, "The online backups are deleted.");
 	}
@@ -535,6 +602,10 @@ export function initArchive({ run, shown, links, busy, account }) {
 		if (link && !link.remote && !acting) {
 			await cardOf(link).running;
 			status = await readStatus(link).catch(() => null);
+		}
+		if (status && cardOf(link).retired) {
+			// Its devices are the other Cato's now: one that forgot it would lose that one.
+			return Boolean(await ask(`${message}\n\nIts paired devices work with the Cato that has its backup: leave the Cato in their Bluetooth settings. Its online backups stay.`, plain)) && shown() === link;
 		}
 		// Not told of what is not there yet: outside Developer mode, only if it is on.
 		if (!status || (!enabled() && status.choice !== "on")) {
@@ -603,35 +674,43 @@ export function initArchive({ run, shown, links, busy, account }) {
 		}, BACK_MS) });
 	}
 
-	async function restore(link, card, backup) {
+	/** of: the other Cato the backup is of, as the site calls it; undefined for this one's own. */
+	async function restore(link, card, backup, of = undefined) {
 		const { at } = backup;
+		const its = backup.name ? `“${backup.name}”` : "the other Cato";
 
 		say(link, "Comparing…");
-		const what = await withProof(link, "compare", { at });
+		const what = await withProof(link, "compare", { at, of });
 
 		say(link, "");
 		if (what.newer) {
 			throw new Error(`Upgrade the Cato first: this backup is from firmware ${what.newer}.`);
 		}
-		const changes = changesText(what);
+		const changes = changesText(what, Boolean(of));
 
 		if (!changes.length) {
 			say(link, "This Cato is already as it was in this backup.");
 			return;
 		}
-		if (!await ask([`Restore ${link.name || "this Cato"} as it was on ${when(at)}?`, ...changes,
-			"The Cato restarts, and its devices disconnect for up to a minute. You can undo it afterwards."].join("\n\n"),
-		{ action: "Restore" })) {
+		const both = "both answer the same devices, and take connections from each other";
+		const replaces = of && `This Cato then takes the place of ${its}, with its pairings. Switch ${its} off first, and reset it to factory defaults before it is used again: until then, ${both}.`;
+		const replaced = what.retired && (of ? `A backup of ${its} was already put on another Cato, on ${when(what.retired)}. Use only one of them.`
+			: `A backup of this Cato was put on another one on ${when(what.retired)}. Reset that one first: otherwise ${both}.`);
+
+		if (!await ask([of ? `Put the backup of ${its} from ${when(at)} on this Cato, ${link.name || "which has no name"}?`
+			: `Restore ${link.name || "this Cato"} as it was on ${when(at)}?`, replaces, replaced, ...changes,
+		"The Cato restarts, and its devices disconnect for up to a minute. You can undo it afterwards."].filter(Boolean).join("\n\n"),
+		{ action: of ? "Restore onto this Cato" : "Restore" })) {
 			return;
 		}
 		say(link, "Sending the backup to the Cato…");
-		const { answer } = await withProof(link, "restore", { at });
+		const { answer } = await withProof(link, "restore", { at, of });
 		const bytes = atob(answer);
 
 		for (let from = 0; from < bytes.length; from += PIECE) {
 			await run(link, `backup put ${from} ${btoa(bytes.slice(from, from + PIECE))}`);
 		}
-		await restartWith(link, "backup restore", { undo: false, at });
+		await restartWith(link, "backup restore", { undo: false, at, of, its });
 		say(link, "Restoring: the Cato is restarting…");
 	}
 
@@ -655,9 +734,9 @@ export function initArchive({ run, shown, links, busy, account }) {
 			if (job.undo) {
 				say(link, status?.undo ? "It was not undone. Try again." : "Undone: the Cato is as it was before the restore.", Boolean(status?.undo));
 			} else {
-				const left = changesText(await withProof(link, "compare", { at: job.at }));
+				const left = changesText(await withProof(link, "compare", { at: job.at, of: job.of }));
 
-				say(link, left.length ? `Not all of it was restored. ${left.join(" ").replace("Settings that go back", "Still different")}` : "Restored.", left.length > 0);
+				say(link, left.length ? `Not all of it was restored. ${left.join(" ").replace("Settings that go back", "Still different")}` : job.of ? `Restored. This Cato has taken the place of ${job.its}: reset that one to factory defaults before it is used again.` : "Restored.", left.length > 0);
 			}
 		} catch (err) {
 			if (link.closed) {
@@ -676,6 +755,26 @@ export function initArchive({ run, shown, links, busy, account }) {
 	}
 
 	ui.undo.addEventListener("click", () => act(undo));
+	ui.others.addEventListener("click", () => act(async (link, card) => {
+		say(link, "Looking…");
+		const user = await account.fresh().catch(() => account.get());
+		const others = await withProof(link, "others", {}, user);
+
+		Object.assign(card, { others: { ...others, who: whoIs(user) }, other: null });
+		say(link, "");
+	}));
+	ui.othersBack.addEventListener("click", () => act(async (link, card) => {
+		card.other = null;
+	}));
+	ui.othersClose.addEventListener("click", () => act(async (link, card) => {
+		card.others = null;
+	}));
+	ui.keep.addEventListener("click", () => act(async (link, card) => {
+		told(card, await withProof(link, "keep"));
+		say(link, "MyCato no longer says so. Undo the restore on the other Cato, or reset that one.");
+	}));
+	// The question is the General tab's (confirmReset()).
+	ui.reset.addEventListener("click", () => $("factory-reset").click());
 	ui.on.addEventListener("click", () => act(turnOn));
 	ui.notNow.addEventListener("click", () => act((link) => choose(link, "off")));
 	ui.now.addEventListener("click", () => act(async (link) => {
@@ -706,7 +805,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 	}));
 
 	ui.look.addEventListener("click", () => act(async (link, card) => {
-		card.backups = (await withProof(link, "list")).backups;
+		told(card, await withProof(link, "list"));
 	}));
 
 	const shownAgain = () => {
