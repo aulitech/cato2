@@ -8,6 +8,52 @@ built on Zephyr and the nRF Connect SDK, and **MyCato**, the web app that sets
 it up, controls it and upgrades it (<https://cng.auli.tech>, source in
 `web/`).
 
+## Contents
+
+<!-- Each ## and ### heading below, in order: a new, renamed or moved one changes here too. -->
+
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Build target](#build-target)
+- [Build](#build)
+  - [Builds (variants)](#builds-variants)
+- [First flash (USB)](#first-flash-usb)
+- [Console](#console)
+  - [Blink](#blink)
+  - [Name](#name)
+  - [Battery](#battery)
+  - [Restart, version and factory reset](#restart-version-and-factory-reset)
+  - [IMU](#imu)
+  - [Pairing](#pairing)
+  - [HID: mouse, keyboard, consumer control and sensors](#hid-mouse-keyboard-consumer-control-and-sensors)
+  - [Taps](#taps)
+  - [Gestures](#gestures)
+  - [Start](#start)
+  - [Files](#files)
+  - [Microphone](#microphone)
+  - [TV remote](#tv-remote)
+  - [Sleep](#sleep)
+  - [Connecting](#connecting)
+  - [Bluetooth: what goes out first](#bluetooth-what-goes-out-first)
+- [Firmware upgrade](#firmware-upgrade)
+  - [Upgrading over Bluetooth](#upgrading-over-bluetooth)
+  - [Upgrading over USB](#upgrading-over-usb)
+  - [Upgrading a legacy Cato](#upgrading-a-legacy-cato)
+- [Helper sessions](#helper-sessions)
+- [Reporting a problem (Help tab)](#reporting-a-problem-help-tab)
+  - [Setting it up](#setting-it-up)
+- [Published builds: the catalog](#published-builds-the-catalog)
+- [Logo and icons](#logo-and-icons)
+- [Branches and versions](#branches-and-versions)
+- [Signing key](#signing-key)
+- [Flash layout](#flash-layout)
+  - [Catos with earlier layouts](#catos-with-earlier-layouts)
+  - [Back to the legacy firmware](#back-to-the-legacy-firmware)
+- [Before shipping a product](#before-shipping-a-product)
+- [License](#license)
+
+## What it does
+
 - **Console** – the Zephyr shell and log output over USB serial, and over
   MyCato's Control channel
 - **OTA upgrade** – MCUmgr/SMP over MyCato's Control channel, with MCUboot
