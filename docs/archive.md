@@ -1,8 +1,9 @@
 # The archive: online backup and recovery of Catos
 
 **Status: in progress, 2026-12-26.** Built so far: backing up a Cato, seeing its
-own backups and deleting them ([what is built](#what-is-built)). Restoring is not,
-so the Archive tab shows only in Developer mode. Each step gets its own [decision records](decisions/README.md)
+own backups, restoring one to the same Cato, and deleting them
+([what is built](#what-is-built)). The Archive tab shows only in Developer mode
+until restoring has been tried on more than one Cato. Each step gets its own [decision records](decisions/README.md)
 as it is made.
 
 ## What it is for
@@ -156,10 +157,12 @@ and offers the sign-in there.
    backup may be off.
 3. Firmware older than the backup's is upgraded first: settings are never read
    by older firmware ([decision 21](decisions/0021-no-downgrade-compatibility-until-2.md)).
-4. The backup is sent to a file on the Cato and checked whole.
+4. The backup is sent to the Cato, encrypted for it alone, and checked whole
+   ([decision 108](decisions/0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md)).
+   Then it is kept in a file on the Cato.
 5. The Cato restarts, and applies it before Bluetooth starts
-   ([why](#pairings-can-be-restored)). The file is
-   deleted last, so that if power is lost it is applied again from the start.
+   ([why](#pairings-can-be-restored)). What says
+   that it is to be done goes last, so that if power is lost it is applied again from the start.
 6. MyCato reconnects, reads everything again, and says what differs.
 
 **Onto the same Cato**: an admin connection is enough, with no sign-in, for the
@@ -262,15 +265,19 @@ it is, both Catos can answer the same devices.
 
 - **The Cato** (`src/backup.c`): `backup`, `backup on`, `backup off`, and `backup seal`,
   which makes the message; the secret, made at the first start and after each
-  factory reset.
+  factory reset. Firmware 0.26.0: `backup put` and `backup restore`, which take a
+  backup and put it back, and `backup undo`.
 - **The site** (`POST /api/archive`, `netlify/lib/archive.mjs`): `number` gives a
-  number out. `save`, `list` and `erase` each use one up, with the Cato's message.
+  number out. `save`, `list`, `delete` (one), `erase` (all), `compare` and `restore`
+  each use one up, with the Cato's message. Signed in, all but `save` cover the
+  backups from before a factory reset too, if the account is noted in them.
   Each Cato's backups are one encrypted record
   ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)). It needs
   the site's key, `ARCHIVE_KEY`; without it, it says that online backup is not set up.
 - **MyCato** (`web/archive.js`), in Developer mode: the offer, **Turn on**, **Not
-  now**, **Turn off…**, **Back up now**, the Cato's backups by date, and **Delete
-  online backups…**, which for now deletes at once. A Cato that is turned on is
+  now**; buttons for backing up now, automatic backup on or off, deleting all, and undoing
+  the last restore; and the Cato's backups, one a line, each with **Restore**
+  and **Delete**. For now, deleting is at once. A Cato that is turned on is
   looked at 5 s after it connects, 30 s after a change and every 10 minutes, the
   Catos behind the one shown included. Not over a helper session: a helper's page
   cannot make the message.
@@ -286,6 +293,15 @@ before a deletion was refused. (Netlify's local storage server cannot show this:
 it does not keep two writes at the same moment apart.) With a real
 Cato and the tab: **Turn on** made the first backup, and a change, then changing it
 back, were each backed up by themselves about 35 s later.
+
+Restoring was tried on the same Cato over USB, with the site's code on the
+computer beside it. Two settings changed and restored, undone, and restored
+again: each time every setting was exactly as it should be, the Cato was back in
+about 5 s, and the Mac and MyCato reconnected by themselves. Refused, with nothing
+changed: a backup with one bit changed, cut short, for another Cato, from newer
+firmware, with nothing in it, with a setting it must not hold, used twice, or
+overtaken by another message. Not tried yet: restoring from MyCato to a real
+Cato, after a factory reset, with power lost, or with a TV connected.
 
 ## Order of work
 

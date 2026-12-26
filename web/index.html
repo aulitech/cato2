@@ -1246,6 +1246,26 @@ header { position: relative; }
    a label that shows at once on mouseover or keyboard focus. */
 .icon-button { position: relative; display: inline-flex; padding: 6px; }
 .icon-button svg { width: 18px; height: 18px; }
+/* Archive tab: what can be done with all backups, then five lines of them, a backup a line, the
+   rest scrolled to. Restore is at one end of a line and Delete at the other, so that neither is
+   pressed for the other; each is in a column of its own. */
+#archive-actions { display: flex; gap: 12px; margin-bottom: 12px; }
+#archive-actions .icon-button { padding: 10px; }
+#archive-actions .icon-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+#archive-actions .icon-button[data-tip]:hover::after, #archive-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
+#archive-template { margin: 0 0 4px; padding: 0 9px; }
+#archive-template.indented { padding-left: 57px; }
+#archive-list { box-sizing: border-box; max-width: 600px; height: 232px; margin: 0 0 12px; padding: 0 8px; overflow-y: scroll; list-style: none; border: 1px solid var(--border); border-radius: 8px; scrollbar-width: auto; }
+/* Always there, and wide enough to take hold of. */
+#archive-list::-webkit-scrollbar { width: 16px; }
+#archive-list::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: var(--muted) content-box; }
+#archive-list li { display: flex; max-width: none; align-items: center; gap: 12px; min-height: 46px; overflow-wrap: anywhere; }
+#archive-list li + li { border-top: 1px solid var(--border); }
+#archive-list li > span { flex: 1; min-width: 0; }
+#archive-list .icon-button { flex: none; padding: 8px; }
+/* Beside the button: above or below it, the list would cut it off. */
+#archive-list .icon-button[data-tip]:hover::after, #archive-list .icon-button[data-tip]:focus-visible::after { top: 50%; left: calc(100% + 6px); right: auto; transform: translateY(-50%); }
+#archive-list .icon-button.danger[data-tip]:hover::after, #archive-list .icon-button.danger[data-tip]:focus-visible::after { left: auto; right: calc(100% + 6px); }
 .icon-button[data-tip]:hover::after, .icon-button[data-tip]:focus-visible::after {
 	content: attr(data-tip);
 	position: absolute;
@@ -2704,15 +2724,16 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</div>
 				</div>
 				<div id="archive-tools" hidden>
-					<div class="row">
-						<button id="archive-now" disabled>Back up now</button>
-						<button id="archive-toggle" disabled>Turn on</button>
-						<button id="archive-erase" class="danger" disabled>Delete online backups…</button>
-						<button id="archive-look" disabled hidden>Look for online backups</button>
+					<div id="archive-actions">
+						<button id="archive-now" class="icon-button" disabled aria-label="Back up now" data-tip="Back up now"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13.5a3.3 3.3 0 0 1-.3-6.6A4.4 4.4 0 0 1 13.2 7a3.2 3.2 0 0 1-.2 6.5M9 15.5V9.2M6.8 11.2 9 9l2.2 2.2"/></svg></button>
+						<button id="archive-toggle" class="icon-button" disabled aria-label="Automatic backup" aria-pressed="false" data-tip="Turn on automatic backup"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v6M5.4 4.8a5.6 5.6 0 1 0 7.2 0"/></svg></button>
+						<button id="archive-erase" class="icon-button danger" disabled aria-label="Delete all online backups…" data-tip="Delete all online backups…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h9M4.8 4.5V2.8h3.4v1.7M3 4.5l.6 10.7h5.8l.6-10.7M13 7h3.5M13 10.5h3.5M13 14h3.5"/></svg></button>
+						<button id="archive-undo" class="icon-button" disabled hidden aria-label="Undo the last restore…" data-tip="Undo the last restore…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3 3 6.5 6.5 10M3 6.5h7.5a4.3 4.3 0 0 1 0 8.6H7"/></svg></button>
 					</div>
-					<h3 class="card-subhead">This Cato's backups</h3>
-					<table><tbody id="archive-list"></tbody></table>
-					<p id="archive-restore-note" class="note">Restoring one is not built yet: this tab shows only in Developer mode until it is.</p>
+					<p id="archive-template" class="note">Date, Cato, wearer, settings, firmware</p>
+					<ul id="archive-list" tabindex="0" aria-label="This Cato's backups"></ul>
+					<div class="row"><button id="archive-look" disabled hidden>Look for online backups</button></div>
+					<p id="archive-restore-note" class="note" hidden>To restore a backup, upgrade the Cato to firmware 0.26.0 or later.</p>
 				</div>
 				<p id="archive-message" class="message" role="status"></p>
 			</div>
