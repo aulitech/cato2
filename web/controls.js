@@ -394,12 +394,24 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 		},
 	});
 
+	/** The crash log as shown: its time (firmware 0.24.1, in UTC) as this computer's. */
+	function crashShown(text) {
+		const local = text.replace(/^time: (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) UTC$/m, (line, day, time) => {
+			const when = new Date(`${day}T${time}Z`);
+
+			return Number.isNaN(when.getTime()) ? line
+				: `time: ${when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })}`;
+		});
+
+		return local[0].toUpperCase() + local.slice(1);
+	}
+
 	// The crash log (firmware 0.12.1, "crash"): shown in Developer mode.
 	async function loadCrash() {
 		try {
 			const text = (await shell.run("crash", { quiet: true })).join("\n").trim();
 
-			$("crash-log").textContent = text ? text[0].toUpperCase() + text.slice(1) : "No crash logged.";
+			$("crash-log").textContent = text ? crashShown(text) : "No crash logged.";
 			$("crash-issue").hidden = true;
 			if (text) {
 				// Filed as a GitHub issue by report.js, for a signed-in user.

@@ -905,7 +905,9 @@ export function initReport({ account, collect }) {
 		}
 		crashSending.add(id);
 		try {
-			const made = await api("crash-report", { crash: text, seen: id, firmware, build, mycato: self.MYCATO_VERSION });
+			// Not when it happened: the issue is public, and says nothing of the user.
+			const crash = text.replace(/^time: .*\n?/m, "");
+			const made = await api("crash-report", { crash, seen: id, firmware, build, mycato: self.MYCATO_VERSION });
 			const filed = crashFiled();
 
 			filed[id] = { number: made.number, url: made.url, at: Date.now() };

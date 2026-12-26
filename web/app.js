@@ -20,7 +20,7 @@ import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery } from "./battery.js";
 import { initFace } from "./face.js";
-import { isMissing, parseControlKeys, ShellError, ShellRunner } from "./shell.js";
+import { isMissing, parseControlKeys, runOnLink, ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
 import * as links from "./links.js";
@@ -471,8 +471,13 @@ const controls = initControls({
 	onName: (name) => {
 		if (name) {
 			ui.deviceName.textContent = name;
-			if (state.cc && !state.cc.remote) {
-				catoList.note(state.cc.device.id, { name });
+			state.boardName = name;
+			if (state.cc) {
+				nameLink(state.cc, name);
+				state.cc.named = true;
+				if (!state.cc.remote) {
+					catoList.note(state.cc.device.id, { name });
+				}
 			}
 		}
 	},
@@ -958,6 +963,7 @@ function holding() {
 }
 
 function busyEnded() {
+	tellTimes(); // those that came back meanwhile
 	if (state.autoLink) {
 		autoLink();
 	}
@@ -1038,6 +1044,7 @@ function adoptCc(link, { switching = false } = {}) {
 	};
 	linksChanged();
 	showCatos();
+	tellTime(link);
 	return true;
 }
 
@@ -1060,6 +1067,79 @@ const behindBusyUntil = new Map();
 let behindRun = null; // lookBehind() under way
 let choosing = null; // selectCato() under way
 let switchingTo = null; // the Cato selectCato() is connecting to
+
+/**
+ * What the Cato of a link is called. The browser's own name for it, which a
+ * link starts with, is the one it had when the browser first saw it, however
+ * often it was renamed since: what the Cato itself said last counts.
+ */
+function nameLink(link, name) {
+	link.name = name;
+	if (link.server?.device) {
+		link.server.device.name = name; // the battery's window
+	}
+}
+
+/** Asks a Cato connected behind its name, once a link: it may have been renamed elsewhere. */
+async function learnName(link) {
+	const { id } = link.device;
+
+	if (link.named || state.upgradingAll) {
+		return;
+	}
+	try {
+		const name = (await runOnLink(link, "name"))[0]?.trim();
+
+		// Not if it was let go or forgotten meanwhile: that would list it again.
+		if (name && !link.closed && (behind.get(id) === link || state.cc === link)) {
+			link.named = true;
+			nameLink(link, name);
+			catoList.note(id, { name });
+		}
+	} catch {
+		// Its last known name stays: asked again on its next link, or when it is shown.
+	}
+}
+
+const CLOCK_AGAIN_MS = 12 * 60 * 60 * 1000; // set again after this long: the Cato's count drifts
+const CLOCK_CHECK_MS = 10 * 60 * 1000;
+
+/**
+ * Tells a Cato the date and time (firmware 0.24.1, "clock set"): once on each
+ * connection, as it forgets them when it restarts; and again when they are old
+ * or this computer's time zone has changed (travel, summer time).
+ */
+async function tellTime(link) {
+	const offset = -new Date().getTimezoneOffset();
+	const told = link.clock;
+
+	// Not a helper's page: the Cato's time is its user's, not the helper's.
+	if (link.remote || link.closed || told?.never || state.busy || state.upgradingAll ||
+	    (told && told.offset === offset && Math.abs(Date.now() - told.at) < CLOCK_AGAIN_MS)) {
+		return;
+	}
+	link.clock = { at: Date.now(), offset }; // at once: asked twice, it is told once
+	const command = `clock set ${Math.round(Date.now() / 1000)} ${offset}`;
+
+	try {
+		await (state.cc === link ? shell.run(command, { quiet: true, when: () => state.cc === link })
+			: runOnLink(link, command));
+	} catch (err) {
+		// Firmware without a clock is not asked again; anything else is, at the next check.
+		link.clock = isMissing(err) ? { never: true } : null;
+	}
+}
+
+/** Each Cato connected that has not been told the time, or not lately. */
+function tellTimes() {
+	for (const link of [state.cc, ...behind.values()]) {
+		if (link) {
+			tellTime(link);
+		}
+	}
+}
+
+setInterval(tellTimes, CLOCK_CHECK_MS);
 
 /** Keeps a Cato's link open, behind, saying nothing to the page. */
 function keepBehind(link) {
@@ -1085,6 +1165,7 @@ function keepBehind(link) {
 	knownDevices.set(id, link.device);
 	catoList.note(id, { name: link.name || undefined });
 	showCatos();
+	learnName(link).then(() => tellTime(link));
 }
 
 /** The Catos' tabs: which is shown, and which are connected. */
@@ -1474,7 +1555,11 @@ async function openControl(device, enrol = true, { behind: quiet = false, why = 
 
 	try {
 		const opened = await link.open();
+		const known = catoList.get(device.id)?.name;
 
+		if (known) {
+			nameLink(link, known);
+		}
 		noteConnect(device, reason, heardMs, link, null);
 		noteStuck(device, false);
 		battery.follow(link);
@@ -2839,7 +2924,7 @@ function updateControls() {
 	// Writing a build for the earlier layout over a board that has moved on
 	// leaves it unable to start, until a current build is written by USB.
 	// Nor is an older release offered over a Cato that runs a newer build.
-	ui.upgradeUsb.disabled = state.busy || !state.latest || boardIsAhead() || boardIsNewer();
+	ui.upgradeUsb.disabled = state.busy || state.upgradingAll || !state.latest || boardIsAhead() || boardIsNewer();
 	ui.usbDrive.disabled = state.busy;
 	// The console has nothing to talk to without a board: it and its button
 	// are dimmed (index.html).
@@ -3618,6 +3703,8 @@ const upgradeAll = initUpgradeAll({
 	shellOf: (id) => (state.cc && !state.cc.remote && state.cc.device.id === id ? shell : null),
 	nextSeq,
 	radioTurn: connectTurn,
+	usbDrives: () => usableDrives(true),
+	usbFile: (build) => downloadUsbFirmware(build),
 	install: () => (state.latest?.firmware ? state.latest : null),
 	blocked: () => (!BLUETOOTH ? "This browser has no Bluetooth."
 		: state.busy ? "Wait until the upgrade under way is done."
@@ -3627,6 +3714,9 @@ const upgradeAll = initUpgradeAll({
 		state.upgradingAll = on;
 		showFirmwareStatus();
 		updateControls();
+		if (!on) {
+			tellTimes(); // each forgot it as it restarted
+		}
 	},
 	log: (text, kind) => log(text, kind),
 	done: (ids) => {
@@ -3649,7 +3739,7 @@ const USB_MODE_POLL_MS = 2000;
 let usbModeLooking = false;
 
 setInterval(async () => {
-	if (usbModeLooking || state.busy || document.hidden || !usb.DRIVE_SUPPORTED ||
+	if (usbModeLooking || state.busy || state.upgradingAll || document.hidden || !usb.DRIVE_SUPPORTED ||
 	    !upgradeOpen()) {
 		return;
 	}
@@ -3667,7 +3757,7 @@ ui.clear.addEventListener("click", () => {
 });
 
 window.addEventListener("beforeunload", (event) => {
-	if (state.busy) {
+	if (state.busy || state.upgradingAll) {
 		event.preventDefault();
 	}
 });

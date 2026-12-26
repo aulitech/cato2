@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What the drive is called, for telling the user what to look for. */
 export const DRIVE_NAMES = "AULI-UPDAT or XIAO-SENSE";
-const UPDATE_DRIVES = ["AULI-UPDAT", "XIAO-SENSE"];
+export const UPDATE_DRIVES = ["AULI-UPDAT", "XIAO-SENSE"];
 
 /** How to put a Cato in update mode, for what MyCato says. */
 export const DOUBLE_TAP = "double-tap the Cato's white button (two quick presses)";

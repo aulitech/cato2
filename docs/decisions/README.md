@@ -91,9 +91,9 @@ are when each decision was first made.
 | [79](0079-stop-and-switch-at-once.md) | Stopping and switching Catos happen at once, and reconnecting listens all the time | 2026-12-23 | MyCato | Accepted |
 | [80](0080-warn-when-mycato-is-open-twice.md) | The top bar says when MyCato is open twice in one browser | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
 | [81](0081-ios-app-changes-skip-firmware-builds.md) | Changes to the iOS app don't build the firmware | 2026-12-23 | Build | Accepted |
-| [82](0082-upgrade-all-connected-catos-at-once.md) | Upgrade all connected Catos at once, beside the current upgrade | 2026-12-23 | MyCato | Accepted (changed by [83](0083-upgrade-all-installs-the-chosen-build.md), [84](0084-upgrade-all-uploads-one-at-a-time.md)) |
+| [82](0082-upgrade-all-connected-catos-at-once.md) | Upgrade all connected Catos at once, beside the current upgrade | 2026-12-23 | MyCato | Accepted (changed by [83](0083-upgrade-all-installs-the-chosen-build.md), [84](0084-upgrade-all-uploads-one-at-a-time.md), [101](0101-upgrade-all-over-usb.md)) |
 | [83](0083-upgrade-all-installs-the-chosen-build.md) | Upgrade all installs the build chosen in Other versions | 2026-12-23 | MyCato | Accepted |
-| [84](0084-upgrade-all-uploads-one-at-a-time.md) | Upgrade all uploads to one Cato at a time | 2026-12-23 | MyCato | Accepted (changed by [90](0090-links-not-let-go-mid-lookup.md)) |
+| [84](0084-upgrade-all-uploads-one-at-a-time.md) | Upgrade all uploads to one Cato at a time | 2026-12-23 | MyCato | Accepted (changed by [90](0090-links-not-let-go-mid-lookup.md), [101](0101-upgrade-all-over-usb.md)) |
 | [85](0085-listen-for-all-catos-at-once.md) | Listen for all away Catos at once, and time each connection | 2026-12-23 | MyCato | Accepted |
 | [86](0086-admin-link-advertises-every-20-ms-at-first.md) | The Admin Link advertises every 20 ms at first, and after a button press | 2026-12-23 | firmware | Accepted |
 | [87](0087-one-connection-to-a-cato-at-a-time.md) | MyCato connects to one Cato at a time | 2026-12-23 | MyCato | Accepted (changed by [90](0090-links-not-let-go-mid-lookup.md)) |
@@ -110,6 +110,9 @@ are when each decision was first made.
 | [98](0098-messages-under-their-field.md) | On General, a message shows just under what it is about | 2026-12-24 | MyCato | Accepted |
 | [99](0099-names-can-be-blank.md) | The names on General can be blank | 2026-12-24 | MyCato and firmware | Accepted |
 | [100](0100-reconnect-after-a-rename.md) | After a rename, the Cato's devices reconnect | 2026-12-25 | Firmware and MyCato | Accepted |
+| [101](0101-upgrade-all-over-usb.md) | Upgrade all uses USB for the Catos plugged in | 2026-12-25 | MyCato | Accepted |
+| [102](0102-the-cato-says-its-name.md) | A Cato's name is what the Cato says, not the browser | 2026-12-25 | MyCato | Accepted |
+| [103](0103-mycato-sets-the-clock.md) | MyCato sets the Cato's clock | 2026-12-26 | Firmware and MyCato | Accepted |
 
 ## Adding a record
 

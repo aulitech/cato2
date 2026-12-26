@@ -8,6 +8,52 @@ built on Zephyr and the nRF Connect SDK, and **MyCato**, the web app that sets
 it up, controls it and upgrades it (<https://cng.auli.tech>, source in
 `web/`).
 
+## Contents
+
+<!-- Each ## and ### heading below, in order: a new, renamed or moved one changes here too. -->
+
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Build target](#build-target)
+- [Build](#build)
+  - [Builds (variants)](#builds-variants)
+- [First flash (USB)](#first-flash-usb)
+- [Console](#console)
+  - [Blink](#blink)
+  - [Name](#name)
+  - [Battery](#battery)
+  - [Restart, version and factory reset](#restart-version-and-factory-reset)
+  - [IMU](#imu)
+  - [Pairing](#pairing)
+  - [HID: mouse, keyboard, consumer control and sensors](#hid-mouse-keyboard-consumer-control-and-sensors)
+  - [Taps](#taps)
+  - [Gestures](#gestures)
+  - [Start](#start)
+  - [Files](#files)
+  - [Microphone](#microphone)
+  - [TV remote](#tv-remote)
+  - [Sleep](#sleep)
+  - [Connecting](#connecting)
+  - [Bluetooth: what goes out first](#bluetooth-what-goes-out-first)
+- [Firmware upgrade](#firmware-upgrade)
+  - [Upgrading over Bluetooth](#upgrading-over-bluetooth)
+  - [Upgrading over USB](#upgrading-over-usb)
+  - [Upgrading a legacy Cato](#upgrading-a-legacy-cato)
+- [Helper sessions](#helper-sessions)
+- [Reporting a problem (Help tab)](#reporting-a-problem-help-tab)
+  - [Setting it up](#setting-it-up)
+- [Published builds: the catalog](#published-builds-the-catalog)
+- [Logo and icons](#logo-and-icons)
+- [Branches and versions](#branches-and-versions)
+- [Signing key](#signing-key)
+- [Flash layout](#flash-layout)
+  - [Catos with earlier layouts](#catos-with-earlier-layouts)
+  - [Back to the legacy firmware](#back-to-the-legacy-firmware)
+- [Before shipping a product](#before-shipping-a-product)
+- [License](#license)
+
+## What it does
+
 - **Console** – the Zephyr shell and log output over USB serial, and over
   MyCato's Control channel
 - **OTA upgrade** – MCUmgr/SMP over MyCato's Control channel, with MCUboot
@@ -46,7 +92,7 @@ for one reading), read the battery (`battery`), list and manage files
 consumer control input and use the Cato as an air mouse (`hid`), set what
 taps do and the Pointer tab's mouse buttons (`tap`), work a paired TV (`tv`),
 see MyCato's Admin Link and its keys (`control`) and the Bluetooth links
-(`link`), show why it last restarted by itself (`crash`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
+(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
 firmware version and build (`version`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
@@ -184,20 +230,32 @@ log**, the latest crash only, cleared immediately before it is written:
 
 ```
 Cato_1A2B:~$ crash
-firmware 0.12.1, 1234 s after starting
-reason: CPU fault: bus fault (an address that is not there)
+firmware 0.24.1, 1234 s after starting
+time: 2026-12-26 09:31:07 UTC
+reason: CPU fault: bus fault (data at an address that is not there)
 thread: BT RX
-pc 0x00012345, lr 0x00023456, cfsr 0x00008200
+pc 0x00012345, lr 0x00023456
 ```
 
-The reason is a fault (with its kind, where it was and the fault status
-register), a stack overflow, an assertion, the watchdog (which check failed,
+The reason is a fault (with its kind and where it was; before firmware 0.24.1
+every fault was logged as `unknown`, in thread `ISR`), a stack overflow, an assertion, the watchdog (which check failed,
 and the thread that was running, most likely the one holding the CPU), or a
 CPU lockup; when nothing more could be recorded (interrupts locked out), the
 restart's cause still says "watchdog". `crash` shows it ("no crash logged"
 when there is none), `crash clear` clears it, and `crash test
 <fault|hang|work>` crashes on purpose, to try it. MyCato's General tab shows
 it in Developer mode.
+
+The time is there if the Cato knew it (firmware 0.24.1 and later). The Cato has
+no clock that runs without power: MyCato tells it the time each time it
+connects, and it counts on from there until it restarts (`src/clock.c`).
+`clock` shows it, and `clock set <seconds> [minutes]` sets it: seconds since
+1970 (UTC), then how many minutes local time is ahead of UTC.
+
+```
+Cato_1A2B:~$ clock
+2026-12-26 04:31:07 UTC-05:00, set 12 s ago
+```
 
 When the system work queue was late (firmware 0.17.2 and later), the log also
 says what it was waiting for, and the code addresses on the stacks:

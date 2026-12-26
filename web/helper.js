@@ -89,7 +89,7 @@ const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
 	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
-	/^link (stats|info|buffers)$/, /^battery$/, /^control$/, /^button$/,
+	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^control$/, /^button$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.
 const USER_ONLY = [/^bootloader\b/, /^files\b/, /^mic\s/];
