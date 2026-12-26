@@ -586,7 +586,7 @@ SHELL_CMD_ARG_REGISTER(bootloader, NULL,
  * "crash" is read by crash.c itself.
  */
 static const char *const own_subtrees[] = {
-	"app", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "start",
+	"app", "bk", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "pad", "start",
 };
 
 /* Written to GPREGRET2 across the restart that follows erasing foreign storage. */
@@ -802,6 +802,10 @@ int main(void)
 	err = control_init();
 	if (err) {
 		LOG_ERR("Control channel not started (err %d)", err);
+	}
+	err = backup_init();
+	if (err) {
+		LOG_ERR("Online backup not available (err %d)", err);
 	}
 	update_prompt();
 

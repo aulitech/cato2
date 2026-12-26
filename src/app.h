@@ -522,4 +522,11 @@ uint32_t clock_now(void);
 #define CLOCK_TEXT_SIZE 32
 void clock_text(uint32_t when, char *text, size_t size);
 
+/* backup.c: what the online archive keeps of this Cato. After the settings are loaded. */
+int backup_init(void);
+
+/* control.c: HKDF-SHA-256. 0, or an error. */
+int control_hkdf(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
+		 const char *info, uint8_t *out, size_t out_len);
+
 #endif /* APP_H_ */
