@@ -21,7 +21,7 @@ MyCato can be installed like an app: use the install button in the browser's add
 - **The page's tabs.** Each tab looks after one part of the Cato shown. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
 - **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
 
-While no Cato is connected, most tabs are hidden. General (for Upgrade) and Help still work, and so does Roles when Developer mode is on. The technical tabs, IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under Settings).
+While no Cato is connected, most tabs are hidden. General (for Upgrade), Archive (to find a Cato's online backups) and Help still work, and so does Roles when Developer mode is on. The technical tabs, IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under Settings).
 
 **Longer explanations** are behind an **(i)** beside a tab's heading, a part's heading or a setting's name: press it to show the explanation in its place, and again to hide it. The (i) shows in colour while its explanation is open.
 
@@ -319,7 +319,7 @@ A file is checked when it arrives, and only then put in place, so a transfer tha
 
 ## Archive tab
 
-Keeps an online backup of the Cato shown, so that its set-up is not lost if the Cato is reset, lost or broken. The tab shows only where MyCato's site offers this. The Cato needs firmware 0.25.1 or later, and 0.26.0 or later to restore a backup.
+Keeps an online backup of the Cato shown, so that its set-up is not lost if the Cato is reset, lost or broken. It also finds the backups of a Cato you don't have. The tab shows only where MyCato's site offers this. The Cato needs firmware 0.25.1 or later, and 0.26.0 or later to restore a backup.
 
 **Nothing is sent until you choose.** The first time, a dot shows on the tab, and the tab asks: **Turn on** or **Not now**. The Cato keeps your choice until it is reset to factory defaults. If you are setting up the Cato for someone else, ask them first.
 
@@ -338,9 +338,15 @@ Below them is the list, one line for each backup: its date, the Cato's name, the
 
 **Before a factory reset, sign in** (Settings › Account) and back up the Cato. After the reset, only someone who was signed in when a backup was made can restore it. Leave the Cato in the Bluetooth settings of its computers, phones and TVs: their pairings come back with the backup. After the reset, add the Cato again (see Connecting), press **Look for online backups**, and restore.
 
-**For a lost or broken Cato**, restore its backup onto another one. Connect the other Cato, sign in, and press **Restore another Cato's backup**. It lists the last backup of each Cato that was backed up while you were signed in; the button at the end of a line shows its older ones. The other Cato takes the old one's place, with its name, settings and paired devices. If you still have the old one, switch it off first, and reset it to factory defaults before it is used again: with both on, they take connections from each other. If the old one connects to MyCato again, its Archive tab says that it was replaced, and offers the reset.
+**Who can find it**, under the list, names the people who were signed in when this Cato was backed up. Even without the Cato, they can see its backups, put them on another Cato, and delete them. To take someone off, press the button at the end of their line. A backup made while they are signed in and connected to this Cato adds them again. If only you are listed, have a helper sign in to MyCato on their own computer or phone and connect to the Cato once: they can then restore it too, if you can't.
 
-Anyone with the Cato connected to their own MyCato can restore and delete its backups. The privacy page (menu › **Privacy**) says more about what is kept, and where.
+**To find a Cato without having it**, sign in and press **Find a Cato**. This works with no Cato connected. It lists the Catos that were backed up while you were signed in, the last backed up first: the Cato's name, the wearer, the helper, the last backup and the firmware. To shorten the list, type part of any of the names. The arrow at the end of a line opens that Cato: all its backups, and who can find it.
+
+**For a lost or broken Cato**, restore its backup onto another one. Connect the other Cato, sign in, and press **Find a Cato**. Press the clock at the start of the old Cato's line for its last backup, or the arrow at the end for an older one. The other Cato takes the old one's place, with its name, settings and paired devices. If you still have the old one, switch it off first, and reset it to factory defaults before it is used again: with both on, they take connections from each other. If the old one connects to MyCato again, its Archive tab says that it was replaced, and offers the reset.
+
+**To delete the backups of a Cato you don't have**, press **Find a Cato**, open it with the arrow, and press **Delete its backups**. For 30 days, you or anyone else who could find them can press **Bring back** in the list. After that they are gone for good. If the Cato is still in use with automatic backup on, it is backed up again when it next connects to MyCato: to stop that, connect it and turn automatic backup off. Its Archive tab says who deleted the backups, and can bring them back too, or delete them for good at once.
+
+Anyone with the Cato connected to their own MyCato can restore and delete its backups. On a computer that others use too, sign out when you are done (Settings › Account): until then, they can find your Catos, and see the names in their backups. The privacy page (menu › **Privacy**) says more about what is kept, and where.
 
 ## Mic tab
 

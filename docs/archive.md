@@ -1,9 +1,9 @@
 # The archive: online backup and recovery of Catos
 
-**Status: in progress, 2026-12-26.** Built so far: backing up a Cato, seeing its
-own backups, restoring one to the same Cato or to another, and deleting them
-([what is built](#what-is-built)). The Archive tab shows wherever the site has its
-key ([decision 111](decisions/0111-the-archive-tab-shows-where-the-site-keeps-backups.md)).
+**Status: in progress, 2026-12-26.** Built so far: backing up a Cato, restoring a
+backup to the same Cato or to another, finding a Cato without having it, seeing who
+can, and deleting what is kept ([what is built](#what-is-built)). The files and the TV
+buttons are still to come. The Archive tab shows wherever the site has its key ([decision 111](decisions/0111-the-archive-tab-shows-where-the-site-keeps-backups.md)).
 Each step gets its own [decision records](decisions/README.md)
 as it is made.
 
@@ -96,14 +96,17 @@ records gives no IDs.
 opens the Cato's message, and encrypts it again with this key before it is stored.
 MyCato is given names and which settings differ, never a pairing's keys.
 
-**Finding.** The wearer's, Cato's and helper's names are in a separate index,
-encrypted with a key derived from the site's secret alone: the site must read them to search.
+**Finding.** For each account, the site keeps a small note of each record it is noted in,
+encrypted with a key derived from the site's secret alone, under a name that gives neither.
+The names are read from the backups themselves, and searched in the page
+([decision 114](decisions/0114-finding-a-cato-needs-only-a-sign-in.md)).
 
 | Who gets | Can they read a backup? |
 | --- | --- |
 | a device ID | no |
 | a copy of the site's storage | no |
 | MyCato's page, or a helper's | settings, not pairing keys |
+| the sign-in of someone who can find the Cato | its names and dates, and they can put it on a Cato they have |
 | the storage and the site's secrets | yes |
 
 The last line is AULI, as the site's operator. MyCato gives its staff no way to
@@ -116,8 +119,8 @@ every backup on it, so a copy is kept offline, as for the
 
 A Cato that is passed on is reset first, and what came before is not its new
 wearer's. So the Cato's secret is a new one after each factory reset. Its
-backups, the accounts that have had an admin connection, and the names in the
-index are all kept under the secret it had then.
+backups, and the accounts that have had an admin connection, are kept under the
+secret it had then.
 
 - With an admin connection and no sign-in: the backups under the secret the
   Cato has now.
@@ -215,20 +218,26 @@ Later the pairings of one Cato were restored on another, and worked
 
 ## The Archive tab
 
-One column, large buttons that do not move, everything reachable without
-typing except the search.
+One column, large buttons that do not move, everything reachable without typing.
 
-- **This Cato**: its last backup, **Back up now**, automatic backup on or off,
-  files on or off.
-- **Find**: one box, for the wearer's name, the Cato's or the helper's.
-- **Results**: name, wearer, helper, firmware, last backup, whether retired.
-  Never an ID, and none in an address, a file name, a log or a report.
-- **One Cato**: its backups by date, **Restore**, **Delete**, and who can find it,
-  with **Remove** beside each.
+- **This Cato**, when one is connected: **Back up now**, automatic backup on or off,
+  its backups by date, each with **Restore** and **Delete**, and **Who can find it**, with a
+  button to take each person off.
+- **Find a Cato**, for someone signed in, with or without a Cato connected: the Catos that
+  were backed up while they were signed in, the last backed up first. One box searches the
+  Cato's name, the wearer's and the helper's as one types. A line gives the names, the last backup
+  and the firmware, and says if that Cato is connected, was replaced, or was deleted. Never an ID,
+  and none in an address, a file name, a log or a report.
+- **One of those Catos**: its backups by date, each with **Restore** onto the Cato connected; who
+  can find it; and **Delete its backups**.
 
-**Delete** asks, then hides the Cato for 30 days, when it can be brought back,
-or deletes it at once. Automatic backup of that Cato goes off, or it would be
-back at its next connection.
+The Cato proves more than a sign-in does, so it allows more
+([decision 115](decisions/0115-without-the-cato-a-deletion-can-be-undone.md)):
+
+| | With the Cato connected | With only a sign-in |
+| --- | --- | --- |
+| Delete its backups | at once, for good; automatic backup goes off | hidden at once, for everyone, and gone after 30 days; until then anyone who could find them, or who has the Cato, can bring them back; automatic backup stays as it is |
+| Take someone off those who can find it | anyone | only oneself |
 
 ## Race conditions
 
@@ -245,7 +254,14 @@ back at its next connection.
 | The Cato is reset before its backup is made, or another Cato is shown meanwhile | the question stays open until the backup is made, and the reset goes only to the Cato it was asked for |
 | A proof used twice | the site's number is marked used, by a conditional write, before anything is done |
 | The original is backed up, or its backups deleted, while one is put on another Cato | the mark that it was replaced is a conditional write, made before the backup is given out: a save keeps it, and after a deletion there is no backup to give |
-| Someone else signs in while the list of other Catos shows | the list is only shown to the account it was made for, and the site checks each request again |
+| Someone else signs in while **Find a Cato** shows | the list is only shown to the account it was made for, and the site checks each request again |
+| A save from before a deletion arrives after a newer one, or after a second deletion | the record keeps the time of the latest deletion, whatever is saved or deleted since |
+| Deleted without the Cato while it is being saved | both are done, one on top of the other: the new backup stands beside the hidden ones |
+| Someone is taken off, or the backups are deleted, while they restore, delete or bring back | the record says who may, and it is asked again in the same conditional write |
+| Someone is taken off while a save notes them again | their note is made again if the record still names them |
+| Brought back just as the 30 days end | one conditional write: all of them are back, or none |
+| Two backups of a Cato at the same moment | each gets a date of its own: it is what tells one from another |
+| Backups deleted from elsewhere, while MyCato takes the Cato for backed up | at each connection the site says whether the last backup is the Cato as it is; if not, MyCato makes one |
 | Two commands to one Cato at once, one of them the backup's | MyCato sends a Cato one command at a time, and the next when it has answered |
 
 Left open:
@@ -253,8 +269,10 @@ Left open:
 - An original that is not connected cannot be told that it was replaced. Until it
   is, both Catos can answer the same devices.
 - One backup put on two Catos at the same moment: both get it, without the warning.
-- A note of an account lost to a deletion and a save at the same moment: it is
-  made again when that Cato's backups are next listed.
+- **Find a Cato** shows what the site said when it was opened. If something has changed since,
+  what is pressed is refused, and the list is read again.
+- What is due after 30 days is deleted when the site is next used, not on the day.
+  Nobody can see it or bring it back in between.
 
 ## Risks
 
@@ -276,10 +294,12 @@ Left open:
   computer. This is why decision 6 matters.
 - **Nobody left with access.** If a Cato is lost and nobody who had an admin
   connection to it can sign in, its backups cannot be recovered, by AULI
-  either. MyCato should suggest that a second person, such as a helper, connects
-  to it once while signed in.
-- **Old accounts.** Someone who connected once can find that Cato from then on,
-  until removed under "who can find it".
+  either. The Archive tab says so while nobody, or only one person, can find the Cato, and
+  suggests that a helper connects to it once while signed in.
+- **Old accounts.** Someone who connected once, signed in, can find that Cato from then on, until they
+  are taken off under **Who can find it**. That takes the Cato, or their own sign-in.
+- **A browser left signed in.** Whoever uses it can find that person's Catos, and see the
+  names in their backups. The guide says to sign out on a shared computer.
 
 ## What is built
 
@@ -291,17 +311,20 @@ Left open:
   number out. `save`, `list`, `delete` (one), `erase` (all), `compare` and `restore`
   each use one up, with the Cato's message. Signed in, all but `save` cover the
   backups from before a factory reset too, if the account is noted in them.
-  `others` lists the other Catos the account is noted for; with one of those, `compare`
-  and `restore` are for a replacement. `keep` takes back the mark that a Cato was replaced.
+  `keep` takes back the mark that a Cato was replaced, `remove` takes someone off those who can
+  find it, and `back` and `drop` bring back, or delete for good, what was deleted without the Cato.
+  With a sign-in and no Cato: `find` lists the Catos the account is noted for, `hide` deletes one's
+  backups for 30 days, `back` brings them back, and `leave` takes the account itself off. With one
+  of those Catos, `compare` and `restore` are for a replacement.
   Each Cato's backups are one encrypted record
   ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)). It needs
   the site's key, `ARCHIVE_KEY`; without it, it says that online backup is not set up.
   `GET /api/report-config` tells MyCato whether there is one (`archive`).
 - **MyCato** (`web/archive.js`), where the site has its key: the offer, **Turn on**, **Not
   now**; buttons for backing up now, automatic backup on or off, deleting all, and undoing
-  the last restore; and the Cato's backups, one a line, each with **Restore**
-  and **Delete**. **Restore another Cato's backup** lists the last backup of each other
-  Cato the account is noted for, and older ones on request. For now, deleting is at once. A Cato that is turned on is
+  the last restore; the Cato's backups, one a line, each with **Restore**
+  and **Delete**; and who can find it. **Find a Cato** (`web/archivefind.js`) is for the others,
+  with or without a Cato connected. A Cato that is turned on is
   looked at 5 s after it connects, 30 s after a change and every 10 minutes, the
   Catos behind the one shown included. Not over a helper session: a helper's page
   cannot make the message.
@@ -356,6 +379,13 @@ own key, and the second Cato over USB: a backup was made, compared with nothing
 different, put back with every setting exact, and deleted. It refused a message made
 for preview, and the backups on preview stayed as they were.
 
+Finding a Cato, taking people off, and deleting without the Cato were tried with
+stand-ins for the Catos and the sign-ins, not yet with real ones. The site's code was
+also run with 2 to 6 requests at the same moment, 31,000 times, every step of them in a random
+order. That found three races that the tests had missed, all closed: a late save that
+brought back what was deleted, after a newer save or a second deletion; and an account that
+was noted again just as it was taken off, and could no longer find the Cato.
+
 Not tried yet: resetting an original that was replaced; an original and its
 replacement both on; power lost in a restore; Windows, Android, an iPhone or an iPad.
 
@@ -368,6 +398,6 @@ Each step is released, and tried on a real Cato, before the next.
    work goes ahead.
 2. **Back up**: the command, the proof, the secret made at each factory reset,
    the site's storage, the offer, **Turn on** and **Turn off**, deletion.
-3. **The tab**: find, view, delete, and who can find it.
+3. **The tab**: find, view, delete, and who can find it. Done.
 4. **Restore** to the same Cato; then to a replacement. Done, on two Catos.
 5. **Files, TV buttons**, and the offer to delete at a factory reset.

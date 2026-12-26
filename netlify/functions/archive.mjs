@@ -4,7 +4,8 @@
 // netlify/lib/archive.mjs), kept in Netlify Blobs (store "archive", strongly
 // consistent, so a save is what the next one reads). Needs ARCHIVE_KEY, the
 // site's private key: without it, online backup is not offered. With
-// SESSION_SECRET, a backup notes who was signed in.
+// SESSION_SECRET, a backup notes who was signed in, and they can find it later,
+// without the Cato.
 //
 // Anyone can make up a Cato and send its backup: nothing on the site can tell a
 // made-up one from a new one. The limit keeps that from filling the store. A

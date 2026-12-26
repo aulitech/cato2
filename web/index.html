@@ -1248,31 +1248,40 @@ header { position: relative; }
 .icon-button svg { width: 18px; height: 18px; }
 /* Archive tab: what can be done with all backups, then five lines of them, a backup a line, the
    rest scrolled to. Restore is at one end of a line and Delete at the other, so that neither is
-   pressed for the other; each is in a column of its own. */
+   pressed for the other; each is in a column of its own. So are the lists of who can find a Cato,
+   as long as they need to be, and of the Catos found. */
 #archive-actions { display: flex; gap: 12px; margin-bottom: 12px; }
 #archive-actions .icon-button { padding: 10px; }
 #archive-actions .icon-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 #archive-actions .icon-button[data-tip]:hover::after, #archive-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
 #archive-sign-in { margin-top: 16px; }
-#archive-retired { margin-bottom: 16px; padding-left: 12px; border-left: 3px solid var(--warn); }
-#archive-retired .row, #archive-others-card .row { gap: 20px; }
-#archive-others-card { margin-top: 20px; }
-#archive-others-card .note.template { margin: 0 0 4px; padding: 0 9px 0 57px; }
+:is(#archive-retired, #archive-gone) { margin-bottom: 16px; padding-left: 12px; border-left: 3px solid var(--warn); }
+:is(#archive-retired, #archive-gone, #archive-find-box) .row { gap: 20px; }
+#archive-find { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); }
+#archive-find-title:focus { outline: none; } /* told where one is, not a control */
+#archive-find-about { margin-top: 6px; }
+#archive-find-row { margin: 8px 0 12px; }
+#archive-search { box-sizing: border-box; flex: 1; min-width: 12em; max-width: 24em; min-height: 40px; padding: 8px 10px; border: 1px solid var(--button-border); border-radius: 6px; background: var(--inset); color: var(--text); font: inherit; }
+#archive-find-box > .row:last-child { margin-top: 14px; }
+#archive-find-delete { margin-left: 24px; }
+#archive-find-message { margin-top: 8px; }
 .archive-sign-in-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
-#archive-template { margin: 0 0 4px; padding: 0 9px; }
-#archive-template.indented { padding-left: 57px; }
-:is(#archive-list, #archive-others-list) { box-sizing: border-box; max-width: 600px; height: 232px; margin: 0 0 12px; padding: 0 8px; overflow-y: scroll; list-style: none; border: 1px solid var(--border); border-radius: 8px; scrollbar-width: auto; }
+.archive-template { margin: 0 0 4px; padding: 0 9px; }
+.archive-template.indented { padding-left: 57px; }
+.archive-list { box-sizing: border-box; max-width: 600px; height: 232px; margin: 0 0 12px; padding: 0 8px; overflow-y: scroll; list-style: none; border: 1px solid var(--border); border-radius: 8px; scrollbar-width: auto; }
 /* Always there, and wide enough to take hold of. */
-:is(#archive-list, #archive-others-list)::-webkit-scrollbar { width: 16px; }
-:is(#archive-list, #archive-others-list)::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: var(--muted) content-box; }
-:is(#archive-list, #archive-others-list).empty { height: auto; overflow-y: hidden; }
-:is(#archive-list, #archive-others-list) li { display: flex; max-width: none; align-items: center; gap: 12px; min-height: 46px; overflow-wrap: anywhere; }
-:is(#archive-list, #archive-others-list) li + li { border-top: 1px solid var(--border); }
-:is(#archive-list, #archive-others-list) li > span { flex: 1; min-width: 0; }
-:is(#archive-list, #archive-others-list) .icon-button { flex: none; padding: 8px; }
+.archive-list::-webkit-scrollbar { width: 16px; }
+.archive-list::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: var(--muted) content-box; }
+.archive-list.empty { height: auto; overflow-y: hidden; }
+.archive-list.short { height: auto; max-height: 232px; margin-bottom: 4px; overflow-y: auto; }
+.archive-list li { display: flex; max-width: none; align-items: center; gap: 12px; min-height: 46px; padding: 4px 0; overflow-wrap: anywhere; }
+.archive-list li + li { border-top: 1px solid var(--border); }
+.archive-list li > span { flex: 1; min-width: 0; }
+.archive-list.indented li > span:first-child { margin-left: 48px; } /* the room of the button it does not have */
+.archive-list .icon-button { flex: none; padding: 8px; }
 /* Beside the button: above or below it, the list would cut it off. */
-:is(#archive-list, #archive-others-list) .icon-button[data-tip]:hover::after, :is(#archive-list, #archive-others-list) .icon-button[data-tip]:focus-visible::after { top: 50%; left: calc(100% + 6px); right: auto; transform: translateY(-50%); }
-:is(#archive-list, #archive-others-list) .icon-button:is(.danger, .older)[data-tip]:hover::after, :is(#archive-list, #archive-others-list) .icon-button:is(.danger, .older)[data-tip]:focus-visible::after { left: auto; right: calc(100% + 6px); }
+.archive-list .icon-button[data-tip]:hover::after, .archive-list .icon-button[data-tip]:focus-visible::after { top: 50%; left: calc(100% + 6px); right: auto; transform: translateY(-50%); }
+.archive-list .icon-button.at-end[data-tip]:hover::after, .archive-list .icon-button.at-end[data-tip]:focus-visible::after { left: auto; right: calc(100% + 6px); }
 .icon-button[data-tip]:hover::after, .icon-button[data-tip]:focus-visible::after {
 	content: attr(data-tip);
 	position: absolute;
@@ -2724,12 +2733,19 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button id="archive-keep" disabled>Keep using this one</button>
 					</div>
 				</div>
+				<div id="archive-gone" hidden>
+					<p id="archive-gone-text"></p>
+					<div class="row">
+						<button id="archive-back" disabled>Bring them back</button>
+						<button id="archive-drop" class="danger" disabled>Delete them for good…</button>
+					</div>
+				</div>
 				<div id="archive-offer" hidden>
 					<h3 class="card-subhead">Keep an online backup of this Cato?</h3>
 					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings change.</p>
 					<ul>
 						<li><strong>What is kept:</strong> all its settings, the names on the General tab, and its paired devices with their pairings. Encrypted, on AULI's server. Not its files.</li>
-						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your account is noted with it, and you can put it on another Cato.</li>
+						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your name is noted with it: you can then find it without this Cato, and put it on another one.</li>
 						<li><strong>After a factory reset:</strong> only someone who was signed in when a backup was made can restore it.</li>
 						<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
 					</ul>
@@ -2745,26 +2761,52 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						<button id="archive-erase" class="icon-button danger" disabled aria-label="Delete all online backups…" data-tip="Delete all online backups…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h9M4.8 4.5V2.8h3.4v1.7M3 4.5l.6 10.7h5.8l.6-10.7M13 7h3.5M13 10.5h3.5M13 14h3.5"/></svg></button>
 						<button id="archive-undo" class="icon-button" disabled hidden aria-label="Undo the last restore…" data-tip="Undo the last restore…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3 3 6.5 6.5 10M3 6.5h7.5a4.3 4.3 0 0 1 0 8.6H7"/></svg></button>
 					</div>
-					<p id="archive-template" class="note">Date, Cato, wearer, settings, firmware</p>
-					<ul id="archive-list" tabindex="0" aria-label="This Cato's backups"></ul>
+					<p id="archive-template" class="note archive-template">Date, Cato, wearer, settings, firmware</p>
+					<ul id="archive-list" class="archive-list" tabindex="0" aria-label="This Cato's backups"></ul>
 					<div class="row">
 						<button id="archive-look" disabled hidden>Look for online backups</button>
-						<button id="archive-others" disabled hidden>Restore another Cato's backup</button>
 					</div>
 					<p id="archive-restore-note" class="note" hidden>To restore a backup, upgrade the Cato to firmware 0.26.0 or later.</p>
-					<div id="archive-others-card" hidden>
-						<h3 id="archive-others-title" class="card-subhead"></h3>
-						<p class="note template">Date, Cato, wearer, settings, firmware</p>
-						<ul id="archive-others-list" tabindex="0" aria-labelledby="archive-others-title"></ul>
-						<p id="archive-others-more" class="note" hidden>Only 300 Catos are listed.</p>
-						<div class="row">
-							<button id="archive-others-close" disabled>Close this list</button>
-							<button id="archive-others-back" disabled hidden>Back to all Catos</button>
-						</div>
-					</div>
 				</div>
 				<p id="archive-message" class="message" role="status"></p>
+				<div id="archive-people-part" hidden>
+					<h3 id="archive-people-title" class="card-subhead">Who can find it</h3>
+					<p class="note">They were signed in when this Cato was backed up. Without having it, they can see its backups, put them on another Cato, and delete them, which can be undone for 30 days. With the Cato connected, as now, anyone can also delete at once, and take people off this list. Someone taken off is added again by a backup made while they are signed in and connected to this Cato.</p>
+					<p id="archive-people-template" class="note archive-template">Name, sign-in, last backup</p>
+					<ul id="archive-people" class="archive-list short" tabindex="0" aria-labelledby="archive-people-title"></ul>
+					<p id="archive-people-note" class="note"></p>
+				</div>
 				<div id="archive-sign-in" hidden></div>
+				<!-- Finding other Catos, with or without one connected (archivefind.js): for someone signed in. -->
+				<div id="archive-find" hidden>
+					<div id="archive-find-start">
+						<button id="archive-find-open" data-read>Find a Cato</button>
+						<p id="archive-find-about" class="note"></p>
+					</div>
+					<div id="archive-find-box" hidden>
+						<h3 id="archive-find-title" class="card-subhead" tabindex="-1">Find a Cato</h3>
+						<div id="archive-find-row" class="row" data-read>
+							<label for="archive-search">Cato, wearer or helper</label>
+							<input id="archive-search" type="search" maxlength="64" autocomplete="off" spellcheck="false" aria-controls="archive-find-list">
+							<span id="archive-find-count" class="note" role="status"></span>
+						</div>
+						<p id="archive-find-template" class="note archive-template"></p>
+						<ul id="archive-find-list" class="archive-list" tabindex="0" aria-labelledby="archive-find-title"></ul>
+						<p id="archive-find-note" class="note"></p>
+						<div id="archive-find-people-part" hidden>
+							<h3 id="archive-find-people-title" class="card-subhead">Who can find it</h3>
+							<p id="archive-find-people-template" class="note archive-template">Name, sign-in, last backup</p>
+							<ul id="archive-find-people" class="archive-list short" tabindex="0" aria-labelledby="archive-find-people-title"></ul>
+							<p id="archive-find-people-note" class="note"></p>
+						</div>
+						<div class="row">
+							<button id="archive-find-close" data-read>Close</button>
+							<button id="archive-find-back" data-read hidden>Back to all Catos</button>
+							<button id="archive-find-delete" class="danger" hidden>Delete its backups…</button>
+						</div>
+					</div>
+					<p id="archive-find-message" class="message" role="status"></p>
+				</div>
 			</div>
 		</section>
 
