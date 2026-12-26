@@ -116,13 +116,15 @@ are when each decision was first made.
 | [104](0104-a-backup-is-one-message-for-the-site.md) | A Cato's backup is one message that only the site can read | 2026-12-26 | Firmware and the site | Accepted |
 | [105](0105-one-archive-secret-per-site.md) | One secret of its own for each site's archive | 2026-12-26 | The site and firmware | Accepted |
 | [106](0106-only-the-standard-build-by-itself.md) | Only the Standard build by itself | 2026-12-26 | firmware, CI | Accepted |
-| [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted |
+| [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted (changed by [115](0115-without-the-cato-a-deletion-can-be-undone.md)) |
 | [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) | A restore is one sealed answer, applied at the Cato's next start | 2026-12-26 | The site, firmware and MyCato | Accepted |
 | [109](0109-a-factory-reset-is-asked-with-its-backups.md) | The question before a factory reset covers the online backups | 2026-12-26 | MyCato | Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md)) |
 | [110](0110-a-replacement-keeps-its-own-identity.md) | A replacement takes a backup and keeps its own identity | 2026-12-26 | The site and MyCato | Accepted |
 | [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md) | The Archive tab shows wherever the site keeps backups | 2026-12-26 | MyCato and the site | Accepted |
 | [112](0112-online-backup-is-on-for-the-main-site.md) | Online backup is on for the main site | 2026-12-26 | The site | Accepted |
 | [113](0113-the-release-notes-go-by-the-workflows-list.md) | The release notes go by the workflow's list of what is not firmware | 2026-12-26 | CI | Accepted |
+| [114](0114-finding-a-cato-needs-only-a-sign-in.md) | Finding a Cato needs only a sign-in, and shows only one's own | 2026-12-26 | The site and MyCato | Accepted |
+| [115](0115-without-the-cato-a-deletion-can-be-undone.md) | Without the Cato, a deletion can be undone for 30 days | 2026-12-26 | The site and MyCato | Accepted; changes [107](0107-one-encrypted-record-for-each-cato.md) |
 
 ## Adding a record
 

@@ -1117,7 +1117,9 @@ then `files commit` in the shell.
 
 Keeps a Cato's settings and pairings online, encrypted, once someone turns it on
 for that Cato, and restores them to it, or to a replacement for someone who was
-signed in when they were made ([docs/archive.md](docs/archive.md)). MyCato's
+signed in when they were made ([docs/archive.md](docs/archive.md)). Someone signed in also
+finds those Catos with none connected (**Find a Cato**, `web/archivefind.js`), and can delete
+their backups, with 30 days to change their mind. MyCato's
 **Archive** tab shows where the site has its key (`archive` in `GET /api/report-config`). `backup` says whether backup
 is on, how much would be kept, a mark that changes whenever any of it does
 (firmware 0.25.1 and later), and whether a restore can be undone (0.26.0 and later):
@@ -1382,7 +1384,8 @@ mode on). One shows at a time, and dragging a tab sideways changes the order.
 The tabs stay in one row, which scrolls sideways when the window is too
 narrow for them. With no Cato connected the tabs are hidden, but for
 those the role in use keeps active then: with "Full access"
-that is Roles, Help and Upgrade (for the upgrade over USB and the catalog, which need no connection). In a role
+that is General (whose Upgrade does USB and the catalog, which need no connection), Archive (to find a Cato's
+online backups), Help and Roles. In a role
 that keeps Upgrade for a connected Cato, it can still be opened while it has
 its dot: a Cato in update mode, or a legacy Cato's own drive, was noticed. If
 the dot goes while the tab is showing, it stays open until another is chosen.
@@ -1399,7 +1402,7 @@ write, and whether it is active only when a Cato is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
-write but Blink, IMU, HID, Mic and Roles, which are hidden; Help and Upgrade
+write but Blink, IMU, HID, Mic and Roles, which are hidden; General, Archive and Help
 also with no Cato; no console); and "Limited" (General, Pointer, TV and
 Help read and write, Help also with no Cato; every other tab hidden, and no
 console). On a read-only tab everything still shows and refreshes, and

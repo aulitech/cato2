@@ -14,6 +14,8 @@ const FILES = [
 	"index.html",
 	"app.js",
 	"archive.js",
+	"archivefind.js",
+	"archiveparts.js",
 	"native.js",
 	"battery.js",
 	"textclean.js",

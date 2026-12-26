@@ -21,9 +21,10 @@ import { cleanLine } from "./textclean.js";
 // { active: <role id>, roles: [{ id, name, tabs: { <tab>: level }, connectedOnly: { <tab>: boolean }, console }] }
 const STORE_KEY = "cato-roles";
 // With the built-in role these tabs are active without a board too: setting up
-// roles needs none, and Upgrade (General tab) lists the catalog and upgrades
-// over USB a Cato that cannot connect (firmware from before the Control channel).
-const FULL_OFFLINE = ["roles", "help", "device"];
+// roles needs none, Upgrade (General tab) lists the catalog and upgrades
+// over USB a Cato that cannot connect (firmware from before the Control channel),
+// and the Archive finds the backups of one that is lost or broken.
+const FULL_OFFLINE = ["roles", "help", "device", "archive"];
 const FULL = "full"; // the built-in role's id
 // Technical tabs, shown only with Developer mode on (Settings), whatever the role (web app 0.25.2).
 const DEVELOPER_TABS = ["roles", "imu", "hid", "mic", "files"];
@@ -41,15 +42,15 @@ const BUILT_IN = [
 		id: "standard",
 		name: "Standard",
 		// Everything but the technical tabs (Calibrate with Pointer), all read and write
-		// (Cato settings shows the technical ones' settings, changing none); Help
-		// and General (for Upgrade) also with no board, as in Full access; no console.
+		// (Cato settings shows the technical ones' settings, changing none); Help,
+		// General (for Upgrade) and Archive also with no board, as in Full access; no console.
 		tabs: {
 			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
 			archive: "write",
 			imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
-		connectedOnly: { help: false, device: false },
+		connectedOnly: { help: false, device: false, archive: false },
 		console: false,
 	},
 	{
