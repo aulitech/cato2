@@ -1966,10 +1966,11 @@ stable release the description of the pull request that brought it to
 `main`, for a preview the message of the commit it was built from – the
 builds, and the **change history**: the commits that changed the firmware
 since the release before it (the previous preview, or the latest stable
-release), each linked. The catalog description is in them too, inside a
-`<!-- cato-catalog … -->` comment, where MyCato reads it through the GitHub
-API. MyCato's Upgrade (General tab, Select different version) shows the notes in a panel under each release, and
-larger in a viewer.
+release), each linked. Which files are not firmware is read from the workflow
+(`paths-ignore`), so the notes list what it builds for. The catalog description
+is in them too, inside a `<!-- cato-catalog … -->` comment, where MyCato reads
+it through the GitHub API. MyCato's Upgrade (General tab, Select different
+version) shows the notes in a panel under each release, and larger in a viewer.
 
 A web page on another site may read the GitHub API, but not release
 downloads. So the catalog workflow (`.github/workflows/catalog.yml`, with

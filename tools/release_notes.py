@@ -9,10 +9,11 @@ repository's checkout, to standard output:
             preview, the message of the commit it was built from.
   Builds    the variants in it, from catalog.json.
   Changes   the commits since the release before it that changed the
-            firmware (not web/, tools/ or Markdown files), newest first,
-            each linked to its commit. "Before it" is the previous release of
-            the same channel, or the latest stable one; failing both (the
-            first release), the commits a merge brought in.
+            firmware (what the workflow builds for: not the apps, the site,
+            tools/ or Markdown files), newest first, each linked to its
+            commit. "Before it" is the previous release of the same channel,
+            or the latest stable one; failing both (the first release), the
+            commits a merge brought in.
   Catalog   catalog.json in an HTML comment, which MyCato reads.
 
 Needs the whole history (actions/checkout with fetch-depth: 0) and GH_TOKEN.
@@ -21,17 +22,17 @@ Needs the whole history (actions/checkout with fetch-depth: 0) and GH_TOKEN.
 import argparse
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
 import urllib.request
 
 BLOCK = re.compile(r"<!--\s*cato-catalog\s*(.*?)-->", re.S)
-# What goes into the firmware: everything but the web app, its server
-# functions, the tools, the workflows, the brand files and the documents.
-FIRMWARE_PATHS = [".", ":(exclude)web", ":(exclude)netlify", ":(exclude)netlify.toml", ":(exclude)tools",
-                  ":(exclude).github", ":(exclude)brand", ":(exclude)*.md", ":(exclude)LICENSE",
-                  ":(exclude).gitignore"]
+WORKFLOW = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows" / "firmware.yml"
+# Not in the firmware either, though a change to them builds it again: the
+# workflows, and the packages the site's functions need.
+ALSO_NOT_FIRMWARE = [".github", "package.json", "package-lock.json"]
 MAX_CHANGES = 100
 
 
@@ -47,6 +48,19 @@ def api(path):
 
 def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def firmware_paths():
+    """
+    What goes into the firmware, as git takes it: everything but what the
+    workflow's paths-ignore lists. Read from there, as two lists went out of
+    step: the iOS app was left out of the builds, but not out of the notes.
+    """
+    found = re.search(r'^ +paths-ignore:\n((?: +- "[^"]+"\n)+)', WORKFLOW.read_text(), re.M)
+    if not found:
+        sys.exit(f"{WORKFLOW}: no paths-ignore list to tell the firmware's files by")
+    ignored = re.findall(r'"([^"]+)"', found.group(1))
+    return [".", *(f":(exclude){path}" for path in ignored + ALSO_NOT_FIRMWARE)]
 
 
 def common_base(commit, head):
@@ -145,7 +159,7 @@ def changes(repo, base, head):
     else:
         span = f"{head}~10..{head}"
     out = git("log", "--no-merges", f"--max-count={MAX_CHANGES + 1}",
-              "--format=%H%x09%as%x09%s", span, "--", *FIRMWARE_PATHS)
+              "--format=%H%x09%as%x09%s", span, "--", *firmware_paths())
     entries = []
     for line in out.splitlines():
         commit, date, subject = line.split("\t", 2)
@@ -186,7 +200,10 @@ def main():
         print(f"- **{variant['title']}** (`{variant['id']}`): {variant['description']} "
               f"`{variant['dfu']}` over Bluetooth, `{variant['usb']}` over USB.")
     print()
-    print("Install from MyCato's History tab, or copy a .uf2 onto the board's bootloader drive.")
+    where = ("; older versions are there under **Select different version**" if channel == "stable" else
+             ", then **Select different version**, and tick **Show preview builds**")
+    print(f"To install it, press **Upgrade** on MyCato's General tab{where}. Or plug the Cato into a "
+          "computer, double-tap its white button, and copy the `.uf2` file onto the drive that appears.")
     print()
     print(f"## Changes since {previous[0]}" if previous else "## Changes")
     print()

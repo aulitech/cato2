@@ -121,6 +121,8 @@ are when each decision was first made.
 | [109](0109-a-factory-reset-is-asked-with-its-backups.md) | The question before a factory reset covers the online backups | 2026-12-26 | MyCato | Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md)) |
 | [110](0110-a-replacement-keeps-its-own-identity.md) | A replacement takes a backup and keeps its own identity | 2026-12-26 | The site and MyCato | Accepted |
 | [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md) | The Archive tab shows wherever the site keeps backups | 2026-12-26 | MyCato and the site | Accepted |
+| [112](0112-online-backup-is-on-for-the-main-site.md) | Online backup is on for the main site | 2026-12-26 | The site | Accepted |
+| [113](0113-the-release-notes-go-by-the-workflows-list.md) | The release notes go by the workflow's list of what is not firmware | 2026-12-26 | CI | Accepted |
 
 ## Adding a record
 
