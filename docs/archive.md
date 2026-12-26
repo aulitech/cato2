@@ -125,8 +125,14 @@ index are all kept under the secret it had then.
 - Restoring an older backup gives the Cato that backup's secret again.
 
 Someone who never signed in therefore loses their own older backups by a
-factory reset. MyCato says so when it offers backup, and again before a reset,
-and offers the sign-in there.
+factory reset. MyCato says so when it offers backup, in the Archive tab while
+nobody is signed in, and before a reset, and offers the sign-in in the last two.
+Before a reset, someone signed in is offered **Back up and reset**: the reset waits
+for the backup, and if none can be made, MyCato asks again. It also says to leave the
+Cato in its devices' Bluetooth settings if it will be restored, as a device that
+has forgotten the Cato would not know the pairing that comes back. An account that
+signs in is noted with the backups of each Cato that is connected and backed up,
+without waiting for a change.
 
 ## Backing up
 
@@ -230,6 +236,7 @@ back at its next connection.
 | Deleted while a page is saving | the save finds the record deleted, and is dropped |
 | The tab moves to another Cato meanwhile | the proof names the Cato: it cannot be saved under another |
 | A factory reset while a page is saving | the proof carries the Cato's secret: the save goes under the one it was read with |
+| The Cato is reset before its backup is made, or another Cato is shown meanwhile | the question stays open until the backup is made, and the reset goes only to the Cato it was asked for |
 | A proof used twice | the site's number is marked used, by a conditional write, before anything is done |
 | Two commands to one Cato at once, one of them the backup's | MyCato sends a Cato one command at a time, and the next when it has answered |
 
@@ -281,6 +288,8 @@ it is, both Catos can answer the same devices.
   looked at 5 s after it connects, 30 s after a change and every 10 minutes, the
   Catos behind the one shown included. Not over a helper session: a helper's page
   cannot make the message.
+  **Reset to factory defaults** says what becomes of the backups
+  ([before and after a factory reset](#before-and-after-a-factory-reset)).
 
 Tried on a Cato: a message of 751 bytes, made in 0.2 s, opened by the site's code
 with every setting in it. The secret stayed the same over a restart. That a factory
@@ -300,8 +309,15 @@ again: each time every setting was exactly as it should be, the Cato was back in
 about 5 s, and the Mac and MyCato reconnected by themselves. Refused, with nothing
 changed: a backup with one bit changed, cut short, for another Cato, from newer
 firmware, with nothing in it, with a setting it must not hold, used twice, or
-overtaken by another message. Not tried yet: restoring from MyCato to a real
-Cato, after a factory reset, with power lost, or with a TV connected.
+overtaken by another message.
+
+Then from MyCato, on preview, by its user: the Cato was reset to factory
+defaults, and a backup from before that was restored with **Restore**. The
+settings were those of that backup, the Cato had its earlier secret again, and the Mac
+and the TV both connected, with no pairing refused. As it should, the Admin
+Link had a new address and only the MyCato key made after the reset. Not tried
+yet: with power lost in a restore, on another Cato, or with Windows, Android, an
+iPhone or an iPad.
 
 ## Order of work
 
