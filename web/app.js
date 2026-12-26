@@ -8,7 +8,7 @@
 // First: in the iOS app, it gives the page Bluetooth (native.js).
 import "./native.js";
 import { initControls } from "./controls.js";
-import { initArchive } from "./archive.js";
+import { initArchive, wasOffered } from "./archive.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
@@ -426,7 +426,7 @@ initMenu({
 });
 
 // Which tabs the role chosen in Settings shows, and which it may change.
-const roles = initRoles();
+const roles = initRoles({ withhold: wasOffered() ? [] : ["archive"] });
 
 function consoleWrite(data) {
 	term.write(data);
@@ -715,9 +715,9 @@ const runOn = (link, command, options = {}) => (state.cc === link
 	? shell.run(command, { ...options, quiet: true, when: () => state.cc === link })
 	: runOnLink(link, command, options));
 const archive = initArchive({ run: runOn, shown: () => state.cc, links: allLinks, account,
-	busy: () => state.busy || state.upgradingAll });
+	busy: () => state.busy || state.upgradingAll, onOffered: (on) => roles.offer("archive", on) });
 
-initReport({ account, collect: collectDiagnostics });
+initReport({ account, collect: collectDiagnostics, onConfig: (config) => archive.setOffered(Boolean(config.archive)) });
 
 // Helper sessions: someone elsewhere uses this page's Cato, or this page a Cato elsewhere.
 // A var, so that consoleWrite(), above, finds it unset (not in its dead zone) before here.

@@ -360,6 +360,8 @@ tar -tvf cato-keys.zip && mkdir check && tar -xf cato-keys.zip -C check
   netlify env:set ARCHIVE_KEY "$(openssl pkey -in ~/.mycato/archive-preview.pem -outform DER | base64)" --context branch:preview --scope functions --secret > /dev/null
   netlify env:set ARCHIVE_KEY "$(openssl pkey -in ~/.mycato/archive-main.pem -outform DER | base64)" --context production --scope functions --secret > /dev/null
   ```
+  MyCato shows the Archive tab on a site once its key is set and the site has been
+  deployed again.
 - **GitHub Actions:** to set the signing key,
   ```sh
   gh secret set MCUBOOT_SIGNING_KEY < ~/.mcuboot/cato2.pem

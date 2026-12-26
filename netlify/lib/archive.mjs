@@ -214,6 +214,15 @@ export function siteKey(text, known = PUBLIC) {
 	return { site, privateKey };
 }
 
+/** Whether a site with this ARCHIVE_KEY can keep backups: MyCato shows the Archive tab only then. */
+export function archiveReady(text, known = PUBLIC) {
+	try {
+		return Boolean(siteKey(text, known));
+	} catch {
+		return false;
+	}
+}
+
 const derived = (privateKey, salt, info) => Buffer.from(hkdfSync("sha256", privateKey, salt, info, 32));
 
 /** Where a Cato's record is: a name that gives neither its ID nor its secret. */

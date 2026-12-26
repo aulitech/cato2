@@ -1118,7 +1118,7 @@ then `files commit` in the shell.
 Keeps a Cato's settings and pairings online, encrypted, once someone turns it on
 for that Cato, and restores them to it, or to a replacement for someone who was
 signed in when they were made ([docs/archive.md](docs/archive.md)). MyCato's
-**Archive** tab shows only in Developer mode for now. `backup` says whether backup
+**Archive** tab shows where the site has its key (`archive` in `GET /api/report-config`). `backup` says whether backup
 is on, how much would be kept, a mark that changes whenever any of it does
 (firmware 0.25.1 and later), and whether a restore can be undone (0.26.0 and later):
 

@@ -12,7 +12,7 @@ MyCato is the app for your Cato. It runs in your web browser and talks to the Ca
 
 You need **Chrome or Edge** on a computer or an Android phone or tablet. Safari, Firefox and iPhones and iPads cannot use Bluetooth from a web page, so MyCato does not work in them.
 
-MyCato can be installed like an app: use the install button in the browser's address bar, or **Add to Home screen** on Android. Once installed, it opens in its own window and also works without the internet (but not the parts that need it: the firmware list, sending reports).
+MyCato can be installed like an app: use the install button in the browser's address bar, or **Add to Home screen** on Android. Once installed, it opens in its own window and also works without the internet (but not the parts that need it: the firmware list, sending reports, online backup).
 
 **What is where on the page:**
 
@@ -58,7 +58,7 @@ After you reload the page, MyCato connects to the Cato it used last by itself, i
 - If it is still not there, its firmware may be older than the Control channel: upgrade it over USB (General tab, Upgrade).
 - Firmware before 0.8.1 could have pairing switched off, and then refuses new browsers: upgrade it over USB (General tab, Upgrade).
 - The Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. You can also remove one yourself on the Connections tab.
-- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press **+** (Add a Cato), choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again.
+- After **Reset to factory defaults**, the Cato has forgotten every device and every browser. Press **+** (Add a Cato), choose the Cato again from the list, and set up a new key; computers and phones that use it as a mouse must forget it in their Bluetooth settings and pair again. If you are going to restore an online backup, don't forget the Cato on them: see Archive tab.
 
 ## Battery, orientation and sleep
 
@@ -103,7 +103,7 @@ Each name is saved when you leave its field (press another field, elsewhere on t
 - **Blink pattern** is the 1 to 6 colours the Cato's light shows, one after the other (a new Cato, or one reset to factory defaults, starts with 4 chosen at random). They show in the Cato's name box, right after the name. Press the colour buttons to add one (red, green, blue, yellow, cyan, magenta or white), and the delete button, right of white, to take the last one away. Each press is saved at once, and the Cato's light shows it. With all its colours deleted, the Cato keeps the last one until you add another. The same colour twice in a row shows as two blinks. The **(i)** beside the colour buttons shows what the light means (see The light, below).
 - **Restart** restarts the Cato. Nothing is lost.
 - **Upgrade** opens the firmware upgrade in a window of its own (see Upgrade, below). The button is dim when the Cato has the latest firmware (it still opens, to choose another version). A dot on it, and on the General tab, means an upgrade is on offer.
-- **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again.
+- **Reset to factory defaults** erases every setting on the Cato: its name, its paired devices and everything else you set. It gets a new blink pattern of 4 colours chosen at random: they show beside its name in MyCato once it connects. Files and the firmware stay. Afterwards, every computer and phone that was paired with it must forget it and pair again, unless you restore an online backup. Where online backup is offered, MyCato asks before the reset whether to back the Cato up first (see Archive tab).
 - **Crash log** (with Developer mode on, under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. It keeps only the latest one, and is read again each time the tab shows. With firmware 0.24.1 or later it says when, if MyCato has connected to the Cato since it was last switched on or restarted: that is when MyCato tells it the time. **Clear** empties it. The Cato always restarts by itself after a crash. While you are signed in (Settings › Account), MyCato files each crash as a GitHub issue by itself, or adds it to the issue for the same crash, and says which under the log. The issue holds only the log, without when it happened, and the firmware and MyCato versions: nothing about you or your Cato. Each crash is filed once.
 
 ## The light
@@ -317,6 +317,31 @@ File names on the Cato can use only letters, numbers, dots, dashes and underscor
 
 A file is checked when it arrives, and only then put in place, so a transfer that is cut short never spoils the file that was there. Only one transfer runs at a time: if another device is sending a file, the Cato says it is busy. Wait and try again.
 
+## Archive tab
+
+Keeps an online backup of the Cato shown, so that its set-up is not lost if the Cato is reset, lost or broken. The tab shows only where MyCato's site offers this. The Cato needs firmware 0.25.1 or later, and 0.26.0 or later to restore a backup.
+
+**Nothing is sent until you choose.** The first time, a dot shows on the tab, and the tab asks: **Turn on** or **Not now**. The Cato keeps your choice until it is reset to factory defaults. If you are setting up the Cato for someone else, ask them first.
+
+A backup holds all the Cato's settings, the names on the General tab, and its paired devices with their pairings. It does not hold the Cato's files, or the browsers set up with MyCato. Once backup is on, MyCato makes one by itself about half a minute after you change something, while the Cato is connected. The last 20 different ones are kept.
+
+The buttons at the top:
+
+- **Back up now** (a cloud) makes a backup at once. It works with automatic backup off too, and then sends only that one.
+- **Automatic backup** (a power sign) turns it on or off. Turning it off, MyCato asks whether to keep or delete the backups already made.
+- **Delete all online backups** (a bin with lines). They cannot be brought back. The Cato keeps its settings.
+- **Undo the last restore** (a curved arrow), there after a restore.
+
+Below them is the list, one line for each backup: its date, the Cato's name, the wearer's name, how many settings it holds, and the firmware. If backup is off, press **Look for online backups** to see them.
+
+**To restore a backup**, press the clock at the start of its line. MyCato says what will change, and asks. The Cato then restarts, and its devices disconnect for up to a minute. The bin at the end of a line deletes that backup.
+
+**Before a factory reset, sign in** (Settings › Account) and back up the Cato. After the reset, only someone who was signed in when a backup was made can restore it. Leave the Cato in the Bluetooth settings of its computers, phones and TVs: their pairings come back with the backup. After the reset, add the Cato again (see Connecting), press **Look for online backups**, and restore.
+
+**For a lost or broken Cato**, restore its backup onto another one. Connect the other Cato, sign in, and press **Restore another Cato's backup**. It lists the last backup of each Cato that was backed up while you were signed in; the button at the end of a line shows its older ones. The other Cato takes the old one's place, with its name, settings and paired devices. If you still have the old one, switch it off first, and reset it to factory defaults before it is used again: with both on, they take connections from each other. If the old one connects to MyCato again, its Archive tab says that it was replaced, and offers the reset.
+
+Anyone with the Cato connected to their own MyCato can restore and delete its backups. The privacy page (menu › **Privacy**) says more about what is kept, and where.
+
 ## Mic tab
 
 Shows with **Developer mode** on (under Settings). The Cato has a microphone. This tab records from it.
@@ -434,7 +459,7 @@ Whoever does not have control sees the tabs read-only. Your helper can always re
 The menu button at the end of the top row opens:
 
 - **Helper**: invite someone elsewhere to help with your Cato (see Helper sessions).
-- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU and Connections tabs and in Upgrade, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the IMU, HID, Files, Mic and Roles tabs); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
+- **Settings**, in this order: your **Account** (sign in with GitHub or Google, for reports, helper sessions and online backups; MyCato reads only your name and verified email addresses, and keeps you signed in on this browser until you sign out; sign out and in again to bring in a changed name or email address; **Sign out** forgets it); the role in use; light or dark appearance; the console's text size; putting the tabs and console back where they started; with Developer mode on, forgetting the USB drives chosen for upgrades, and **Forget this Cato** (throws away this browser's key for the Cato, and the Cato's key for this browser if it is connected; connecting again sets up a new one); **Developer mode** (more advanced controls on the IMU and Connections tabs and in Upgrade, the upgrade's transfer details, the crash log, those two settings, the Link buffers panel, and the IMU, HID, Files, Mic and Roles tabs); and, with Developer mode on, **Allow remote diagnostics** (see Helper sessions).
 - **User guide**: this guide. On a computer its sections are listed on the left: type in the search box to list only the sections with those words (they are marked in the text), and press a section's name to go to it. The button beside the title hides or shows the list, and you can drag the list's edge to make it wider. On a phone, press a section's name to open it, and again to close it.
 - **About**: MyCato's version, your Cato's firmware version, and the latest firmware published.
 - **Privacy**: what MyCato collects, where it goes and who can see it.
@@ -448,6 +473,8 @@ The menu button at the end of the top row opens:
 **The pointer moves the wrong way.** Use **Automatic, from gravity** on the Pointer tab, and show where your screen is in the Orientation panel.
 
 **My computer does not see the Cato as a mouse or keyboard.** The Cato sends nothing until it is switched on for that computer: **Enable pointer** on the Pointer tab for the mouse, or, with Developer mode on, the HID tab for the rest.
+
+**My Cato is lost, broken or was reset.** If it was backed up online, restore the backup, onto the same Cato or another one: see Archive tab.
 
 **The battery reads full while charging.** It reads high while on USB. Unplug it for a true reading.
 
