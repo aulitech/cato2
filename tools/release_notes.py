@@ -168,6 +168,20 @@ def changes(repo, base, head):
     return entries[:MAX_CHANGES], more
 
 
+def how_to_install(channel):
+    """
+    Has to stay true as the release grows old: MyCato offers only the newest
+    ones (catalog.yml, --keep), and lists the others.
+    """
+    if channel == "stable":
+        where = (". If it isn't the latest version, choose it there under **Select different version**; "
+                 "MyCato keeps only the newest ones")
+    else:
+        where = ", then **Select different version**, and tick **Show preview builds**"
+    return (f"To install it, press **Upgrade** on MyCato's General tab{where}. Or plug the Cato into a "
+            "computer, double-tap its white button, and copy the build's `.uf2` file onto the drive that appears.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", required=True)
@@ -200,10 +214,7 @@ def main():
         print(f"- **{variant['title']}** (`{variant['id']}`): {variant['description']} "
               f"`{variant['dfu']}` over Bluetooth, `{variant['usb']}` over USB.")
     print()
-    where = ("; older versions are there under **Select different version**" if channel == "stable" else
-             ", then **Select different version**, and tick **Show preview builds**")
-    print(f"To install it, press **Upgrade** on MyCato's General tab{where}. Or plug the Cato into a "
-          "computer, double-tap its white button, and copy the `.uf2` file onto the drive that appears.")
+    print(how_to_install(channel))
     print()
     print(f"## Changes since {previous[0]}" if previous else "## Changes")
     print()
