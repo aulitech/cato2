@@ -3,10 +3,10 @@
 // node --test netlify/lib/
 
 import assert from "node:assert/strict";
-import { createCipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes } from "node:crypto";
 import test from "node:test";
 
-import { MESSAGE_MAX, newNumber, NUMBER_MS, openMessage, useNumber } from "./archive.mjs";
+import { archiveAction, BACKUPS_MAX, MESSAGE_MAX, newNumber, NUMBER_MS, openMessage, recordName, siteKey, useNumber } from "./archive.mjs";
 
 const site = createECDH("prime256v1");
 
@@ -45,15 +45,20 @@ function memoryStore() {
 		async get(key) {
 			return held.has(key) ? structuredClone(held.get(key)) : null;
 		},
-		async set(key, value, { onlyIfNew, onlyIfMatch }) {
+		async set(key, value, { onlyIfNew, onlyIfMatch, expires }) {
+			await null;
 			if ((onlyIfNew && held.has(key)) || (onlyIfMatch && held.get(key)?.etag !== onlyIfMatch)) {
 				return false;
 			}
-			held.set(key, { value, etag: String(++etag) });
+			held.set(key, { value: structuredClone(value), etag: String(++etag), expires });
 			return true;
 		},
 		async delete(key) {
 			held.delete(key);
+		},
+		async keys(prefix, max) {
+			return [...held].filter(([key]) => key.startsWith(prefix)).slice(0, max)
+				.map(([key, { expires }]) => ({ key, expires }));
 		},
 	};
 }
@@ -116,4 +121,185 @@ test("of two that use a number at once, one gets it", async () => {
 	const results = await Promise.allSettled([1, 2, 3].map(() => useNumber(store, number)));
 
 	assert.equal(results.filter(({ status }) => status === "fulfilled").length, 1);
+});
+
+// ----------------------------------------------------------- the records ---
+
+const PUB = site.getPublicKey();
+const KEY = createPrivateKey({ format: "jwk", key: { kty: "EC", crv: "P-256", d: privateKey.toString("base64url"),
+	x: PUB.subarray(1, 33).toString("base64url"), y: PUB.subarray(33).toString("base64url") } })
+	.export({ format: "der", type: "pkcs8" }).toString("base64");
+const KNOWN = { main: PUB.toString("base64"), preview: "" };
+
+/** What a Cato holds, as its message has it: its settings, and a mark of them. */
+function contents({ id = "0102030405060708", secret = 7, settings = {} } = {}) {
+	const entries = Object.entries({ "bt/name": "Kitchen", "bt/keys/aabb": "PAIRINGKEY", ...settings });
+	const mark = Buffer.from(hkdfSync("sha256", JSON.stringify(entries), "", "", 8));
+
+	return Buffer.concat([
+		Buffer.from([1]), Buffer.from(id, "hex"), Buffer.alloc(16, secret), mark, text("0.25.1"), text("standard"),
+		...entries.flatMap(([name, value]) => [Buffer.from([name.length, value.length & 255, value.length >> 8]),
+			Buffer.from(name), Buffer.from(value)]),
+	]);
+}
+
+/** MyCato, for a site of its own. */
+function page() {
+	const store = memoryStore();
+	const who = (token) => {
+		if (token !== "good") {
+			throw new Error("expired");
+		}
+		return { provider: "github", login: "sam", name: "Sam" };
+	};
+	const ask = (body, now) => archiveAction(body, { store, who, key: KEY, known: KNOWN, now });
+
+	return {
+		store,
+		ask,
+		async proof(cato, now) {
+			const { number } = await ask({ action: "number" }, now);
+
+			return { number, message: made({ number, contents: contents(cato) }).toString("base64") };
+		},
+		async send(action, cato, now = 1000, more = {}) {
+			return ask({ action, ...await this.proof(cato, now), ...more }, now);
+		},
+	};
+}
+
+test("a backup is kept, and the same one again is not kept twice", async () => {
+	const p = page();
+	const first = await p.send("save", {}, 1000);
+
+	assert.equal(first.saved, true);
+	assert.deepEqual(first.backups, [{ at: 1000, seen: 1000, firmware: "0.25.1", build: "standard", name: "Kitchen",
+		user: "", helper: "", settings: 2 }]);
+	const again = await p.send("save", {}, 2000);
+
+	assert.equal(again.saved, false);
+	assert.equal(again.backups.length, 1);
+	assert.deepEqual([again.backups[0].at, again.backups[0].seen], [1000, 2000]);
+	const changed = await p.send("save", { settings: { "start/user": "Ann" } }, 3000);
+
+	assert.equal(changed.saved, true);
+	assert.deepEqual(changed.backups.map(({ at, user }) => [at, user]), [[3000, "Ann"], [1000, ""]]);
+});
+
+test("the last twenty are kept, newest first", async () => {
+	const p = page();
+
+	for (let i = 1; i <= BACKUPS_MAX + 3; i++) {
+		await p.send("save", { settings: { n: String(i) } }, i * 1000);
+	}
+	const { backups } = await p.send("list");
+
+	assert.equal(backups.length, BACKUPS_MAX);
+	assert.equal(backups[0].at, (BACKUPS_MAX + 3) * 1000);
+	assert.equal(backups.at(-1).at, 4000);
+});
+
+test("only a Cato with the same ID and secret gets them", async () => {
+	const p = page();
+
+	await p.send("save");
+	assert.equal((await p.send("list")).backups.length, 1);
+	assert.equal((await p.send("list", { secret: 8 })).backups.length, 0); // a factory reset, or made up
+	assert.equal((await p.send("list", { id: "0102030405060709" })).backups.length, 0);
+});
+
+test("what is stored gives no ID, name, setting or pairing's key", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	const [[name, { value }]] = [...p.store.held].filter(([key]) => key.startsWith("cato/"));
+	const kept = name + JSON.stringify(value) + Buffer.from(value.data, "base64").toString("latin1");
+
+	for (const secret of ["0102030405060708", "Kitchen", "PAIRINGKEY", "bt/keys", "sam", "Sam", Buffer.alloc(16, 7).toString("latin1")]) {
+		assert.ok(!kept.includes(secret), secret);
+	}
+	assert.ok(!JSON.stringify(await p.send("list")).includes("PAIRING"));
+});
+
+test("a record put in another Cato's place is refused", async () => {
+	const p = page();
+
+	await p.send("save", { secret: 1 });
+	await p.send("save", { secret: 2 });
+	const id = "0102030405060708";
+	const [a, b] = [1, 2].map((n) => recordName(privateKey, { id, secret: Buffer.alloc(16, n) }));
+
+	p.store.held.set(a, p.store.held.get(b));
+	await assert.rejects(p.send("list", { secret: 1 }));
+});
+
+test("of two saves at once, both are kept", async () => {
+	const p = page();
+	const saves = await Promise.all([1, 2, 3].map((n) => p.send("save", { settings: { n: String(n) } })));
+
+	assert.ok(saves.every(({ saved }) => saved));
+	assert.equal((await p.send("list")).backups.length, 3);
+});
+
+test("deleted is deleted: a save begun before does not bring it back, a later one starts afresh", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000);
+	const late = await p.proof({}, 2000);
+
+	assert.deepEqual((await p.send("erase", {}, 3000)).backups, []);
+	await assert.rejects(p.ask({ action: "save", ...late }, 4000), /deleted meanwhile/);
+	assert.equal((await p.send("list", {}, 5000)).backups.length, 0);
+	assert.equal((await p.send("save", {}, 6000)).backups.length, 1);
+	await p.send("erase", { secret: 9 }, 7000); // one with none: nothing is made
+	assert.equal([...p.store.held.keys()].filter((key) => key.startsWith("cato/")).length, 1);
+});
+
+test("who was signed in is noted; a sign-in no longer good stops nothing", async () => {
+	const p = page();
+	const accounts = async () => {
+		const id = "0102030405060708";
+		const name = recordName(privateKey, { id, secret: Buffer.alloc(16, 7) });
+		const { iv, data } = (await p.store.get(name)).value;
+		const bytes = Buffer.from(data, "base64");
+		const { createDecipheriv } = await import("node:crypto");
+		const key = Buffer.from(hkdfSync("sha256", privateKey, Buffer.from(id, "hex"), "cato archive record v1", 32));
+		const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
+
+		decipher.setAAD(Buffer.from(name));
+		return JSON.parse(decipher.update(bytes.subarray(0, -16)).toString()).accounts;
+	};
+
+	await p.send("save", {}, 1000, { account: "old" });
+	assert.deepEqual(await accounts(), []);
+	await p.send("save", {}, 2000, { account: "good" });
+	await p.send("save", {}, 3000, { account: "good" });
+	assert.deepEqual(await accounts(), [{ provider: "github", login: "sam", name: "Sam", first: 2000, last: 3000 }]);
+});
+
+test("a message is used once, and only for what the archive does", async () => {
+	const p = page();
+	const proof = await p.proof();
+
+	await p.ask({ action: "list", ...proof }, 1000);
+	await assert.rejects(p.ask({ action: "save", ...proof }, 1000), /too long/);
+	await assert.rejects(p.ask({ action: "open", ...proof }, 1000), /Not something/);
+	await assert.rejects(p.ask({ action: "save", number: NUMBER, message: "%%" }, 1000), /base64/);
+	await assert.rejects(p.ask({ action: "save", number: NUMBER, message: 5 }, 1000), /base64/);
+	await assert.rejects(p.ask(null, 1000), /Not something/);
+});
+
+test("numbers never used are cleared out", async () => {
+	const p = page();
+
+	await p.ask({ action: "number" }, 1000);
+	await p.ask({ action: "number" }, 1000 + NUMBER_MS);
+	assert.equal(p.store.held.size, 1);
+});
+
+test("a site without a key, or with one firmware does not know, says so", () => {
+	assert.throws(() => siteKey(""), /not set up/);
+	assert.throws(() => siteKey("bm90IGEga2V5"), /not set up/);
+	assert.throws(() => siteKey(KEY), /not one that Catos know/);
+	assert.equal(siteKey(KEY, KNOWN).site, "main");
 });

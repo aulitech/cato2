@@ -2684,6 +2684,40 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			</div>
 		</section>
 
+		<section class="card" data-card="archive">
+			<div class="card-head">
+				<h2>Archive</h2>
+			</div>
+			<div class="card-body">
+				<p id="archive-state" class="note" role="status"></p>
+				<div id="archive-offer" hidden>
+					<h3 class="card-subhead">Keep an online backup of this Cato?</h3>
+					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings change.</p>
+					<ul>
+						<li><strong>What is kept:</strong> all its settings, the names on the General tab, and its paired devices with their pairings. Encrypted, on AULI's server. Not its files.</li>
+						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your account is noted with it.</li>
+						<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
+					</ul>
+					<div class="row">
+						<button id="archive-on" disabled>Turn on</button>
+						<button id="archive-not-now" disabled>Not now</button>
+					</div>
+				</div>
+				<div id="archive-tools" hidden>
+					<div class="row">
+						<button id="archive-now" disabled>Back up now</button>
+						<button id="archive-toggle" disabled>Turn on</button>
+						<button id="archive-erase" class="danger" disabled>Delete online backups…</button>
+						<button id="archive-look" disabled hidden>Look for online backups</button>
+					</div>
+					<h3 class="card-subhead">This Cato's backups</h3>
+					<table><tbody id="archive-list"></tbody></table>
+					<p id="archive-restore-note" class="note">Restoring one is not built yet: this tab shows only in Developer mode until it is.</p>
+				</div>
+				<p id="archive-message" class="message" role="status"></p>
+			</div>
+		</section>
+
 		<section class="card" data-card="mic">
 			<div class="card-head">
 				<h2>Mic</h2>

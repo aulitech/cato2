@@ -116,6 +116,7 @@ are when each decision was first made.
 | [104](0104-a-backup-is-one-message-for-the-site.md) | A Cato's backup is one message that only the site can read | 2026-12-26 | Firmware and the site | Accepted |
 | [105](0105-one-archive-secret-per-site.md) | One secret of its own for each site's archive | 2026-12-26 | The site and firmware | Accepted |
 | [106](0106-only-the-standard-build-by-itself.md) | Only the Standard build by itself | 2026-12-26 | firmware, CI | Accepted |
+| [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted |
 
 ## Adding a record
 

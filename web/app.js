@@ -8,6 +8,7 @@
 // First: in the iOS app, it gives the page Bluetooth (native.js).
 import "./native.js";
 import { initControls } from "./controls.js";
+import { initArchive } from "./archive.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
@@ -707,6 +708,13 @@ function collectDiagnostics() {
 }
 
 const account = initAccount();
+const allLinks = () => [state.cc, ...behind.values()].filter(Boolean);
+/** One command on a Cato connected, shown or behind, and on no other. */
+const runOn = (link, command, options = {}) => (state.cc === link
+	? shell.run(command, { ...options, quiet: true, when: () => state.cc === link })
+	: runOnLink(link, command, options));
+const archive = initArchive({ run: runOn, shown: () => state.cc, links: allLinks, account,
+	busy: () => state.busy || state.upgradingAll });
 
 initReport({ account, collect: collectDiagnostics });
 
@@ -1022,6 +1030,7 @@ function adoptCc(link, { switching = false } = {}) {
 			gestures.changed(mask);
 			catoSettings.changed(mask);
 			start.changed(mask);
+			archive.changed(link, mask);
 			helper?.changed(mask);
 			if (mask & links.CHANGED.MIC) {
 				mic.refreshGain();
@@ -1045,6 +1054,7 @@ function adoptCc(link, { switching = false } = {}) {
 	linksChanged();
 	showCatos();
 	tellTime(link);
+	archive.linked(link);
 	return true;
 }
 
@@ -1122,8 +1132,7 @@ async function tellTime(link) {
 	const command = `clock set ${Math.round(Date.now() / 1000)} ${offset}`;
 
 	try {
-		await (state.cc === link ? shell.run(command, { quiet: true, when: () => state.cc === link })
-			: runOnLink(link, command));
+		await runOn(link, command);
 	} catch (err) {
 		// Firmware without a clock is not asked again; anything else is, at the next check.
 		link.clock = isMissing(err) ? { never: true } : null;
@@ -1154,7 +1163,7 @@ function keepBehind(link) {
 	}
 	link.onshell = null;
 	link.onsmp = null;
-	link.onchanged = null;
+	link.onchanged = (mask) => archive.changed(link, mask);
 	link.onclose = () => {
 		if (behind.get(id) === link) {
 			behind.delete(id);
@@ -1166,6 +1175,7 @@ function keepBehind(link) {
 	catoList.note(id, { name: link.name || undefined });
 	showCatos();
 	learnName(link).then(() => tellTime(link));
+	archive.linked(link);
 }
 
 /** The Catos' tabs: which is shown, and which are connected. */
@@ -2940,6 +2950,7 @@ function updateControls() {
 	gestures.setAvailable(connected, state.busy);
 	catoSettings.setAvailable(connected, state.busy);
 	start.setAvailable(connected, state.busy);
+	archive.setAvailable(connected, state.busy);
 	buffers.setConnected(connected);
 	sleepMenu.setConnected(connected && !state.busy);
 	showUpgradeClose();

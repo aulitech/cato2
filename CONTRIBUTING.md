@@ -309,7 +309,7 @@ is public.
 | Secret | Kept in | Used by |
 | --- | --- | --- |
 | MCUboot signing key (ECDSA P-256 PEM) | the maintainer's `~/.mcuboot/cato2.pem`, with a backup off the computer; the GitHub Actions secret `MCUBOOT_SIGNING_KEY` (the PEM text) | local builds; `firmware.yml` |
-| The archive's private keys (P-256 PEM), one for each site | the maintainer's `~/.mycato/archive-main.pem` and `archive-preview.pem`; not on Netlify yet, and to be backed up off the computer before they are used. Their public halves are in `src/backup.c` | opening Catos' backups ([docs/archive.md](docs/archive.md)) |
+| The archive's private keys (P-256 PEM), one for each site | the maintainer's `~/.mycato/archive-main.pem` and `archive-preview.pem`; the same as `ARCHIVE_KEY` on Netlify, production's from the first and `branch:preview`'s from the second (not set yet). Backed up as below. Their public halves are in `src/backup.c` | opening Catos' backups ([docs/archive.md](docs/archive.md)) |
 | `SESSION_SECRET` | Netlify environment variables, one value per context (Production, `branch:preview`) | signs sign-ins and account tokens |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Netlify, per context; each from its own GitHub OAuth App (one for each host) | Sign in with GitHub |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Netlify, per context; one Google OAuth client with both redirect URIs | Sign in with Google |
@@ -329,6 +329,20 @@ how to register the OAuth apps. Their callback URLs are
 `aulitech/cato2-reports` must stay **private**. It holds reporters' voices,
 device details and email addresses.
 
+**Backup.** The keys that cannot be replaced, the signing key and the archive's,
+are also kept off the maintainer's computer in one encrypted zip (AES-256), in
+a private repository. Its passphrase is kept apart from it, never in a
+repository. When one of these keys changes, make the zip again. Everything on
+Netlify now can be made anew instead ([Rotating](#rotating)). Never put a key
+anywhere on GitHub unencrypted, private repositories included: git keeps it
+after it is deleted. To make the zip, in a folder with copies of the keys
+(delete them afterwards); it asks for the passphrase once, so open it once to check:
+
+```sh
+tar --format zip --options zip:encryption=aes256 -cf cato-keys.zip *.pem
+tar -tvf cato-keys.zip && mkdir check && tar -xf cato-keys.zip -C check
+```
+
 ### Setting or changing one
 
 - **Netlify:** use the site's Site configuration › Environment variables,
@@ -340,6 +354,11 @@ device details and email addresses.
   ```sh
   netlify env:set GITHUB_REPORT_TOKEN "$(pbpaste)" --context production --scope functions --secret > /dev/null
   pbcopy < /dev/null   # clear the clipboard
+  ```
+  The archive's keys go in as DER in base64, without the clipboard:
+  ```sh
+  netlify env:set ARCHIVE_KEY "$(openssl pkey -in ~/.mycato/archive-preview.pem -outform DER | base64)" --context branch:preview --scope functions --secret > /dev/null
+  netlify env:set ARCHIVE_KEY "$(openssl pkey -in ~/.mycato/archive-main.pem -outform DER | base64)" --context production --scope functions --secret > /dev/null
   ```
 - **GitHub Actions:** to set the signing key,
   ```sh

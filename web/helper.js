@@ -89,10 +89,11 @@ const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
 	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
-	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^control$/, /^button$/,
+	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^control$/, /^button$/, /^backup$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.
-const USER_ONLY = [/^bootloader\b/, /^files\b/, /^mic\s/];
+// "backup seal" would let a helper list and delete the Cato's online backups.
+const USER_ONLY = [/^bootloader\b/, /^files\b/, /^mic\s/, /^backup\s/];
 // Commands a helper's run only once the user allows each: what each does, for the asking.
 const ASK_USER = [
 	[/^factory_reset\b/, () => "reset your Cato to its factory settings. It forgets every paired device, " +
@@ -118,8 +119,9 @@ const COMMAND_TABS = [
 ];
 const APPROVE_MS = 60000; // the user's say on one of those, at most
 // Tabs a helper's page leaves out: what goes over MCUmgr or the Cato's
-// microphone, which a session does not carry, and roles, which are the user's.
-const HELPER_HIDES = ["files", "mic", "roles"];
+// microphone, which a session does not carry, and roles and online backups,
+// which are the user's.
+const HELPER_HIDES = ["files", "mic", "roles", "archive"];
 const HELPER_ROLE = "standard"; // the role a helper is offered first
 const START_STEPS = ["fit", "screen", "pointer"];
 const START_PARTS = ["step", "count", "message", "done"];

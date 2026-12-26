@@ -28,7 +28,7 @@ const FULL = "full"; // the built-in role's id
 // Tabs hidden whatever the role (none for now).
 const SWITCHED_OFF = [];
 // Technical tabs, shown only with Developer mode on (Settings), whatever the role (web app 0.25.2).
-const DEVELOPER_TABS = ["roles", "imu", "hid", "mic", "files"];
+const DEVELOPER_TABS = ["roles", "imu", "hid", "mic", "files", "archive"];
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
 const CONTROLS = "button, input, select, textarea";
 const NAME_MAX = 30;
@@ -48,7 +48,7 @@ const BUILT_IN = [
 		tabs: {
 			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
-			imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
+			imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none", archive: "none",
 		},
 		connectedOnly: { help: false, device: false },
 		console: false,

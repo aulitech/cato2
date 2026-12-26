@@ -1,8 +1,8 @@
 # The archive: online backup and recovery of Catos
 
-**Status: in progress, 2026-12-26.** Built so far: the Cato's side of a backup and
-the code that opens it on the site ([what is built](#what-is-built)). Nothing is
-kept online yet. Each step gets its own [decision records](decisions/README.md)
+**Status: in progress, 2026-12-26.** Built so far: backing up a Cato, seeing its
+own backups and deleting them ([what is built](#what-is-built)). Restoring is not,
+so the Archive tab shows only in Developer mode. Each step gets its own [decision records](decisions/README.md)
 as it is made.
 
 ## What it is for
@@ -145,6 +145,9 @@ and offers the sign-in there.
   clears it: backup is off again, and is offered again.
 - **Back up now** works with backup off too: it sends that one, and turns nothing
   on.
+- With backup off, nothing is sent until a button is pressed, not even to see
+  which backups there are: the message that proves the Cato is there also holds
+  its settings. **Look for online backups** asks for them.
 
 ## Restoring
 
@@ -224,7 +227,8 @@ back at its next connection.
 | Deleted while a page is saving | the save finds the record deleted, and is dropped |
 | The tab moves to another Cato meanwhile | the proof names the Cato: it cannot be saved under another |
 | A factory reset while a page is saving | the proof carries the Cato's secret: the save goes under the one it was read with |
-| A proof used twice | the site's number is deleted when first used |
+| A proof used twice | the site's number is marked used, by a conditional write, before anything is done |
+| Two commands to one Cato at once, one of them the backup's | MyCato sends a Cato one command at a time, and the next when it has answered |
 
 Left open: an original that is not connected cannot be told it is retired. Until
 it is, both Catos can answer the same devices.
@@ -242,6 +246,9 @@ it is, both Catos can answer the same devices.
   previous wearer's settings and pairings on the Cato itself, and can restore the
   backups too. The guide should say to reset a Cato before giving it away, and
   **Reset to factory defaults** should offer to delete the online backups.
+- **Made-up Catos.** A save needs no sign-in, so anyone can send backups of Catos
+  that do not exist. They can take up space, not reach anyone's backups.
+  Requests are limited ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)).
 - **Pairing keys.** Whoever restores a pairing has a Cato that can type on that
   computer. This is why decision 6 matters.
 - **Nobody left with access.** If a Cato is lost and nobody who had an admin
@@ -256,12 +263,26 @@ it is, both Catos can answer the same devices.
 - **The Cato** (`src/backup.c`): `backup`, `backup on`, `backup off`, and `backup seal`,
   which makes the message; the secret, made at the first start and after each
   factory reset.
-- **The site** (`netlify/lib/archive.mjs`): giving out a number and using it up, and
-  opening the message. No function uses it yet.
+- **The site** (`POST /api/archive`, `netlify/lib/archive.mjs`): `number` gives a
+  number out. `save`, `list` and `erase` each use one up, with the Cato's message.
+  Each Cato's backups are one encrypted record
+  ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)). It needs
+  the site's key, `ARCHIVE_KEY`; without it, it says that online backup is not set up.
+- **MyCato** (`web/archive.js`), in Developer mode: the offer, **Turn on**, **Not
+  now**, **Turn off…**, **Back up now**, the Cato's backups by date, and **Delete
+  online backups…**, which for now deletes at once. A Cato that is turned on is
+  looked at 5 s after it connects, 30 s after a change and every 10 minutes, the
+  Catos behind the one shown included. Not over a helper session: a helper's page
+  cannot make the message.
 
 Tried on a Cato: a message of 751 bytes, made in 0.2 s, opened by the site's code
 with every setting in it. The secret stayed the same over a restart. That a factory
 reset makes a new one has not been tried yet.
+
+MyCato and the site were tried together with a stand-in for the Cato, and the site
+with Netlify's local storage server. That server does not keep two writes at the
+same moment apart, so the conditional writes were tried with it handling one at a
+time; they are still to be tried on Netlify itself.
 
 ## Order of work
 
