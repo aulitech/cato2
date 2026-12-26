@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 //
-// The Archive tab: online backups of the Catos (docs/archive.md). So far a
-// Cato's own: whether it is backed up, Back up now, restoring one to it, and
-// deleting what is kept. Until restoring is tried on more than one Cato, the
-// tab, and with it all of this, needs Developer mode.
+// The Archive tab: online backups of the Catos (docs/archive.md): whether a Cato
+// is backed up, Back up now, restoring one of its own or of another Cato, and
+// deleting what is kept. The tab, and with it all of this, is there only where
+// the site keeps backups, which it says when the page opens (setOffered()); what
+// it said last counts until then, and while it cannot be reached.
 //
 // Whether a Cato is backed up is kept on the Cato ("backup on", src/backup.c),
 // so every MyCato does the same. Until someone has chosen, the tab offers it,
@@ -49,6 +50,7 @@ import { SITE } from "./native.js";
 
 const $ = (id) => document.getElementById(id);
 const API = `${SITE}/api/archive`;
+const OFFERED_KEY = "cato-archive-offered"; // "yes" if the site last said that it keeps backups
 const STORE_KEY = "cato-archive"; // the last backup made from here, by the browser's id for the Cato: { mark, who }
 const LINKED_MS = 5000; // after a Cato connects: what the page shows is read first
 const CHANGED_MS = 30000; // after the last change
@@ -151,6 +153,15 @@ async function post(body) {
 	return data;
 }
 
+/** Whether the site said last that it keeps backups: what the page goes by until it says so again. */
+export function wasOffered() {
+	try {
+		return localStorage.getItem(OFFERED_KEY) === "yes";
+	} catch {
+		return false;
+	}
+}
+
 function load() {
 	try {
 		return JSON.parse(localStorage.getItem(STORE_KEY)) || {};
@@ -181,8 +192,9 @@ const when = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium
  * @param links    () => the links of all connected Catos
  * @param busy     () => the links are in use (an upgrade, a file)
  * @param account  the page's sign-in (account.js)
+ * @param onOffered  (on) => whether the site keeps backups, and so whether the tab shows
  */
-export function initArchive({ run, shown, links, busy, account }) {
+export function initArchive({ run, shown, links, busy, account, onOffered }) {
 	const ui = {
 		state: $("archive-state"), offer: $("archive-offer"), on: $("archive-on"), notNow: $("archive-not-now"),
 		tools: $("archive-tools"), toggle: $("archive-toggle"), now: $("archive-now"), erase: $("archive-erase"),
@@ -202,7 +214,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 
 	const waiting = new Set(); // asked at each sign-in or sign-out; false: no longer needed
 
-	const enabled = () => document.body.classList.contains("developer");
+	let offered = wasOffered(); // the site keeps backups
 	const inView = () => !document.hidden && Boolean(ui.state.offsetParent);
 
 	function cardOf(link) {
@@ -280,7 +292,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 			ui.signIn.replaceChildren(signInNode("You are not signed in. After a factory reset, this Cato's online backups can only be restored by someone who was signed in when they were made. You also need to be signed in to put another Cato's backup on this one."));
 		}
 		ui.signIn.hidden = !signIn;
-		$("tab-archive")?.classList.toggle("flagged", Boolean(enabled() && status && (status.choice === "" || card.retired)));
+		$("tab-archive")?.classList.toggle("flagged", Boolean(offered && status && (status.choice === "" || card.retired)));
 	}
 
 	/** A button with only an icon, for a task on the Cato shown. */
@@ -411,7 +423,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 		return result;
 	}
 
-	const free = (link) => enabled() && !link.closed && !link.remote && !busy() && !restoring.has(link.device.id);
+	const free = (link) => offered && !link.closed && !link.remote && !busy() && !restoring.has(link.device.id);
 
 	/** Looks whether a Cato needs a backup, and makes it: quietly, and again at the next check if it fails. */
 	async function look(link) {
@@ -607,19 +619,21 @@ export function initArchive({ run, shown, links, busy, account }) {
 			// Its devices are the other Cato's now: one that forgot it would lose that one.
 			return Boolean(await ask(`${message}\n\nIts paired devices work with the Cato that has its backup: leave the Cato in their Bluetooth settings. Its online backups stay.`, plain)) && shown() === link;
 		}
-		// Not told of what is not there yet: outside Developer mode, only if it is on.
-		if (!status || (!enabled() && status.choice !== "on")) {
+		if (!status || !offered) {
 			return Boolean(await ask(`${message}\n\n${forget}`, plain)) && shown() === link;
 		}
 		for (;;) {
 			if (account.get()) {
 				break;
 			}
-			const answer = await ask(`${message}\n\n${forget}\n\nIts online backups: you are not signed in, so you could not restore them after the reset.`, {
-				...plain, action: "Reset without them", until: signedInNow(),
-				nodes: [signInNode(account.offered().length
-					? "Sign in first to keep them within reach: you can then back it up under your account before the reset."
-					: "Signing in is not set up on this copy of MyCato.")],
+			const on = status.choice === "on";
+			const answer = await ask(`${message}\n\n${forget}\n\n${on
+				? "Its online backups: you are not signed in, so you could not restore them after the reset."
+				: "Online backup is off for this Cato: after the reset, its settings cannot be brought back."}`, {
+				...plain, action: on ? "Reset without them" : "Reset without a backup", until: signedInNow(),
+				nodes: [signInNode(!account.offered().length ? "Signing in is not set up on this copy of MyCato."
+					: on ? "Sign in first to keep them within reach: you can then back it up under your account before the reset."
+						: "To be able to restore them, sign in first: you can then back it up before the reset.")],
 			});
 
 			if (answer !== "signed in") {
@@ -825,19 +839,35 @@ export function initArchive({ run, shown, links, busy, account }) {
 		}
 		render();
 		// Noted with the backups there are: after a factory reset, it is what gives access to them.
-		for (const link of user && enabled() ? links() : []) {
+		for (const link of user && offered ? links() : []) {
 			later(link, LINKED_MS);
 		}
 	});
 
 	window.addEventListener("tab-shown", shownAgain);
 	document.addEventListener("visibilitychange", shownAgain);
-	window.addEventListener("developer-mode", () => {
+	/** The site says whether it keeps backups. */
+	function setOffered(on) {
+		if (on === offered) {
+			return;
+		}
+		offered = on;
+		try {
+			if (on) {
+				localStorage.setItem(OFFERED_KEY, "yes");
+			} else {
+				localStorage.removeItem(OFFERED_KEY);
+			}
+		} catch {
+			// asked again when the page next opens
+		}
+		onOffered(on);
 		render();
-		for (const link of enabled() ? links() : []) {
+		for (const link of on ? links() : []) {
 			later(link, LINKED_MS);
 		}
-	});
+	}
+
 	setInterval(() => {
 		for (const link of links()) {
 			look(link);
@@ -846,6 +876,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 
 	return {
 		confirmReset,
+		setOffered,
 		/** A Cato has connected, or is shown now. */
 		linked(link) {
 			if (!link.remote && restoring.has(link.device.id)) {

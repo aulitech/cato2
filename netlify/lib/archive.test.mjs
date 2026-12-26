@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes } from "node:crypto";
 import test from "node:test";
 
-import { archiveAction, BACKUPS_MAX, compare, MESSAGE_MAX, newer, newNumber, NUMBER_MS, openMessage, recordName, siteKey, useNumber } from "./archive.mjs";
+import { archiveAction, archiveReady, BACKUPS_MAX, compare, MESSAGE_MAX, newer, newNumber, NUMBER_MS, openMessage, recordName, siteKey, useNumber } from "./archive.mjs";
 
 const site = createECDH("prime256v1");
 
@@ -304,6 +304,14 @@ test("a site without a key, or with one firmware does not know, says so", () => 
 	assert.throws(() => siteKey("bm90IGEga2V5"), /not set up/);
 	assert.throws(() => siteKey(KEY), /not one that Catos know/);
 	assert.equal(siteKey(KEY, KNOWN).site, "main");
+});
+
+test("MyCato is told whether the site keeps backups", () => {
+	assert.equal(archiveReady(KEY, KNOWN), true);
+	assert.equal(archiveReady(KEY), false); // not a key that firmware has
+	for (const none of [undefined, "", "not a key"]) {
+		assert.equal(archiveReady(none, KNOWN), false);
+	}
 });
 
 // ----------------------------------------------------- putting one back ---

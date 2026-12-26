@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 //
 // GET /api/report-config: what the Help tab can do on this site, and where
-// reports go, so that it can tell the user before they send anything.
+// reports go, so that it can tell the user before they send anything; and
+// whether the site keeps online backups (the Archive tab).
 
+import { archiveReady } from "../lib/archive.mjs";
 import { claudeModel, env, github, handle, issuesToken, json, providers } from "../lib/common.mjs";
 
 // Whether each repository is private, asked of GitHub once an hour at most.
@@ -31,6 +33,6 @@ export default handle(async () => {
 	const filesPrivate = submit ? (files === repo ? issuesPrivate : await isPrivate(files)) : null;
 	// Whether Netlify's AI Gateway gives the functions an address of its own (see claude()).
 	return json({ signIn, signInWith, assist, submit, repo: submit ? repo : null, private: issuesPrivate,
-		      filesRepo: submit ? files : null, filesPrivate,
+		      filesRepo: submit ? files : null, filesPrivate, archive: archiveReady(env("ARCHIVE_KEY")),
 		      model: assist ? claudeModel() : null, gateway: Boolean(env("ANTHROPIC_BASE_URL")) });
 });

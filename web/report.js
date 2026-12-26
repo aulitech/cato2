@@ -80,7 +80,7 @@ async function toJpeg(source) {
  * @param collect  async () => { config, setup, consoleText }: what MyCato and
  *                 the board are and say (app.js)
  */
-export function initReport({ account, collect }) {
+export function initReport({ account, collect, onConfig = () => {} }) {
 	const ui = Object.fromEntries([
 		"state", "record", "level", "time", "audio", "deleteRecording", "text",
 		"review", "reviewNote", "draft", "kind", "title", "summary", "steps", "bugFields", "expected", "actual",
@@ -129,6 +129,9 @@ export function initReport({ account, collect }) {
 			config = null;
 		}
 		account.setAvailable(config?.signInWith || null);
+		if (config) { // not reached: what it said last stays
+			onConfig(config);
+		}
 		update();
 	}
 

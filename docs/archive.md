@@ -2,8 +2,9 @@
 
 **Status: in progress, 2026-12-26.** Built so far: backing up a Cato, seeing its
 own backups, restoring one to the same Cato or to another, and deleting them
-([what is built](#what-is-built)). The Archive tab shows only in Developer mode
-until restoring onto a replacement has been tried. Each step gets its own [decision records](decisions/README.md)
+([what is built](#what-is-built)). The Archive tab shows wherever the site has its
+key ([decision 111](decisions/0111-the-archive-tab-shows-where-the-site-keeps-backups.md)).
+Each step gets its own [decision records](decisions/README.md)
 as it is made.
 
 ## What it is for
@@ -209,7 +210,8 @@ In the trial, the restore left a mark and restarted; the next start wrote the
 settings, removed the mark and restarted again, all before Bluetooth. The mark
 goes last, so a loss of power repeats it; that was not tried.
 
-Not tried either: another Cato, Windows, Android, iPhone or iPad.
+Later the pairings of one Cato were restored on another, and worked
+([what is built](#what-is-built)). Not tried: Windows, Android, iPhone or iPad.
 
 ## The Archive tab
 
@@ -294,7 +296,8 @@ Left open:
   Each Cato's backups are one encrypted record
   ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)). It needs
   the site's key, `ARCHIVE_KEY`; without it, it says that online backup is not set up.
-- **MyCato** (`web/archive.js`), in Developer mode: the offer, **Turn on**, **Not
+  `GET /api/report-config` tells MyCato whether there is one (`archive`).
+- **MyCato** (`web/archive.js`), where the site has its key: the offer, **Turn on**, **Not
   now**; buttons for backing up now, automatic backup on or off, deleting all, and undoing
   the last restore; and the Cato's backups, one a line, each with **Restore**
   and **Delete**. **Restore another Cato's backup** lists the last backup of each other
@@ -333,12 +336,22 @@ Link had a new address and only the MyCato key made after the reset.
 
 All of this was then done on a second Cato, over USB with the preview site and from
 MyCato, with the same results. It also refused the first Cato's own backup. Its
-only pairing was one that the Mac no longer had, so a pairing in use after
-a restore has been seen on the first Cato alone. Not tried yet: with power lost in a
-restore, or with Windows, Android, an iPhone or an iPad.
+only pairing was one that the Mac no longer had, so that trial says nothing about
+pairings in use.
 
-Restoring onto a replacement was tried with the site's own code and stand-ins for
-the Catos, not yet with real ones.
+Then the second Cato replaced the first, by their user, from MyCato on preview. The
+first was switched off, and its last backup put on the second with **Restore another
+Cato's backup**:
+
+- The second had every setting of the first, and the Mac and the TV were both
+  connected to it within a minute of its restart, with no pairing refused. The TV obeyed a
+  button pressed for it.
+- It kept its own Admin Link address, MyCato key and online backups.
+- Undone, it was exactly as before. The first, switched on again, had the Mac and the
+  TV back, and after **Keep using this one** it was no longer marked as replaced.
+
+Not tried yet: resetting an original that was replaced; an original and its
+replacement both on; power lost in a restore; Windows, Android, an iPhone or an iPad.
 
 ## Order of work
 
@@ -346,9 +359,9 @@ Each step is released, and tried on a real Cato, before the next.
 
 1. **Try restoring pairings** on one Cato, with a Mac and a TV: a test build, not
    released. Done: [it works](#pairings-can-be-restored), so all of the pairing
-   work goes ahead. Another Cato is still to be tried, in step 4.
+   work goes ahead.
 2. **Back up**: the command, the proof, the secret made at each factory reset,
    the site's storage, the offer, **Turn on** and **Turn off**, deletion.
 3. **The tab**: find, view, delete, and who can find it.
-4. **Restore** to the same Cato; then to a replacement: built, to be tried.
+4. **Restore** to the same Cato; then to a replacement. Done, on two Catos.
 5. **Files, TV buttons**, and the offer to delete at a factory reset.
