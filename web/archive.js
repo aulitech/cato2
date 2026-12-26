@@ -24,6 +24,11 @@
 // all of it and restarts the Cato, which applies it before Bluetooth starts.
 // Once the Cato is back, the site compares again: that is what says it worked.
 //
+// A factory reset gives the Cato a new secret, and so ends access to its backups
+// for anyone who is not signed in with an account noted in them. So the
+// question before a reset (confirmReset()) says so, and offers to sign in, or to
+// back up first; and an account that signs in is noted at once.
+//
 // Races: one look at a Cato at a time, and one more if it changes meanwhile;
 // a command goes only to the Cato it is for (the page may show another by its
 // turn); an answer is shown only if its Cato still is; a backup begun before
@@ -39,7 +44,7 @@ import { SITE } from "./native.js";
 
 const $ = (id) => document.getElementById(id);
 const API = `${SITE}/api/archive`;
-const STORE_KEY = "cato-archive"; // the last backup made from here, by the browser's id for the Cato
+const STORE_KEY = "cato-archive"; // the last backup made from here, by the browser's id for the Cato: { mark, who }
 const LINKED_MS = 5000; // after a Cato connects: what the page shows is read first
 const CHANGED_MS = 30000; // after the last change
 const CHECK_MS = 10 * 60 * 1000; // for changes the Cato does not report
@@ -174,13 +179,15 @@ export function initArchive({ run, shown, links, busy, account }) {
 		state: $("archive-state"), offer: $("archive-offer"), on: $("archive-on"), notNow: $("archive-not-now"),
 		tools: $("archive-tools"), toggle: $("archive-toggle"), now: $("archive-now"), erase: $("archive-erase"),
 		look: $("archive-look"), undo: $("archive-undo"), restoreNote: $("archive-restore-note"),
-		template: $("archive-template"), list: $("archive-list"), message: $("archive-message"),
+		template: $("archive-template"), list: $("archive-list"), message: $("archive-message"), signIn: $("archive-sign-in"),
 	};
 	const cards = new WeakMap(); // link -> what is known of its Cato's backups
 	const restoring = new Map(); // the browser's id for a Cato -> { undo, at, timer }: until it is back, and checked
 	let shownList = null; // what the list was last made from
 	let available = false;
 	let acting = null; // the link of the Cato a button here is at work on
+
+	const waiting = new Set(); // asked at each sign-in or sign-out; false: no longer needed
 
 	const enabled = () => document.body.classList.contains("developer");
 	const inView = () => !document.hidden && Boolean(ui.state.offsetParent);
@@ -193,12 +200,23 @@ export function initArchive({ run, shown, links, busy, account }) {
 		return cards.get(link);
 	}
 
+	const whoIs = (user) => (user ? `${user.provider}:${user.login}` : null);
+
+	/** Whether the site has what the Cato holds now, and, signed in, whether the account is noted with it. */
+	function isKept(link, mark) {
+		const was = load()[link.device.id];
+		const user = whoIs(account.get());
+
+		// Before web app 0.33.3, the mark alone.
+		return Boolean(was) && (was.mark ?? was) === mark && (!user || was.who === user);
+	}
+
 	/** Remembered of a Cato's last backup from here; null forgets it. */
-	function remember(link, mark) {
+	function remember(link, mark, who = null) {
 		const all = load(); // as it is now: another tab of MyCato may have written
 
 		if (mark) {
-			all[link.device.id] = mark;
+			all[link.device.id] = { mark, who };
 		} else {
 			delete all[link.device.id];
 		}
@@ -237,6 +255,13 @@ export function initArchive({ run, shown, links, busy, account }) {
 		ui.message.textContent = card?.note || "";
 		ui.message.classList.toggle("error", Boolean(card?.error));
 		renderList(status, card?.backups, ready);
+		const signIn = Boolean(status) && !account.get();
+
+		if (signIn && ui.signIn.dataset.offered !== account.offered().join()) {
+			ui.signIn.dataset.offered = account.offered().join(); // known a moment after the page opens
+			ui.signIn.replaceChildren(signInNode("You are not signed in. After a factory reset, this Cato's online backups can only be restored by someone who was signed in when they were made."));
+		}
+		ui.signIn.hidden = !signIn;
 		$("tab-archive")?.classList.toggle("flagged", Boolean(enabled() && status && status.choice === ""));
 	}
 
@@ -279,6 +304,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 			if (none) {
 				ui.list.append(Object.assign(document.createElement("li"), { textContent: none }));
 			}
+			ui.list.classList.toggle("empty", !backups?.length);
 			ui.list.scrollTop = scrollTop;
 		}
 		for (const button of ui.list.querySelectorAll("button")) {
@@ -289,8 +315,8 @@ export function initArchive({ run, shown, links, busy, account }) {
 	// ----------------------------------------------------------- the work ---
 
 	/** One request that needs the Cato's proof. Signed in, it is about backups from before a factory reset too. */
-	async function withProof(link, action, more = {}) {
-		const signedIn = await account.fresh().catch(() => account.get());
+	async function withProof(link, action, more = {}, user = undefined) {
+		const signedIn = user === undefined ? await account.fresh().catch(() => account.get()) : user;
 		const { number, site } = await post({ action: "number" });
 		const message = parseSealed(await run(link, `backup seal ${site} ${number}`, { timeout: SEAL_MS }));
 
@@ -315,10 +341,11 @@ export function initArchive({ run, shown, links, busy, account }) {
 
 	async function save(link) {
 		const card = cardOf(link);
-		const result = await withProof(link, "save");
+		const user = await account.fresh().catch(() => account.get());
+		const result = await withProof(link, "save", {}, user);
 
 		card.backups = result.backups;
-		remember(link, result.mark);
+		remember(link, result.mark, whoIs(user));
 		return result;
 	}
 
@@ -339,7 +366,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 			try {
 				const status = await readStatus(link);
 
-				if (status?.choice === "on" && status.mark !== load()[link.device.id] && acting !== link && free(link)) {
+				if (status?.choice === "on" && !isKept(link, status.mark) && acting !== link && free(link)) {
 					await save(link);
 					if (card.note === card.saveError) {
 						say(link, ""); // it works now; what else is said, such as "Restored.", stays
@@ -454,6 +481,101 @@ export function initArchive({ run, shown, links, busy, account }) {
 			{ action: "Delete", danger: true })) {
 			card.backups = (await withProof(link, "delete", { at: backup.at })).backups;
 			say(link, "The backup is deleted.");
+		}
+	}
+
+	// ------------------------------------------------- before a factory reset ---
+
+	/** Text, the sign-ins this site has, and what went wrong with the last try. */
+	function signInNode(text) {
+		const node = document.createElement("div");
+		const says = document.createElement("p");
+		const buttons = document.createElement("div");
+		const failed = document.createElement("p");
+
+		says.textContent = text;
+		buttons.className = "archive-sign-in-buttons";
+		failed.className = "note";
+		failed.setAttribute("role", "status");
+		for (const provider of account.offered()) {
+			const button = document.createElement("button");
+
+			button.type = "button";
+			button.textContent = `Sign in with ${account.providers[provider].name}`;
+			button.addEventListener("click", () => {
+				account.signIn(provider);
+				failed.textContent = $("account-note").textContent; // a blocked window
+			});
+			buttons.append(button);
+		}
+		waiting.add(() => {
+			failed.textContent = $("account-note").textContent;
+			return node.isConnected;
+		});
+		node.append(says, buttons, failed);
+		return node;
+	}
+
+	/** Resolves with "signed in" once someone is. */
+	const signedInNow = () => new Promise((resolve) => {
+		waiting.add(() => !account.get() || resolve("signed in"));
+	});
+
+	/**
+	 * Asks before the Cato shown is reset, with what becomes of its online
+	 * backups, and makes one first if that is chosen. True: reset it now. forget:
+	 * what to do on its paired devices, unless it is restored: its pairings come
+	 * back with it, and a device that has forgotten the Cato would not know it.
+	 */
+	async function confirmReset(message, forget) {
+		const link = shown();
+		const plain = { action: "Reset", danger: true };
+		let status = null;
+
+		if (link && !link.remote && !acting) {
+			await cardOf(link).running;
+			status = await readStatus(link).catch(() => null);
+		}
+		// Not told of what is not there yet: outside Developer mode, only if it is on.
+		if (!status || (!enabled() && status.choice !== "on")) {
+			return Boolean(await ask(`${message}\n\n${forget}`, plain)) && shown() === link;
+		}
+		for (;;) {
+			if (account.get()) {
+				break;
+			}
+			const answer = await ask(`${message}\n\n${forget}\n\nIts online backups: you are not signed in, so you could not restore them after the reset.`, {
+				...plain, action: "Reset without them", until: signedInNow(),
+				nodes: [signInNode(account.offered().length
+					? "Sign in first to keep them within reach: you can then back it up under your account before the reset."
+					: "Signing in is not set up on this copy of MyCato.")],
+			});
+
+			if (answer !== "signed in") {
+				return Boolean(answer) && shown() === link;
+			}
+		}
+		const user = account.get();
+		const answer = await ask(`${message}\n\nIts online backups: back it up now, and you can restore it after the reset, signed in as ${user.name || user.login}: connect it again, then press Look for online backups in the Archive tab.\n\nIf you will restore it, leave the Cato in the Bluetooth settings of its devices: their pairings come back too. If not: ${forget[0].toLowerCase()}${forget.slice(1)}`,
+			{ action: "Back up and reset", alternative: "Reset only", danger: true });
+
+		if (answer !== true) {
+			return answer === "alternative" && shown() === link;
+		}
+		acting = link; // no backup by itself meanwhile
+		render();
+		try {
+			const made = await ask("Backing up…\n\nThe Cato is reset once its backup is made. Cancel, and it is not reset.",
+				{ action: null, until: save(link).then(() => "made", (err) => err) });
+
+			if (made instanceof Error) {
+				return Boolean(await ask(`The backup could not be made. Reset the Cato all the same?\n\n${made.message}`,
+					{ action: "Reset without a backup", danger: true })) && shown() === link;
+			}
+			return made === "made" && shown() === link;
+		} finally {
+			acting = null;
+			render();
 		}
 	}
 
@@ -596,6 +718,19 @@ export function initArchive({ run, shown, links, busy, account }) {
 		show();
 	};
 
+	account.onChange((user) => {
+		for (const task of waiting) {
+			if (!task(user)) {
+				waiting.delete(task);
+			}
+		}
+		render();
+		// Noted with the backups there are: after a factory reset, it is what gives access to them.
+		for (const link of user && enabled() ? links() : []) {
+			later(link, LINKED_MS);
+		}
+	});
+
 	window.addEventListener("tab-shown", shownAgain);
 	document.addEventListener("visibilitychange", shownAgain);
 	window.addEventListener("developer-mode", () => {
@@ -611,6 +746,7 @@ export function initArchive({ run, shown, links, busy, account }) {
 	}, CHECK_MS);
 
 	return {
+		confirmReset,
 		/** A Cato has connected, or is shown now. */
 		linked(link) {
 			if (!link.remote && restoring.has(link.device.id)) {

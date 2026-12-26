@@ -1253,12 +1253,15 @@ header { position: relative; }
 #archive-actions .icon-button { padding: 10px; }
 #archive-actions .icon-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 #archive-actions .icon-button[data-tip]:hover::after, #archive-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
+#archive-sign-in { margin-top: 16px; }
+.archive-sign-in-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
 #archive-template { margin: 0 0 4px; padding: 0 9px; }
 #archive-template.indented { padding-left: 57px; }
 #archive-list { box-sizing: border-box; max-width: 600px; height: 232px; margin: 0 0 12px; padding: 0 8px; overflow-y: scroll; list-style: none; border: 1px solid var(--border); border-radius: 8px; scrollbar-width: auto; }
 /* Always there, and wide enough to take hold of. */
 #archive-list::-webkit-scrollbar { width: 16px; }
 #archive-list::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: var(--muted) content-box; }
+#archive-list.empty { height: auto; overflow-y: hidden; }
 #archive-list li { display: flex; max-width: none; align-items: center; gap: 12px; min-height: 46px; overflow-wrap: anywhere; }
 #archive-list li + li { border-top: 1px solid var(--border); }
 #archive-list li > span { flex: 1; min-width: 0; }
@@ -2716,6 +2719,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<ul>
 						<li><strong>What is kept:</strong> all its settings, the names on the General tab, and its paired devices with their pairings. Encrypted, on AULI's server. Not its files.</li>
 						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your account is noted with it.</li>
+						<li><strong>After a factory reset:</strong> only someone who was signed in when a backup was made can restore it.</li>
 						<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
 					</ul>
 					<div class="row">
@@ -2736,6 +2740,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<p id="archive-restore-note" class="note" hidden>To restore a backup, upgrade the Cato to firmware 0.26.0 or later.</p>
 				</div>
 				<p id="archive-message" class="message" role="status"></p>
+				<div id="archive-sign-in" hidden></div>
 			</div>
 		</section>
 

@@ -216,7 +216,7 @@ const tapDirection = (dir) => `${dir[0] === "-" ? "−" : "+"}${dir.slice(1).toU
 const TAP_WATCH_S = 60;
 const TAP_WATCH_RENEW_MS = 45000;
 
-export function initControls({ shell, onName, onForward, onFactoryReset, onLive, onSnooze = () => {},
+export function initControls({ shell, onName, onForward, onFactoryReset, confirmReset, onLive, onSnooze = () => {},
 	onPattern = () => {}, controlKeyId = () => null, cato = () => null }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'], [data-card='start'])");
 	let connected = false;
@@ -458,12 +458,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, onLive,
 	});
 
 	$("factory-reset").addEventListener("click", async () => {
-		if (await ask("Reset the Cato to factory defaults?\n\nThis erases its name, blink, " +
+		// Asked with what becomes of its online backups (archive.js), which may be made first.
+		if (await confirmReset("Reset the Cato to factory defaults?\n\nThis erases its name, blink, " +
 			      "IMU and HID settings and all paired devices, then restarts it with a new " +
 			      "blink pattern of 4 random colours. The app " +
-			      "forgets the Cato and does not reconnect.\n\nTo connect again, first " +
+			      "forgets the Cato and does not reconnect.", "To connect again, first " +
 			      "remove (forget) the Cato in the Bluetooth settings of this and every " +
-			      "other paired device.", { action: "Reset", danger: true })) {
+			      "other paired device.")) {
 			act("device", async () => {
 				await shell.fire("factory_reset confirm");
 				await onFactoryReset();
