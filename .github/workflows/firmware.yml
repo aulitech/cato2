@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: MIT
 #
-# Builds the catalog variants of the firmware (variants/variants.json) with
-# the project's signing key and publishes them as one GitHub release:
+# Builds the firmware with the project's signing key and publishes it as a
+# GitHub release:
 #
-#   main     "firmware-v<version>", one release per version: every variant,
-#            the catalog's stable builds. A later push with the same version
-#            replaces its files.
-#   preview  "firmware-preview", a prerelease replaced on every push: the
-#            standard variant only.
+#   main     "firmware-v<version>", one release per version: the catalog's
+#            stable builds. A later push with the same version replaces its
+#            files.
+#   preview  "firmware-preview", a prerelease replaced on every push.
+#
+# Only the standard variant, unless the workflow is run by hand and asked for
+# all of them (variants/variants.json): remote and core are built on request.
 #
 # Each release has, per variant, <variant>-cato.zip (Bluetooth upgrade) and
 # <variant>-usb-upgrade.uf2 (USB), and catalog.json describing them. The
@@ -39,6 +41,12 @@ on:
       - "LICENSE"
       - ".gitignore"
   workflow_dispatch:
+    inputs:
+      variants:
+        description: "Which builds: standard, or all (with remote and core)"
+        type: choice
+        options: [standard, all]
+        default: standard
 
 concurrency:
   group: firmware-${{ github.ref }}
@@ -76,11 +84,12 @@ jobs:
           mkdir -m 700 "$RUNNER_TEMP/key"
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/key/signing.pem"
 
-      # Every variant for main; previews, which are for testing, only the
-      # standard one. The rest of the job goes by this list.
+      # The standard one, or all if asked for. The rest of the job goes by this list.
       - name: Choose the variants
+        env:
+          ASKED: ${{ inputs.variants }}
         run: |
-          if [ "$GITHUB_REF_NAME" = main ]; then
+          if [ "$ASKED" = all ]; then
             jq '.' app/variants/variants.json > "$RUNNER_TEMP/variants.json"
           else
             jq 'map(select(.id == "standard"))' app/variants/variants.json > "$RUNNER_TEMP/variants.json"

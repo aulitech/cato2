@@ -13,6 +13,7 @@ const FILES = [
 	"./",
 	"index.html",
 	"app.js",
+	"archive.js",
 	"native.js",
 	"battery.js",
 	"textclean.js",

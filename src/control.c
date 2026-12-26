@@ -421,8 +421,8 @@ static int key_add(const struct stored_key *key, char replaced[LABEL_MAX + 1])
 
 /* ----------------------------------------------------------- the crypto --- */
 
-static int hkdf(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
-		const char *info, uint8_t *out, size_t out_len)
+int control_hkdf(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
+		 const char *info, uint8_t *out, size_t out_len)
 {
 	psa_key_derivation_operation_t op = PSA_KEY_DERIVATION_OPERATION_INIT;
 	psa_status_t status;
@@ -777,7 +777,7 @@ static void colours_answer(const uint8_t proof[KEY_ID_LEN])
 		LOG_INF("Colours entered too soon after wrong ones: %u s to wait", wait_s);
 		return;
 	}
-	err = hkdf((const uint8_t *)colours, strlen(colours), ltk, LTK_LEN, INFO_COLOURS,
+	err = control_hkdf((const uint8_t *)colours, strlen(colours), ltk, LTK_LEN, INFO_COLOURS,
 		   want, sizeof(want));
 	memset(ltk, 0, sizeof(ltk));
 	memset(colours, 0, sizeof(colours));
@@ -865,7 +865,7 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	/* Both public keys, MyCato's first, bind the key to this exchange. */
 	memcpy(salt, peer_pub, PUB_LEN);
 	memcpy(&salt[PUB_LEN], my_pub, PUB_LEN);
-	if (hkdf(salt, sizeof(salt), secret, sizeof(secret), INFO_KEY,
+	if (control_hkdf(salt, sizeof(salt), secret, sizeof(secret), INFO_KEY,
 		 cc.pending_key.ltk, LTK_LEN) ||
 	    psa_generate_random(cc.pending_key.id, KEY_ID_LEN) != PSA_SUCCESS) {
 		memset(secret, 0, sizeof(secret));
@@ -1015,7 +1015,7 @@ static void on_clear(struct bt_conn *conn, const uint8_t *frame, uint16_t len)
 
 		memcpy(salt, &p[2 + KEY_ID_LEN], NONCE_LEN);
 		if (psa_generate_random(&salt[NONCE_LEN], NONCE_LEN) != PSA_SUCCESS ||
-		    hkdf(salt, sizeof(salt), ltk, LTK_LEN, INFO_SESSION, keys2, sizeof(keys2))) {
+		    control_hkdf(salt, sizeof(salt), ltk, LTK_LEN, INFO_SESSION, keys2, sizeof(keys2))) {
 			memset(ltk, 0, sizeof(ltk));
 			refuse(REFUSED_FAILED);
 			return;

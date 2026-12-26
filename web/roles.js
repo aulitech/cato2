@@ -25,8 +25,6 @@ const STORE_KEY = "cato-roles";
 // over USB a Cato that cannot connect (firmware from before the Control channel).
 const FULL_OFFLINE = ["roles", "help", "device"];
 const FULL = "full"; // the built-in role's id
-// Tabs hidden whatever the role (none for now).
-const SWITCHED_OFF = [];
 // Technical tabs, shown only with Developer mode on (Settings), whatever the role (web app 0.25.2).
 const DEVELOPER_TABS = ["roles", "imu", "hid", "mic", "files"];
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
@@ -48,6 +46,7 @@ const BUILT_IN = [
 		tabs: {
 			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
+			archive: "write",
 			imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
 		},
 		connectedOnly: { help: false, device: false },
@@ -114,8 +113,12 @@ function save(store) {
 	}
 }
 
-/** Call once the tabs have been built (initLayout) and the settings page set up (initMenu). */
-export function initRoles() {
+/**
+ * Call once the tabs have been built (initLayout) and the settings page set up (initMenu).
+ * withhold: tabs hidden whatever the role, as the site does not have what they need, until offer().
+ */
+export function initRoles({ withhold = [] } = {}) {
+	const withheld = new Set(withhold);
 	// Every tab, Roles among them: that one also needs Developer mode to show.
 	const cards = [...document.querySelectorAll("#panels > .card")];
 	const names = new Map(cards.map((card) => [card.dataset.card, $(`tab-${card.dataset.card}`).textContent]));
@@ -165,7 +168,7 @@ export function initRoles() {
 			const tab = $(`tab-${name}`);
 
 			card.dataset.access = access;
-			tab.hidden = access === "none" || SWITCHED_OFF.includes(name) ||
+			tab.hidden = access === "none" || withheld.has(name) ||
 				(DEVELOPER_TABS.includes(name) && !document.body.classList.contains("developer"));
 			// For layout.js, which dims the tab and keeps it shut with no board.
 			tab.dataset.offline = connectedOnly(role, name) ? "off" : "on";
@@ -392,6 +395,13 @@ export function initRoles() {
 	refresh();
 
 	return {
+		/** Whether a tab that needs something of the site is there: if not, it is hidden whatever the role. */
+		offer(tab, on) {
+			if (withheld.has(tab) === on) {
+				withheld[on ? "delete" : "add"](tab);
+				apply();
+			}
+		},
 		/**
 		 * For a helper session: { readOnly, hide: [tabs], console }, or null
 		 * when it ends.

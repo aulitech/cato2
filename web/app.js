@@ -8,6 +8,7 @@
 // First: in the iOS app, it gives the page Bluetooth (native.js).
 import "./native.js";
 import { initControls } from "./controls.js";
+import { initArchive, wasOffered } from "./archive.js";
 import { initFiles } from "./files.js";
 import { initOrientation } from "./orientation.js";
 import { initPadView } from "./padview.js";
@@ -425,7 +426,7 @@ initMenu({
 });
 
 // Which tabs the role chosen in Settings shows, and which it may change.
-const roles = initRoles();
+const roles = initRoles({ withhold: wasOffered() ? [] : ["archive"] });
 
 function consoleWrite(data) {
 	term.write(data);
@@ -461,6 +462,7 @@ const controls = initControls({
 	onForward: (axis) => orientation.showForward(axis),
 	onSnooze: (snoozing) => sleepMenu.setSnoozing(snoozing),
 	onFactoryReset: forgetDevice,
+	confirmReset: (message, forget) => archive.confirmReset(message, forget),
 	// The IMU card's live readings use the console's line to the board.
 	onLive: (live) => {
 		state.consoleLocked = live;
@@ -707,8 +709,15 @@ function collectDiagnostics() {
 }
 
 const account = initAccount();
+const allLinks = () => [state.cc, ...behind.values()].filter(Boolean);
+/** One command on a Cato connected, shown or behind, and on no other. */
+const runOn = (link, command, options = {}) => (state.cc === link
+	? shell.run(command, { ...options, quiet: true, when: () => state.cc === link })
+	: runOnLink(link, command, options));
+const archive = initArchive({ run: runOn, shown: () => state.cc, links: allLinks, account,
+	busy: () => state.busy || state.upgradingAll, onOffered: (on) => roles.offer("archive", on) });
 
-initReport({ account, collect: collectDiagnostics });
+initReport({ account, collect: collectDiagnostics, onConfig: (config) => archive.setOffered(Boolean(config.archive)) });
 
 // Helper sessions: someone elsewhere uses this page's Cato, or this page a Cato elsewhere.
 // A var, so that consoleWrite(), above, finds it unset (not in its dead zone) before here.
@@ -999,7 +1008,8 @@ function adoptCc(link, { switching = false } = {}) {
 	if (!link.remote) {
 		rememberControl(link.device.id);
 		knownDevices.set(link.device.id, link.device);
-		catoList.note(link.device.id, { name: link.name || undefined, paused: false });
+		keepName(link);
+		catoList.note(link.device.id, { paused: false });
 		// A different Cato from the last one: start it on the first tab,
 		// unless it was chosen from the Catos' tabs.
 		if (link.device.id !== lastCato()) {
@@ -1022,6 +1032,7 @@ function adoptCc(link, { switching = false } = {}) {
 			gestures.changed(mask);
 			catoSettings.changed(mask);
 			start.changed(mask);
+			archive.changed(link, mask);
 			helper?.changed(mask);
 			if (mask & links.CHANGED.MIC) {
 				mic.refreshGain();
@@ -1045,6 +1056,9 @@ function adoptCc(link, { switching = false } = {}) {
 	linksChanged();
 	showCatos();
 	tellTime(link);
+	// The General tab reads it first (controls.refresh()): this is for when that fails.
+	setTimeout(() => learnName(link), NAME_AGAIN_MS);
+	archive.linked(link);
 	return true;
 }
 
@@ -1080,27 +1094,59 @@ function nameLink(link, name) {
 	}
 }
 
-/** Asks a Cato connected behind its name, once a link: it may have been renamed elsewhere. */
-async function learnName(link) {
-	const { id } = link.device;
+/** A Cato just connected goes by what it said last, until it is asked: the browser's name only if it never was. */
+function keepName(link) {
+	const known = catoList.get(link.device.id)?.name;
 
-	if (link.named || state.upgradingAll) {
-		return;
-	}
-	try {
-		const name = (await runOnLink(link, "name"))[0]?.trim();
-
-		// Not if it was let go or forgotten meanwhile: that would list it again.
-		if (name && !link.closed && (behind.get(id) === link || state.cc === link)) {
-			link.named = true;
-			nameLink(link, name);
-			catoList.note(id, { name });
-		}
-	} catch {
-		// Its last known name stays: asked again on its next link, or when it is shown.
+	if (known) {
+		nameLink(link, known);
+	} else {
+		catoList.note(link.device.id, { name: link.name || undefined });
 	}
 }
 
+/**
+ * Asks a Cato its name, each time it connects: it may have been renamed
+ * elsewhere. Again after a while if it does not answer, or an upgrade of all has the links.
+ */
+async function learnName(link, tries = NAME_TRIES) {
+	const { id } = link.device;
+
+	if (link.named || link.closed || link.remote) {
+		return;
+	}
+	if (tries > 1) {
+		clearTimeout(link.nameTimer);
+		link.nameTimer = setTimeout(() => learnName(link, state.upgradingAll ? tries : tries - 1), NAME_AGAIN_MS);
+	}
+	if (state.upgradingAll) {
+		return;
+	}
+
+	const asked = link.nameAsked = (link.nameAsked ?? 0) + 1;
+
+	try {
+		const name = (await runOn(link, "name"))[0]?.trim();
+
+		// Not if it was let go or forgotten meanwhile: that would list it again.
+		if (name && !link.closed && (behind.get(id) === link || state.cc === link)) {
+			// Renamed again meanwhile: the later question's answer counts.
+			link.named = asked === link.nameAsked;
+			nameLink(link, name);
+			catoList.note(id, { name });
+			if (state.cc === link) {
+				state.boardName = name;
+				ui.deviceName.textContent = name;
+				controls.changed(links.CHANGED.NAME); // the General tab's field
+			}
+		}
+	} catch {
+		// Its last known name stays meanwhile.
+	}
+}
+
+const NAME_AGAIN_MS = 5000;
+const NAME_TRIES = 6;
 const CLOCK_AGAIN_MS = 12 * 60 * 60 * 1000; // set again after this long: the Cato's count drifts
 const CLOCK_CHECK_MS = 10 * 60 * 1000;
 
@@ -1122,8 +1168,7 @@ async function tellTime(link) {
 	const command = `clock set ${Math.round(Date.now() / 1000)} ${offset}`;
 
 	try {
-		await (state.cc === link ? shell.run(command, { quiet: true, when: () => state.cc === link })
-			: runOnLink(link, command));
+		await runOn(link, command);
 	} catch (err) {
 		// Firmware without a clock is not asked again; anything else is, at the next check.
 		link.clock = isMissing(err) ? { never: true } : null;
@@ -1154,7 +1199,13 @@ function keepBehind(link) {
 	}
 	link.onshell = null;
 	link.onsmp = null;
-	link.onchanged = null;
+	link.onchanged = (mask) => {
+		archive.changed(link, mask);
+		if (mask & links.CHANGED.NAME) {
+			link.named = false; // renamed elsewhere
+			learnName(link);
+		}
+	};
 	link.onclose = () => {
 		if (behind.get(id) === link) {
 			behind.delete(id);
@@ -1163,9 +1214,10 @@ function keepBehind(link) {
 	};
 	behind.set(id, link);
 	knownDevices.set(id, link.device);
-	catoList.note(id, { name: link.name || undefined });
+	keepName(link);
 	showCatos();
 	learnName(link).then(() => tellTime(link));
+	archive.linked(link);
 }
 
 /** The Catos' tabs: which is shown, and which are connected. */
@@ -2940,6 +2992,7 @@ function updateControls() {
 	gestures.setAvailable(connected, state.busy);
 	catoSettings.setAvailable(connected, state.busy);
 	start.setAvailable(connected, state.busy);
+	archive.setAvailable(connected, state.busy);
 	buffers.setConnected(connected);
 	sleepMenu.setConnected(connected && !state.busy);
 	showUpgradeClose();

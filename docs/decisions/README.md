@@ -20,7 +20,7 @@ are when each decision was first made.
 | [8](0008-flash-layout-2-no-softdevice.md) | Flash layout 2: no SoftDevice | 2026-11-28 | firmware | Superseded by [26](0026-flash-layout-3-upgrade-slot-on-qspi.md) |
 | [9](0009-files-on-the-qspi-flash.md) | Files on the QSPI flash, stored only when checked | 2026-11-28 | firmware, MyCato | Accepted (area reduced by layout 3) |
 | [10](0010-roles-shape-the-page.md) | Roles shape the page; they do not lock the Cato | 2026-11-29 | MyCato | Accepted (changed by [92](0092-blink-pattern-on-the-general-tab.md)) |
-| [11](0011-build-variants-and-the-release-catalog.md) | Build variants, and a catalog of releases | 2026-12-01 | firmware, CI, MyCato | Accepted |
+| [11](0011-build-variants-and-the-release-catalog.md) | Build variants, and a catalog of releases | 2026-12-01 | firmware, CI, MyCato | Accepted (changed by [106](0106-only-the-standard-build-by-itself.md)) |
 | [12](0012-sign-in-with-site-signed-tokens.md) | Sign-in with GitHub or Google, and tokens the site signs | 2026-12-01 | MyCato, Netlify Functions | Accepted |
 | [13](0013-problem-reports.md) | Problem reports: public issues, private files and email | 2026-12-01 | MyCato, Netlify Functions | Accepted |
 | [14](0014-the-admin-link.md) | The Admin Link: MyCato's own unpaired way to the Cato | 2026-12-02 | firmware, MyCato | Accepted |
@@ -113,6 +113,14 @@ are when each decision was first made.
 | [101](0101-upgrade-all-over-usb.md) | Upgrade all uses USB for the Catos plugged in | 2026-12-25 | MyCato | Accepted |
 | [102](0102-the-cato-says-its-name.md) | A Cato's name is what the Cato says, not the browser | 2026-12-25 | MyCato | Accepted |
 | [103](0103-mycato-sets-the-clock.md) | MyCato sets the Cato's clock | 2026-12-26 | Firmware and MyCato | Accepted |
+| [104](0104-a-backup-is-one-message-for-the-site.md) | A Cato's backup is one message that only the site can read | 2026-12-26 | Firmware and the site | Accepted |
+| [105](0105-one-archive-secret-per-site.md) | One secret of its own for each site's archive | 2026-12-26 | The site and firmware | Accepted |
+| [106](0106-only-the-standard-build-by-itself.md) | Only the Standard build by itself | 2026-12-26 | firmware, CI | Accepted |
+| [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted |
+| [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) | A restore is one sealed answer, applied at the Cato's next start | 2026-12-26 | The site, firmware and MyCato | Accepted |
+| [109](0109-a-factory-reset-is-asked-with-its-backups.md) | The question before a factory reset covers the online backups | 2026-12-26 | MyCato | Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md)) |
+| [110](0110-a-replacement-keeps-its-own-identity.md) | A replacement takes a backup and keeps its own identity | 2026-12-26 | The site and MyCato | Accepted |
+| [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md) | The Archive tab shows wherever the site keeps backups | 2026-12-26 | MyCato and the site | Accepted |
 
 ## Adding a record
 

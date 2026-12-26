@@ -586,7 +586,7 @@ SHELL_CMD_ARG_REGISTER(bootloader, NULL,
  * "crash" is read by crash.c itself.
  */
 static const char *const own_subtrees[] = {
-	"app", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "start",
+	"app", "bk", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "pad", "start",
 };
 
 /* Written to GPREGRET2 across the restart that follows erasing foreign storage. */
@@ -762,6 +762,8 @@ int main(void)
 	(void)battery_init();
 	/* The board works without its files: the failure is logged there. */
 	(void)files_init();
+	/* Before anything uses the settings it may replace. */
+	backup_apply();
 	/* The names of devices once linked (stale.c), before any can connect. */
 	stale_init();
 	link_init();
@@ -802,6 +804,10 @@ int main(void)
 	err = control_init();
 	if (err) {
 		LOG_ERR("Control channel not started (err %d)", err);
+	}
+	err = backup_init();
+	if (err) {
+		LOG_ERR("Online backup not available (err %d)", err);
 	}
 	update_prompt();
 

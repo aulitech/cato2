@@ -1,0 +1,537 @@
+// SPDX-License-Identifier: MIT
+//
+// node --test netlify/lib/
+
+import assert from "node:assert/strict";
+import { createCipheriv, createDecipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes } from "node:crypto";
+import test from "node:test";
+
+import { archiveAction, archiveReady, BACKUPS_MAX, compare, MESSAGE_MAX, newer, newNumber, NUMBER_MS, openMessage, recordName, siteKey, useNumber } from "./archive.mjs";
+
+const site = createECDH("prime256v1");
+
+site.generateKeys();
+const privateKey = Buffer.concat([Buffer.alloc(32), site.getPrivateKey()]).subarray(-32); // a 0 at its start is left out
+const NUMBER = "00112233445566778899aabbccddeeff";
+const text = (value) => Buffer.concat([Buffer.from([value.length]), Buffer.from(value)]);
+
+/** A message as src/backup.c makes it. keep: gets the key of the answer to it. */
+function made({ number = NUMBER, siteIndex = 0, contents, to = site.getPublicKey(), keep = {} } = {}) {
+	const cato = createECDH("prime256v1");
+	const pub = cato.generateKeys();
+	const head = Buffer.concat([Buffer.from([1, siteIndex]), pub]);
+	const salt = Buffer.concat([Buffer.from(number, "hex"), pub, to]);
+	const key = Buffer.from(hkdfSync("sha256", cato.computeSecret(to), salt, "cato archive v1", 16));
+	const cipher = createCipheriv("aes-128-gcm", key, Buffer.alloc(12));
+
+	keep.key = Buffer.from(hkdfSync("sha256", cato.computeSecret(to), salt, "cato restore v1", 16));
+	const plain = contents ?? Buffer.concat([
+		Buffer.from([1]), Buffer.from("0102030405060708", "hex"), Buffer.alloc(16, 7),
+		Buffer.from("d3c2b1907a5e0c1f", "hex"), text("0.25.1"), text("standard"),
+		Buffer.from([10, 3, 0]), Buffer.from("start/user"), Buffer.from("Sam"),
+		Buffer.from([5, 0, 1]), Buffer.from("tap/x"), Buffer.alloc(256, 9),
+	]);
+
+	cipher.setAAD(head);
+	return Buffer.concat([head, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+}
+
+const open = (message, options) => openMessage(message, { number: NUMBER, site: "main", privateKey, ...options });
+
+function memoryStore() {
+	const held = new Map();
+	let etag = 0;
+
+	return {
+		held,
+		async get(key) {
+			return held.has(key) ? structuredClone(held.get(key)) : null;
+		},
+		async set(key, value, { onlyIfNew, onlyIfMatch, expires }) {
+			await null;
+			if ((onlyIfNew && held.has(key)) || (onlyIfMatch && held.get(key)?.etag !== onlyIfMatch)) {
+				return false;
+			}
+			held.set(key, { value: structuredClone(value), etag: String(++etag), expires });
+			return true;
+		},
+		async delete(key) {
+			held.delete(key);
+		},
+		async keys(prefix, max) {
+			return [...held].filter(([key]) => key.startsWith(prefix)).slice(0, max)
+				.map(([key, { expires }]) => ({ key, expires }));
+		},
+	};
+}
+
+test("a Cato's message opens", () => {
+	const got = open(made());
+
+	assert.equal(got.id, "0102030405060708");
+	assert.deepEqual(got.secret, Buffer.alloc(16, 7));
+	assert.equal(got.mark, "1f0c5e7a90b1c2d3");
+	assert.equal(got.firmware, "0.25.1");
+	assert.equal(got.build, "standard");
+	assert.deepEqual(got.entries.map(({ name, value }) => [name, value.length]), [["start/user", 3], ["tap/x", 256]]);
+	assert.equal(got.entries[0].value.toString(), "Sam");
+});
+
+test("a change to any part of it is refused", () => {
+	const message = made();
+
+	for (let i = 0; i < message.length; i++) {
+		const changed = Buffer.from(message);
+
+		changed[i] ^= 1;
+		assert.throws(() => open(changed), /Not a Cato's backup/, `byte ${i}`);
+	}
+});
+
+test("another number, another site's key, or another site is refused", () => {
+	assert.throws(() => open(made({ number: "ff".repeat(16) })), /another number/);
+	assert.throws(() => open(made(), { privateKey: randomBytes(32) }), /another number/);
+	assert.throws(() => open(made({ siteIndex: 1 })), /another site/);
+	assert.throws(() => open(made({ siteIndex: 9 })), /another site/);
+});
+
+test("too short, too long, or cut short inside is refused", () => {
+	assert.throws(() => open(Buffer.alloc(0)), /length/);
+	assert.throws(() => open(Buffer.alloc(82, 1)), /length/);
+	assert.throws(() => open(Buffer.alloc(MESSAGE_MAX + 1, 1)), /length/);
+	assert.throws(() => open(made({ contents: Buffer.from([1, 2, 3]) })), /cut short/);
+	assert.throws(() => open(made({ contents: Buffer.from([2]) })), /newer format/);
+});
+
+test("a number works once, in time, and only if this site gave it", async () => {
+	const store = memoryStore();
+	const number = await newNumber(store, 1000);
+
+	assert.match(number, /^[0-9a-f]{32}$/);
+	await useNumber(store, number, 1000 + NUMBER_MS - 1);
+	await assert.rejects(useNumber(store, number, 1001), /too long/);
+	const late = await newNumber(store, 1000);
+
+	await assert.rejects(useNumber(store, late, 1000 + NUMBER_MS), /too long/);
+	await assert.rejects(useNumber(store, NUMBER, 1000), /too long/);
+	await assert.rejects(useNumber(store, "../../other", 1000), /too long/);
+});
+
+test("of two that use a number at once, one gets it", async () => {
+	const store = memoryStore();
+	const number = await newNumber(store);
+	const results = await Promise.allSettled([1, 2, 3].map(() => useNumber(store, number)));
+
+	assert.equal(results.filter(({ status }) => status === "fulfilled").length, 1);
+});
+
+// ----------------------------------------------------------- the records ---
+
+const PUB = site.getPublicKey();
+const KEY = createPrivateKey({ format: "jwk", key: { kty: "EC", crv: "P-256", d: privateKey.toString("base64url"),
+	x: PUB.subarray(1, 33).toString("base64url"), y: PUB.subarray(33).toString("base64url") } })
+	.export({ format: "der", type: "pkcs8" }).toString("base64");
+const KNOWN = { main: PUB.toString("base64"), preview: "" };
+
+/** What a Cato holds, as its message has it: its settings, and a mark of them. */
+function contents({ id = "0102030405060708", secret = 7, settings = {}, firmware = "0.25.1" } = {}) {
+	const entries = Object.entries({ "bt/name": "Kitchen", "bt/keys/aabb": "PAIRINGKEY", ...settings });
+	const mark = Buffer.from(hkdfSync("sha256", JSON.stringify(entries), "", "", 8));
+
+	return Buffer.concat([
+		Buffer.from([1]), Buffer.from(id, "hex"), Buffer.alloc(16, secret), mark, text(firmware), text("standard"),
+		...entries.flatMap(([name, value]) => [Buffer.from([name.length, value.length & 255, value.length >> 8]),
+			Buffer.from(name), Buffer.from(value)]),
+	]);
+}
+
+/** MyCato, for a site of its own. */
+function page() {
+	const store = memoryStore();
+	const who = (token) => {
+		if (!["good", "other"].includes(token)) {
+			throw new Error("expired");
+		}
+		return token === "good" ? { provider: "github", login: "sam", name: "Sam" } : { provider: "github", login: "pat", name: "Pat" };
+	};
+	const ask = (body, now) => archiveAction(body, { store, who, key: KEY, known: KNOWN, now });
+
+	return {
+		store,
+		ask,
+		async proof(cato, now) {
+			const { number } = await ask({ action: "number" }, now);
+
+			return { number, message: made({ number, contents: contents(cato) }).toString("base64") };
+		},
+		async send(action, cato, now = 1000, more = {}) {
+			return ask({ action, ...await this.proof(cato, now), ...more }, now);
+		},
+	};
+}
+
+test("a backup is kept, and the same one again is not kept twice", async () => {
+	const p = page();
+	const first = await p.send("save", {}, 1000);
+
+	assert.equal(first.saved, true);
+	assert.deepEqual(first.backups, [{ at: 1000, seen: 1000, firmware: "0.25.1", build: "standard", name: "Kitchen",
+		user: "", helper: "", settings: 2 }]);
+	const again = await p.send("save", {}, 2000);
+
+	assert.equal(again.saved, false);
+	assert.equal(again.backups.length, 1);
+	assert.deepEqual([again.backups[0].at, again.backups[0].seen], [1000, 2000]);
+	const changed = await p.send("save", { settings: { "start/user": "Ann" } }, 3000);
+
+	assert.equal(changed.saved, true);
+	assert.deepEqual(changed.backups.map(({ at, user }) => [at, user]), [[3000, "Ann"], [1000, ""]]);
+});
+
+test("the last twenty are kept, newest first", async () => {
+	const p = page();
+
+	for (let i = 1; i <= BACKUPS_MAX + 3; i++) {
+		await p.send("save", { settings: { n: String(i) } }, i * 1000);
+	}
+	const { backups } = await p.send("list");
+
+	assert.equal(backups.length, BACKUPS_MAX);
+	assert.equal(backups[0].at, (BACKUPS_MAX + 3) * 1000);
+	assert.equal(backups.at(-1).at, 4000);
+});
+
+test("only a Cato with the same ID and secret gets them", async () => {
+	const p = page();
+
+	await p.send("save");
+	assert.equal((await p.send("list")).backups.length, 1);
+	assert.equal((await p.send("list", { secret: 8 })).backups.length, 0); // a factory reset, or made up
+	assert.equal((await p.send("list", { id: "0102030405060709" })).backups.length, 0);
+});
+
+test("what is stored gives no ID, name, setting or pairing's key", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	const [[name, { value }]] = [...p.store.held].filter(([key]) => key.startsWith("cato/"));
+	const kept = name + JSON.stringify(value) + Buffer.from(value.data, "base64").toString("latin1");
+
+	for (const secret of ["0102030405060708", "Kitchen", "PAIRINGKEY", "bt/keys", "sam", "Sam", Buffer.alloc(16, 7).toString("latin1")]) {
+		assert.ok(!kept.includes(secret), secret);
+	}
+	assert.ok(!JSON.stringify(await p.send("list")).includes("PAIRING"));
+});
+
+test("a record put in another Cato's place is refused", async () => {
+	const p = page();
+
+	await p.send("save", { secret: 1 });
+	await p.send("save", { secret: 2 });
+	const id = "0102030405060708";
+	const [a, b] = [1, 2].map((n) => recordName(privateKey, { id, secret: Buffer.alloc(16, n) }));
+
+	p.store.held.set(a, p.store.held.get(b));
+	await assert.rejects(p.send("list", { secret: 1 }));
+});
+
+test("of two saves at once, both are kept", async () => {
+	const p = page();
+	const saves = await Promise.all([1, 2, 3].map((n) => p.send("save", { settings: { n: String(n) } })));
+
+	assert.ok(saves.every(({ saved }) => saved));
+	assert.equal((await p.send("list")).backups.length, 3);
+});
+
+test("deleted is deleted: a save begun before does not bring it back, a later one starts afresh", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000);
+	const late = await p.proof({}, 2000);
+
+	assert.deepEqual((await p.send("erase", {}, 3000)).backups, []);
+	await assert.rejects(p.ask({ action: "save", ...late }, 4000), /deleted meanwhile/);
+	assert.equal((await p.send("list", {}, 5000)).backups.length, 0);
+	assert.equal((await p.send("save", {}, 6000)).backups.length, 1);
+	await p.send("erase", { secret: 9 }, 7000); // one with none: nothing is made
+	assert.equal([...p.store.held.keys()].filter((key) => key.startsWith("cato/")).length, 1);
+});
+
+test("who was signed in is noted; a sign-in no longer good stops nothing", async () => {
+	const p = page();
+	const accounts = async () => {
+		const id = "0102030405060708";
+		const name = recordName(privateKey, { id, secret: Buffer.alloc(16, 7) });
+		const { iv, data } = (await p.store.get(name)).value;
+		const bytes = Buffer.from(data, "base64");
+		const { createDecipheriv } = await import("node:crypto");
+		const key = Buffer.from(hkdfSync("sha256", privateKey, Buffer.from(id, "hex"), "cato archive record v1", 32));
+		const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
+
+		decipher.setAAD(Buffer.from(name));
+		return JSON.parse(decipher.update(bytes.subarray(0, -16)).toString()).accounts;
+	};
+
+	await p.send("save", {}, 1000, { account: "old" });
+	assert.deepEqual(await accounts(), []);
+	await p.send("save", {}, 2000, { account: "good" });
+	await p.send("save", {}, 3000, { account: "good" });
+	assert.deepEqual(await accounts(), [{ provider: "github", login: "sam", name: "Sam", first: 2000, last: 3000 }]);
+});
+
+test("a message is used once, and only for what the archive does", async () => {
+	const p = page();
+	const proof = await p.proof();
+
+	await p.ask({ action: "list", ...proof }, 1000);
+	await assert.rejects(p.ask({ action: "save", ...proof }, 1000), /too long/);
+	await assert.rejects(p.ask({ action: "open", ...proof }, 1000), /Not something/);
+	await assert.rejects(p.ask({ action: "save", number: NUMBER, message: "%%" }, 1000), /base64/);
+	await assert.rejects(p.ask({ action: "save", number: NUMBER, message: 5 }, 1000), /base64/);
+	await assert.rejects(p.ask(null, 1000), /Not something/);
+});
+
+test("numbers never used are cleared out", async () => {
+	const p = page();
+
+	await p.ask({ action: "number" }, 1000);
+	await p.ask({ action: "number" }, 1000 + NUMBER_MS);
+	assert.equal(p.store.held.size, 1);
+});
+
+test("a site without a key, or with one firmware does not know, says so", () => {
+	assert.throws(() => siteKey(""), /not set up/);
+	assert.throws(() => siteKey("bm90IGEga2V5"), /not set up/);
+	assert.throws(() => siteKey(KEY), /not one that Catos know/);
+	assert.equal(siteKey(KEY, KNOWN).site, "main");
+});
+
+test("MyCato is told whether the site keeps backups", () => {
+	assert.equal(archiveReady(KEY, KNOWN), true);
+	assert.equal(archiveReady(KEY), false); // not a key that firmware has
+	for (const none of [undefined, "", "not a key"]) {
+		assert.equal(archiveReady(none, KNOWN), false);
+	}
+});
+
+// ----------------------------------------------------- putting one back ---
+
+/** The answer opened as src/backup.c does, or an error. */
+function opened(answer, key) {
+	const bytes = Buffer.from(answer, "base64");
+	const decipher = createDecipheriv("aes-128-gcm", key, Buffer.alloc(12));
+
+	decipher.setAAD(bytes.subarray(0, 1));
+	decipher.setAuthTag(bytes.subarray(-16));
+	return Buffer.concat([decipher.update(bytes.subarray(1, -16)), decipher.final()]);
+}
+
+/** The backup made at `at`, given back to a Cato. */
+async function restored(p, cato, at, more = {}) {
+	const { number } = await p.ask({ action: "number" }, 5000);
+	const keep = {};
+	const message = made({ number, contents: contents(cato), keep }).toString("base64");
+
+	return opened((await p.ask({ action: "restore", number, message, at, ...more }, 5000)).answer, keep.key);
+}
+
+test("a backup goes back as it came, for the Cato that asked and no other", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000);
+	await p.send("save", { settings: { "start/user": "Ann" } }, 2000);
+	assert.deepEqual(await restored(p, { settings: { "start/user": "Bo" } }, 1000), contents());
+	assert.deepEqual(await restored(p, {}, 2000), contents({ settings: { "start/user": "Ann" } }));
+	const { answer } = await p.send("restore", {}, 5000, { at: 1000 });
+
+	assert.throws(() => opened(answer, randomBytes(16)));
+	await assert.rejects(p.send("restore", {}, 5000, { at: 1001 }), /no longer there/);
+	await assert.rejects(p.send("restore", {}, 5000), /no longer there/);
+	await assert.rejects(p.send("restore", { secret: 8 }, 5000, { at: 1000 }), /no longer there/);
+});
+
+test("backups from before a factory reset: only for an account noted in them", async () => {
+	const p = page();
+
+	await p.send("save", { secret: 1 }, 1000, { account: "good" });
+	await p.send("save", { secret: 2 }, 2000);
+	const list = async (account) => (await p.send("list", { secret: 2 }, 3000, { account })).backups.map(({ at, before }) => [at, before]);
+
+	assert.deepEqual(await list(), [[2000, undefined]]);
+	assert.deepEqual(await list("old"), [[2000, undefined]]);
+	assert.deepEqual(await list("other"), [[2000, undefined]]);
+	assert.deepEqual(await list("good"), [[2000, undefined], [1000, true]]);
+	await assert.rejects(p.send("compare", { secret: 2 }, 3000, { at: 1000 }), /no longer there/);
+	// It gives the Cato the secret it had then: those backups are its own again.
+	assert.deepEqual(await restored(p, { secret: 2 }, 1000, { account: "good" }), contents({ secret: 1 }));
+	assert.deepEqual((await p.send("save", { secret: 2 }, 4000, { account: "good" })).backups.length, 2);
+	// Deleting: what is listed.
+	await p.send("erase", { secret: 2 }, 5000);
+	assert.deepEqual(await list("good"), [[1000, true]]);
+	await p.send("erase", { secret: 2 }, 6000, { account: "good" });
+	assert.deepEqual(await list("good"), []);
+	assert.equal((await p.send("list", { secret: 1 }, 7000)).backups.length, 0);
+});
+
+const OTHER = { id: "1112131415161718", secret: 9, settings: { "bt/name": "Spare" } };
+
+test("another Cato's backup: only for an account noted in it, and the Cato stays itself", async () => {
+	const p = page();
+	const others = async (account, cato = OTHER) => (await p.send("others", cato, 3000, { account })).catos;
+
+	await p.send("save", {}, 1000, { account: "good" });
+	await p.send("save", { settings: { "start/user": "Ann" } }, 2000);
+	await p.send("save", OTHER, 2500, { account: "good" });
+	await assert.rejects(others(), /Sign in/);
+	await assert.rejects(others("old"), /Sign in/);
+	assert.deepEqual(await others("other"), []);
+	const [kitchen, ...rest] = await others("good");
+
+	assert.deepEqual(rest, []); // not the one that asks
+	assert.deepEqual(kitchen.backups.map(({ at, name, user }) => [at, name, user]), [[2000, "Kitchen", "Ann"], [1000, "Kitchen", ""]]);
+	assert.doesNotMatch(JSON.stringify(kitchen), /01020304|PAIRING/);
+	assert.deepEqual((await others("good", {})).map(({ backups }) => backups[0].name), ["Spare"]);
+	const { of } = kitchen;
+
+	for (const [account, error] of [[undefined, /Sign in/], ["old", /Sign in/], ["other", /no longer there/]]) {
+		for (const action of ["compare", "restore"]) {
+			await assert.rejects(p.send(action, OTHER, 3000, { of, at: 1000, account }), error);
+		}
+	}
+	for (const bad of ["", "../x", "0".repeat(40), null, {}, [of, of]]) {
+		await assert.rejects(p.send("restore", OTHER, 3000, { of: bad, at: 1000, account: "good" }), /no longer there/);
+	}
+	const what = await p.send("compare", OTHER, 3000, { of, at: 1000, account: "good" });
+
+	assert.deepEqual([what.names["bt/name"], what.retired], [["Spare", "Kitchen"], null]);
+	// Its own ID and secret, with the other's settings and pairings.
+	assert.deepEqual(await restored(p, OTHER, 1000, { of, account: "good" }), contents({ id: OTHER.id, secret: 9 }));
+	assert.equal((await p.send("list", OTHER, 6000)).backups.length, 1);
+	await assert.rejects(p.send("restore", OTHER, 6000, { of, at: 1001, account: "good" }), /no longer there/);
+	// "delete" is about the Cato that asks, whatever else is said.
+	await assert.rejects(p.send("delete", OTHER, 6000, { of, at: 1000, account: "good" }), /no longer there/);
+});
+
+test("the original is told that it was replaced, until it is used again", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	const [{ of }] = (await p.send("others", OTHER, 3000, { account: "good" })).catos;
+	const retired = async () => (await p.send("list", {}, 6000)).retired;
+
+	await assert.rejects(p.send("restore", { ...OTHER, firmware: "0.24.0" }, 4000, { of, at: 1000, account: "good" }), /Upgrade/);
+	assert.equal(await retired(), undefined);
+	await restored(p, OTHER, 1000, { of, account: "good" }); // at 5000
+	assert.equal(await retired(), 5000);
+	assert.equal((await p.send("list", OTHER, 6000, { account: "good" })).retired, undefined);
+	assert.equal((await p.send("others", OTHER, 6000, { account: "good" })).catos[0].retired, 5000);
+	assert.equal((await p.send("compare", OTHER, 6000, { of, at: 1000, account: "good" })).retired, 5000);
+	assert.equal((await p.send("save", { settings: { "tap/x": "1" } }, 7000)).retired, 5000);
+	// Another Cato, or the original after a factory reset, cannot say so for it.
+	await p.send("keep", OTHER, 7000, { account: "good" });
+	await p.send("keep", { secret: 8 }, 7000, { account: "good" });
+	assert.equal(await retired(), 5000);
+	assert.equal((await p.send("keep", {}, 7000)).retired, undefined);
+	assert.equal(await retired(), undefined);
+	// Put back on the original: in use again. Deleted: still told.
+	await restored(p, OTHER, 1000, { of, account: "good" });
+	await restored(p, {}, 1000);
+	assert.equal(await retired(), undefined);
+	await restored(p, OTHER, 1000, { of, account: "good" });
+	assert.equal((await p.send("erase", {}, 8000)).backups.length, 0);
+	assert.equal(await retired(), 5000);
+});
+
+test("an account's notes: gone with the backups, back with the next, and they give nothing away", async () => {
+	const p = page();
+	const notes = () => [...p.store.held.keys()].filter((key) => key.startsWith("person/"));
+	const others = async (account) => (await p.send("others", OTHER, 3000, { account })).catos.length;
+
+	await p.send("save", {}, 1000, { account: "good" });
+	await p.send("save", { settings: { "tap/x": "1" } }, 1500, { account: "other" });
+	await p.send("save", {}, 2000, { account: "good" });
+	assert.equal(notes().length, 2);
+	assert.doesNotMatch(JSON.stringify([...p.store.held]), /sam|github|0102030405060708|Kitchen/i);
+	const [mine, theirs] = notes();
+
+	// One account's note in another's place.
+	p.store.held.set(theirs, p.store.held.get(mine));
+	await assert.rejects(others("other"));
+	await p.send("erase", {}, 4000);
+	assert.deepEqual([notes(), await others("good")], [[], 0]);
+	await p.send("save", {}, 5000, { account: "good" });
+	assert.equal(await others("good"), 1);
+	// Kept before there were notes: seen when it is next listed, by that account.
+	p.store.held.delete(notes()[0]);
+	await p.send("list", {}, 6000, { account: "other" });
+	assert.deepEqual(notes(), []);
+	await p.send("list", {}, 6000, { account: "good" });
+	assert.equal(await others("good"), 1);
+	await p.send("delete", {}, 7000, { at: 5000 });
+	assert.deepEqual(notes(), []);
+});
+
+test("put onto another Cato while the original is saved, or deleted", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	const [{ of }] = (await p.send("others", OTHER, 3000, { account: "good" })).catos;
+	const more = { of, at: 1000, account: "good" };
+
+	await Promise.all([p.send("restore", OTHER, 4000, more), p.send("save", { settings: { "tap/x": "1" } }, 4000)]);
+	const { retired, backups } = await p.send("list", {}, 5000);
+
+	assert.deepEqual([retired, backups.length], [4000, 2]);
+	const [, erased] = await Promise.allSettled([p.send("restore", OTHER, 6000, more), p.send("erase", {}, 6000)]);
+
+	assert.equal(erased.status, "fulfilled");
+	assert.equal((await p.send("list", {}, 7000)).backups.length, 0);
+	await assert.rejects(p.send("restore", OTHER, 7000, more), /no longer there/);
+});
+
+test("one backup deleted: the others stay, and a save at the same moment is kept", async () => {
+	const p = page();
+
+	for (const n of [1, 2, 3]) {
+		await p.send("save", { settings: { n: String(n) } }, n * 1000);
+	}
+	const [left] = await Promise.all([p.send("delete", {}, 4000, { at: 2000 }), p.send("save", { settings: { n: "4" } }, 4000)]);
+
+	assert.ok(!left.backups.some(({ at }) => at === 2000));
+	assert.deepEqual((await p.send("list", {}, 5000)).backups.map(({ at }) => at), [4000, 3000, 1000]);
+	await assert.rejects(p.send("delete", {}, 5000, { at: 2000 }), /no longer there/);
+	await assert.rejects(p.send("delete", { secret: 8 }, 5000, { at: 1000 }), /no longer there/);
+	for (const at of [4000, 3000, 1000]) {
+		await p.send("delete", {}, 6000, { at });
+	}
+	assert.deepEqual((await p.send("list", {}, 7000)).backups, []);
+	assert.equal((await p.send("save", {}, 8000)).backups.length, 1);
+});
+
+test("not onto older firmware", async () => {
+	const p = page();
+
+	await p.send("save", { firmware: "0.26.0" }, 1000);
+	assert.equal((await p.send("compare", { firmware: "0.25.9" }, 2000, { at: 1000 })).newer, "0.26.0");
+	assert.equal((await p.send("compare", { firmware: "0.26.0" }, 2000, { at: 1000 })).newer, null);
+	await assert.rejects(p.send("restore", { firmware: "0.25.9" }, 2000, { at: 1000 }), /Upgrade the Cato first/);
+	assert.ok(newer("0.10.0", "0.9.9") && newer("1.0.0", "0.99.99") && !newer("0.9.9", "0.10.0") && !newer("1.2.3", "1.2.3"));
+});
+
+test("what would change is told without a value, but for the names people gave", () => {
+	const entry = (name, value) => ({ name, value: Buffer.from(value) });
+	const bond = (first, name) => Buffer.concat([Buffer.from([1, 6, 5, 4, 3, 2, first]), Buffer.from(name + "\0\0")]);
+	const got = compare(
+		[entry("bt/name", "Kitchen"), entry("same", "x"), entry("tap/x", "SECRETA"), entry("bt/keys/bb02030405061", "K1"), entry("app/bond/0", bond(0xbb, "TV"))],
+		[entry("bt/name", "Bedroom"), entry("same", "x"), entry("tap/x", "SECRETB"), entry("bt/keys/aa02030405061", "K2"), entry("app/bond/0", bond(0xaa, "Mac")), entry("bt/keys/cc02030405060", "K3")],
+	);
+
+	assert.deepEqual(got.changes, [
+		{ name: "bt/keys/aa02030405061", how: "added" }, { name: "bt/keys/cc02030405060", how: "added" },
+		{ name: "bt/name", how: "changed" }, { name: "tap/x", how: "changed" }, { name: "app/bond/0", how: "changed" },
+		{ name: "bt/keys/bb02030405061", how: "removed" },
+	]);
+	assert.deepEqual(got.names, { "bt/name": ["Kitchen", "Bedroom"] });
+	assert.deepEqual(got.devices, { back: ["Mac", ""], gone: ["TV"] });
+	assert.ok(!JSON.stringify(got).includes("SECRET") && !/K[123]/.test(JSON.stringify(got)));
+});

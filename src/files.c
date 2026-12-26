@@ -316,6 +316,23 @@ out:
 	return err;
 }
 
+int files_remove(const char *name)
+{
+	char path[PATH_MAX_LEN + 1];
+	int err;
+
+	if (!own_name_valid(name)) {
+		return -EINVAL;
+	}
+	make_path(path, sizeof(path), name, "");
+
+	k_mutex_lock(&lock, K_FOREVER);
+	err = !mounted ? -ENODEV : transfer_uses(name) ? -EBUSY : !exists(name) ? -ENOENT
+								 : fs_unlink(path);
+	k_mutex_unlock(&lock);
+	return err;
+}
+
 /* ------------------------------------------------- transfers over Bluetooth --- */
 
 /*

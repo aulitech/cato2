@@ -217,7 +217,17 @@ export class ShellRunner {
  * Runs one command quietly on a Cato's Admin Link that no ShellRunner has, a
  * Cato connected and not shown: resolves and rejects as ShellRunner.run().
  */
-export async function runOnLink(link, command, options = {}) {
+export function runOnLink(link, command, options = {}) {
+	// One at a time on a link: two would each take the other's reply for theirs.
+	const result = (link?.shellTurn || Promise.resolve()).then(() => runNow(link, command, options));
+
+	if (link) {
+		link.shellTurn = result.catch(() => {});
+	}
+	return result;
+}
+
+async function runNow(link, command, options) {
 	if (!link || link.closed) {
 		throw new Error("not connected");
 	}

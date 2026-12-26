@@ -251,6 +251,7 @@ int files_init(void);
  */
 int files_read(const char *name, void *buf, size_t size, size_t *len);
 int files_write(const char *name, const void *data, size_t len);
+int files_remove(const char *name);
 
 /*
  * link.c: keep the Bluetooth links from sleeping through connection events
@@ -521,5 +522,18 @@ uint32_t clock_now(void);
 /* A time as "2026-12-26 09:31:07". */
 #define CLOCK_TEXT_SIZE 32
 void clock_text(uint32_t when, char *text, size_t size);
+
+/* backup.c: what the online archive keeps of this Cato. After the settings are loaded. */
+int backup_init(void);
+/*
+ * Puts a backup back, if "backup restore" or "backup undo" asked for it, and
+ * restarts. Once the settings are loaded and the files are there, and before
+ * Bluetooth is: the stack would delete pairings put back while a device tries.
+ */
+void backup_apply(void);
+
+/* control.c: HKDF-SHA-256. 0, or an error. */
+int control_hkdf(const uint8_t *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len,
+		 const char *info, uint8_t *out, size_t out_len);
 
 #endif /* APP_H_ */

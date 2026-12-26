@@ -9,11 +9,12 @@
 [functions]
   directory = "netlify/functions"
 
+# Not forced: a forced rule also catches a function that names its own path
+# (archive.mjs, for its rate limit), and sends it where it is not.
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/:splat"
   status = 200
-  force = true
 
 # The service worker and the page must always be revalidated, so a new deploy
 # is picked up on the next load.
