@@ -350,6 +350,12 @@ Cato's backup**:
 - Undone, it was exactly as before. The first, switched on again, had the Mac and the
   TV back, and after **Keep using this one** it was no longer marked as replaced.
 
+The main site, cng.auli.tech, has kept backups since 26 December 2026
+([decision 112](decisions/0112-online-backup-is-on-for-the-main-site.md)). With its
+own key, and the second Cato over USB: a backup was made, compared with nothing
+different, put back with every setting exact, and deleted. It refused a message made
+for preview, and the backups on preview stayed as they were.
+
 Not tried yet: resetting an original that was replaced; an original and its
 replacement both on; power lost in a restore; Windows, Android, an iPhone or an iPad.
 
