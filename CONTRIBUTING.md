@@ -309,7 +309,7 @@ is public.
 | Secret | Kept in | Used by |
 | --- | --- | --- |
 | MCUboot signing key (ECDSA P-256 PEM) | the maintainer's `~/.mcuboot/cato2.pem`, with a backup off the computer; the GitHub Actions secret `MCUBOOT_SIGNING_KEY` (the PEM text) | local builds; `firmware.yml` |
-| The archive's private keys (P-256 PEM), one for each site | the maintainer's `~/.mycato/archive-main.pem` and `archive-preview.pem`; the same as `ARCHIVE_KEY` on Netlify, production's from the first and `branch:preview`'s from the second (not set yet). Backed up as below. Their public halves are in `src/backup.c` | opening Catos' backups ([docs/archive.md](docs/archive.md)) |
+| The archive's private keys (P-256 PEM), one for each site | the maintainer's `~/.mycato/archive-main.pem` and `archive-preview.pem`; the same as `ARCHIVE_KEY` on Netlify, production's from the first and `branch:preview`'s from the second (so far only preview's is set). Backed up as below. Their public halves are in `src/backup.c` | opening Catos' backups ([docs/archive.md](docs/archive.md)) |
 | `SESSION_SECRET` | Netlify environment variables, one value per context (Production, `branch:preview`) | signs sign-ins and account tokens |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Netlify, per context; each from its own GitHub OAuth App (one for each host) | Sign in with GitHub |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Netlify, per context; one Google OAuth client with both redirect URIs | Sign in with Google |

@@ -27,9 +27,18 @@ function blobStore() {
 		},
 		async set(key, value, { onlyIfNew, onlyIfMatch, expires }) {
 			const condition = onlyIfNew ? { onlyIfNew: true } : { onlyIfMatch };
-			const result = await store.setJSON(key, value, { ...condition, metadata: { expires } });
 
-			return result?.modified !== false;
+			try {
+				const result = await store.setJSON(key, value, { ...condition, metadata: { expires } });
+
+				return result?.modified !== false;
+			} catch (err) {
+				// Deleted since it was read: Netlify answers that with an error, not as a change.
+				if (onlyIfMatch && !await store.getMetadata(key)) {
+					return false;
+				}
+				throw err;
+			}
 		},
 		delete: (key) => store.delete(key),
 		async keys(prefix, max) {

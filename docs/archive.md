@@ -280,9 +280,12 @@ with every setting in it. The secret stayed the same over a restart. That a fact
 reset makes a new one has not been tried yet.
 
 MyCato and the site were tried together with a stand-in for the Cato, and the site
-with Netlify's local storage server. That server does not keep two writes at the
-same moment apart, so the conditional writes were tried with it handling one at a
-time; they are still to be tried on Netlify itself.
+on preview with made-up Catos: of 20 saves, four at a time at the same moment, all
+were kept; a number sent twice or three times at once worked once; a save begun
+before a deletion was refused. (Netlify's local storage server cannot show this:
+it does not keep two writes at the same moment apart.) With a real
+Cato and the tab: **Turn on** made the first backup, and a change, then changing it
+back, were each backed up by themselves about 35 s later.
 
 ## Order of work
 
