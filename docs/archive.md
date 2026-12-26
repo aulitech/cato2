@@ -1,9 +1,9 @@
 # The archive: online backup and recovery of Catos
 
 **Status: in progress, 2026-12-26.** Built so far: backing up a Cato, seeing its
-own backups, restoring one to the same Cato, and deleting them
+own backups, restoring one to the same Cato or to another, and deleting them
 ([what is built](#what-is-built)). The Archive tab shows only in Developer mode
-until restoring has been tried on more than one Cato. Each step gets its own [decision records](decisions/README.md)
+until restoring onto a replacement has been tried. Each step gets its own [decision records](decisions/README.md)
 as it is made.
 
 ## What it is for
@@ -174,11 +174,15 @@ without waiting for a change.
 **Onto the same Cato**: an admin connection is enough, with no sign-in, for the
 backups made since its last factory reset. Older ones need the sign-in.
 
-**Onto a replacement**: the person signs in, and their account must have had an
-admin connection to the original. The site gives the replacement the
-original's key inside its session. The original is marked retired: two Catos
-with the same pairings would take connections from each other. If a retired
-Cato connects again, MyCato says so and offers to clear its pairings.
+**Onto a replacement** ([decision 110](decisions/0110-a-replacement-keeps-its-own-identity.md)):
+the person signs in, and their account must have had an admin connection to the
+original when a backup was made. The site seals the backup for the replacement, which
+keeps its own ID, secret and online backups, and takes over the original's
+settings, pairings and Bluetooth address. The original is marked as replaced: two
+Catos with the same pairings would take connections from each other. If it
+connects again, MyCato says so and offers to reset it to factory defaults, which
+gives it a new address. Its paired devices must not forget the Cato then: they
+belong to the replacement.
 
 **If restored pairings do not work**, each device is paired again. Its settings
 wait on the Cato under its address, and apply when it is back.
@@ -238,10 +242,17 @@ back at its next connection.
 | A factory reset while a page is saving | the proof carries the Cato's secret: the save goes under the one it was read with |
 | The Cato is reset before its backup is made, or another Cato is shown meanwhile | the question stays open until the backup is made, and the reset goes only to the Cato it was asked for |
 | A proof used twice | the site's number is marked used, by a conditional write, before anything is done |
+| The original is backed up, or its backups deleted, while one is put on another Cato | the mark that it was replaced is a conditional write, made before the backup is given out: a save keeps it, and after a deletion there is no backup to give |
+| Someone else signs in while the list of other Catos shows | the list is only shown to the account it was made for, and the site checks each request again |
 | Two commands to one Cato at once, one of them the backup's | MyCato sends a Cato one command at a time, and the next when it has answered |
 
-Left open: an original that is not connected cannot be told it is retired. Until
-it is, both Catos can answer the same devices.
+Left open:
+
+- An original that is not connected cannot be told that it was replaced. Until it
+  is, both Catos can answer the same devices.
+- One backup put on two Catos at the same moment: both get it, without the warning.
+- A note of an account lost to a deletion and a save at the same moment: it is
+  made again when that Cato's backups are next listed.
 
 ## Risks
 
@@ -278,13 +289,16 @@ it is, both Catos can answer the same devices.
   number out. `save`, `list`, `delete` (one), `erase` (all), `compare` and `restore`
   each use one up, with the Cato's message. Signed in, all but `save` cover the
   backups from before a factory reset too, if the account is noted in them.
+  `others` lists the other Catos the account is noted for; with one of those, `compare`
+  and `restore` are for a replacement. `keep` takes back the mark that a Cato was replaced.
   Each Cato's backups are one encrypted record
   ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)). It needs
   the site's key, `ARCHIVE_KEY`; without it, it says that online backup is not set up.
 - **MyCato** (`web/archive.js`), in Developer mode: the offer, **Turn on**, **Not
   now**; buttons for backing up now, automatic backup on or off, deleting all, and undoing
   the last restore; and the Cato's backups, one a line, each with **Restore**
-  and **Delete**. For now, deleting is at once. A Cato that is turned on is
+  and **Delete**. **Restore another Cato's backup** lists the last backup of each other
+  Cato the account is noted for, and older ones on request. For now, deleting is at once. A Cato that is turned on is
   looked at 5 s after it connects, 30 s after a change and every 10 minutes, the
   Catos behind the one shown included. Not over a helper session: a helper's page
   cannot make the message.
@@ -315,9 +329,16 @@ Then from MyCato, on preview, by its user: the Cato was reset to factory
 defaults, and a backup from before that was restored with **Restore**. The
 settings were those of that backup, the Cato had its earlier secret again, and the Mac
 and the TV both connected, with no pairing refused. As it should, the Admin
-Link had a new address and only the MyCato key made after the reset. Not tried
-yet: with power lost in a restore, on another Cato, or with Windows, Android, an
-iPhone or an iPad.
+Link had a new address and only the MyCato key made after the reset.
+
+All of this was then done on a second Cato, over USB with the preview site and from
+MyCato, with the same results. It also refused the first Cato's own backup. Its
+only pairing was one that the Mac no longer had, so a pairing in use after
+a restore has been seen on the first Cato alone. Not tried yet: with power lost in a
+restore, or with Windows, Android, an iPhone or an iPad.
+
+Restoring onto a replacement was tried with the site's own code and stand-ins for
+the Catos, not yet with real ones.
 
 ## Order of work
 
@@ -329,5 +350,5 @@ Each step is released, and tried on a real Cato, before the next.
 2. **Back up**: the command, the proof, the secret made at each factory reset,
    the site's storage, the offer, **Turn on** and **Turn off**, deletion.
 3. **The tab**: find, view, delete, and who can find it.
-4. **Restore** to the same Cato; then to a replacement.
+4. **Restore** to the same Cato; then to a replacement: built, to be tried.
 5. **Files, TV buttons**, and the offer to delete at a factory reset.

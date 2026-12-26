@@ -1254,21 +1254,25 @@ header { position: relative; }
 #archive-actions .icon-button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 #archive-actions .icon-button[data-tip]:hover::after, #archive-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
 #archive-sign-in { margin-top: 16px; }
+#archive-retired { margin-bottom: 16px; padding-left: 12px; border-left: 3px solid var(--warn); }
+#archive-retired .row, #archive-others-card .row { gap: 20px; }
+#archive-others-card { margin-top: 20px; }
+#archive-others-card .note.template { margin: 0 0 4px; padding: 0 9px 0 57px; }
 .archive-sign-in-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
 #archive-template { margin: 0 0 4px; padding: 0 9px; }
 #archive-template.indented { padding-left: 57px; }
-#archive-list { box-sizing: border-box; max-width: 600px; height: 232px; margin: 0 0 12px; padding: 0 8px; overflow-y: scroll; list-style: none; border: 1px solid var(--border); border-radius: 8px; scrollbar-width: auto; }
+:is(#archive-list, #archive-others-list) { box-sizing: border-box; max-width: 600px; height: 232px; margin: 0 0 12px; padding: 0 8px; overflow-y: scroll; list-style: none; border: 1px solid var(--border); border-radius: 8px; scrollbar-width: auto; }
 /* Always there, and wide enough to take hold of. */
-#archive-list::-webkit-scrollbar { width: 16px; }
-#archive-list::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: var(--muted) content-box; }
-#archive-list.empty { height: auto; overflow-y: hidden; }
-#archive-list li { display: flex; max-width: none; align-items: center; gap: 12px; min-height: 46px; overflow-wrap: anywhere; }
-#archive-list li + li { border-top: 1px solid var(--border); }
-#archive-list li > span { flex: 1; min-width: 0; }
-#archive-list .icon-button { flex: none; padding: 8px; }
+:is(#archive-list, #archive-others-list)::-webkit-scrollbar { width: 16px; }
+:is(#archive-list, #archive-others-list)::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: var(--muted) content-box; }
+:is(#archive-list, #archive-others-list).empty { height: auto; overflow-y: hidden; }
+:is(#archive-list, #archive-others-list) li { display: flex; max-width: none; align-items: center; gap: 12px; min-height: 46px; overflow-wrap: anywhere; }
+:is(#archive-list, #archive-others-list) li + li { border-top: 1px solid var(--border); }
+:is(#archive-list, #archive-others-list) li > span { flex: 1; min-width: 0; }
+:is(#archive-list, #archive-others-list) .icon-button { flex: none; padding: 8px; }
 /* Beside the button: above or below it, the list would cut it off. */
-#archive-list .icon-button[data-tip]:hover::after, #archive-list .icon-button[data-tip]:focus-visible::after { top: 50%; left: calc(100% + 6px); right: auto; transform: translateY(-50%); }
-#archive-list .icon-button.danger[data-tip]:hover::after, #archive-list .icon-button.danger[data-tip]:focus-visible::after { left: auto; right: calc(100% + 6px); }
+:is(#archive-list, #archive-others-list) .icon-button[data-tip]:hover::after, :is(#archive-list, #archive-others-list) .icon-button[data-tip]:focus-visible::after { top: 50%; left: calc(100% + 6px); right: auto; transform: translateY(-50%); }
+:is(#archive-list, #archive-others-list) .icon-button:is(.danger, .older)[data-tip]:hover::after, :is(#archive-list, #archive-others-list) .icon-button:is(.danger, .older)[data-tip]:focus-visible::after { left: auto; right: calc(100% + 6px); }
 .icon-button[data-tip]:hover::after, .icon-button[data-tip]:focus-visible::after {
 	content: attr(data-tip);
 	position: absolute;
@@ -2713,12 +2717,19 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			</div>
 			<div class="card-body">
 				<p id="archive-state" class="note" role="status"></p>
+				<div id="archive-retired" hidden>
+					<p id="archive-retired-text"></p>
+					<div class="row">
+						<button id="archive-reset" class="danger" disabled>Reset to factory defaults…</button>
+						<button id="archive-keep" disabled>Keep using this one</button>
+					</div>
+				</div>
 				<div id="archive-offer" hidden>
 					<h3 class="card-subhead">Keep an online backup of this Cato?</h3>
 					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings change.</p>
 					<ul>
 						<li><strong>What is kept:</strong> all its settings, the names on the General tab, and its paired devices with their pairings. Encrypted, on AULI's server. Not its files.</li>
-						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your account is noted with it.</li>
+						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your account is noted with it, and you can put it on another Cato.</li>
 						<li><strong>After a factory reset:</strong> only someone who was signed in when a backup was made can restore it.</li>
 						<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
 					</ul>
@@ -2736,8 +2747,21 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</div>
 					<p id="archive-template" class="note">Date, Cato, wearer, settings, firmware</p>
 					<ul id="archive-list" tabindex="0" aria-label="This Cato's backups"></ul>
-					<div class="row"><button id="archive-look" disabled hidden>Look for online backups</button></div>
+					<div class="row">
+						<button id="archive-look" disabled hidden>Look for online backups</button>
+						<button id="archive-others" disabled hidden>Restore another Cato's backup</button>
+					</div>
 					<p id="archive-restore-note" class="note" hidden>To restore a backup, upgrade the Cato to firmware 0.26.0 or later.</p>
+					<div id="archive-others-card" hidden>
+						<h3 id="archive-others-title" class="card-subhead"></h3>
+						<p class="note template">Date, Cato, wearer, settings, firmware</p>
+						<ul id="archive-others-list" tabindex="0" aria-labelledby="archive-others-title"></ul>
+						<p id="archive-others-more" class="note" hidden>Only 300 Catos are listed.</p>
+						<div class="row">
+							<button id="archive-others-close" disabled>Close this list</button>
+							<button id="archive-others-back" disabled hidden>Back to all Catos</button>
+						</div>
+					</div>
 				</div>
 				<p id="archive-message" class="message" role="status"></p>
 				<div id="archive-sign-in" hidden></div>

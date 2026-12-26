@@ -11,7 +11,7 @@ import { archiveAction, BACKUPS_MAX, compare, MESSAGE_MAX, newer, newNumber, NUM
 const site = createECDH("prime256v1");
 
 site.generateKeys();
-const privateKey = site.getPrivateKey();
+const privateKey = Buffer.concat([Buffer.alloc(32), site.getPrivateKey()]).subarray(-32); // a 0 at its start is left out
 const NUMBER = "00112233445566778899aabbccddeeff";
 const text = (value) => Buffer.concat([Buffer.from([value.length]), Buffer.from(value)]);
 
@@ -363,6 +363,122 @@ test("backups from before a factory reset: only for an account noted in them", a
 	await p.send("erase", { secret: 2 }, 6000, { account: "good" });
 	assert.deepEqual(await list("good"), []);
 	assert.equal((await p.send("list", { secret: 1 }, 7000)).backups.length, 0);
+});
+
+const OTHER = { id: "1112131415161718", secret: 9, settings: { "bt/name": "Spare" } };
+
+test("another Cato's backup: only for an account noted in it, and the Cato stays itself", async () => {
+	const p = page();
+	const others = async (account, cato = OTHER) => (await p.send("others", cato, 3000, { account })).catos;
+
+	await p.send("save", {}, 1000, { account: "good" });
+	await p.send("save", { settings: { "start/user": "Ann" } }, 2000);
+	await p.send("save", OTHER, 2500, { account: "good" });
+	await assert.rejects(others(), /Sign in/);
+	await assert.rejects(others("old"), /Sign in/);
+	assert.deepEqual(await others("other"), []);
+	const [kitchen, ...rest] = await others("good");
+
+	assert.deepEqual(rest, []); // not the one that asks
+	assert.deepEqual(kitchen.backups.map(({ at, name, user }) => [at, name, user]), [[2000, "Kitchen", "Ann"], [1000, "Kitchen", ""]]);
+	assert.doesNotMatch(JSON.stringify(kitchen), /01020304|PAIRING/);
+	assert.deepEqual((await others("good", {})).map(({ backups }) => backups[0].name), ["Spare"]);
+	const { of } = kitchen;
+
+	for (const [account, error] of [[undefined, /Sign in/], ["old", /Sign in/], ["other", /no longer there/]]) {
+		for (const action of ["compare", "restore"]) {
+			await assert.rejects(p.send(action, OTHER, 3000, { of, at: 1000, account }), error);
+		}
+	}
+	for (const bad of ["", "../x", "0".repeat(40), null, {}, [of, of]]) {
+		await assert.rejects(p.send("restore", OTHER, 3000, { of: bad, at: 1000, account: "good" }), /no longer there/);
+	}
+	const what = await p.send("compare", OTHER, 3000, { of, at: 1000, account: "good" });
+
+	assert.deepEqual([what.names["bt/name"], what.retired], [["Spare", "Kitchen"], null]);
+	// Its own ID and secret, with the other's settings and pairings.
+	assert.deepEqual(await restored(p, OTHER, 1000, { of, account: "good" }), contents({ id: OTHER.id, secret: 9 }));
+	assert.equal((await p.send("list", OTHER, 6000)).backups.length, 1);
+	await assert.rejects(p.send("restore", OTHER, 6000, { of, at: 1001, account: "good" }), /no longer there/);
+	// "delete" is about the Cato that asks, whatever else is said.
+	await assert.rejects(p.send("delete", OTHER, 6000, { of, at: 1000, account: "good" }), /no longer there/);
+});
+
+test("the original is told that it was replaced, until it is used again", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	const [{ of }] = (await p.send("others", OTHER, 3000, { account: "good" })).catos;
+	const retired = async () => (await p.send("list", {}, 6000)).retired;
+
+	await assert.rejects(p.send("restore", { ...OTHER, firmware: "0.24.0" }, 4000, { of, at: 1000, account: "good" }), /Upgrade/);
+	assert.equal(await retired(), undefined);
+	await restored(p, OTHER, 1000, { of, account: "good" }); // at 5000
+	assert.equal(await retired(), 5000);
+	assert.equal((await p.send("list", OTHER, 6000, { account: "good" })).retired, undefined);
+	assert.equal((await p.send("others", OTHER, 6000, { account: "good" })).catos[0].retired, 5000);
+	assert.equal((await p.send("compare", OTHER, 6000, { of, at: 1000, account: "good" })).retired, 5000);
+	assert.equal((await p.send("save", { settings: { "tap/x": "1" } }, 7000)).retired, 5000);
+	// Another Cato, or the original after a factory reset, cannot say so for it.
+	await p.send("keep", OTHER, 7000, { account: "good" });
+	await p.send("keep", { secret: 8 }, 7000, { account: "good" });
+	assert.equal(await retired(), 5000);
+	assert.equal((await p.send("keep", {}, 7000)).retired, undefined);
+	assert.equal(await retired(), undefined);
+	// Put back on the original: in use again. Deleted: still told.
+	await restored(p, OTHER, 1000, { of, account: "good" });
+	await restored(p, {}, 1000);
+	assert.equal(await retired(), undefined);
+	await restored(p, OTHER, 1000, { of, account: "good" });
+	assert.equal((await p.send("erase", {}, 8000)).backups.length, 0);
+	assert.equal(await retired(), 5000);
+});
+
+test("an account's notes: gone with the backups, back with the next, and they give nothing away", async () => {
+	const p = page();
+	const notes = () => [...p.store.held.keys()].filter((key) => key.startsWith("person/"));
+	const others = async (account) => (await p.send("others", OTHER, 3000, { account })).catos.length;
+
+	await p.send("save", {}, 1000, { account: "good" });
+	await p.send("save", { settings: { "tap/x": "1" } }, 1500, { account: "other" });
+	await p.send("save", {}, 2000, { account: "good" });
+	assert.equal(notes().length, 2);
+	assert.doesNotMatch(JSON.stringify([...p.store.held]), /sam|github|0102030405060708|Kitchen/i);
+	const [mine, theirs] = notes();
+
+	// One account's note in another's place.
+	p.store.held.set(theirs, p.store.held.get(mine));
+	await assert.rejects(others("other"));
+	await p.send("erase", {}, 4000);
+	assert.deepEqual([notes(), await others("good")], [[], 0]);
+	await p.send("save", {}, 5000, { account: "good" });
+	assert.equal(await others("good"), 1);
+	// Kept before there were notes: seen when it is next listed, by that account.
+	p.store.held.delete(notes()[0]);
+	await p.send("list", {}, 6000, { account: "other" });
+	assert.deepEqual(notes(), []);
+	await p.send("list", {}, 6000, { account: "good" });
+	assert.equal(await others("good"), 1);
+	await p.send("delete", {}, 7000, { at: 5000 });
+	assert.deepEqual(notes(), []);
+});
+
+test("put onto another Cato while the original is saved, or deleted", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	const [{ of }] = (await p.send("others", OTHER, 3000, { account: "good" })).catos;
+	const more = { of, at: 1000, account: "good" };
+
+	await Promise.all([p.send("restore", OTHER, 4000, more), p.send("save", { settings: { "tap/x": "1" } }, 4000)]);
+	const { retired, backups } = await p.send("list", {}, 5000);
+
+	assert.deepEqual([retired, backups.length], [4000, 2]);
+	const [, erased] = await Promise.allSettled([p.send("restore", OTHER, 6000, more), p.send("erase", {}, 6000)]);
+
+	assert.equal(erased.status, "fulfilled");
+	assert.equal((await p.send("list", {}, 7000)).backups.length, 0);
+	await assert.rejects(p.send("restore", OTHER, 7000, more), /no longer there/);
 });
 
 test("one backup deleted: the others stay, and a save at the same moment is kept", async () => {

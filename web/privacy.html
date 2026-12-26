@@ -66,12 +66,12 @@ the invitation is taken back.</p>
 <p>Online backup is off until someone turns it on for a Cato, in the Archive tab (for now, only in Developer
 mode). MyCato then sends our server a backup whenever the Cato's settings change: all its settings, the names on the General tab
 (which may include yours and your helper's), and its paired devices with their names, addresses and pairing keys.
-<strong>Back up now</strong> sends one without turning it on, and <strong>Look for online backups</strong> sends the same as proof that you have the Cato, but it is not kept.
+<strong>Back up now</strong> sends one without turning it on, and <strong>Look for online backups</strong> and <strong>Restore another Cato's backup</strong> send the same as proof that you have the Cato, but it is not kept.
 If you are signed in, your account's name and its GitHub user name or Google account number are noted with the backup. The Cato's files are not included.</p>
 <p>The Cato encrypts each backup so that only our server can read it, and the server encrypts it again to keep it, with
 <a href="https://www.netlify.com/privacy/">Netlify</a>, who host MyCato. We hold the key, so we could read it; MyCato gives
 nobody, our staff included, a way to look through backups. Anyone with the Cato connected to their own MyCato can see
-when its backups were made and the names in them, restore them to that Cato, and delete them. Those from before a factory reset are only for someone signed in with an account noted in them. A helper in a helper session cannot. If you set up a Cato for someone else, ask them before you turn it on.</p>
+when its backups were made and the names in them, restore them to that Cato, and delete them. Those from before a factory reset are only for someone signed in with an account noted in them. Someone whose account is noted can also find those backups later and put them on another Cato, such as a replacement, without the first one. It then works with the same paired devices. A helper in a helper session cannot. If you set up a Cato for someone else, ask them before you turn it on.</p>
 
 <h2>Firmware and hosting</h2>
 <p>The app is served by Netlify, and its firmware catalog and files come from GitHub. Like any website,
@@ -144,7 +144,7 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 	<li>A helper invitation: until it is used, cancelled or declined, and never more than 10 minutes (30 for
 		MyCato's diagnostics). Nothing of the session itself is kept, but for what MyCato's diagnostics read.</li>
 	<li>Online backups: the last 20 different ones of each Cato, until they are deleted in the Archive tab. What stays
-		after that is only when they were deleted, not whose they were.</li>
+		after that is only when they were deleted, and when one was last put on another Cato, not whose they were.</li>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
 	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>
