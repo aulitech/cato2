@@ -112,6 +112,7 @@ are when each decision was first made.
 | [100](0100-reconnect-after-a-rename.md) | After a rename, the Cato's devices reconnect | 2026-12-25 | Firmware and MyCato | Accepted |
 | [101](0101-upgrade-all-over-usb.md) | Upgrade all uses USB for the Catos plugged in | 2026-12-25 | MyCato | Accepted |
 | [102](0102-the-cato-says-its-name.md) | A Cato's name is what the Cato says, not the browser | 2026-12-25 | MyCato | Accepted |
+| [103](0103-mycato-sets-the-clock.md) | MyCato sets the Cato's clock | 2026-12-26 | Firmware and MyCato | Accepted |
 
 ## Adding a record
 

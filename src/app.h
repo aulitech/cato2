@@ -512,4 +512,14 @@ const char *hid_gesture_forward_name(void);
  */
 void crash_report(void);
 
+/*
+ * clock.c: the time now, in seconds since 1970 (UTC), or 0 if MyCato has not
+ * said since the Cato started. Safe anywhere, a fault's handler included.
+ */
+uint32_t clock_now(void);
+
+/* A time as "2026-12-26 09:31:07". */
+#define CLOCK_TEXT_SIZE 32
+void clock_text(uint32_t when, char *text, size_t size);
+
 #endif /* APP_H_ */

@@ -56,7 +56,9 @@ export default handle(async (req) => {
 	const body = await readJson(req, MAX_BODY);
 
 	account(body.account); // signed in, or 401
-	const log = plain(clip(body.crash, LOG_MAX));
+	// Without its time, which MyCato leaves out too: it is the user's, and
+	// would make each crash one of its own (signature()).
+	const log = plain(clip(body.crash, LOG_MAX)).replace(/^time: .*\n?/m, "");
 	const seen = String(body.seen || "");
 	const facts = {
 		log,
