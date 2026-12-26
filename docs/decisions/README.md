@@ -117,6 +117,7 @@ are when each decision was first made.
 | [105](0105-one-archive-secret-per-site.md) | One secret of its own for each site's archive | 2026-12-26 | The site and firmware | Accepted |
 | [106](0106-only-the-standard-build-by-itself.md) | Only the Standard build by itself | 2026-12-26 | firmware, CI | Accepted |
 | [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted |
+| [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) | A restore is one sealed answer, applied at the Cato's next start | 2026-12-26 | The site, firmware and MyCato | Accepted |
 
 ## Adding a record
 

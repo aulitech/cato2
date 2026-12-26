@@ -762,6 +762,8 @@ int main(void)
 	(void)battery_init();
 	/* The board works without its files: the failure is logged there. */
 	(void)files_init();
+	/* Before anything uses the settings it may replace. */
+	backup_apply();
 	/* The names of devices once linked (stale.c), before any can connect. */
 	stale_init();
 	link_init();

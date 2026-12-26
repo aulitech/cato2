@@ -1116,13 +1116,15 @@ then `files commit` in the shell.
 ### Online backup
 
 Keeps a Cato's settings and pairings online, encrypted, once someone turns it on
-for that Cato ([docs/archive.md](docs/archive.md)). Restoring a backup is not
-built yet, so MyCato's **Archive** tab shows only in Developer mode. `backup` says whether backup is on, how much would be kept, and
-a mark that changes whenever any of it does (firmware 0.25.1 and later):
+for that Cato, and restores them ([docs/archive.md](docs/archive.md)). MyCato's
+**Archive** tab shows only in Developer mode for now. `backup` says whether backup
+is on, how much would be kept, a mark that changes whenever any of it does
+(firmware 0.25.1 and later), and whether a restore can be undone (0.26.0 and later):
 
 ```
 Cato_1A2B:~$ backup
 backup not chosen, 18 settings, 619 bytes, mark 16cb76fe97e9df55
+undo none
 ```
 
 `backup on` and `backup off` keep the user's choice until a factory reset.
@@ -1131,7 +1133,13 @@ included, as one message in base64 that only that site can read
 (`src/backup.c`); the number, 32 hex digits, comes from the site. MyCato passes
 the message on (`web/archive.js`) to `POST /api/archive`, which needs the
 server variable `ARCHIVE_KEY` ([Setting it up](#setting-it-up)). The site's
-side is `netlify/lib/archive.mjs`, with its tests:
+side is `netlify/lib/archive.mjs`, with its tests, below.
+
+The site answers with a backup that only the Cato that made the message can open.
+`backup put <at> <base64>` takes it in pieces, and `backup restore` checks all of
+it, keeps what the Cato has now, and restarts to put it back before Bluetooth
+starts. `backup undo` puts back what the last restore replaced. Over USB, keep a
+command under 64 characters: the console takes no more at once.
 
 ```sh
 node --test netlify/lib/archive.test.mjs
