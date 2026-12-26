@@ -1985,9 +1985,10 @@ branch, as its only commit:
 
 It runs after every build and whenever a release is published, edited or
 deleted on GitHub: **the releases are what to change**. Delete a release to
-take it out of the catalog; edit its notes (outside the comment) at will. The
-branch keeps every prerelease and the eight newest stable releases; MyCato
-lists older ones, which cannot be chosen.
+take it out of the catalog; edit its notes (outside the comment) at will. For an
+old release, edit them by hand: the script counts the changes from the newest
+release. The branch keeps every prerelease and the eight newest stable releases;
+MyCato lists older ones, which cannot be chosen.
 
 **Select different version**, beside the latest version on MyCato's **Upgrade** tab, opens the
 catalog: every release, newest first (previews when asked for), and its

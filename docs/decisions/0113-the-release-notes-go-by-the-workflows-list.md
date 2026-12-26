@@ -1,6 +1,6 @@
 # 113. The release notes go by the workflow's list of what is not firmware
 
-- **Status:** Accepted
+- **Status:** Accepted (the notes of the older releases were corrected too, later the same day)
 - **Date:** 2026-12-26
 - **Part:** CI
 - **Source:** tools/release_notes.py (`firmware_paths()`)
