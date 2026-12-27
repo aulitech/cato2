@@ -10,7 +10,7 @@
 Cato_A67E restarted again and again on firmware 0.17.0. Watching it through
 remote diagnostics caught one restart. The watchdog had found that the
 system work queue had not run for 8 s. The restart came 22 s after
-`hid air on` for one host. In that time the Cato sent 891 mouse reports and
+`hid pointer on` for one host. In that time the Cato sent 891 mouse reports and
 all 8 send buffers were taken ("ATT send buffers: 0 free of 8"). A second,
 weak link was also connected.
 

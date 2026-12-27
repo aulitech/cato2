@@ -32,6 +32,15 @@ void hid_disconnected(struct bt_conn *conn);
 int control_init(void);
 
 /*
+ * reset.c: a factory reset asked for before this start, or one a power cut left
+ * unfinished, is done: all settings and files are erased. Call it before
+ * anything reads or writes either. True if it erased the settings.
+ */
+bool reset_finish(void);
+/* Erases all settings, and nothing else. Nothing may use them meanwhile, nor until a restart. */
+int reset_erase_settings(void);
+
+/*
  * Carries the settings and the flash over from earlier flash layouts, once,
  * before the settings are read (storage_layout.c).
  */
@@ -256,6 +265,8 @@ int files_init(void);
 int files_read(const char *name, void *buf, size_t size, size_t *len);
 int files_write(const char *name, const void *data, size_t len);
 int files_remove(const char *name);
+/* The bytes left, and in all, for files. */
+int files_space(size_t *left, size_t *total);
 
 /*
  * link.c: keep the Bluetooth links from sleeping through connection events
@@ -315,8 +326,8 @@ int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
 /*
  * hid.c: Tapper's actions (tap.c) on one host, whatever the HID tab has
  * switched on for it. hid_tap_buttons(): mouse buttons down (bit 0 left, 1
- * right, 2 middle; 0 lets go), held through the air mouse's movement until
- * let go. hid_tap_wheel(): the air mouse's up and down turn the wheel
+ * right, 2 middle; 0 lets go), held through the pointer's movement until
+ * let go. hid_tap_wheel(): the pointer's up and down turn the wheel
  * instead. hid_tap_still_ms(): how long the board has not moved (since
  * hid_tap_moved_now() at the latest): the pointer's movement while it is
  * enabled, and otherwise the board's own turning, for which
@@ -326,8 +337,8 @@ int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
  * consumer control usage (0 lets go). hid_tap_pad(): the game controller's
  * buttons down (bit 0 is button 1; 0 lets go), with the stick where it is;
  * -EPERM if the game controller is off for that host. Not on the system work
- * queue. hid_air_center(): every joystick takes where the head is now as
- * where it rests ("hid air center"). Any thread.
+ * queue. hid_pointer_center(): every joystick takes where the head is now as
+ * where it rests ("hid pointer center"). Any thread.
  */
 int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons);
 void hid_tap_wheel(struct bt_conn *conn, bool on);
@@ -337,7 +348,7 @@ void hid_tap_motion_watch(bool on);
 int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6]);
 int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
 int hid_tap_pad(struct bt_conn *conn, uint16_t buttons);
-void hid_air_center(void);
+void hid_pointer_center(void);
 
 /*
  * hid.c: while hid_shake_watch(true), the Cato being shaken (turned quickly
@@ -380,8 +391,8 @@ void app_advertising_update(void);
 void stale_failed(struct bt_conn *conn, enum bt_security_err err);
 /*
  * stale.c: a device's name, once its link is encrypted, or when its bond is
- * named or removed: the last 16 are kept, across a factory reset too, to
- * name the device should its link break. NULL or empty: nothing is kept.
+ * named or removed: the last 16 are kept, to name the device should its link
+ * break. NULL or empty: nothing is kept.
  * stale_init() reads them, once the files are mounted and before Bluetooth
  * starts.
  */

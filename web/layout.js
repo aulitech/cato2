@@ -344,10 +344,11 @@ function initTabs(layout, persist) {
 /**
  * @param term       the page's terminal
  * @param sendInput  (string) => void, what is typed in the popped-out console
+ * @param showFree   () => void, its button for free memory
  * @returns { output(bytes|string), clear(), setConnected(boolean) }: to be told
  *          of everything shown, and of a board connecting or going
  */
-export function initLayout({ term, sendInput }) {
+export function initLayout({ term, sendInput, showFree }) {
 	const layout = load();
 	const persist = () => save(layout);
 	const body = document.body;
@@ -464,6 +465,8 @@ export function initLayout({ term, sendInput }) {
 			}
 		} else if (message.type === "console-input") {
 			sendInput(String(message.data));
+		} else if (message.type === "console-free") {
+			showFree();
 		} else if (message.type === "console-clear") {
 			clear(false);
 		} else if (message.type === "console-dock" || message.type === "console-closed") {

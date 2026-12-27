@@ -15,7 +15,7 @@ stop exactly where they want.
 
 ## Decision
 
-- **A second pointer mode** (`hid air mode joystick`). The pointer moves
+- **A second pointer mode** (`hid pointer mode joystick`). The pointer moves
   while the head is tilted away from where it rests, faster the further, and
   stops when the head comes back.
 - **The tilt is the turning since the head last rested**, integrated from
@@ -28,13 +28,13 @@ stop exactly where they want.
   moves, and the rest position follows the head over about 4 s. Whatever
   drift the gyroscope had goes whenever the head rests near the middle, and
   it can only build up while the head is held tilted. The joystick also
-  re-centres when it starts, on waking from snooze, with `hid air center`,
+  re-centres when it starts, on waking from snooze, with `hid pointer center`,
   and with a new **center** action for taps and gestures. The command and
   the sensor thread meet through an atomic generation count, not a lock.
 - **Its own settings**, in the peer's profile (format 4): dead zone in
   degrees (default 5.0), speed in counts/s per degree past it (default 60),
   quadratic acceleration as the tilt at which that speed applies (default
-  10°; 0 for none), and the game controller's range. The air mouse's floor
+  10°; 0 for none), and the game controller's range. The pointer's floor
   and ceiling apply to both modes. Smoothing doesn't apply: the tilt is an
   integral, already smooth. Sync copies these settings like the rest.
 - **MyCato:** a **Moves by** choice (Turning, Joystick) on the Pointer tab,

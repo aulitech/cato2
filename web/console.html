@@ -43,6 +43,9 @@ button {
 	font-size: 12px;
 	cursor: pointer;
 }
+#free { display: inline-flex; padding: 3px; border-color: transparent; background: none; color: #a3a3a3; }
+#free:hover { color: inherit; }
+#free svg { width: 16px; height: 16px; }
 #terminal { flex: 1; min-height: 0; padding: 8px; }
 #orphan { margin: 0; padding: 6px 10px; color: #ef4444; }
 </style>
@@ -50,6 +53,9 @@ button {
 <body>
 <header>
 	<h1>Console</h1>
+	<button id="free" title="Show how much memory is free" aria-label="Show how much of the Cato's memory is free">
+		<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5V8h5.5A5.5 5.5 0 0 0 8 2.5z" fill="currentColor"/></svg>
+	</button>
 	<button id="clear">Clear</button>
 	<button id="dock">Put back in the app</button>
 </header>
@@ -113,6 +119,10 @@ button {
 		term.clear();
 		term.focus();
 		tell({ type: "console-clear" });
+	});
+	document.getElementById("free").addEventListener("click", () => {
+		term.focus();
+		tell({ type: "console-free" });
 	});
 	document.getElementById("dock").addEventListener("click", () => {
 		docked = true;

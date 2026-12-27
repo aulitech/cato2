@@ -1,6 +1,6 @@
 # 104. A Cato's backup is one message that only the site can read
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [123](0123-tv-buttons-go-beside-the-backup.md): the TV buttons go beside it
 - **Date:** 2026-12-26
 - **Part:** Firmware and the site
 - **Source:** src/backup.c (firmware 0.25.1), netlify/lib/archive.mjs, [docs/archive.md](../archive.md)

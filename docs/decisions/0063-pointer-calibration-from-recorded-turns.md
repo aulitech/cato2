@@ -1,6 +1,6 @@
 # 63. Pointer calibration from the Cato's recorded turns
 
-- **Status:** Accepted
+- **Status:** Accepted (changed by [127](0127-the-pointer-has-one-name.md): nothing for older firmware)
 - **Date:** 2026-12-22
 - **Part:** Firmware and MyCato
 - **Source:** firmware 0.20.1, web app 0.25.1
@@ -16,7 +16,7 @@ dead zone, which the firmware subtracts twice.
 
 ## Decision
 
-- **The Cato records** (`hid air record`): the pointer's turn rates exactly
+- **The Cato records** (`hid pointer record`): the pointer's turn rates exactly
   as the chosen device's pointer works them out (its axes, automatic or
   fixed, the zero offset removed), before smoothing, each the mean of two
   readings (52 a second, from the FIFO: see record 62), in a ring of about a
@@ -62,7 +62,7 @@ dead zone, which the firmware subtracts twice.
   differ by more than 25%.
 - Every setting goes to every paired device (`setPointerAll`), as speed and
   acceleration did.
-- **Older firmware** (no `hid air record`): the step works as before.
+- **Older firmware** (no `hid pointer record`): the step works as before.
 
 ## Consequences
 

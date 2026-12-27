@@ -74,6 +74,14 @@ function checkCommand(command) {
 	}
 }
 
+/** A command's turn has come. when: false if it is for another Cato than the one shown by now. */
+function checkTurn(command, when) {
+	checkCommand(command);
+	if (when && !when()) {
+		throw new Error("Not sent: another Cato is shown");
+	}
+}
+
 export class ShellRunner {
 	/**
 	 * @param send     async (string) => void, writes to the board
@@ -155,12 +163,7 @@ export class ShellRunner {
 	 * (another Cato is shown by then).
 	 */
 	run(command, { quiet = false, timeout = 4000, when = null } = {}) {
-		const check = () => {
-			checkCommand(command);
-			if (when && !when()) {
-				throw new Error("Not sent: another Cato is shown");
-			}
-		};
+		const check = () => checkTurn(command, when);
 
 		if (this.via) {
 			const via = this.via;
@@ -191,12 +194,12 @@ export class ShellRunner {
 
 	/**
 	 * Sends a command that ends the connection (sleep, bootloader), so no
-	 * reply is awaited.
+	 * reply is awaited. when: as for run().
 	 */
-	fire(command) {
+	fire(command, { when = null } = {}) {
 		const via = this.via;
 		const result = this.queue.then(() => {
-			checkCommand(command);
+			checkTurn(command, when);
 			return via ? via(command, { fire: true }) : this.send(`${CLEAR_LINE}${command}\r`);
 		});
 
@@ -456,19 +459,20 @@ export function parseHid(lines) {
 	// set of settings for every device.
 	const peer = find(/^peer (\d+)\s+(\S+ \(\w+\))(?:\s+"(.*)")?, (own|default) settings$/);
 
-	// Absent on firmware from before the air mouse. Fields newer firmware adds
-	// at the end of the line are let be, so that the Pointer tab still shows.
-	const air = find(
-		/^air mouse (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward ([+-][xyz])(?:, floor (\d+) counts\/s, ceiling (\d+) counts\/s)?(?:, smoothing (\d+))?(?:, .*)?$/);
+	// Absent on firmware before 0.27.2, which had another name for it. Fields
+	// newer firmware adds at the end of the line are let be, so that the Pointer
+	// tab still shows.
+	const pointer = find(
+		/^pointer (on|off), speed (\d+) (\d+), accel (\d+) deg\/s, dead zone (\d+(?:\.\d)?) deg\/s, axes (?:auto|(\S+) (\S+)), forward ([+-][xyz])(?:, floor (\d+) counts\/s, ceiling (\d+) counts\/s)?(?:, smoothing (\d+))?(?:, .*)?$/);
 
-	// The joystick (firmware 0.20.2): on when the pointer goes by tilt, and its settings.
-	const joy = find(/^air joystick (on|off), speed (\d+) counts\/s per deg, dead zone (\d+(?:\.\d)?) deg, accel (\d+) deg, range (\d+) deg(?:, .*)?$/);
-	// The bond whose air mouse settings these follow (firmware 0.11.1), or off.
-	const sync = find(/^air sync (off|\d+)$/);
+	// The joystick: on when the pointer goes by tilt, and its settings.
+	const joy = find(/^pointer joystick (on|off), speed (\d+) counts\/s per deg, dead zone (\d+(?:\.\d)?) deg, accel (\d+) deg, range (\d+) deg(?:, .*)?$/);
+	// The bond whose pointer settings these follow, or off.
+	const sync = find(/^pointer sync (off|\d+)$/);
 	// Snoozing: the Cato sends nothing until moved (firmware 0.15.2).
 	const snooze = find(/^snooze (on|off)$/);
-	// The rest of its sync group (firmware 0.15.1), whose settings change with these.
-	const syncedWith = find(/^air synced with (none|[\d ]+)$/);
+	// The rest of its sync group, whose settings change with these.
+	const syncedWith = find(/^pointer synced with (none|[\d ]+)$/);
 
 	if (!enabled || !hosts || !rate) {
 		throw new Error("Unexpected reply to hid");
@@ -480,22 +484,21 @@ export function parseHid(lines) {
 			name: peer[3] || "",
 			own: peer[4] === "own",
 		},
-		air: air && {
-			on: air[1] === "on",
-			speedX: Number(air[2]),
-			speedY: Number(air[3]),
-			accel: Number(air[4]),
-			deadzone: Number(air[5]),
-			auto: !air[6],
-			axisX: air[6] || null,
-			axisY: air[7] || null,
-			forward: air[8],
-			// Firmware 0.11.2: counts/s, 0 for none; undefined before.
-			floor: air[9] === undefined ? undefined : Number(air[9]),
-			ceiling: air[10] === undefined ? undefined : Number(air[10]),
-			// Firmware 0.20.1: 0 (none) to 10; undefined before.
-			smooth: air[11] === undefined ? undefined : Number(air[11]),
-			// Firmware 0.20.2; undefined before.
+		pointer: pointer && {
+			on: pointer[1] === "on",
+			speedX: Number(pointer[2]),
+			speedY: Number(pointer[3]),
+			accel: Number(pointer[4]),
+			deadzone: Number(pointer[5]),
+			auto: !pointer[6],
+			axisX: pointer[6] || null,
+			axisY: pointer[7] || null,
+			forward: pointer[8],
+			// Counts/s, 0 for none.
+			floor: pointer[9] === undefined ? undefined : Number(pointer[9]),
+			ceiling: pointer[10] === undefined ? undefined : Number(pointer[10]),
+			// 0 (none) to 10.
+			smooth: pointer[11] === undefined ? undefined : Number(pointer[11]),
 			joystick: joy ? {
 				on: joy[1] === "on",
 				speed: Number(joy[2]),
@@ -503,9 +506,9 @@ export function parseHid(lines) {
 				accel: Number(joy[4]),
 				range: Number(joy[5]),
 			} : undefined,
-			// undefined: firmware without sync; null: none.
+			// A bond's number; null: none.
 			sync: sync ? (sync[1] === "off" ? null : Number(sync[1])) : undefined,
-			// Bond numbers; undefined: firmware before 0.15.1.
+			// Bond numbers.
 			syncedWith: syncedWith ? (syncedWith[1] === "none" ? [] : syncedWith[1].trim().split(/\s+/).map(Number)) : undefined,
 		},
 		// undefined: firmware without Snooze.

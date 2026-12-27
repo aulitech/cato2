@@ -17,7 +17,6 @@
 #include <zephyr/shell/shell_uart.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/reboot.h>
-#include <zephyr/drivers/flash.h>
 #include <hal/nrf_power.h>
 #include <app_version.h>
 
@@ -589,7 +588,7 @@ static const char *const own_subtrees[] = {
 	"app", "bk", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "pad", "start",
 };
 
-/* Written to GPREGRET2 across the restart that follows erasing foreign storage. */
+/* In GPREGRET2 across the restart that follows erasing foreign storage (reset.c has its own). */
 #define STORAGE_ERASED_MAGIC 0xA5
 
 static int count_setting(const char *key, size_t len, settings_read_cb read_cb, void *cb_arg,
@@ -597,19 +596,6 @@ static int count_setting(const char *key, size_t len, settings_read_cb read_cb, 
 {
 	(*(int *)param)++;
 	return 0;
-}
-
-/* Erases the whole settings partition. */
-static int erase_storage(void)
-{
-	const struct flash_area *storage;
-	int err = flash_area_open(PARTITION_ID(storage_partition), &storage);
-
-	if (!err) {
-		err = flash_area_flatten(storage, 0, storage->fa_size);
-		flash_area_close(storage);
-	}
-	return err;
 }
 
 static int cmd_reboot(const struct shell *sh, size_t argc, char **argv)
@@ -650,39 +636,6 @@ static int cmd_version(const struct shell *sh, size_t argc, char **argv)
 
 SHELL_CMD_REGISTER(version, NULL, "Show the firmware version", cmd_version);
 
-/*
- * Everything the board remembers (name, blink, IMU and HID settings, and the
- * bonds themselves) lives in the storage partition, so erasing
- * it and restarting brings back every default at once.
- */
-static int cmd_factory_reset(const struct shell *sh, size_t argc, char **argv)
-{
-	int err;
-
-	if (argc != 2 || strcmp(argv[1], "confirm") != 0) {
-		shell_error(sh, "This erases all settings and paired devices. "
-				"To go ahead: factory_reset confirm");
-		return -EINVAL;
-	}
-
-	shell_print(sh, "Erasing all settings and paired devices, then restarting...");
-	k_msleep(500);
-
-	err = erase_storage();
-	if (err) {
-		shell_error(sh, "Could not erase the settings (err %d)", err);
-		return err;
-	}
-
-	sys_reboot(SYS_REBOOT_COLD);
-
-	return 0;
-}
-
-SHELL_CMD_ARG_REGISTER(factory_reset, NULL,
-		       "confirm  Erase all settings and paired devices, then restart",
-		       cmd_factory_reset, 1, 1);
-
 int main(void)
 {
 	uint32_t reset_cause;
@@ -693,6 +646,8 @@ int main(void)
 	LOG_INF("XIAO nRF52840 Sense Plus, firmware %s", APP_VERSION_STRING);
 
 	storage_follow_layout();
+	/* A factory reset is made here, before anything is read of what it erases. */
+	fresh = reset_finish();
 
 	/*
 	 * Application settings first; the Bluetooth ones (bonds, name) can only
@@ -714,11 +669,11 @@ int main(void)
 	 * it, so it is erased, once, and the board restarts with a clean slate.
 	 * The marker in a retained register stops that from repeating.
 	 */
-	fresh = nrf_power_gpregret_get(NRF_POWER, 1) == STORAGE_ERASED_MAGIC;
+	fresh |= nrf_power_gpregret_get(NRF_POWER, 1) == STORAGE_ERASED_MAGIC;
 	nrf_power_gpregret_set(NRF_POWER, 1, 0);
 	if ((err || own_settings == 0) && !fresh) {
 		LOG_WRN("No settings of this firmware in storage: erasing it");
-		if (erase_storage() == 0) {
+		if (reset_erase_settings() == 0) {
 			nrf_power_gpregret_set(NRF_POWER, 1, STORAGE_ERASED_MAGIC);
 			sys_reboot(SYS_REBOOT_COLD);
 		}

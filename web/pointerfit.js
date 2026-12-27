@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 //
 // Calibrate's pointer step, worked out: from the turns the Cato
-// recorded while the wearer looked from circle to circle ("hid air record",
+// recorded while the wearer looked from circle to circle ("hid pointer record",
 // firmware 0.20.1), the pointer settings that would have brought the pointer
 // onto each circle most closely, smoothly and promptly.
 //
 // The Cato records its pointer's turn rates exactly as the pointer works them
 // out (its axes, the zero offset removed), before smoothing. Here they go
 // through a copy of the firmware's pointer (src/hid.c: smooth_rates() and
-// air_update()), so each setting is judged by what the pointer would really
+// pointer_update()), so each setting is judged by what the pointer would really
 // have done:
 //
 //  - Smoothing: each level from 0 to 10 is tried; the one whose pointer path
@@ -71,13 +71,13 @@ export function parseRecord(lines) {
 	const match = lines.map((line) => /^record (on|off), (\d+) entries at (\d+(?:\.\d)?) Hz$/.exec(line)).find(Boolean);
 
 	if (!match) {
-		throw new Error("Unexpected reply to hid air record");
+		throw new Error("Unexpected reply to hid pointer record");
 	}
 	return { on: match[1] === "on", count: Number(match[2]), hz: Number(match[3]) };
 }
 
 /**
- * The lines of "hid air record dump": entries as [across, down] in °/s, or
+ * The lines of "hid pointer record dump": entries as [across, down] in °/s, or
  * null where there were no directions. Returns { entries, end }.
  */
 export function decodeDump(lines, from) {
@@ -172,7 +172,7 @@ export function smoothed(rates, level, dt) {
 
 /**
  * The pointer's path, in counts, from smoothed turn rates, as the firmware's
- * air_update() moves it with settings p: { speedX, speedY, accel, deadzone,
+ * pointer_update() moves it with settings p: { speedX, speedY, accel, deadzone,
  * floor, ceiling }. Returns { x, y, pace } (pace in counts/s), one per reading.
  */
 export function movement(rates, dt, p) {
@@ -419,17 +419,16 @@ function judge(rates, raw, moves, dt, p) {
  *          there; target [dx, dy] in pointer counts, or null for none (the
  *          first circle, or a move not to be measured).
  * current: the pointer settings now, to compare with.
- * levels:  the smoothing levels to try (just [0] for firmware without it).
  *
  * Returns { settings, report } or throws an Error saying what to do.
  */
-export function fitPointer({ entries, hz, phases, current = null, levels = null }) {
+export function fitPointer({ entries, hz, phases, current = null }) {
 	const div = FW.RECORD_DIV;
 	const dt = 1 / (hz * div);
 	const rates = expand(entries, div);
 	const restLength = Math.round(REST_S * hz * div);
 	const warnings = [];
-	const tryLevels = levels ?? [...Array(FW.SMOOTH_MAX + 1).keys()];
+	const tryLevels = [...Array(FW.SMOOTH_MAX + 1).keys()];
 
 	const gaps = entries.filter((e) => !e).length;
 

@@ -453,16 +453,16 @@ body:not([data-console="open"]) #console,
 body:not([data-console="open"]) #console-resizer { display: none; }
 
 .dock-buttons { display: inline-flex; gap: 2px; }
-.dock-buttons button, #console-close {
+.dock-buttons button, #console-free, #console-close {
 	display: inline-flex;
 	padding: 3px;
 	border-color: transparent;
 	background: none;
 	color: var(--muted);
 }
-.dock-buttons button:hover, #console-close:hover { color: var(--text); }
+.dock-buttons button:hover, #console-free:enabled:hover, #console-close:hover { color: var(--text); }
 .dock-buttons button[aria-pressed="true"] { color: var(--accent); }
-.dock-buttons svg, #console-close svg { width: 16px; height: 16px; }
+.dock-buttons svg, #console-free svg, #console-close svg { width: 16px; height: 16px; }
 #console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"], #buffers-toggle[aria-pressed="true"], #sleep-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 /* The Sleep button's choices: open while the pointer rests on it, or pressed. */
 .sleep-menu { position: relative; display: inline-flex; }
@@ -904,7 +904,8 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 #tv-pad .tv-apps button:not(.app-logo):hover:not(:disabled) { background: linear-gradient(180deg, #555d69 0%, #3c434d 55%, #2f353e 100%); }
 #tv-pad .tv-apps button:not(.app-logo):disabled { color: rgb(231 233 236 / 0.45); }
 #tv-pad #tv-app-edit[aria-pressed="true"] { color: #7cc4ff; border-color: #1f6fb2; }
-#tv-pad .tv-app-panel .note { color: rgb(255 255 255 / 0.75); }
+#tv-pad .tv-app-panel .note, #tv-app-reading, #tv-pad #tv-app-message { color: rgb(255 255 255 / 0.75); }
+#tv-pad #tv-app-message.error { color: #ff9b94; }
 .tv-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
 /* Volume and channel: one pill each, + above, − below, its name between. */
 .tv-rocker { display: flex; flex-direction: column; align-items: center; padding: 3px;
@@ -951,6 +952,8 @@ button.tv-round svg { width: 22px; height: 22px; fill: none; stroke: currentColo
 .tv-app-panel .note { margin: 0; }
 .tv-app-panel .row { justify-content: center; }
 .tv-app-panel .row button { min-height: 44px; padding: 8px 16px; }
+#tv-app-reading, #tv-app-message { margin: 0; text-align: center; }
+#tv-app-message:empty { display: none; }
 /* An app button with its service's logo (applogos.js): a small tile in the service's colours. */
 .tv-shortcut > button.app-logo { width: 76px; height: 52px; min-height: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
 	background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
@@ -1386,6 +1389,15 @@ dialog.ask h2 > .info-button { margin: -3px 0 -3px 6px; }
 dialog.ask:has(h2 > .info-button) { --top: max(24px, 50dvh - 310px); margin-top: var(--top); max-height: calc(100dvh - var(--top) - 24px); }
 dialog.ask .info-text { margin: 0 0 8px; }
 dialog.ask .info-text > :last-child { margin-bottom: 0; }
+/* Several answers, one of them chosen: the whole of each is pressed. */
+.ask-choices { display: grid; gap: 8px; min-width: 0; margin: 12px 0; padding: 0; border: 0; }
+.ask-choices legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
+.ask-choices label { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--button-border); border-radius: 8px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.ask-choices label:hover { background: var(--inset); }
+.ask-choices label:has(:checked) { border-color: var(--accent); }
+.ask-choices label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ask-choices input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.ask-choices strong { display: block; color: var(--text); font-size: 14px; }
 .card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
 /* Calibrate (start.js; the names on the General tab): big buttons, one step at a time, what to do next in large type. */
 .start-big { min-height: 44px; padding: 8px 18px; font-size: 15px; }
@@ -1573,7 +1585,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .pointer-help[open] > summary { margin-bottom: 6px; }
 .pointer-help .note { margin: 0 0 8px; }
 .pointer-layout { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 24px; }
-.pointer-layout > #hid-air { flex: 0 1 264px; min-width: 240px; }
+.pointer-layout > #hid-pointer { flex: 0 1 264px; min-width: 240px; }
 .pointer-layout > #mouse-panel { flex: 0 1 264px; gap: 10px; }
 /* Guard, idle and focus: one row, four digits each. */
 .panel-timing { gap: 5px; justify-content: center; flex-wrap: nowrap; }
@@ -2474,8 +2486,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						work with another pointer while you wear the Cato.
 					</p>
 				</details>
+				<p id="pointer-none" class="note">Connect to a Cato to see its pointer settings.</p>
 				<div class="pointer-layout">
-					<div id="hid-air" class="card-body-group" hidden>
+					<div id="hid-pointer" class="card-body-group" hidden>
 						<div class="row" id="pointer-peer-row" hidden>
 							<label for="pointer-peer">Device</label>
 							<select id="pointer-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
@@ -2486,78 +2499,78 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						</div>
 						<p class="note sync-warning" id="pointer-sync-warning" role="status" hidden></p>
 						<div class="row">
-							<button id="air-power" class="power" aria-pressed="false" disabled>
+							<button id="pointer-power" class="power" aria-pressed="false" disabled>
 								<span class="led" aria-hidden="true"></span>
-								<span id="air-power-label">Enable pointer</span>
+								<span id="pointer-power-label">Enable pointer</span>
 							</button>
 						</div>
-						<div class="row" id="air-movement-row" hidden>
-							<label for="air-movement" class="tip" data-tip="Turning: the pointer moves as fast as you turn your head, and stops when you stop. Joystick: tilt your head away from where it rests and the pointer keeps moving that way, faster the further you tilt; come back to rest to stop it">Moves by</label>
-							<select id="air-movement" disabled>
+						<div class="row" id="pointer-movement-row" hidden>
+							<label for="pointer-movement" class="tip" data-tip="Turning: the pointer moves as fast as you turn your head, and stops when you stop. Joystick: tilt your head away from where it rests and the pointer keeps moving that way, faster the further you tilt; come back to rest to stop it">Moves by</label>
+							<select id="pointer-movement" disabled>
 								<option value="turn">Turning</option>
 								<option value="joystick">Joystick</option>
 							</select>
 						</div>
-						<div class="row air-turn">
-							<label for="air-deadzone">Dead zone</label>
-							<input id="air-deadzone" type="number" min="0" max="20" step="0.1" disabled>
+						<div class="row pointer-turn">
+							<label for="pointer-deadzone">Dead zone</label>
+							<input id="pointer-deadzone" type="number" min="0" max="20" step="0.1" disabled>
 							<span class="note">°/s</span>
 						</div>
-						<p class="note sync-warning air-turn" id="air-deadzone-warning" role="status" hidden>Below 1 °/s, the sensor's own drift can move the pointer while you keep still, and push it into a corner. 2 °/s is the usual.</p>
-						<div class="row air-turn" id="air-smooth-row" hidden>
-							<label for="air-smooth" class="tip" data-tip="Smooths out small jerks and tremor, most in slow turns. Higher is smoother but lags a little more">Smoothing</label>
-							<input id="air-smooth" type="number" min="0" max="10" step="1" disabled>
+						<p class="note sync-warning pointer-turn" id="pointer-deadzone-warning" role="status" hidden>Below 1 °/s, the sensor's own drift can move the pointer while you keep still, and push it into a corner. 2 °/s is the usual.</p>
+						<div class="row pointer-turn" id="pointer-smooth-row" hidden>
+							<label for="pointer-smooth" class="tip" data-tip="Smooths out small jerks and tremor, most in slow turns. Higher is smoother but lags a little more">Smoothing</label>
+							<input id="pointer-smooth" type="number" min="0" max="10" step="1" disabled>
 							<span class="note">0 to 10 (0 = off)</span>
 						</div>
-						<div class="row air-turn">
-							<label for="air-speed-x">Speed X</label>
-							<input id="air-speed-x" type="number" min="1" max="200" disabled>
-							<label for="air-speed-y">Y</label>
-							<input id="air-speed-y" type="number" min="1" max="200" disabled>
+						<div class="row pointer-turn">
+							<label for="pointer-speed-x">Speed X</label>
+							<input id="pointer-speed-x" type="number" min="1" max="200" disabled>
+							<label for="pointer-speed-y">Y</label>
+							<input id="pointer-speed-y" type="number" min="1" max="200" disabled>
 						</div>
-						<div class="row air-turn">
-							<label for="air-accel">Acceleration</label>
-							<input id="air-accel" type="number" min="0" max="250" disabled>
+						<div class="row pointer-turn">
+							<label for="pointer-accel">Acceleration</label>
+							<input id="pointer-accel" type="number" min="0" max="250" disabled>
 							<span class="note">°/s (0 = off)</span>
 						</div>
 						<!-- Joystick (firmware 0.20.2): for the pointer in joystick mode and the game controller. -->
-						<div class="row air-joy" hidden>
+						<div class="row pointer-joy" hidden>
 							<label for="joy-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests moves nothing. While you rest inside it, the joystick slowly takes where your head is as the middle. The game controller's stick has the same">Dead zone</label>
 							<input id="joy-deadzone" type="number" min="0" max="20" step="0.5" disabled>
 							<span class="note">°</span>
 						</div>
-						<div class="row air-joy" hidden>
+						<div class="row pointer-joy" hidden>
 							<label for="joy-speed" class="tip" data-tip="How fast the pointer moves for each degree you tilt past the dead zone">Speed</label>
 							<input id="joy-speed" type="number" min="1" max="200" disabled>
 							<span class="note">counts/s per °</span>
 						</div>
-						<div class="row air-joy" hidden>
+						<div class="row pointer-joy" hidden>
 							<label for="joy-accel" class="tip" data-tip="With acceleration, a small tilt moves the pointer slowly, for precision, and a big one fast. The speed applies at this tilt past the dead zone">Acceleration</label>
 							<input id="joy-accel" type="number" min="0" max="60" disabled>
 							<span class="note">° (0 = off)</span>
 						</div>
-						<div class="row air-joy" hidden>
+						<div class="row pointer-joy" hidden>
 							<button id="joy-center" disabled>Center</button>
 							<span class="note">Takes where your head is now as the middle.</span>
 						</div>
-						<div class="row" id="air-limits" hidden>
-							<label for="air-floor" class="tip" data-tip="Past the dead zone, the pointer moves at least this many counts a second (0: no floor)">Floor</label>
-							<input id="air-floor" class="digits4" type="number" min="0" max="2000" step="10" disabled>
-							<label for="air-ceiling" class="tip" data-tip="The pointer moves at most this many counts a second, however fast you turn (0: no ceiling)">Ceiling</label>
-							<input id="air-ceiling" class="digits5" type="number" min="0" max="30000" step="100" disabled>
+						<div class="row" id="pointer-limits" hidden>
+							<label for="pointer-floor" class="tip" data-tip="Past the dead zone, the pointer moves at least this many counts a second (0: no floor)">Floor</label>
+							<input id="pointer-floor" class="digits4" type="number" min="0" max="2000" step="10" disabled>
+							<label for="pointer-ceiling" class="tip" data-tip="The pointer moves at most this many counts a second, however fast you turn (0: no ceiling)">Ceiling</label>
+							<input id="pointer-ceiling" class="digits5" type="number" min="0" max="30000" step="100" disabled>
 						</div>
 						<div class="row">
-							<label for="air-mode">Directions</label>
-							<select id="air-mode" disabled>
+							<label for="pointer-mode">Directions</label>
+							<select id="pointer-mode" disabled>
 								<option value="auto">Automatic, from gravity</option>
 								<option value="manual">Fixed gyroscope axes</option>
 							</select>
 						</div>
-						<div class="row" id="air-manual" hidden>
-							<label for="air-axis-x">Pointer X from</label>
-							<select id="air-axis-x" disabled></select>
-							<label for="air-axis-y">Y from</label>
-							<select id="air-axis-y" disabled></select>
+						<div class="row" id="pointer-manual" hidden>
+							<label for="pointer-axis-x">Pointer X from</label>
+							<select id="pointer-axis-x" disabled></select>
+							<label for="pointer-axis-y">Y from</label>
+							<select id="pointer-axis-y" disabled></select>
 						</div>
 					</div>
 					<div id="mouse-panel" class="card-body-group" hidden>
@@ -2604,7 +2617,6 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 						</div>
 					</div>
 				</div>
-				<p id="pointer-none" class="note">Connect to a Cato to see its pointer settings.</p>
 				<p class="message"></p>
 			</div>
 		</section>
@@ -2763,9 +2775,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div id="archive-offer" hidden>
 					<h3 class="card-subhead">Keep an online backup of this Cato?</h3>
-					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings change.</p>
+					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings or TV buttons change.</p>
 					<ul>
-						<li><strong>What is kept:</strong> all its settings, the names on the General tab, and its paired devices with their pairings. Encrypted, on AULI's server. Not its files.</li>
+						<li><strong>What is kept:</strong> all its settings, the names on the General tab, its paired devices with their pairings, and its TV buttons. Encrypted, on AULI's server. Not the files you put on it.</li>
 						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your name is noted with it: you can then find it without this Cato, and put it on another one.</li>
 						<li><strong>After a factory reset:</strong> only someone who was signed in when a backup was made can restore it.</li>
 						<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
@@ -2928,6 +2940,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</div>
 					<div class="tv-apps" role="group" aria-label="Apps">
 						<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
+						<p id="tv-app-reading" class="note" hidden>Reading the Cato's app buttons…</p>
 						<div class="tv-app-tools">
 							<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
 						</div>
@@ -2938,6 +2951,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 								<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
 							</div>
 						</div>
+						<!-- Last, so that nothing above moves as they come and go. -->
+						<div id="tv-app-offer" class="tv-app-panel" hidden>
+							<p class="note">These app buttons are the Cato's own. This browser had others before. Those you do not choose are deleted.</p>
+							<div class="row">
+								<button id="tv-app-offer-use" type="button">Use this browser's</button>
+								<button id="tv-app-offer-keep" type="button">Keep the Cato's</button>
+							</div>
+						</div>
+						<p id="tv-app-message" class="message" role="status"></p>
 					</div>
 					<div class="tv-brandmark" aria-hidden="true">Cato</div>
 				</div>
@@ -3137,6 +3159,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 4h-3a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1H11a1 1 0 0 0 1-1v-3"/></svg>
 				</button>
 			</span>
+			<button id="console-free" title="Show how much memory is free" aria-label="Show how much of the Cato's memory is free" disabled>
+				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5V8h5.5A5.5 5.5 0 0 0 8 2.5z" fill="currentColor"/></svg>
+			</button>
 			<button id="clear" class="small">Clear</button>
 			<button id="console-close" title="Hide the console" aria-label="Hide the console">
 				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>

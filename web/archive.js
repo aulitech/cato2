@@ -20,16 +20,22 @@
 // the settings, none is sent before someone turns backup on or presses a
 // button: with backup off, its backups are looked up only when asked.
 //
+// The TV buttons are in files, which the Cato's message has no room for: this page
+// sends them beside it (tvstore.js: forBackup()). It has them only of the Cato shown,
+// or of one it has shown before, if they are still the same. Of any other the site
+// keeps those of the last backup, until that Cato is shown.
+//
 // Restoring: the site says what a backup would change (compare), the user agrees,
 // and the site gives it as an answer to the Cato's message, which only that
 // Cato can open. It goes over in pieces ("backup put"); "backup restore" checks
-// all of it and restarts the Cato, which applies it before Bluetooth starts.
+// all of it and restarts the Cato, which applies it before Bluetooth starts. The TV
+// buttons are put in place right before that, and back if the Cato refuses the rest.
 // Once the Cato is back, the site compares again: that is what says it worked.
 //
 // A factory reset gives the Cato a new secret, and so ends access to its backups
 // for anyone who is not signed in with an account noted in them. So the
-// question before a reset (confirmReset()) says so, and offers to sign in, or to
-// back up first; and an account that signs in is noted at once.
+// question before a reset (confirmReset()) says so, and offers to sign in, and to
+// back up first or to delete them; and an account that signs in is noted at once.
 //
 // A backup can also go onto another Cato, a replacement, for someone signed in
 // whose account is noted with it (archivefind.js). The original is then marked as
@@ -47,7 +53,7 @@
 // a deletion is refused by the site, which knows when each number was given;
 // no backup is made by itself from when a restore is asked for until it has been
 // checked; a message made for anything else meanwhile makes the Cato refuse the
-// answer, with nothing changed.
+// answer, with nothing changed; the TV buttons cannot be changed from here meanwhile.
 
 import { CHANGED } from "./links.js";
 import { isMissing, ShellError } from "./shell.js";
@@ -57,11 +63,12 @@ import { dateOf, iconButton, lineOf, lineWith, personLine, personName, post, sta
 
 const $ = (id) => document.getElementById(id);
 const OFFERED_KEY = "cato-archive-offered"; // "yes" if the site last said that it keeps backups
-const STORE_KEY = "cato-archive"; // the last backup made from here, by the browser's id for the Cato: { mark, who }
+const STORE_KEY = "cato-archive"; // the last backup made from here, by the browser's id for the Cato: { mark, who, tv }
 const LINKED_MS = 5000; // after a Cato connects: what the page shows is read first
 const CHANGED_MS = 30000; // after the last change
 const CHECK_MS = 10 * 60 * 1000; // for changes the Cato does not report
 const SEAL_MS = 10000; // for the Cato to make its message
+const SAID_MS = 400; // a wait longer than this is said
 const PIECE = 48; // bytes of a backup in one command: 64 characters
 const BACK_MS = 120_000; // for a Cato to come back from restoring: it restarts twice
 const SETTLE_MS = 4000; // after it is back, before it is compared: its devices reconnect too
@@ -81,8 +88,11 @@ const KINDS = [
 const kindOf = (name) => KINDS.find(([start]) => name.startsWith(start))[1];
 const listed = (texts) => new Intl.ListFormat("en", { type: "conjunction" }).format(texts);
 
+/** Whether what a restore changes (compare() on the site) has a device's pairing among it, in one of these ways. */
+const pairingChanged = (changes, ...ways) => changes.some(({ name, how }) => name.startsWith("bt/keys/") && ways.includes(how));
+
 /** What a comparison (compare() on the site) comes to, as sentences: none if nothing that matters differs. another: with another Cato's backup. */
-export function changesText({ changes, names, devices }, another = false) {
+export function changesText({ changes, names, devices, tv = false }, another = false) {
 	const text = [];
 	const quote = (name) => (name ? `“${name}”` : "none");
 
@@ -104,10 +114,10 @@ export function changesText({ changes, names, devices }, another = false) {
 	if (devices.gone.length) {
 		text.push(`No longer paired: ${who(devices.gone)}. To use one again, forget the Cato on it and pair it.`);
 	}
-	if (changes.some(({ name, how }) => name.startsWith("bt/keys/") && how === "changed")) {
+	if (pairingChanged(changes, "changed")) {
 		text.push("The pairing of a device goes back to an earlier one.");
 	}
-	const kinds = [...new Set(changes.map(({ name }) => kindOf(name)).filter(Boolean))];
+	const kinds = [...new Set(changes.map(({ name }) => kindOf(name)).filter(Boolean)), ...(tv ? ["the TV's brand and app buttons"] : [])];
 
 	if (kinds.length) {
 		text.push(`Settings that ${another ? "change" : "go back"}: ${listed(kinds)}.`);
@@ -175,9 +185,10 @@ export function moveBackupMark(from, to) {
  * @param links    () => the links of all connected Catos
  * @param busy     () => the links are in use (an upgrade, a file)
  * @param account  the page's sign-in (account.js)
+ * @param tvButtons  the TV buttons on the Catos (tvstore.js)
  * @param onOffered  (on) => whether the site keeps backups, and so whether the tab shows
  */
-export function initArchive({ run, shown, links, busy, account, onOffered }) {
+export function initArchive({ run, shown, links, busy, account, tvButtons, onOffered }) {
 	const ui = {
 		state: $("archive-state"), offer: $("archive-offer"), on: $("archive-on"), notNow: $("archive-not-now"),
 		tools: $("archive-tools"), toggle: $("archive-toggle"), now: $("archive-now"), erase: $("archive-erase"),
@@ -193,6 +204,7 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 	let shownPeople = null; // and the one of who can find the Cato
 	let available = false;
 	let acting = null; // the link of the Cato a button here is at work on
+	let work = null; // that work, or the last there was: a promise
 
 	const waiting = new Set(); // asked at each sign-in or sign-out; false: no longer needed
 
@@ -207,21 +219,21 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		return cards.get(link);
 	}
 
-	/** Whether the site has what the Cato holds now, and, signed in, whether the account is noted with it. */
-	function isKept(link, mark) {
+	/** Whether the site has what the Cato holds now, and, signed in, whether the account is noted with it. tv: its TV buttons, undefined if not known here. */
+	function isKept(link, mark, tv) {
 		const was = load()[link.device.id];
 		const user = whoIs(account.get());
 
 		// Before web app 0.33.3, the mark alone.
-		return Boolean(was) && (was.mark ?? was) === mark && (!user || was.who === user);
+		return Boolean(was) && (was.mark ?? was) === mark && (!user || was.who === user) && (tv === undefined || was.tv === (tv?.crc ?? null));
 	}
 
 	/** Remembered of a Cato's last backup from here; null forgets it. */
-	function remember(link, mark, who = null) {
+	function remember(link, mark, who = null, tv = undefined) {
 		const all = load(); // as it is now: another tab of MyCato may have written
 
 		if (mark) {
-			all[link.device.id] = { mark, who };
+			all[link.device.id] = { mark, who, tv: tv === undefined ? all[link.device.id]?.tv : tv?.crc ?? null };
 		} else {
 			delete all[link.device.id];
 		}
@@ -286,10 +298,13 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 	/** Whether a button can be pressed for a Cato now. */
 	const isReady = (link) => available && Boolean(link && !link.remote && cardOf(link).status) && !acting && !restoring.has(link.device.id);
 
-	/** What the site said is kept of a Cato: also who can find it, what the site calls it, whether it was replaced, and what can be brought back. */
-	function told(card, { backups, people = [], of = null, retired = null, gone = null }) {
-		Object.assign(card, { backups, people, of, retired, gone });
+	/** What the site said is kept of a Cato: also who can find it, what the site calls it, whether it was replaced, and what can be brought back. to: the account that asked. */
+	function told(card, { backups, people = [], of = null, retired = null, gone = null, to = null }) {
+		Object.assign(card, { backups, people, of, retired, gone, to });
 	}
+
+	/** Whether the account signed in now can find the Cato without it, and so restore it after a factory reset. */
+	const isNoted = ({ people, to }) => Boolean(to) && to === whoIs(account.get()) && people.some(({ you }) => you);
 
 	/** Who can find the Cato without having it: null where that is not known. Made again only when it differs. */
 	function renderPeople(people, ready) {
@@ -346,7 +361,7 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		const { number, site } = await post({ action: "number" });
 		const message = parseSealed(await run(link, `backup seal ${site} ${number}`, { timeout: SEAL_MS }));
 
-		return post({ action, number, message, ...more, ...(signedIn && { account: signedIn.token }) });
+		return { ...await post({ action, number, message, ...more, ...(signedIn && { account: signedIn.token }) }), to: whoIs(signedIn) };
 	}
 
 	async function readStatus(link) {
@@ -365,14 +380,16 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		return card.status;
 	}
 
-	async function save(link) {
+	/** Backs a Cato up. tv: its TV buttons, if they were read just now. */
+	async function save(link, tv = undefined) {
 		const card = cardOf(link);
 		const user = await account.fresh().catch(() => account.get());
-		const result = await withProof(link, "save", {}, user);
+		const its = tv ?? await tvButtons.forBackup(link);
+		const result = await withProof(link, "save", { tv: its }, user);
 
 		told(card, result);
 		card.unkept = false;
-		remember(link, result.mark, whoIs(user));
+		remember(link, result.mark, whoIs(user), its);
 		return result;
 	}
 
@@ -389,9 +406,12 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 			card.again = true;
 			return;
 		}
+		const may = () => card.status?.choice === "on" && acting !== link && free(link);
 		const saveIfDue = async () => {
-			if (card.status?.choice === "on" && (card.unkept || !isKept(link, card.status.mark)) && acting !== link && free(link)) {
-				await save(link);
+			const tv = may() ? await tvButtons.forBackup(link) : undefined;
+
+			if (may() && (card.unkept || !isKept(link, card.status.mark, tv))) {
+				await save(link, tv);
 				if (card.note === card.saveError) {
 					say(link, ""); // it works now; what else is said, such as "Restored.", stays
 				}
@@ -402,8 +422,9 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 			try {
 				await readStatus(link);
 				await saveIfDue();
-				await list(link, true); // once a link: it may have been replaced by another Cato meanwhile
-				await saveIfDue(); // or its backups deleted, from elsewhere
+				if (await list(link, true)) { // once a link: it may have been replaced by another Cato meanwhile
+					await saveIfDue(); // or its backups deleted, from elsewhere
+				}
 			} catch (err) {
 				if (!link.closed && card.status?.choice === "on") {
 					card.saveError = `The last backup did not work: ${err.message.replace(/\.$/, "")}. MyCato tries again by itself.`;
@@ -439,7 +460,7 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		}
 		card.listing = true;
 		try {
-			const result = await withProof(link, "list");
+			const result = await withProof(link, "list", { tv: await tvButtons.markOn(link) });
 
 			if (!card.backups) { // not over what a backup made meanwhile said
 				told(card, result);
@@ -485,6 +506,23 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		}
 	}
 
+	/** Does something with a Cato's backups: nothing else is done with any meanwhile, nor is one made by itself. */
+	function workOn(link, task) {
+		acting = link;
+		render();
+		work = (async () => {
+			try {
+				// A backup being made by itself ends first.
+				await cardOf(link).running;
+				return await task(link, cardOf(link));
+			} finally {
+				acting = null;
+				render();
+			}
+		})();
+		return work;
+	}
+
 	/** A button: one at a time, on the Cato shown as it was pressed. */
 	async function act(task) {
 		const link = shown();
@@ -492,17 +530,11 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		if (!link || link.remote || acting) {
 			return;
 		}
-		acting = link;
 		say(link, "");
 		try {
-			// A backup being made by itself ends first.
-			await cardOf(link).running;
-			await task(link, cardOf(link));
+			await workOn(link, task);
 		} catch (err) {
 			say(link, err.message, true);
-		} finally {
-			acting = null;
-			render();
 		}
 	}
 
@@ -588,67 +620,120 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 	});
 
 	/**
-	 * Asks before the Cato shown is reset, with what becomes of its online
-	 * backups, and makes one first if that is chosen. True: reset it now. forget:
-	 * what to do on its paired devices, unless it is restored: its pairings come
-	 * back with it, and a device that has forgotten the Cato would not know it.
+	 * What can become of a Cato's online backups at its reset, to choose from. Null:
+	 * nothing is, as there are none, or nobody could reach them afterwards.
+	 */
+	function resetChoices(status, card, user) {
+		const known = card.backups !== null;
+		const some = known ? card.backups.length > 0 : status.choice !== "";
+		const last = card.backups?.find(({ before }) => !before);
+		const backUp = user && { value: "backup", label: "Back it up now", action: "Back up and reset",
+			about: `You can then restore it after the reset, signed in as ${user.name || user.login}: connect it again, and press Look for online backups in the Archive tab.` };
+		const leave = !some ? { label: "Make no backup", about: "Its settings cannot be brought back then.", action: "Reset without a backup" }
+			: { label: "Leave them as they are", action: "Reset", about: !user ? "You are not signed in, so you could not restore them after the reset."
+				: last && isNoted(card) ? `After the reset you can still restore the last one, of ${when(last.at)}.`
+					: "After the reset you can restore only those made while you were signed in." };
+		const remove = some && { value: "delete", label: known ? "Delete them" : "Delete them, if there are any", action: "Delete them and reset",
+			about: "If someone else will have this Cato. Nobody can bring them back." };
+		const options = [backUp, { value: "leave", ...leave }, remove].filter(Boolean);
+
+		return options.length > 1 ? { title: some ? "Its online backups" : "Online backup", options } : null;
+	}
+
+	/**
+	 * Asks before the Cato shown is reset, with what is to become of its online
+	 * backups, and does that first: one more is made, or all are deleted. True: reset
+	 * it now. forget: what to do on its paired devices, unless it is restored: its
+	 * pairings come back with it, and a device that has forgotten the Cato would
+	 * not know it.
 	 */
 	async function confirmReset(message, forget) {
 		const link = shown();
 		const plain = { action: "Reset", danger: true };
+		// The question can be open for long: if the Cato is no longer there, that is said.
+		const isHere = async (deleted = "") => {
+			if (shown() === link) {
+				return true;
+			}
+			const [why, next] = links().includes(link) ? ["Another Cato is shown now.", "Press its tab"] : ["It has disconnected meanwhile.", "Connect it again"];
+
+			await ask(`The Cato was not reset\n\n${why}${deleted} ${next} to reset it.`, { cancel: "Close", action: null });
+			return false;
+		};
+		const sure = async (text, options = plain) => Boolean(await ask(text, options)) && isHere();
 		let status = null;
 
-		if (link && !link.remote && !acting) {
-			await cardOf(link).running;
-			status = await readStatus(link).catch(() => null);
+		if (link && !link.remote && offered) {
+			// What is being done with its backups ends first: what is asked depends on it.
+			const reading = (async () => {
+				await work?.catch(() => {});
+				await cardOf(link).running;
+				if (!cardOf(link).backups) {
+					await look(link); // just connected: also whether it was replaced
+				}
+				return { status: await readStatus(link).catch(() => null) };
+			})();
+			const read = await Promise.race([reading, new Promise((resolve) => setTimeout(resolve, SAID_MS))])
+				?? await ask("Looking at its online backups…\n\nMyCato then asks what to do with them. Nothing is reset before that.", { action: null, until: reading });
+
+			if (!read) {
+				return false;
+			}
+			status = read.status;
 		}
 		if (status && cardOf(link).retired) {
 			// Its devices are the other Cato's now: one that forgot it would lose that one.
-			return Boolean(await ask(`${message}\n\nIts paired devices work with the Cato that has its backup: leave the Cato in their Bluetooth settings. Its online backups stay.`, plain)) && shown() === link;
+			return sure(`${message}\n\nIts paired devices work with the Cato that has its backup: leave the Cato in their Bluetooth settings. Its online backups stay.`);
 		}
-		if (!status || !offered) {
-			return Boolean(await ask(`${message}\n\n${forget}`, plain)) && shown() === link;
+		if (!status) {
+			return sure(`${message}\n\n${forget}`);
 		}
-		for (;;) {
-			if (account.get()) {
-				break;
-			}
-			const on = status.choice === "on";
-			const answer = await ask(`${message}\n\n${forget}\n\n${on
-				? "Its online backups: you are not signed in, so you could not restore them after the reset."
-				: "Online backup is off for this Cato: after the reset, its settings cannot be brought back."}`, {
-				...plain, action: on ? "Reset without them" : "Reset without a backup", until: signedInNow(),
-				nodes: [signInNode(!account.offered().length ? "Signing in is not set up on this copy of MyCato."
-					: on ? "Sign in first to keep them within reach: you can then back it up under your account before the reset."
-						: "To be able to restore them, sign in first: you can then back it up before the reset.")],
+		const card = cardOf(link);
+		let lost;
+		let answer;
+
+		do { // again once someone has signed in, as there is more to choose from then
+			const user = account.get();
+
+			// In nobody's account, nobody could restore them after the reset, or delete them.
+			lost = !user && card.backups?.length > 0 && !card.people.length;
+			const choices = lost ? null : resetChoices(status, card, user);
+			const why = lost ? "Its online backups are in nobody's account, so nobody could restore them after the reset. They are deleted with it."
+				: !user && !choices ? "Online backup is off for this Cato: after the reset, its settings cannot be brought back." : "";
+
+			answer = await ask([message, `${forget}${choices ? " If you will restore a backup, leave it there: the pairings come back too." : ""}`, why].filter(Boolean).join("\n\n"), {
+				...plain, choices, action: lost ? "Delete them and reset" : "Reset without a backup",
+				...(!user && { until: signedInNow(), nodes: [signInNode(!account.offered().length ? "Signing in is not set up on this copy of MyCato."
+					: choices || lost ? "Sign in first to keep them within reach: you can then back it up under your account before the reset."
+						: "To be able to restore them, sign in first: you can then back it up before the reset.")] }),
 			});
-
-			if (answer !== "signed in") {
-				return Boolean(answer) && shown() === link;
+		} while (answer === "signed in");
+		if (answer === true && lost) {
+			answer = "delete";
+		}
+		if (answer !== "backup" && answer !== "delete") {
+			return Boolean(answer) && isHere();
+		}
+		const deletes = answer === "delete";
+		const doing = workOn(link, async () => {
+			await (deletes ? erase(link, card) : save(link));
+			if (!deletes && !isNoted(card)) {
+				throw new Error("You are no longer signed in, so you could not restore it. Sign in again.");
 			}
-		}
-		const user = account.get();
-		const answer = await ask(`${message}\n\nIts online backups: back it up now, and you can restore it after the reset, signed in as ${user.name || user.login}: connect it again, then press Look for online backups in the Archive tab.\n\nIf you will restore it, leave the Cato in the Bluetooth settings of its devices: their pairings come back too. If not: ${forget[0].toLowerCase()}${forget.slice(1)}`,
-			{ action: "Back up and reset", alternative: "Reset only", danger: true });
+			return "done";
+		}).catch((err) => err);
+		const done = await ask(deletes ? "Deleting its online backups…\n\nThe Cato is reset once they are deleted. Cancel, and it is not reset."
+			: "Backing up…\n\nThe Cato is reset once its backup is made. Cancel, and it is not reset.", { action: null, until: doing });
 
-		if (answer !== true) {
-			return answer === "alternative" && shown() === link;
-		}
-		acting = link; // no backup by itself meanwhile
-		render();
-		try {
-			const made = await ask("Backing up…\n\nThe Cato is reset once its backup is made. Cancel, and it is not reset.",
-				{ action: null, until: save(link).then(() => "made", (err) => err) });
-
-			if (made instanceof Error) {
-				return Boolean(await ask(`The backup could not be made. Reset the Cato all the same?\n\n${made.message}`,
-					{ action: "Reset without a backup", danger: true })) && shown() === link;
+		if (done instanceof Error) {
+			if (deletes) {
+				say(link, `The online backups could not be deleted: ${done.message}`, true);
 			}
-			return made === "made" && shown() === link;
-		} finally {
-			acting = null;
-			render();
+			return sure(deletes ? `Its online backups could not be deleted. Reset the Cato all the same?\n\n${done.message}\n\nAfter the reset, only someone who was signed in when they were made can delete them.`
+				: `The backup could not be made. Reset the Cato all the same?\n\n${done.message}`,
+			{ action: deletes ? "Reset without deleting them" : "Reset without a backup", danger: true });
 		}
+		return done === "done" && isHere(deletes ? " Its online backups are deleted." : "");
 	}
 
 	// ------------------------------------------------------------ restoring ---
@@ -671,8 +756,30 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 
 			if (now) {
 				say(now, "The Cato has not restarted. Try again.", true);
+				said.tv.rollback();
 			}
 		}, BACK_MS) });
+	}
+
+	/**
+	 * Restarts the Cato with other settings, and the TV buttons that go with them: both,
+	 * or neither. swap() gets those ready (putBack() or undoPut() of tvstore.js), and
+	 * send() the settings.
+	 */
+	async function restartAs(link, command, said, swap, send = async () => {}) {
+		let tv = null;
+
+		try {
+			tv = await swap();
+			await send();
+			await tv.commit();
+			await restartWith(link, command, { ...said, tv });
+		} catch (err) {
+			await tv?.rollback();
+			// Files go only to the Cato shown.
+			throw link.closed || shown() === link ? err
+				: new Error("Another Cato was shown, so nothing was changed on this one. Try again, and keep it shown until it restarts.");
+		}
 	}
 
 	/** of: the other Cato the backup is of, as the site calls it; undefined for this one's own. */
@@ -681,7 +788,7 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		const its = backup.name ? `“${backup.name}”` : "the other Cato";
 
 		say(link, "Comparing…");
-		const what = await withProof(link, "compare", { at, of });
+		const what = await withProof(link, "compare", { at, of, tv: await tvButtons.markOn(link) });
 
 		say(link, "");
 		if (what.own) {
@@ -708,20 +815,22 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 			return;
 		}
 		say(link, "Sending the backup to the Cato…");
-		const { answer } = await withProof(link, "restore", { at, of });
+		const { mark } = await readStatus(link);
+		const { answer, tv } = await withProof(link, "restore", { at, of });
 		const bytes = atob(answer);
 
-		for (let from = 0; from < bytes.length; from += PIECE) {
-			await run(link, `backup put ${from} ${btoa(bytes.slice(from, from + PIECE))}`);
-		}
-		await restartWith(link, "backup restore", { undo: false, at, of, its });
+		await restartAs(link, "backup restore", { undo: false, at, of, its, paired: pairingChanged(what.changes, "added", "changed") }, () => tvButtons.putBack(link, tv, `${at} ${mark}`), async () => {
+			for (let from = 0; from < bytes.length; from += PIECE) {
+				await run(link, `backup put ${from} ${btoa(bytes.slice(from, from + PIECE))}`);
+			}
+		});
 		say(link, "Restoring: the Cato is restarting…");
 	}
 
 	async function undo(link) {
 		if (await ask(`Undo the last restore of ${link.name || "this Cato"}?\n\nEverything goes back to how it was just before the restore. Changes made since then are lost. The Cato restarts, and its devices disconnect for up to a minute. This cannot be undone.`,
 			{ action: "Undo the restore" })) {
-			await restartWith(link, "backup undo", { undo: true });
+			await restartAs(link, "backup undo", { undo: true }, () => tvButtons.undoPut(link));
 			say(link, "Undoing: the Cato is restarting…");
 		}
 	}
@@ -736,11 +845,18 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 			const status = await readStatus(link);
 
 			if (job.undo) {
+				if (!status?.undo) {
+					await tvButtons.undone(link);
+				}
 				say(link, status?.undo ? "It was not undone. Try again." : "Undone: the Cato is as it was before the restore.", Boolean(status?.undo));
 			} else {
-				const left = changesText(await withProof(link, "compare", { at: job.at, of: job.of }));
+				const left = changesText(await withProof(link, "compare", { at: job.at, of: job.of, tv: await tvButtons.markOn(link) }));
 
-				say(link, left.length ? `Not all of it was restored. ${left.join(" ").replace("Settings that go back", "Still different")}` : job.of ? `Restored. This Cato has taken the place of ${job.its}: reset that one to factory defaults before it is used again.` : "Restored.", left.length > 0);
+				// A device that was turned away while its pairing was gone may have stopped trying: a Mac does, at once.
+				const next = job.of ? ` This Cato has taken the place of ${job.its}: reset that one to factory defaults before it is used again.`
+					: job.paired ? " If a device doesn't connect again by itself, choose the Cato in its Bluetooth settings." : "";
+
+				say(link, left.length ? `Not all of it was restored. ${left.join(" ").replace("Settings that go back", "Still different")}` : `Restored.${next}`, left.length > 0);
 			}
 		} catch (err) {
 			if (link.closed) {
@@ -906,6 +1022,10 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 			if (mask & TOPICS && !link.remote) {
 				later(link, CHANGED_MS);
 			}
+		},
+		/** Its TV buttons were changed from here: of files, a Cato says nothing. */
+		tvChanged(link) {
+			later(link, CHANGED_MS);
 		},
 		setAvailable(connected, isBusy) {
 			available = connected && !isBusy;

@@ -14,8 +14,8 @@
  * for it, and for one, two, three and four taps an action:
  *
  * - the left or right button: click, double-click, or hold down until the
- *   pointer has been still for STILL_MS (dragging with the air mouse);
- * - the middle button: click, double-click, or the wheel, the air mouse's up
+ *   pointer has been still for STILL_MS (dragging with the pointer);
+ * - the middle button: click, double-click, or the wheel, the pointer's up
  *   and down scrolling until it has been still for STILL_MS;
  * - keys: a keyboard report, modifiers and up to six keys at once;
  * - a consumer control (play, volume...);
@@ -470,7 +470,7 @@ static void press_all(struct press *press, bool down)
 			break;
 		case TAP_CENTER:
 			if (down) {
-				hid_air_center();
+				hid_pointer_center();
 			}
 			break;
 		case TAP_HOLD:

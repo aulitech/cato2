@@ -19,19 +19,19 @@
 //  4. The screen: looking at the middle of the screen, then down to its
 //     bottom edge. The nod turns the head about its left-right axis, so the
 //     way the face points is square to that and level: the Cato's side
-//     nearest to it is the one that faces the screen ("hid air forward"), for
-//     every paired device.
+//     nearest to it is the one that faces the screen ("hid pointer forward"),
+//     for every paired device.
 //  5. The pointer: looking from circle to circle at the usual pace, across
 //     (far, middling and near apart) and up and down (far and near), keeping
 //     still on each. The Cato records its pointer's turn rates meanwhile
-//     ("hid air record", firmware 0.20.1), and pointerfit.js works out every
-//     pointer setting from them: dead zone, smoothing, speed, acceleration,
-//     floor and ceiling, by trying them on a copy of the firmware's pointer
-//     against where the circles were. For every paired device. Firmware
-//     without recording gets speed and acceleration from the orientation, as
-//     before 0.25.1: the circles' distance apart over how far the head
-//     turned, and the rate at which the turns made would have brought the
-//     pointer onto the circles.
+//     ("hid pointer record"), and pointerfit.js works out every pointer setting
+//     from them: dead zone, smoothing, speed, acceleration, floor and ceiling,
+//     by trying them on a copy of the firmware's pointer against where the
+//     circles were. For every paired device.
+//
+// Steps 2 to 5 need the pointer's commands ("hid pointer", firmware 0.27.2):
+// each says so before anything is switched off or looked at. Without them step 2
+// would leave the pointer off, and MyCato could not turn it on again.
 //
 // Steps 2 to 4 depend on nothing but the orientation stream: not on the
 // pointer, its settings, or a computer being connected as a mouse. What 4
@@ -44,7 +44,7 @@
 
 import { CHANGED } from "./links.js";
 import { rotationMatrix } from "./orientation.js";
-import { isMissing, parseHid } from "./shell.js";
+import { isMissing, parseHid, ShellError } from "./shell.js";
 import { decodeDump, fitPointer, parseRecord } from "./pointerfit.js";
 import { autoSave, cleanPersonName } from "./namefield.js";
 
@@ -67,11 +67,6 @@ const MOVED_DEG = 8; // a small shake or nod turns at least this far
 const SHAKE_MS = 3000; // shaking and nodding go on for at least this long
 const SLIP_DEG = 10; // the Cato's tilt changed more than this: it moved on the head
 const NOD_DEG = 6; // looking down from the upper circle to the lower turns at least this far
-const MEASURE_DEG = 3; // the head turns at least this far between circles, to measure by
-const MOVING_DPS = 5; // turning slower than this (deg/s) is not moving between circles
-const SPEED_MAX = 200; // pointer counts per degree, as the firmware takes them
-const ACCEL_MIN = 10; // deg/s: lower would make the pointer race on any quick turn
-const ACCEL_MAX = 250; // as the firmware takes it
 const SQUARE = 0.8; // a side this square to the face (cosine) faces the screen squarely
 const UPRIGHT = 0.8; // a side this close to vertical cannot face the screen
 
@@ -189,58 +184,6 @@ export function screenSide(at, down) {
 		return { problem: "upright" };
 	}
 	return { axis: `${own[i] < 0 ? "-" : "+"}${"xyz"[i]}`, square: Math.abs(own[i]) };
-}
-
-/**
- * The turn from orientation a to b, in degrees, in two parts: about the
- * vertical (across: looking left or right) and about a level axis (down:
- * looking up or down). From the orientations alone, however the Cato is worn.
- */
-export function turnParts(a, b) {
-	const r0 = rotationMatrix(a);
-	const r1 = rotationMatrix(b);
-	// The turn in the room: r1 r0ᵀ, as an axis times an angle.
-	const d = [0, 1, 2].map((i) => [0, 1, 2].map((j) =>
-		r1[i][0] * r0[j][0] + r1[i][1] * r0[j][1] + r1[i][2] * r0[j][2]));
-	const angle = Math.acos(Math.max(-1, Math.min(1, (d[0][0] + d[1][1] + d[2][2] - 1) / 2)));
-	const axis = [d[2][1] - d[1][2], d[0][2] - d[2][0], d[1][0] - d[0][1]];
-	const length = Math.hypot(...axis);
-
-	if (length < 1e-9) {
-		return { across: 0, down: 0 };
-	}
-
-	const turn = axis.map((v) => (v / length) * angle * DEG);
-
-	return { across: Math.abs(turn[2]), down: Math.hypot(turn[0], turn[1]) };
-}
-
-/**
- * The turning rate (deg/s) at which a turn's samples ([{ t, q }], t in ms)
- * would move the pointer, with acceleration at that rate, as far as without
- * acceleration: the rate weighted by itself, Σ rate² dt / Σ rate dt. The
- * firmware's gain is speed × rate / accel, so with this as accel the turn
- * lands where looking says. Null if the samples hold no turn.
- */
-export function usualRate(samples) {
-	let turned = 0;
-	let weighted = 0;
-
-	for (let i = 1; i < samples.length; i++) {
-		const dt = (samples[i].t - samples[i - 1].t) / 1000;
-
-		if (dt <= 0 || dt > 0.2) {
-			continue;
-		}
-
-		const rate = turnBetween(samples[i - 1].q, samples[i].q) / dt;
-
-		if (rate >= MOVING_DPS) {
-			turned += rate * dt;
-			weighted += rate * rate * dt;
-		}
-	}
-	return turned > 0 ? weighted / turned : null;
 }
 
 /**
@@ -544,6 +487,25 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		}
 	}
 
+	/**
+	 * Fails if this firmware does not know the pointer's commands. Asked for with
+	 * one that changes nothing, and by its answer: older firmware takes any
+	 * word after "hid", shows its status, and sets nothing.
+	 */
+	async function needPointer() {
+		const lines = await shell.run("hid pointer record", { quiet: true }).catch((err) => {
+			if (err instanceof ShellError) {
+				return [];
+			}
+			throw err;
+		});
+
+		if (!lines.some((line) => line.startsWith("record "))) {
+			throw new Error("This Cato's firmware is too old to calibrate. Upgrade it on the General tab, " +
+				"then calibrate again.");
+		}
+	}
+
 	// ----------------------------------------------------------- 1. names ---
 
 	// On the General tab, each saved when left (namefield.js); either can be
@@ -582,6 +544,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 	// ----------------------------------------------------------- 2. quiet ---
 
 	ui.quiet.addEventListener("click", () => run("quiet", async () => {
+		await needPointer();
 		await controls.quietReports();
 		await markDone("quiet");
 		say("quiet", "Done. Nothing will move, type or click for now.");
@@ -605,14 +568,12 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		let anchorAt = 0; // and when
 		let lastAt = performance.now();
 		let ended = null; // why the watch ended, once it has
-		let recording = null; // [{ t, q }] while record() asks
 
 		const stopListening = orientation.listen((q) => {
 			const t = performance.now();
 
 			lastAt = t;
 			latestQ = q;
-			recording?.push({ t, q });
 			// Turning further than STILL_DEG from where it stopped starts the
 			// stillness afresh. Within it, where it stopped follows slowly, so
 			// that a head's slow sway, or the heading's drift, does not.
@@ -727,18 +688,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 			});
 		}
 
-		/** Keeps every orientation from now until the returned function, which gives them. */
-		function record() {
-			recording = [];
-			return () => {
-				const kept = recording;
-
-				recording = null;
-				return kept;
-			};
-		}
-
-		return { latest, still, holdLeft, until, end, record };
+		return { latest, still, holdLeft, until, end };
 	}
 
 	// The checks (steps 2 to 4) run in full screen: this tab alone, and of it
@@ -845,10 +795,14 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 
 			stopRun = () => watcher.end(new Stopped());
 			try {
+				await needPointer();
 				await task(watcher);
 			} finally {
 				stopRun = null;
 				watcher.end(new Stopped());
+				// Stopped while the Cato was being asked: the task may have
+				// shown a circle since.
+				look(null);
 				// Done or not, the step stays, in full screen still: its outcome,
 				// and Next (or Try again) under it. Next goes on in full screen
 				// to the next check, and out of it after the last (go()).
@@ -967,14 +921,14 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		{ at: "half", text: "Now up to this one, and keep still…", measure: true },
 		{ at: "middle", text: "And up to this one, and keep still…", measure: true },
 	];
-	const DUMP_MAX = 480; // entries for one "hid air record dump", as the firmware takes
+	const DUMP_MAX = 480; // entries for one "hid pointer record dump", as the firmware takes
 
 	/** Entries from to to (excluded) of the Cato's recording. */
 	async function recorded(from, to) {
 		const entries = [];
 
 		for (let at = from; at < to; at += DUMP_MAX) {
-			const lines = await shell.run(`hid air record dump ${at} ${Math.min(DUMP_MAX, to - at)}`, { quiet: true });
+			const lines = await shell.run(`hid pointer record dump ${at} ${Math.min(DUMP_MAX, to - at)}`, { quiet: true });
 
 			entries.push(...decodeDump(lines, at).entries);
 		}
@@ -1005,21 +959,8 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		return text.replace(/\s+/g, " ").trim();
 	}
 
-	steps.pointer = () => check("pointer", async (watcher) => {
-		try {
-			const start = parseRecord(await shell.run("hid air record on", { quiet: true }));
-
-			await measurePointer(watcher, start);
-		} catch (err) {
-			if (!isMissing(err)) {
-				throw err;
-			}
-			await legacyPointer(watcher);
-		}
-	});
-
-	/** The pointer step with the Cato recording (firmware 0.20.1). */
-	async function measurePointer({ still, holdLeft, until }, start) {
+	steps.pointer = () => check("pointer", async ({ still, holdLeft, until }) => {
+		const start = parseRecord(await shell.run("hid pointer record on", { quiet: true }));
 		const phases = [];
 		const dumps = [];
 		let mark = start.count;
@@ -1035,7 +976,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 				await until(() => still(asked), () => holdLeft(asked));
 
 				// Kept still: where the recording is now ends this move, and starts the next.
-				const now = parseRecord(await shell.run("hid air record", { quiet: true }));
+				const now = parseRecord(await shell.run("hid pointer record", { quiet: true }));
 				const spot = circleAt(phase.at);
 
 				hz = now.hz || hz;
@@ -1054,75 +995,25 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 				previous = spot;
 			}
 		} finally {
-			await shell.run("hid air record off", { quiet: true }).catch(() => {});
+			await shell.run("hid pointer record off", { quiet: true }).catch(() => {});
 		}
 
 		look(null);
 		instruct("pointer", "Working it out…");
 		const entries = (await Promise.all(dumps)).flat();
-		const current = parseHid(await shell.run("hid", { quiet: true })).air;
+		const current = parseHid(await shell.run("hid", { quiet: true })).pointer;
 		const { settings, report } = fitPointer({
 			entries,
 			hz,
 			phases: phases.map((p) => ({ ...p, from: p.from - start.count, to: p.to - start.count })),
 			current: current && { ...current },
-			levels: current?.smooth === undefined ? [0] : null,
 		});
 
 		instruct("pointer", "Done. You can look anywhere again.");
-		await controls.setPointerAll({
-			...settings,
-			smooth: current?.smooth === undefined ? null : settings.smooth,
-		});
+		await controls.setPointerAll(settings);
 		await markDone("pointer");
 		say("pointer", pointerSummary(settings, report));
-	}
-
-	/** The pointer step from the orientation alone, for firmware without recording. */
-	async function legacyPointer({ still, holdLeft, until, record }) {
-		/** Looks at a circle and keeps still there; the turn to it is recorded. */
-		async function lookAt(at, also, text) {
-			const asked = performance.now();
-			const stop = record();
-
-			look(at, also);
-			instruct("pointer", text);
-			const q = await until(() => still(asked), () => holdLeft(asked));
-
-			// Where it was while looked at: the window may have changed size since the last.
-			return { q, samples: stop(), spot: circleAt(at) };
-		}
-
-		const left = await lookAt("left", "right", "Look at this circle and keep still…");
-		const right = await lookAt("right", "left", "Now look at this circle, at your usual pace, and keep still…");
-		const upper = await lookAt("middle", "below", "Now look at this circle and keep still…");
-		const lower = await lookAt("below", "middle", "Now look down at this circle, at your usual pace, and keep still…");
-
-		const { across } = turnParts(left.q, right.q);
-		const { down } = turnParts(upper.q, lower.q);
-
-		look(null);
-		if (across < MEASURE_DEG || down < MEASURE_DEG) {
-			instruct("pointer");
-			throw new Error(`Your head turned too little to measure (${Math.round(across)}° across, ` +
-					`${Math.round(down)}° down). Look right at each circle, and try again.`);
-		}
-
-		const clamp = (value, min, max) => Math.min(max, Math.max(min, Math.round(value)));
-		const speedX = clamp(countsFor(Math.abs(right.spot.x - left.spot.x)) / across, 1, SPEED_MAX);
-		const speedY = clamp(countsFor(Math.abs(lower.spot.y - upper.spot.y)) / down, 1, SPEED_MAX);
-		const rates = [usualRate(right.samples), usualRate(lower.samples)].filter(Boolean);
-		const accel = rates.length
-			? clamp(rates.reduce((sum, rate) => sum + rate, 0) / rates.length, ACCEL_MIN, ACCEL_MAX)
-			: null;
-
-		instruct("pointer", "Done. You can look anywhere again.");
-		await controls.setPointerAll({ speedX, speedY, accel });
-		await markDone("pointer");
-		say("pointer", `Done. Settings: speed ${speedX} across, ${speedY} up and down` +
-		    (accel ? `; acceleration ${accel}°/s.` : ".") +
-		    (speedX === SPEED_MAX || speedY === SPEED_MAX ? " A speed is at its highest: the turns were very small." : ""));
-	}
+	});
 
 	for (const step of CHECKS) {
 		ui[step].addEventListener("click", () => steps[step]());

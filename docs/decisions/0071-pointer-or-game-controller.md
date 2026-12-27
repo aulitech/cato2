@@ -18,7 +18,7 @@ or desktop wants.
 - **The firmware keeps them apart, for each device**, whatever sends the
   command (MyCato, a helper, the console):
   - `hid enable gamepad` turns that device's pointer off;
-  - `hid air on` turns its game controller off;
+  - `hid pointer on` turns its game controller off;
   - each says so in a line of its own;
   - `hid enable all` leaves the game controller out, so it doesn't turn
     the pointer off unasked.

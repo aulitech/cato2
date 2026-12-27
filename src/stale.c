@@ -24,8 +24,9 @@
  * devices whose links were encrypted, from when they were: the name given
  * on MyCato's Connections tab, else the one the device gives (bonds.c). A
  * device that fails from one of those addresses is named from it. The list
- * is kept in a file of the firmware's own (KNOWN_FILE, files.c), which
- * outlasts a factory reset: the usual reason for a broken link. That finds
+ * is kept in a file of the firmware's own (KNOWN_FILE, files.c); a factory
+ * reset erases it with everything else (reset.c), so the devices paired
+ * before one stay unnamed if they don't say their name. The list finds
  * computers and TVs, which come back from their fixed (public or static)
  * address; a phone comes back from a private address that changes, which
  * only the lost bond's keys could tell, so it stays unnamed, and its private

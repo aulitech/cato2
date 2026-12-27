@@ -62,6 +62,9 @@ does not time out an open session.
   factory reset take the Cato off the list.
 - The tabs are drawn again only when something changes, so as not to cut
   short a head mouse's dwell on one.
+- 2026-12-27 (web app 0.35.2): restarting, resetting, napping, sleeping and removing paired
+  devices are only ever sent to the Cato that was shown when they were asked for. If another
+  is shown by the time the command is sent, it isn't.
 
 ## Consequences
 

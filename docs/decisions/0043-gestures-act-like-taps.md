@@ -38,7 +38,7 @@ action for one to four taps.
 - Pointing can look like a gesture (look and hold, flicks), so some choices
   will set off actions by accident; the guide says so, and Tune… helps.
 - A head gesture set keeps the sensors running while that device is
-  connected, as the air mouse does.
+  connected, as the pointer does.
 - Tapper's settings, the gesture tuning and Calibrate's steps were never
   loaded at start-up (the subtrees were left out of `own_subtrees`); they are
   now, with the gesture actions.

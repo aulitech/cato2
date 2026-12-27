@@ -23,6 +23,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   - [Name](#name)
   - [Battery](#battery)
   - [Restart, version and factory reset](#restart-version-and-factory-reset)
+  - [Free memory](#free-memory)
   - [IMU](#imu)
   - [Pairing](#pairing)
   - [HID: mouse, keyboard, consumer control and sensors](#hid-mouse-keyboard-consumer-control-and-sensors)
@@ -90,10 +91,10 @@ pattern (`blink`), rename the Cato (`name`), manage paired devices (`bonds`),
 read and fully configure the built-in LSM6DS3TR-C IMU (`imu`, and `accel`
 for one reading), read the battery (`battery`), list and manage files
 (`files`), set the microphone's gain (`mic`), send mouse, keyboard and
-consumer control input and use the Cato as an air mouse (`hid`), set what
+consumer control input and move the pointer by turning the Cato (`hid`), set what
 taps do and the Pointer tab's mouse buttons (`tap`), work a paired TV (`tv`),
 see MyCato's Admin Link and its keys (`control`) and the Bluetooth links
-(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), make an online backup (`backup`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
+(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), make an online backup (`backup`), show how much of its memory is free (`free`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
 firmware version and build (`version`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
@@ -121,10 +122,17 @@ firmware version and build (`version`), return to factory defaults
 > and the issues, adding a report to an existing issue, MCUboot's automatic
 > revert of a
 > bad image, refusing a sixth or locked-out device, and pairing with anything
-> but macOS, Windows and TVs (no phone or Linux). `factory_reset` has been used on a real Cato. Not yet tried on a
-> real Cato: the erasing of a legacy Cato's stored data, the Pointer tab's
-> mouse buttons, dwell, sync, floor and ceiling, and MyCato's upgrade over USB
-> of a legacy Cato.
+> but macOS, Windows and TVs (no phone or Linux). With firmware 0.27.1, on a Cato with AULI's own UF2
+> bootloader: `free`, a crash on purpose and its log, `factory_reset`, which
+> erased all but the firmware, and an online backup restored after it. With
+> firmware 0.27.2 and 0.27.3, on two Catos: the upgrades over USB with every
+> setting kept, and on one of them each `hid pointer` command, by hand, for a
+> device that was not connected, with values it takes and values it refuses. Not yet
+> tried on a real Cato: a power cut during a factory reset, a factory reset with
+> files of the user's own on it, the TV tab's buttons kept on it, the erasing of
+> a legacy Cato's stored data, the Pointer tab's
+> mouse buttons, dwell, sync, floor and ceiling, Calibrate with firmware 0.27.2
+> or later, and MyCato's upgrade over USB of a legacy Cato.
 
 ## Requirements
 
@@ -175,11 +183,13 @@ microphone stream and the TV remote are optional, Kconfig options in the
 The builds there are, are listed in `variants/variants.json`,
 each with a `variants/<id>.conf` of its options:
 
-| Build | Leaves out | Flash (of 463 kB) | RAM (of 256 KB) |
+| Build | Leaves out | Flash (of 900 KB) | RAM (of 256 KB) |
 | --- | --- | --- | --- |
-| `standard` | nothing | 429 kB | 165 kB |
-| `remote` | the microphone | 422 kB | 160 kB |
-| `core` | the microphone and the TV remote | 417 kB | 159 kB |
+| `standard` | nothing | 445 KB | 195 KB |
+| `remote` | the microphone | 438 KB | 190 KB |
+| `core` | the microphone and the TV remote | 433 KB | 189 KB |
+
+(Firmware 0.27.1. For `remote` and `core`, worked out from what they left out of 0.25.0.)
 
 To build one:
 
@@ -426,16 +436,46 @@ image slot at 0x7000
 The `build` line names the [build](#builds-variants) and its optional parts
 (`none` for the core alone). Firmware from before the builds has no such line.
 
-`factory_reset confirm` erases every setting the Cato has stored – name,
-blink, IMU, HID and pointer, Tapper and mouse buttons, microphone gain and TV
-settings, all paired devices and their names, the names of removed ones,
-MyCato's keys, and the Admin Link's identity – and restarts it with the
-defaults, but for a blink pattern of 4 random colours. The firmware itself is not touched, nor are the [files](#files) on
-the QSPI flash. Phones and computers that were paired still hold their half of
+`factory_reset confirm` erases everything the Cato keeps but its firmware
+(`src/reset.c`). That is every setting: name, blink, IMU, HID and pointer, Tapper and mouse
+buttons, microphone gain and TV settings, all paired devices and their names,
+MyCato's keys, and the Admin Link's identity. And, since firmware 0.27.1, all
+[files](#files), with the TV buttons and the names of devices it was paired with
+among them. It then has the defaults, but for a blink pattern of 4 random colours.
+Phones and computers that were paired still hold their half of
 the pairing and cannot reconnect until the Cato is removed ("forgotten") in
 their Bluetooth settings. The Admin Link comes back with a new address and no
 keys, so each browser chooses the Cato again and sets up a new key (the blink
 check).
+
+The command only restarts the Cato. Erasing is the first thing the Cato then does,
+before it uses its settings, its files or Bluetooth, so nothing can be written in
+between. A mark on the QSPI flash, removed last, has the next start finish a
+reset that a power cut interrupted.
+
+### Free memory
+
+`free` shows how much of each of the Cato's memories is free (`src/free.c`, firmware 0.27.1):
+
+```
+Cato_1A2B:~$ free
+ram       23% free    61 of  256 KB
+files     98% free  1136 of 1148 KB
+settings  97% free    43 of   44 KB
+flash     50% free   455 of  900 KB
+```
+
+- `ram` is what the firmware has not set aside for its variables, buffers and
+  stacks, less what it has asked for since it started. `kernel thread stacks`
+  shows how much of each stack has ever been used, but not of the one that
+  start-up ran on (`CONFIG_MAIN_STACK_SIZE`).
+- `files` is the [file system](#files).
+- `settings` counts the settings as they are now, not the earlier values that are
+  still in the flash until their room is needed. One of the 12 pages is always
+  kept free for that, and is not counted.
+- `flash` is the firmware's slot, less the firmware.
+
+The console's heading in MyCato has a button for it.
 
 ### IMU
 
@@ -565,9 +605,9 @@ A device that keeps its name to itself (a Mac does, to a Cato it cannot
 encrypt with) is named from when its link last worked. Once a link is
 encrypted, the Cato saves the device's address and name: the name given on
 MyCato's Connections tab, else the one the device gives. It keeps the last 16
-in a file of its own (`.links`), which outlasts a factory reset, the usual
-reason links break. Neither the Files tab nor the shell can see it. That
-names computers and TVs, which come back from their fixed address; a phone
+in a file of its own (`.links`), which neither the Files tab nor the shell can
+see. A factory reset erases it with everything else. The list names
+computers and TVs, which come back from their fixed address; a phone
 comes back from a private address that changes, which only the lost bond's
 keys could match, so it stays unnamed.
 
@@ -593,14 +633,17 @@ Link.
 | 7 Consumer control | one usage of the consumer page (`0x0C`), 1 to `0x3FF`, or 0 for none: volume, mute, play/pause, home, back, power and the rest. In the mouse and keyboard service |
 
 **The settings are kept for each paired device separately**: which reports it
-is sent, how often the sensor ones, and how the air mouse behaves for it. One
+is sent, how often the sensor ones, and how the pointer behaves for it. One
 computer can use the Cato as a mouse while another is sent only its
 orientation. `hid peer <number>` chooses the device the other `hid` commands
 are about, by its number in the `bonds` list, and `hid peer` shows it; with
 only one device paired there is nothing to choose. The commands that act as a
 mouse or keyboard (`hid mouse`, `hid key`, `hid type`) go to that device alone.
 A device's settings go when its bond is removed. On a Cato upgraded from
-firmware that had one set of settings for all, every device starts with those.
+firmware before 0.3.1, which had one set of settings for all, every device
+starts with the reports and the rate of that set. Its pointer settings are not
+read since firmware 0.27.2
+([decision 127](docs/decisions/0127-the-pointer-has-one-name.md)).
 
 **Every report is off until you switch it on**, and the choice is kept across
 resets:
@@ -614,9 +657,11 @@ enabled: mouse orientation
 hosts 1, listening to: mouse keyboard accel gyro orientation
 sensor rate 50 Hz
 keyboard LEDs 0x00
-air mouse off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s
-air sync off
-air synced with none
+pointer off, speed 20 20, accel 60 deg/s, dead zone 2.0 deg/s, axes auto, forward +y, floor 0 counts/s, ceiling 0 counts/s, smoothing 5
+pointer joystick off, speed 60 counts/s per deg, dead zone 5.0 deg, accel 10 deg, range 15 deg
+pointer sync off
+pointer synced with none
+snooze off
 link: interval 15.00 ms, latency 22, timeout 6000 ms, 2M, MTU 498, packets up to 251 bytes out, 251 in
 Cato_1A2B:~$ hid mouse move 50 -20
 ```
@@ -628,24 +673,26 @@ Cato_1A2B:~$ hid mouse move 50 -20
 - `hid rate <Hz>` – rate of the sensor reports, 1 to 100 Hz (default 50)
 - `hid mouse move <x> <y>`, `hid mouse click [left|right|middle]`,
   `hid mouse scroll <steps>`
-- `hid air on`, `hid air off` – air mouse, see below
-- `hid air sync <bond>`, `hid air sync off` – the chosen peer takes that
-  bond's air mouse settings, all but on/off (each device's own), and keeps
+- `hid pointer on`, `hid pointer off` – turning the Cato moves the pointer, or
+  not: see Pointer, below. `hid pointer` alone shows its settings
+- `hid pointer sync <bond>`, `hid pointer sync off` – the chosen peer takes
+  that bond's pointer settings, all but on/off (each device's own), and keeps
   them the same: from then on a change on either changes both, and on every
   other device synced with them (a sync group, linked either way). `off`
   takes the chosen peer out of its group; the rest stay synced with each
   other, as they do when a bond in the group is removed. Choosing a bond
-  leaves the old group first. `hid` says `air sync 2` (the bond this peer
-  follows) or `air sync off`, and `air synced with 2 3` (the rest of its
-  group) or `air synced with none`. Before firmware 0.15.1 it went one way,
-  with `always`, and changing the follower ended it; `always` is still taken
-  and changes nothing. The link is kept under `hid/follow/<slot>`, apart
-  from the peer's settings, which older firmware still reads
-- `hid air speed <x> [y]`, `hid air accel <0-250>`, `hid air deadzone <0-20.0>`,
-  `hid air smooth <0-10>`, `hid air floor <counts/s>`, `hid air ceiling <counts/s>`,
-  `hid air forward <axis>`, `hid air axes auto` or `hid air axes <x> <y>`
-- `hid air mode turn|joystick`, `hid air joystick speed|deadzone|accel|range
-  <value>`, `hid air center` – the joystick (firmware 0.20.2), below
+  leaves the old group first. `hid` says `pointer sync 2` (the bond this peer
+  follows) or `pointer sync off`, and `pointer synced with 2 3` (the rest of
+  its group) or `pointer synced with none`. The link is kept under
+  `hid/follow/<slot>`, apart from the peer's settings
+- `hid pointer speed <x> [y]`, `hid pointer accel <0-250>`,
+  `hid pointer deadzone <0-20.0>`, `hid pointer smooth <0-10>`,
+  `hid pointer floor <counts/s>`, `hid pointer ceiling <counts/s>`,
+  `hid pointer forward <axis>`, `hid pointer axes auto` or
+  `hid pointer axes <x> <y>`
+- `hid pointer mode turn|joystick`,
+  `hid pointer joystick speed|deadzone|accel|range <value>`,
+  `hid pointer center` – the joystick (firmware 0.20.2), below
 - `hid key <key>` – tap one key: a character, a name (`enter` `esc` `tab`
   `space` `backspace` `delete` `insert` `home` `end` `pageup` `pagedown` `up`
   `down` `left` `right` `capslock` `f1`–`f12`), optionally with `ctrl` `shift`
@@ -659,84 +706,88 @@ Cato_1A2B:~$ hid mouse move 50 -20
   `settings` `keyboard`) or any usage number from 1 to `0x3ff`
 
 `hid` also lists, for each connected device, the connection interval, radio
-mode, MTU and radio packet lengths it negotiated.
+mode, MTU and radio packet lengths it negotiated. A word it does not know, after
+`hid` or after `hid pointer`, is an error since firmware 0.27.2; before, it was
+passed over and the settings shown.
 
-**Air mouse** (called **Pointer** in MyCato, where it has a tab of its own:
-its Enable button sends `hid enable mouse` and `hid air on`, and the HID
-tab's Mouse report, switched off, also sends `hid air off`). With the mouse report enabled and `hid air on`, turning the
-Cato moves the pointer, like a presentation remote. For each reading, 104 a
-second from the IMU's FIFO, the gyroscope's turn rates, with their zero offset
-removed and smoothed, become relative mouse movement, sent once for the
-readings read together (one, as a rule):
+**Pointer** (it has a tab of its own in MyCato: its Enable button sends
+`hid enable mouse` and `hid pointer on`, and the HID tab's Mouse report,
+switched off, also sends `hid pointer off`). With the mouse report enabled and
+`hid pointer on`, turning the Cato moves the pointer, like a presentation
+remote. For each reading, 104 a second from the IMU's FIFO, the gyroscope's
+turn rates, with their zero offset removed and smoothed, become relative mouse
+movement, sent once for the readings read together (one, as a rule). Before
+firmware 0.27.2 these commands had another name, which this one does not take:
+MyCato's pointer settings and Calibrate need 0.27.2 or later.
 
-- `hid air speed <x> [y]` – pointer counts per degree turned, 1 to 200,
+- `hid pointer speed <x> [y]` – pointer counts per degree turned, 1 to 200,
   separately for sideways (X) and up-down (Y); one value sets both (default
   20 for each)
-- `hid air accel <deg/s>` – quadratic acceleration: the pointer speed grows
+- `hid pointer accel <deg/s>` – quadratic acceleration: the pointer speed grows
   with the square of the turn rate, so slow turns are precise and fast ones
   cross the screen. The value is the turn rate at which the pointer moves at
   the set speed: at half that rate it moves at half the speed, at twice that
   rate at double (default 60). `0` turns acceleration off, and the pointer
   speed then simply follows the turn rate.
-- `hid air floor <counts/s>`, `hid air ceiling <counts/s>` – past the dead
-  zone the pointer moves at least as fast as the floor (0 to 2000) and at most
-  as fast as the ceiling (100 to 30000), its speed held as a whole so that the
-  direction stays; 0 for none, the floor below the ceiling. `hid` shows them
-  at the end of the air mouse line (`floor 0 counts/s, ceiling 0 counts/s`).
-  Not the wheel
-- `hid air deadzone` – turning slower than this many degrees per second is
+- `hid pointer floor <counts/s>`, `hid pointer ceiling <counts/s>` – past the
+  dead zone the pointer moves at least as fast as the floor (0 to 2000) and at
+  most as fast as the ceiling (100 to 30000), its speed held as a whole so that
+  the direction stays; 0 for none, the floor below the ceiling. `hid` shows
+  them on the pointer's line (`floor 0 counts/s, ceiling 0 counts/s`). Not the
+  wheel
+- `hid pointer deadzone` – turning slower than this many degrees per second is
   ignored, so tremor and noise do not move the pointer, in tenths (`1.5`;
   default 2.0). Kept in tenths from firmware 0.11.1; a setting saved in whole
   degrees by an earlier version is read as such
-- `hid air smooth <0-10>` – smoothing (firmware 0.20.1; default 5, 0 for
+- `hid pointer smooth <0-10>` – smoothing (firmware 0.20.1; default 5, 0 for
   none): a low-pass filter on the turn rates whose cut-off rises with the
   turning speed, after the 1€ filter, so slow turns, where tremor and jolts
   show most, are smoothed most, and fast ones follow closely. The level sets
   the cut-off when nearly still, 10 Hz divided by the level (2 Hz, a lag of
   about 80 ms, at 5); each degree per second of turning adds 0.1 Hz. Before
   the dead zone, so a jolt smoothed below it does not move the pointer.
-  `hid` shows it at the end of the air mouse line (`smoothing 5`). Devices
+  `hid` shows it at the end of the pointer's line (`smoothing 5`). Devices
   with settings from earlier firmware get the default
-- `hid air record on` / `off` / `dump <from> <count>`, and `hid air record`
-  alone (firmware 0.20.1) – for MyCato's Calibrate: records the
-  pointer's turn rates as the chosen device's pointer works them out (its
-  axes, the zero offset removed, before smoothing), each the mean of two
-  readings (52 a second), in a ring of about a minute. `hid air record` says
-  `record on, 1234 entries at 52.0 Hz`; `dump` gives entries by number, up to
+- `hid pointer record on` / `off` / `dump <from> <count>`, and
+  `hid pointer record` alone (firmware 0.20.1) – for MyCato's Calibrate:
+  records the pointer's turn rates as the chosen device's pointer works them
+  out (its axes, the zero offset removed, before smoothing), each the mean of
+  two readings (52 a second), in a ring of about a minute. `hid pointer record`
+  says `record on, 1234 entries at 52.0 Hz`; `dump` gives entries by number, up to
   480, as lines of `d <number> <base64>` (12 entries a line, across then
   down, int16 little endian, hundredths of a deg/s; -32768 where there were
   no directions) and then `end <number>`. The pointer is not touched.
   Recording stops by itself after a ring's worth with nothing asking
 
-**Joystick and game controller** (firmware 0.20.2). With `hid air mode
-joystick`, the pointer no longer follows the head's turns: it moves while the
-head is tilted away from where it rests, faster the further, and stops when
-the head comes back, like a joystick. The tilt is the turning since the head
-last rested, in the pointer's own directions (the same axes as turning,
-`auto` or fixed), so it means the same however the Cato is worn. `hid air
-mode turn` (the default) goes back. The settings, kept for each device and
-synced like the rest:
+**Joystick and game controller** (firmware 0.20.2). With
+`hid pointer mode joystick`, the pointer no longer follows the head's turns: it
+moves while the head is tilted away from where it rests, faster the further,
+and stops when the head comes back, like a joystick. The tilt is the turning
+since the head last rested, in the pointer's own directions (the same axes as
+turning, `auto` or fixed), so it means the same however the Cato is worn.
+`hid pointer mode turn` (the default) goes back. The settings, kept for each
+device and synced like the rest:
 
-- `hid air joystick deadzone <0-20.0>` – tilts smaller than this many degrees
+- `hid pointer joystick deadzone <0-20.0>` – tilts smaller than this many degrees
   move nothing (default 5.0). While the head rests inside it, the rest
   position follows the head, over about 4 s, so the gyroscope's slow drift
   goes whenever the head rests near the middle
-- `hid air joystick speed <1-200>` – pointer counts a second for each degree
+- `hid pointer joystick speed <1-200>` – pointer counts a second for each degree
   past the dead zone (default 60)
-- `hid air joystick accel <0-60>` – quadratic acceleration: the tilt past the
+- `hid pointer joystick accel <0-60>` – quadratic acceleration: the tilt past the
   dead zone, in degrees, at which the speed applies; smaller tilts move more
   slowly, larger ones faster (default 10; 0 for none)
-- `hid air joystick range <3-60>` – the tilt past the dead zone that is the
+- `hid pointer joystick range <3-60>` – the tilt past the dead zone that is the
   game controller's full stick (default 15)
-- `hid air center` – every joystick takes where the head is now as where it
+- `hid pointer center` – every joystick takes where the head is now as where it
   rests (it does so by itself when the joystick starts and on waking from
   snooze). Taps and gestures can do it too: `center`
 
-The air mouse's floor and ceiling hold the joystick's pointer speed too; its
-speed, acceleration, dead zone and smoothing are for turning only. Tapper's
-wheel turns with the tilt up and down. `hid` shows the settings on a line of
-their own: `air joystick on, speed 60 counts/s per deg, dead zone 5.0 deg,
-accel 10 deg, range 15 deg` (on: the pointer goes by tilt).
+The pointer's floor and ceiling hold the joystick's speed too; the speed,
+acceleration, dead zone and smoothing set for turning are for turning only.
+Tapper's wheel turns with the tilt up and down. `hid` shows the settings on a
+line of their own: `pointer joystick on, speed 60 counts/s per deg, dead zone
+5.0 deg, accel 10 deg, range 15 deg` (on: the pointer goes by tilt).
 
 The game controller is a HID game pad in the mouse and keyboard service:
 report ID 8, 16 buttons and an X and Y stick from -32767 to 32767 (Y
@@ -779,24 +830,24 @@ on, whether or not its Tapper or gestures are. Layouts are kept under
 
 The pointer and the game controller are never both on for one device
 (firmware 0.20.3): `hid enable gamepad` turns that device's pointer off, and
-`hid air on` its game controller, each saying so (`Pointer off: …`, `Game
+`hid pointer on` its game controller, each saying so (`Pointer off: …`, `Game
 controller off: …`); `hid enable all` leaves the game controller out. Should
 a device have both from firmware 0.20.2, the pointer wins: no game
 controller report is sent while its pointer is on.
 
-The pointer directions come from gravity (`hid air axes auto`, the default),
+The pointer directions come from gravity (`hid pointer axes auto`, the default),
 so they are right however the Cato is held or mounted, and stay right when
 the wrist rolls: turning about the vertical moves the pointer sideways, and
 tipping the Cato's forward axis up or down moves it up or down.
 
-- `hid air forward <axis>` – the Cato axis that points at the screen, one of
+- `hid pointer forward <axis>` – the Cato axis that points at the screen, one of
   `+x -x +y -y +z -z` (default `+y`). This is the one thing gravity cannot
   tell. While that axis points within about 17 degrees of straight up or
   down, sideways has no meaning and the pointer holds still.
   In MyCato this is set in the **Orientation** panel: a screen is drawn on the
   side of the Cato it is taken to be on, and clicking the dot on another
   side moves it there.
-- `hid air axes <x> <y>` – fixed axes instead: the gyroscope axis that drives
+- `hid pointer axes <x> <y>` – fixed axes instead: the gyroscope axis that drives
   pointer X and the one that drives pointer Y, each with a sign. `-z -x` is
   what automatic gives for a Cato lying flat with forward `+y`.
 
@@ -915,10 +966,10 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
 - `tap set <bond> <1-4> <action>` – what that many taps do for that device:
   - `none`
   - `click <left|right|middle>`, `double <left|right|middle>`
-  - `hold <left|right>`: the button held down, carried by the air mouse's
+  - `hold <left|right>`: the button held down, carried by the pointer's
     movement (a drag), until the pointer has been still for 1 s (60 s at most;
-    with the air mouse off, until the Cato has)
-  - `wheel`: the air mouse's up and down turn the wheel until it has been
+    with the pointer off, until the Cato has)
+  - `wheel`: the pointer's up and down turn the wheel until it has been
     still for 1 s
   - `keys <modifiers> [key...]`: a keyboard report in hex, the modifier byte
     (bit 0 left Ctrl to bit 7 right GUI) and up to six key usages; `key
@@ -956,9 +1007,9 @@ Cato_1A2B:~$ tap set 1 3 key ctrl+c
   idle after the pointer next moves, not the stillness it is in, for MyCato's
   locked buttons, which go again each time one is done); not at once:
   after the guard, at the first idle, the Cato still for the idle time
-  (60 s at most, or it is dropped): the air mouse not moving the pointer
-  while it is on, and otherwise the Cato not turning faster than its dead
-  zone (4 deg/s at least), so that it also works alongside another pointer.
+  (60 s at most, or it is dropped): the pointer not moving while it is on,
+  and otherwise the Cato not turning faster than its dead zone (4 deg/s at
+  least), so that it also works alongside another pointer.
   A hold or the wheel likewise ends when still. It then lands wherever the pointer
   is. A newer one replaces one still waiting; `none` cancels it. It is
   `waiting`, then `acting` (a hold or the wheel lasts until still for 1 s),
@@ -1000,8 +1051,8 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
   degrees from where it was), `significant-motion`, and `step` (the chip's
   step counter, from when the watch began). Taps are on meanwhile, at 416 Hz,
   and `imu save` is refused, as these settings sit in the registers it keeps.
-- From the motion stream, in the air mouse's frame (up from gravity, forward
-  from `hid air forward` of the selected device): swings in yaw or pitch
+- From the motion stream, in the pointer's frame (up from gravity, forward
+  from `hid pointer forward` of the selected device): swings in yaw or pitch
   (faster than `speed`, at least `size`) are gathered into bursts and named
   once `pause` goes by without one: `nod` and `double-nod` (pitch), `shake`
   (yaw, to both sides), `flick` and `double-flick` (one quick turn and back,
@@ -1034,7 +1085,7 @@ A trigger is a gesture and, where it has one, its way: `double-tap`,
 
 Detection runs only as needed: the motion stream while a connected device,
 its link encrypted, has a head gesture set and on, which runs the
-sensors as the air mouse does; the chip's gestures while one has a chip
+sensors as the pointer does; the chip's gestures while one has a chip
 gesture set. While a hold or the wheel is under way, gestures set nothing off:
 moving the head to drag or scroll would. The settings are kept under
 `gesture/peer/<slot>` and go with the bond.
@@ -1059,15 +1110,14 @@ Each change tells MyCato (changed topic bit 12). A factory reset forgets them
 with the other settings.
 
 The tab's other steps use commands that were there already: for every paired
-device, `hid air off` and `hid disable` for every report but `orientation`
-(quiet), `hid air forward <axis>` (the screen), and `hid air speed <x> <y>`
-and `hid air accel <deg/s>` (the pointer). The checks themselves use only the
-orientation stream, not the pointer. Speed is the pixels between two circles
-on the page (points on a Mac, device pixels elsewhere) over the degrees the
-head turned looking from one to the other, about the vertical across and
-about a level axis up and down; acceleration is Σ rate² dt / Σ rate dt over those turns, the rate at
-which the firmware's gain (speed × rate / accel) lands them on the circles. The fit and the screen are
-worked out in MyCato from the orientation stream (`web/start.js`).
+device, `hid pointer off` and `hid disable` for every report but `orientation`
+(quiet), `hid pointer forward <axis>` (the screen), and the pointer's speed,
+acceleration, dead zone, smoothing, floor and ceiling (the pointer). The fit and
+the screen are worked out in MyCato from the orientation stream alone
+(`web/start.js`). For the pointer, the wearer looks from circle to circle while
+the Cato records its turn rates (`hid pointer record`), and `web/pointerfit.js`
+tries settings on a copy of the firmware's pointer until those turns land on the
+circles ([decision 63](docs/decisions/0063-pointer-calibration-from-recorded-turns.md)).
 
 ### Files
 
@@ -2128,7 +2178,7 @@ The settings have twelve pages, 16 KB more than before; the last eight are
 where layout 2 had them all. A Cato's live settings take about 1 KB, and at
 most a few (five bonds and eight MyCato keys).
 
-The firmware (the standard build) is about 423 KB of slot 0's 900 KB. It is
+The firmware (the standard build) is about 445 KB of slot 0's 900 KB. It is
 built with link-time optimisation (`CONFIG_LTO`, firmware 0.16.7), which
 saved about 24 KB, and without three built-in shell commands nobody used
 (`date`, `app`, `resize`), about 3 KB more. Measured but not worth it:
