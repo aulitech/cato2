@@ -1,6 +1,6 @@
 # 109. The question before a factory reset covers the online backups
 
-- **Status:** Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md): asked wherever the site keeps backups)
+- **Status:** Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md): asked wherever the site keeps backups; and by [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md): they can be deleted too)
 - **Date:** 2026-12-26
 - **Part:** MyCato
 - **Source:** web/archive.js (`confirmReset()`), web/controls.js, [docs/archive.md](../archive.md#before-and-after-a-factory-reset)

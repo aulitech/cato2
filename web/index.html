@@ -1386,6 +1386,15 @@ dialog.ask h2 > .info-button { margin: -3px 0 -3px 6px; }
 dialog.ask:has(h2 > .info-button) { --top: max(24px, 50dvh - 310px); margin-top: var(--top); max-height: calc(100dvh - var(--top) - 24px); }
 dialog.ask .info-text { margin: 0 0 8px; }
 dialog.ask .info-text > :last-child { margin-bottom: 0; }
+/* Several answers, one of them chosen: the whole of each is pressed. */
+.ask-choices { display: grid; gap: 8px; min-width: 0; margin: 12px 0; padding: 0; border: 0; }
+.ask-choices legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
+.ask-choices label { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--button-border); border-radius: 8px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.ask-choices label:hover { background: var(--inset); }
+.ask-choices label:has(:checked) { border-color: var(--accent); }
+.ask-choices label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ask-choices input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.ask-choices strong { display: block; color: var(--text); font-size: 14px; }
 .card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
 /* Calibrate (start.js; the names on the General tab): big buttons, one step at a time, what to do next in large type. */
 .start-big { min-height: 44px; padding: 8px 18px; font-size: 15px; }

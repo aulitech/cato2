@@ -30,6 +30,32 @@ function behindInfo(more) {
 	return text;
 }
 
+/** Several answers, of which one is chosen: the first, until another is. told(option) says which. */
+function choicesNode({ title, options }, told) {
+	const group = document.createElement("fieldset");
+	const legend = document.createElement("legend");
+
+	group.className = "ask-choices";
+	legend.textContent = title;
+	group.append(legend, ...options.map((option, i) => {
+		const row = document.createElement("label");
+		const input = document.createElement("input");
+		const text = document.createElement("span");
+		const label = document.createElement("strong");
+
+		input.type = "radio";
+		input.name = "ask-choice";
+		input.checked = i === 0;
+		input.addEventListener("change", () => told(option));
+		label.textContent = option.label;
+		text.append(label, option.about);
+		row.append(input, text);
+		return row;
+	}));
+	told(options[0]);
+	return group;
+}
+
 /**
  * Asks the user to confirm. The message is a question, optionally followed
  * by a blank line and what the user should know before answering.
@@ -42,6 +68,10 @@ function behindInfo(more) {
  * @param alternative  optional label of a second answer, beside the action
  * @param nodes   optional elements shown after the details; one with
  *                autofocus has the focus at first
+ * @param choices optional { title, options: [{ value, label, about, action }] }:
+ *                one of them is chosen before confirming, the first unless
+ *                another is pressed. The confirming button then says its
+ *                action, and the answer is its value
  * @param cancel  the label of the button that declines
  * @param until   optional promise: when it settles, the dialog closes by
  *                itself, answering what it resolved to (false if it failed).
@@ -51,11 +81,12 @@ function behindInfo(more) {
  *                helps but need not be read first, behind an (i) at the end
  *                of the question. What an answer costs is never put there:
  *                that belongs in the message (decision 120)
- * @returns a promise of true if confirmed, "alternative" if the second
- *          answer was chosen, false if cancelled or dismissed
+ * @returns a promise of true (or the value of the choice) if confirmed,
+ *          "alternative" if the second answer was chosen, false if cancelled
+ *          or dismissed
  */
 export function ask(message, { action = "OK", danger = false, link = null, alternative = null, nodes = [],
-	cancel = "Cancel", until = null, more = "" } = {}) {
+	choices = null, cancel = "Cancel", until = null, more = "" } = {}) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
 
@@ -74,12 +105,17 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 		extra.removeAttribute("href");
 	}
 	const [question, ...details] = message.split("\n\n");
+	let chosen = null;
 
 	$("ask-question").textContent = question;
 	dialog.querySelector("h2 > .info-button")?.remove(); // the last question's
-	$("ask-details").replaceChildren(...paragraphs(details), ...(more ? [behindInfo(more)] : []), ...nodes);
 	confirm.hidden = action === null;
 	confirm.textContent = action ?? "";
+	$("ask-details").replaceChildren(...paragraphs(details), ...(more ? [behindInfo(more)] : []),
+		...(choices ? [choicesNode(choices, (option) => {
+			chosen = option;
+			confirm.textContent = option.action;
+		})] : []), ...nodes);
 	confirm.className = danger ? "danger" : "primary";
 
 	return new Promise((resolve) => {
@@ -113,7 +149,7 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 					return;
 				}
 			}
-			finish(event.type === "click" && event.target === confirm ? true
+			finish(event.type === "click" && event.target === confirm ? chosen?.value ?? true
 				: event.type === "click" && event.target === other ? "alternative" : false);
 		};
 

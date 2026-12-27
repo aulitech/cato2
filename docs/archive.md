@@ -1,6 +1,6 @@
 # The archive: online backup and recovery of Catos
 
-**Status: in progress, 2026-12-26.** Built so far: backing up a Cato, restoring a
+**Status: in progress, 2026-12-27.** Built so far: backing up a Cato, restoring a
 backup to the same Cato or to another, finding a Cato without having it, seeing who
 can, and deleting what is kept ([what is built](#what-is-built)). The files and the TV
 buttons are still to come. The Archive tab shows wherever the site has its key ([decision 111](decisions/0111-the-archive-tab-shows-where-the-site-keeps-backups.md)).
@@ -131,10 +131,20 @@ secret it had then.
 Someone who never signed in therefore loses their own older backups by a
 factory reset. MyCato says so when it offers backup, in the Archive tab while
 nobody is signed in, and before a reset, and offers the sign-in in the last two.
-Before a reset, someone signed in is offered **Back up and reset**: the reset waits
-for the backup, and if none can be made, MyCato asks again. It also says to leave the
-Cato in its devices' Bluetooth settings if it will be restored, as a device that
-has forgotten the Cato would not know the pairing that comes back. An account that
+
+Before a reset, MyCato asks what is to become of the online backups, and does that first
+([decision 121](decisions/0121-a-factory-reset-asks-what-becomes-of-the-backups.md)):
+
+- **Back it up now**, for someone signed in. The backup has to note their account, or MyCato
+  asks again.
+- **Leave them as they are.** It says who could restore them afterwards.
+- **Delete them**, for a Cato that someone else will have.
+
+If nobody was signed in when they were made, nobody could reach them after the reset, and they are
+deleted with it. If what was chosen can't be done, MyCato asks again before it resets the Cato.
+
+It also says to leave the Cato in its devices' Bluetooth settings if it will be restored, as a
+device that has forgotten the Cato would not know the pairing that comes back. An account that
 signs in is noted with the backups of each Cato that is connected and backed up,
 without waiting for a change.
 
@@ -252,6 +262,11 @@ The Cato proves more than a sign-in does, so it allows more
 | The tab moves to another Cato meanwhile | the proof names the Cato: it cannot be saved under another |
 | A factory reset while a page is saving | the proof carries the Cato's secret: the save goes under the one it was read with |
 | The Cato is reset before its backup is made, or another Cato is shown meanwhile | the question stays open until the backup is made, and the reset goes only to the Cato it was asked for |
+| A backup is made by itself while they are deleted for a reset | one being made ends first; then automatic backup is turned off, and nothing else is done with that Cato's backups until the deletion is over, even if the question is cancelled |
+| **Reset to factory defaults** is pressed while a backup is being made, or a button of the Archive tab is at work | the question waits until that has ended, and says so if it takes a moment |
+| It is pressed several times before the question shows | it is asked once |
+| The sign-in ends while the question before a reset is open | the site says whether the new backup notes the account; if not, MyCato asks again |
+| The Cato disconnects, or another one is shown, before it is reset | MyCato says that it was not reset, and whether its backups are deleted |
 | A proof used twice | the site's number is marked used, by a conditional write, before anything is done |
 | The original is backed up, or its backups deleted, while one is put on another Cato | the mark that it was replaced is a conditional write, made before the backup is given out: a save keeps it, and after a deletion there is no backup to give |
 | Someone else signs in while **Find a Cato** shows | the list is only shown to the account it was made for, and the site checks each request again |
@@ -285,8 +300,8 @@ Left open:
   recovered. The Archive tab says so plainly for each such Cato.
 - **A Cato that changes hands without a factory reset.** Its new owner has the
   previous wearer's settings and pairings on the Cato itself, and can restore the
-  backups too. The guide should say to reset a Cato before giving it away, and
-  **Reset to factory defaults** should offer to delete the online backups.
+  backups too. The guide says to reset a Cato before giving it away, and **Reset to factory
+  defaults** offers to delete the online backups. A reset made without MyCato doesn't.
 - **Made-up Catos.** A save needs no sign-in, so anyone can send backups of Catos
   that do not exist. They can take up space, not reach anyone's backups.
   Requests are limited ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)).
@@ -328,7 +343,7 @@ Left open:
   looked at 5 s after it connects, 30 s after a change and every 10 minutes, the
   Catos behind the one shown included. Not over a helper session: a helper's page
   cannot make the message.
-  **Reset to factory defaults** says what becomes of the backups
+  **Reset to factory defaults** asks what is to become of the backups
   ([before and after a factory reset](#before-and-after-a-factory-reset)).
 
 Tried on a Cato: a message of 751 bytes, made in 0.2 s, opened by the site's code
@@ -400,4 +415,5 @@ Each step is released, and tried on a real Cato, before the next.
    the site's storage, the offer, **Turn on** and **Turn off**, deletion.
 3. **The tab**: find, view, delete, and who can find it. Done.
 4. **Restore** to the same Cato; then to a replacement. Done, on two Catos.
-5. **Files, TV buttons**, and the offer to delete at a factory reset.
+5. The offer to delete at a factory reset. Done.
+6. **TV buttons**, then **files**.
