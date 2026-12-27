@@ -99,7 +99,8 @@ firmware version and build (`version`), return to factory defaults
 
 > **Verified on hardware** (XIAO nRF52840 Sense, UF2 bootloader 0.6.1): UF2 first
 > flash, MCUboot chain-load, the shell over BLE and USB, every shell command
-> below, pairing with a Mac, the HID input and property reports as seen by macOS, and OTA
+> below, pairing with a Mac and with two TVs, a Mac and a TV connected at
+> once, the HID input and property reports as seen by macOS, and OTA
 > upgrades in both directions; and, with the SoftDevice gone, the move of a
 > Cato from the earlier flash layout by one USB upgrade (name, settings and
 > bond kept) and a Bluetooth upgrade after it; and the files: the `files`
@@ -108,17 +109,19 @@ firmware version and build (`version`), return to factory defaults
 > after a restart; the microphone stream (50 frames a second, none lost, at
 > MTU 498) and its gain; the `tv` commands and the pairing window's
 > advertising; and moving a Cato between the `standard` and `core` builds
-> with its settings kept. MyCato's Files tab has sent its own packets to a real Cato
+> with its settings kept; and an online backup, restored to the same Cato after
+> a factory reset and to another Cato. MyCato in Chrome on an Android phone has connected to
+> real Catos, and set up its key by their colours and by a shake. MyCato's
+> Files tab has sent its own packets to a real Cato
 > but has not been used against one from the browser. On the hosted MyCato,
 > signing in with GitHub and with Google, Claude's review of a report and
 > sending it (the issue in `aulitech/cato2` with no email address, its files
 > and `contact.json` in the private `aulitech/cato2-reports`) have been used.
-> Not exercised: pairing with a real TV, Claude's check against the user guide
+> Not exercised: Claude's check against the user guide
 > and the issues, adding a report to an existing issue, MCUboot's automatic
 > revert of a
-> bad image, refusing a sixth or locked-out device, more than one device
-> connected at once, and hosts other than macOS and Windows (no phone or
-> Linux). `factory_reset` has been used on a real Cato. Not yet tried on a
+> bad image, refusing a sixth or locked-out device, and pairing with anything
+> but macOS, Windows and TVs (no phone or Linux). `factory_reset` has been used on a real Cato. Not yet tried on a
 > real Cato: the erasing of a legacy Cato's stored data, the Pointer tab's
 > mouse buttons, dwell, sync, floor and ceiling, and MyCato's upgrade over USB
 > of a legacy Cato.
