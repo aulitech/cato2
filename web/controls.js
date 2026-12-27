@@ -457,14 +457,22 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	});
 
+	let resetAsked = false; // pressed again before the question shows, it is asked once
+
 	$("factory-reset").addEventListener("click", async () => {
-		// Asked with what becomes of its online backups (archive.js), which may be made first.
-		if (await confirmReset("Reset the Cato to factory defaults?\n\nThis erases its name, blink, " +
-			      "IMU and HID settings and all paired devices, then restarts it with a new " +
-			      "blink pattern of 4 random colours. The app " +
-			      "forgets the Cato and does not reconnect.", "To connect again, first " +
-			      "remove (forget) the Cato in the Bluetooth settings of this and every " +
-			      "other paired device.")) {
+		if (resetAsked) {
+			return;
+		}
+		resetAsked = true;
+		// Asked with what is to become of its online backups (archive.js), which is done first.
+		const sure = await confirmReset("Reset the Cato to factory defaults?\n\nThis erases all its settings and " +
+			"paired devices, and restarts it with a new blink pattern. MyCato forgets it too.",
+		"Afterwards, remove (forget) it in the Bluetooth settings of this and every other paired " +
+			"device, to pair it again.").finally(() => {
+			resetAsked = false;
+		});
+
+		if (sure) {
 			act("device", async () => {
 				await shell.fire("factory_reset confirm");
 				await onFactoryReset();

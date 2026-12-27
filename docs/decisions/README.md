@@ -118,7 +118,7 @@ are when each decision was first made.
 | [106](0106-only-the-standard-build-by-itself.md) | Only the Standard build by itself | 2026-12-26 | firmware, CI | Accepted |
 | [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted (changed by [115](0115-without-the-cato-a-deletion-can-be-undone.md)) |
 | [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) | A restore is one sealed answer, applied at the Cato's next start | 2026-12-26 | The site, firmware and MyCato | Accepted |
-| [109](0109-a-factory-reset-is-asked-with-its-backups.md) | The question before a factory reset covers the online backups | 2026-12-26 | MyCato | Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md)) |
+| [109](0109-a-factory-reset-is-asked-with-its-backups.md) | The question before a factory reset covers the online backups | 2026-12-26 | MyCato | Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md) and [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md)) |
 | [110](0110-a-replacement-keeps-its-own-identity.md) | A replacement takes a backup and keeps its own identity | 2026-12-26 | The site and MyCato | Accepted |
 | [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md) | The Archive tab shows wherever the site keeps backups | 2026-12-26 | MyCato and the site | Accepted |
 | [112](0112-online-backup-is-on-for-the-main-site.md) | Online backup is on for the main site | 2026-12-26 | The site | Accepted |
@@ -130,6 +130,7 @@ are when each decision was first made.
 | [118](0118-a-stray-tap-ends-no-question-that-waits.md) | A stray tap ends no question that waits | 2026-12-26 | MyCato | Accepted |
 | [119](0119-setup-colours-always-bright.md) | A key setup's colours are always at full brightness, and nothing starts them over | 2026-12-27 | firmware | Accepted; changes [41](0041-a-dimmer-light-while-connected-or-snoozing.md) |
 | [120](0120-the-colour-question-in-a-line.md) | The question for a Cato's colours says what to do in a line, and the rest is behind an (i) | 2026-12-27 | MyCato | Accepted; extends [77](0077-long-explanations-behind-info.md) |
+| [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) | A factory reset asks what is to become of the online backups | 2026-12-27 | MyCato | Accepted; changes [109](0109-a-factory-reset-is-asked-with-its-backups.md) |
 
 ## Adding a record
 
