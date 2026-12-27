@@ -192,24 +192,24 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 			await part("Pointer and reports, for each paired device", async () => {
 				const results = await eachPeer(async () => parseHid(await run("hid")));
 				const devices = results.map(({ bond, value: hid }) => {
-					const air = hid.air;
+					const pointer = hid.pointer;
 					const rows = [];
 
 					if (hid.peer) {
 						rows.push(["Settings", hid.peer.own ? "Its own" : "The defaults"]);
 					}
-					if (air) {
+					if (pointer) {
 						rows.push(
-							["Pointer (air mouse)", onOff(air.on)],
-							["Speed", `${air.speedX} across, ${air.speedY} up and down`],
-							["Acceleration", `${air.accel}°/s`],
-							["Dead zone", `${air.deadzone}°/s`],
-							...(air.smooth === undefined ? [] : [["Smoothing", air.smooth ? `${air.smooth} of 10` : "Off"]]),
-							["Axes", air.auto ? "Automatic" : `${axis(air.axisX)} across; ${axis(air.axisY)} up and down`],
-							["Facing the screen", `Axis ${axis(air.forward)}`],
+							["Pointer", onOff(pointer.on)],
+							["Speed", `${pointer.speedX} across, ${pointer.speedY} up and down`],
+							["Acceleration", `${pointer.accel}°/s`],
+							["Dead zone", `${pointer.deadzone}°/s`],
+							...(pointer.smooth === undefined ? [] : [["Smoothing", pointer.smooth ? `${pointer.smooth} of 10` : "Off"]]),
+							["Axes", pointer.auto ? "Automatic" : `${axis(pointer.axisX)} across; ${axis(pointer.axisY)} up and down`],
+							["Facing the screen", `Axis ${axis(pointer.forward)}`],
 						);
-						if (air.joystick) {
-							const joy = air.joystick;
+						if (pointer.joystick) {
+							const joy = pointer.joystick;
 
 							rows.push(
 								["Moves by", joy.on ? "Joystick (tilt)" : "Turning"],
@@ -217,11 +217,11 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 									`acceleration ${joy.accel ? `${joy.accel}°` : "off"}, full stick at ${joy.range}°`],
 							);
 						}
-						if (air.floor !== undefined) {
-							rows.push(["Slowest and fastest", `${air.floor} and ${air.ceiling} counts/s`]);
+						if (pointer.floor !== undefined) {
+							rows.push(["Slowest and fastest", `${pointer.floor} and ${pointer.ceiling} counts/s`]);
 						}
-						if (air.syncedWith?.length) {
-							rows.push(["Kept the same as", list(air.syncedWith.map((i) => deviceName(i)))]);
+						if (pointer.syncedWith?.length) {
+							rows.push(["Kept the same as", list(pointer.syncedWith.map((i) => deviceName(i)))]);
 						}
 					}
 					rows.push(

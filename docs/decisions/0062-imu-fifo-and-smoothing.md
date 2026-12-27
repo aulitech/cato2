@@ -44,7 +44,7 @@ Calibrate tab often sets.
 - **Not saved.** `imu save` stores the FIFO off and the data signals off
   INT1, and they are applied so at boot: the FIFO is streaming's alone, and
   running from boot with nothing reading it would hold INT1 high.
-- **Smoothing** (`hid air smooth <0-10>`, the Pointer tab's **Smoothing**):
+- **Smoothing** (`hid pointer smooth <0-10>`, the Pointer tab's **Smoothing**):
   a low-pass filter on the pointer's turn rates whose cut-off rises with the
   turning speed, after the 1€ filter (Casiez, Roussel and Vogel, CHI 2012).
   The cut-off when nearly still is 10 Hz divided by the level; each deg/s of

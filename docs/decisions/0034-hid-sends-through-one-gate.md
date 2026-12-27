@@ -9,10 +9,10 @@
 
 Record [33](0033-bluetooth-tx-notify-on-its-own-work-queue.md) moved
 Zephyr's TX notify work off the system work queue, but Cato_A67E still
-restarted on 0.17.1 with air mouse on. Firmware 0.17.2's crash log records
+restarted on 0.17.1 with the pointer on. Firmware 0.17.2's crash log records
 what the work queue waits for. Looked up in the build's ELF, it showed:
 
-- **The sensor thread** (`hid_sensor_tid`): `air_send` → `send_to` →
+- **The sensor thread** (`hid_sensor_tid`): `pointer_send` → `send_to` →
   `bt_hids_inp_rep_send`. This holds the HID service's lock
   (`bt_conn_ctx_get`) through `bt_gatt_notify_cb` → `bt_att_chan_create_pdu`
   → `net_buf_alloc`, which outside the system work queue waits for a send

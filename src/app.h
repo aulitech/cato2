@@ -326,8 +326,8 @@ int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
 /*
  * hid.c: Tapper's actions (tap.c) on one host, whatever the HID tab has
  * switched on for it. hid_tap_buttons(): mouse buttons down (bit 0 left, 1
- * right, 2 middle; 0 lets go), held through the air mouse's movement until
- * let go. hid_tap_wheel(): the air mouse's up and down turn the wheel
+ * right, 2 middle; 0 lets go), held through the pointer's movement until
+ * let go. hid_tap_wheel(): the pointer's up and down turn the wheel
  * instead. hid_tap_still_ms(): how long the board has not moved (since
  * hid_tap_moved_now() at the latest): the pointer's movement while it is
  * enabled, and otherwise the board's own turning, for which
@@ -337,8 +337,8 @@ int hid_send_consumer(struct bt_conn *conn, uint16_t usage);
  * consumer control usage (0 lets go). hid_tap_pad(): the game controller's
  * buttons down (bit 0 is button 1; 0 lets go), with the stick where it is;
  * -EPERM if the game controller is off for that host. Not on the system work
- * queue. hid_air_center(): every joystick takes where the head is now as
- * where it rests ("hid air center"). Any thread.
+ * queue. hid_pointer_center(): every joystick takes where the head is now as
+ * where it rests ("hid pointer center"). Any thread.
  */
 int hid_tap_buttons(struct bt_conn *conn, uint8_t buttons);
 void hid_tap_wheel(struct bt_conn *conn, bool on);
@@ -348,7 +348,7 @@ void hid_tap_motion_watch(bool on);
 int hid_tap_keys(struct bt_conn *conn, uint8_t modifiers, const uint8_t keys[6]);
 int hid_tap_consumer(struct bt_conn *conn, uint16_t usage);
 int hid_tap_pad(struct bt_conn *conn, uint16_t buttons);
-void hid_air_center(void);
+void hid_pointer_center(void);
 
 /*
  * hid.c: while hid_shake_watch(true), the Cato being shaken (turned quickly

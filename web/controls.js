@@ -29,6 +29,8 @@ const HID_REPORTS = [["mouse", "Mouse"], ["keyboard", "Keyboard"], ["accel", "Ac
 		     ["gamepad", "Game controller"]];
 
 const LIVE_INTERVAL_MS = 400;
+// Said on the Pointer and Game controller tabs of a Cato without "hid pointer".
+const TOO_OLD = "This Cato's firmware is too old for this tab. Upgrade it (General tab, Upgrade) to use it.";
 // A pointer dead zone below this, in °/s, is under the gyroscope's own drift:
 // the pointer creeps while the user keeps still (Cato_A67E at 0.3 °/s with a
 // floor of 10 counts/s ran into a corner and stayed there).
@@ -36,9 +38,9 @@ const DEADZONE_DRIFT = 1;
 
 /** Shows the Pointer tab's warning while the dead zone is below DEADZONE_DRIFT. */
 function deadzoneWarning() {
-	const value = Number($("air-deadzone").value);
+	const value = Number($("pointer-deadzone").value);
 
-	$("air-deadzone-warning").hidden = $("air-deadzone").value === "" || !(value < DEADZONE_DRIFT);
+	$("pointer-deadzone-warning").hidden = $("pointer-deadzone").value === "" || !(value < DEADZONE_DRIFT);
 }
 
 /**
@@ -997,8 +999,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	peerChoice("pad-peer", "gamepad");
 
 	// Sync: the chosen device takes another's pointer settings and keeps them
-	// the same, both ways ("hid air sync", firmware 0.15.1; one way, from
-	// 0.11.1, with "always", which later firmware takes and ignores).
+	// the same, both ways ("hid pointer sync").
 	let pointerSynced = []; // the other devices in its sync group, as last read
 
 	const syncName = (index) => {
@@ -1018,9 +1019,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		act("pointer", () => withPeer(async () => {
 			try {
 				if (from) {
-					await shell.run(`hid air sync ${from} always`);
+					await shell.run(`hid pointer sync ${from}`);
 				} else if (pointerSynced.length) {
-					await shell.run("hid air sync off");
+					await shell.run("hid pointer sync off");
 				}
 			} finally {
 				await loadHidNow().catch(() => {});
@@ -1031,8 +1032,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	const hidSwitches = {};
 	let knownBonds = []; // as last listed, for the choice of device
 	let hidPeer = null; // the number of the device the settings shown are for
-	let airSupported = false; // firmware from before the air mouse has no such command
-	let joystickSupported = false; // the joystick and game controller: firmware 0.20.2
+	let pointerSupported = false; // firmware before 0.27.2 has no "hid pointer"
+	let joystickSupported = false; // the joystick and game controller, likewise
 
 	for (const [report, label] of HID_REPORTS) {
 		const wrapper = document.createElement("label");
@@ -1046,8 +1047,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 				// The pointer is enabled on the Pointer tab, not here. Without the
 				// Mouse report it stops, and is disabled, so that switching the
 				// report on again does not set it going.
-				if (report === "mouse" && !box.checked && airSupported) {
-					await shell.run("hid air off");
+				if (report === "mouse" && !box.checked && pointerSupported) {
+					await shell.run("hid pointer off");
 				}
 			} finally {
 				await loadHidNow().catch(() => {});
@@ -1058,13 +1059,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		hidSwitches[report] = box;
 	}
 
-	const AIR_AXES = ["+x", "-x", "+y", "-y", "+z", "-z"]
+	const POINTER_AXES = ["+x", "-x", "+y", "-y", "+z", "-z"]
 		.map((axis) => [axis, `gyro ${axis[1].toUpperCase()}${axis[0] === "-" ? ", reversed" : ""}`]);
 
-	fill($("air-axis-x"), AIR_AXES);
-	fill($("air-axis-y"), AIR_AXES);
+	fill($("pointer-axis-x"), POINTER_AXES);
+	fill($("pointer-axis-y"), POINTER_AXES);
 	// The Pointer tab: its settings are part of what "hid" reports.
-	const airSetting = (id, command, card = "pointer") => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
+	const pointerSetting = (id, command, card = "pointer") => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
 		try {
 			await shell.run(command());
 		} finally {
@@ -1075,17 +1076,17 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	// The pointer's movement goes in mouse reports: enabling it switches those on too.
 	let pointerOn = false; // as last read
 
-	$("air-power").addEventListener("click", () => act("pointer", () => withPeer(async () => {
-		// The firmware turns the game controller off as the pointer goes on (0.20.3).
+	$("pointer-power").addEventListener("click", () => act("pointer", () => withPeer(async () => {
+		// The firmware turns the game controller off as the pointer goes on.
 		try {
 			if (pointerOn) {
-				await shell.run("hid air off");
+				await shell.run("hid pointer off");
 			} else {
 				// As the board has it now, which another MyCato may have changed.
 				if (!(await readHid()).enabled.includes("mouse")) {
 					await shell.run("hid enable mouse");
 				}
-				await shell.run("hid air on");
+				await shell.run("hid pointer on");
 			}
 		} finally {
 			await loadHidNow().catch(() => {});
@@ -1093,41 +1094,41 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	}), !pointerOn && padOn ? "Pointer on. The game controller is now off for this device: only one of them can be on."
 		: ""));
 
-	const airSpeed = () => `hid air speed ${$("air-speed-x").value} ${$("air-speed-y").value}`;
+	const pointerSpeed = () => `hid pointer speed ${$("pointer-speed-x").value} ${$("pointer-speed-y").value}`;
 
-	airSetting("air-speed-x", airSpeed);
-	airSetting("air-speed-y", airSpeed);
-	airSetting("air-accel", () => `hid air accel ${$("air-accel").value}`);
-	airSetting("air-smooth", () => `hid air smooth ${Math.min(10, Math.max(0, Math.round(Number($("air-smooth").value) || 0)))}`);
-	airSetting("air-floor", () => `hid air floor ${Math.round(Number($("air-floor").value) || 0)}`);
-	airSetting("air-ceiling", () => `hid air ceiling ${Math.round(Number($("air-ceiling").value) || 0)}`);
-	// In tenths (firmware 0.11.1; whole numbers before).
-	airSetting("air-deadzone", () => `hid air deadzone ${Math.round(Number($("air-deadzone").value) * 10) / 10}`);
+	pointerSetting("pointer-speed-x", pointerSpeed);
+	pointerSetting("pointer-speed-y", pointerSpeed);
+	pointerSetting("pointer-accel", () => `hid pointer accel ${$("pointer-accel").value}`);
+	pointerSetting("pointer-smooth", () => `hid pointer smooth ${Math.min(10, Math.max(0, Math.round(Number($("pointer-smooth").value) || 0)))}`);
+	pointerSetting("pointer-floor", () => `hid pointer floor ${Math.round(Number($("pointer-floor").value) || 0)}`);
+	pointerSetting("pointer-ceiling", () => `hid pointer ceiling ${Math.round(Number($("pointer-ceiling").value) || 0)}`);
+	// In tenths.
+	pointerSetting("pointer-deadzone", () => `hid pointer deadzone ${Math.round(Number($("pointer-deadzone").value) * 10) / 10}`);
 	// Below DEADZONE_DRIFT, the gyroscope's drift gets past the dead zone by itself.
-	$("air-deadzone").addEventListener("input", deadzoneWarning);
+	$("pointer-deadzone").addEventListener("input", deadzoneWarning);
 	// Until fixed axes have been chosen once, start from the firmware's defaults.
 	const manualAxes = () =>
-		`hid air axes ${$("air-axis-x").value || "-z"} ${$("air-axis-y").value || "-x"}`;
+		`hid pointer axes ${$("pointer-axis-x").value || "-z"} ${$("pointer-axis-y").value || "-x"}`;
 
-	airSetting("air-mode", () => ($("air-mode").value === "auto" ? "hid air axes auto" : manualAxes()));
+	pointerSetting("pointer-mode", () => ($("pointer-mode").value === "auto" ? "hid pointer axes auto" : manualAxes()));
 
-	airSetting("air-axis-x", manualAxes);
-	airSetting("air-axis-y", manualAxes);
+	pointerSetting("pointer-axis-x", manualAxes);
+	pointerSetting("pointer-axis-y", manualAxes);
 
-	// The joystick (firmware 0.20.2): the pointer by tilt, and the game controller's stick.
+	// The joystick: the pointer by tilt, and the game controller's stick.
 	const clampWhole = (id, min, max) => Math.min(max, Math.max(min, Math.round(Number($(id).value) || min)));
 
-	airSetting("air-movement", () => `hid air mode ${$("air-movement").value === "joystick" ? "joystick" : "turn"}`);
-	airSetting("joy-deadzone", () => `hid air joystick deadzone ${Math.min(20, Math.max(0, Math.round(Number($("joy-deadzone").value) * 10) / 10))}`);
-	airSetting("joy-speed", () => `hid air joystick speed ${clampWhole("joy-speed", 1, 200)}`);
-	airSetting("joy-accel", () => `hid air joystick accel ${clampWhole("joy-accel", 0, 60)}`);
-	$("joy-center").addEventListener("click", () => act("pointer", () => shell.run("hid air center"),
+	pointerSetting("pointer-movement", () => `hid pointer mode ${$("pointer-movement").value === "joystick" ? "joystick" : "turn"}`);
+	pointerSetting("joy-deadzone", () => `hid pointer joystick deadzone ${Math.min(20, Math.max(0, Math.round(Number($("joy-deadzone").value) * 10) / 10))}`);
+	pointerSetting("joy-speed", () => `hid pointer joystick speed ${clampWhole("joy-speed", 1, 200)}`);
+	pointerSetting("joy-accel", () => `hid pointer joystick accel ${clampWhole("joy-accel", 0, 60)}`);
+	$("joy-center").addEventListener("click", () => act("pointer", () => shell.run("hid pointer center"),
 		"Centred: where your head is now is the middle."));
 
-	// The Game controller tab (firmware 0.20.2): its stick goes by the joystick's tilt and dead zone.
-	airSetting("pad-range", () => `hid air joystick range ${clampWhole("pad-range", 3, 60)}`, "gamepad");
-	airSetting("pad-deadzone", () => `hid air joystick deadzone ${Math.min(20, Math.max(0, Math.round(Number($("pad-deadzone").value) * 10) / 10))}`, "gamepad");
-	$("pad-center").addEventListener("click", () => act("gamepad", () => shell.run("hid air center"),
+	// The Game controller tab: its stick goes by the joystick's tilt and dead zone.
+	pointerSetting("pad-range", () => `hid pointer joystick range ${clampWhole("pad-range", 3, 60)}`, "gamepad");
+	pointerSetting("pad-deadzone", () => `hid pointer joystick deadzone ${Math.min(20, Math.max(0, Math.round(Number($("pad-deadzone").value) * 10) / 10))}`, "gamepad");
+	$("pad-center").addEventListener("click", () => act("gamepad", () => shell.run("hid pointer center"),
 		"Centred: where your head is now is the middle."));
 
 	let padOn = false; // as last read
@@ -1372,12 +1373,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			const others = hid.peer ? knownBonds.filter((bond) => bond.index !== hid.peer.index) : [];
 			const select = $("pointer-sync");
 
-			const follows = hid.air?.sync ?? null;
+			const follows = hid.pointer?.sync ?? null;
 			const warning = $("pointer-sync-warning");
 
-			// Firmware before 0.15.1 says only whom this device follows.
-			pointerSynced = hid.air?.syncedWith ?? (follows ? [follows] : []);
-			$("pointer-sync-row").hidden = !hid.air || hid.air.sync === undefined || !others.length;
+			// Whom this device follows, should the rest of its group not have come through.
+			pointerSynced = hid.pointer?.syncedWith ?? (follows ? [follows] : []);
+			$("pointer-sync-row").hidden = !hid.pointer || hid.pointer.sync === undefined || !others.length;
 			fillDevices(select, others, new Option("None", ""));
 			select.value = String(follows ?? pointerSynced[0] ?? "");
 			warning.hidden = $("pointer-sync-row").hidden || !pointerSynced.length;
@@ -1388,59 +1389,58 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 		const rate = String(hid.rate);
 
-		airSupported = Boolean(hid.air);
-		joystickSupported = Boolean(hid.air?.joystick);
+		pointerSupported = Boolean(hid.pointer);
+		joystickSupported = Boolean(hid.pointer?.joystick);
 		// Shown, and set, on the orientation viewer.
-		onForward(hid.air ? hid.air.forward : null);
-		$("hid-air").hidden = !hid.air;
-		// The Game controller tab: firmware 0.20.2 and later.
-		$("pad-settings").hidden = !hid.air?.joystick;
-		$("pad-none").hidden = Boolean(hid.air?.joystick);
-		$("pad-none").textContent = "This Cato's firmware has no game controller. Upgrade it (General tab, Upgrade) to use this tab.";
-		if (hid.air?.joystick) {
+		onForward(hid.pointer ? hid.pointer.forward : null);
+		$("hid-pointer").hidden = !hid.pointer;
+		// The Game controller tab goes by the pointer's joystick.
+		$("pad-settings").hidden = !hid.pointer?.joystick;
+		$("pad-none").hidden = Boolean(hid.pointer?.joystick);
+		$("pad-none").textContent = TOO_OLD;
+		if (hid.pointer?.joystick) {
 			// Not awaited with the rest: the buttons fill in when the Cato answers.
 			loadPad().catch(() => {});
 		} else {
 			$("pad-buttons-group").hidden = true;
 		}
-		$("pointer-none").hidden = Boolean(hid.air);
-		$("pointer-none").textContent = "This Cato's firmware has no pointer.";
-		pointerOn = Boolean(hid.air?.on) && hid.enabled.includes("mouse");
-		$("air-power").setAttribute("aria-pressed", String(pointerOn));
-		$("air-power-label").textContent = pointerOn ? "Disable pointer" : "Enable pointer";
-		if (hid.air) {
-			$("air-speed-x").value = hid.air.speedX;
-			$("air-speed-y").value = hid.air.speedY;
-			$("air-accel").value = hid.air.accel;
-			$("air-deadzone").value = hid.air.deadzone;
+		$("pointer-none").hidden = Boolean(hid.pointer);
+		$("pointer-none").textContent = TOO_OLD;
+		pointerOn = Boolean(hid.pointer?.on) && hid.enabled.includes("mouse");
+		$("pointer-power").setAttribute("aria-pressed", String(pointerOn));
+		$("pointer-power-label").textContent = pointerOn ? "Disable pointer" : "Enable pointer";
+		if (hid.pointer) {
+			$("pointer-speed-x").value = hid.pointer.speedX;
+			$("pointer-speed-y").value = hid.pointer.speedY;
+			$("pointer-accel").value = hid.pointer.accel;
+			$("pointer-deadzone").value = hid.pointer.deadzone;
 			deadzoneWarning();
-			// Firmware 0.20.1 and later.
-			$("air-smooth-row").hidden = hid.air.smooth === undefined;
-			if (hid.air.smooth !== undefined) {
-				$("air-smooth").value = hid.air.smooth;
+			$("pointer-smooth-row").hidden = hid.pointer.smooth === undefined;
+			if (hid.pointer.smooth !== undefined) {
+				$("pointer-smooth").value = hid.pointer.smooth;
 			}
-			$("air-limits").hidden = hid.air.floor === undefined;
-			if (hid.air.floor !== undefined) {
-				$("air-floor").value = hid.air.floor;
-				$("air-ceiling").value = hid.air.ceiling;
-				$("air-floor").dataset.board = hid.air.floor;
+			$("pointer-limits").hidden = hid.pointer.floor === undefined;
+			if (hid.pointer.floor !== undefined) {
+				$("pointer-floor").value = hid.pointer.floor;
+				$("pointer-ceiling").value = hid.pointer.ceiling;
+				$("pointer-floor").dataset.board = hid.pointer.floor;
 			}
-			// The joystick and game controller, firmware 0.20.2 and later.
-			const joy = hid.air.joystick;
+			// The joystick and game controller.
+			const joy = hid.pointer.joystick;
 			const joystick = Boolean(joy?.on);
 
 			padOn = hid.enabled.includes("gamepad");
-			$("air-movement-row").hidden = !joy;
-			$("air-movement").value = joystick ? "joystick" : "turn";
-			for (const el of document.querySelectorAll("#hid-air .air-turn:not(#air-deadzone-warning)")) {
-				el.hidden = joystick || (el.id === "air-smooth-row" && hid.air.smooth === undefined);
+			$("pointer-movement-row").hidden = !joy;
+			$("pointer-movement").value = joystick ? "joystick" : "turn";
+			for (const el of document.querySelectorAll("#hid-pointer .pointer-turn:not(#pointer-deadzone-warning)")) {
+				el.hidden = joystick || (el.id === "pointer-smooth-row" && hid.pointer.smooth === undefined);
 			}
 			if (joystick) {
-				$("air-deadzone-warning").hidden = true;
+				$("pointer-deadzone-warning").hidden = true;
 			} else {
 				deadzoneWarning();
 			}
-			for (const el of document.querySelectorAll("#hid-air .air-joy")) {
+			for (const el of document.querySelectorAll("#hid-pointer .pointer-joy")) {
 				el.hidden = !joy || !joystick;
 			}
 			for (const el of document.querySelectorAll("#pad-settings .pad-on")) {
@@ -1455,19 +1455,19 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 				$("joy-accel").value = joy.accel;
 				$("pad-range").value = joy.range;
 			}
-			$("air-mode").value = hid.air.auto ? "auto" : "manual";
-			$("air-manual").hidden = hid.air.auto;
-			if (!hid.air.auto) {
-				$("air-axis-x").value = hid.air.axisX;
-				$("air-axis-y").value = hid.air.axisY;
+			$("pointer-mode").value = hid.pointer.auto ? "auto" : "manual";
+			$("pointer-manual").hidden = hid.pointer.auto;
+			if (!hid.pointer.auto) {
+				$("pointer-axis-x").value = hid.pointer.axisX;
+				$("pointer-axis-y").value = hid.pointer.axisY;
 			}
 		}
 
 		for (const [report, box] of Object.entries(hidSwitches)) {
 			box.checked = hid.enabled.includes(report);
 		}
-		// The game controller is firmware 0.20.2's.
-		hidSwitches.gamepad.parentElement.hidden = !hid.air?.joystick;
+		// The game controller goes by the pointer's joystick.
+		hidSwitches.gamepad.parentElement.hidden = !hid.pointer?.joystick;
 		if (![...$("hid-rate").options].some((option) => option.value === rate)) {
 			$("hid-rate").add(new Option(`${rate} Hz`, rate));
 		}
@@ -2554,8 +2554,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 				const hid = parseHid(await shell.run("hid", { quiet: true }));
 				const off = [];
 
-				if (hid.air?.on) {
-					await shell.run("hid air off", { quiet: true });
+				if (hid.pointer?.on) {
+					await shell.run("hid pointer off", { quiet: true });
 					off.push("Pointer");
 				}
 				for (const report of hid.enabled.filter((report) => report !== "orientation")) {
@@ -2583,26 +2583,26 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			const run = (command) => shell.run(command, { quiet: true });
 
 			await eachPeer(async () => {
-				await run(`hid air speed ${speedX} ${speedY}`);
+				await run(`hid pointer speed ${speedX} ${speedY}`);
 				if (accel !== null) {
-					await run(`hid air accel ${accel}`);
+					await run(`hid pointer accel ${accel}`);
 				}
 				if (deadzone !== null) {
-					await run(`hid air deadzone ${deadzone.toFixed(1)}`);
+					await run(`hid pointer deadzone ${deadzone.toFixed(1)}`);
 				}
 				if (smooth !== null) {
-					await run(`hid air smooth ${smooth}`);
+					await run(`hid pointer smooth ${smooth}`);
 				}
 				if (floor !== null && ceiling !== null) {
-					await run("hid air ceiling 0");
-					await run(`hid air floor ${floor}`);
-					await run(`hid air ceiling ${ceiling}`);
+					await run("hid pointer ceiling 0");
+					await run(`hid pointer floor ${floor}`);
+					await run(`hid pointer ceiling ${ceiling}`);
 				}
 			});
 		},
 		/** Sets, for every paired device, the board axis that points at the screen. */
 		async setForwardAll(axis) {
-			await eachPeer(() => shell.run(`hid air forward ${axis}`, { quiet: true }));
+			await eachPeer(() => shell.run(`hid pointer forward ${axis}`, { quiet: true }));
 		},
 		/** Runs task in this page's turn at "hid peer" (helper.js holds it for a helper). */
 		peerTurn: withPeer,
@@ -2618,7 +2618,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		setForward(axis) {
 			return withPeer(async () => {
 				try {
-					await shell.run(`hid air forward ${axis}`);
+					await shell.run(`hid pointer forward ${axis}`);
 				} finally {
 					await loadHidNow().catch(() => {});
 				}

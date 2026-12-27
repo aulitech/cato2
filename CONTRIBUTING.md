@@ -454,6 +454,8 @@ There is no automated test suite in the repository.
   marked superseded, not rewritten.
 - **Words:** call the device **the Cato** (or its name, `Cato_1A2B`), never
   "the board", in the documents, MyCato's text and the firmware's messages.
+  What turning the Cato moves is **the pointer**, there and in the commands and
+  the code ([decision 127](docs/decisions/0127-the-pointer-has-one-name.md)).
 
 ## Troubleshooting
 

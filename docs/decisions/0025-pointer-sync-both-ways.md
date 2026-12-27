@@ -13,7 +13,7 @@ broke the link.
 
 ## Decision
 
-- Devices synced with `hid air sync <bond>` form a group: a change on any
+- Devices synced with `hid pointer sync <bond>` form a group: a change on any
   of them changes them all (all but on and off).
 - Leaving a group, or removing a bond, takes one device out; the rest stay
   synced. Choosing a new device leaves the old group first, so no circle
