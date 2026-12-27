@@ -32,7 +32,7 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
 2. Press **+** (Add a Cato), under the Catos' tabs at the side of the page (beside them, at the top, on a narrow screen).
 3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
-4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to enter the colours on the Cato's light. For each setup it picks 4 colours at random, not its usual blink pattern, and shows them brightly: each for a second, then 2 seconds dark, over and over. Press the same colours in the same order, then **Check**. If one is wrong, MyCato says so and you can try again; after three wrong tries in a row you have to wait a little before the next. Or shake the Cato instead: turn it quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up can see the Cato or has it with them. Press **Cancel** to stop; nothing is kept then, or if 3 minutes go by.
+4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to enter the colours on the Cato's light. For each setup it picks 4 colours at random, not its usual blink pattern, and shows them brightly: each for a second, then 2 seconds dark, over and over. Press the same colours in the same order, then **Check**. If one is wrong, MyCato says so and you can try again; after three wrong tries in a row you have to wait a little before the next. Or shake the Cato instead: turn it quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up can see the Cato or has it with them. Press **Cancel** to stop; nothing is kept then, or if 3 minutes go by. The (i) beside the question says how to read the light, and how to shake the Cato.
 
 When it is connected, its tab shows its name and a small blue Bluetooth mark. Press the mark to disconnect or forget the Cato: MyCato asks which.
 
@@ -126,7 +126,7 @@ The Cato's coloured light (LED) blinks its colours, the blink pattern you choose
 - **Blue, white and cyan, changing**: a file is being sent to or from the Cato (Files tab).
 - **Magenta, blinking**: the Cato goes to sleep in 6 seconds (Button 1 pressed twice); press Button 1 once to keep it awake.
 
-While a computer, phone or TV is connected, all of this is dimmer, at a quarter of full brightness at most; while the Cato snoozes, much dimmer, at a tenth at most.
+While a computer, phone or TV is connected, all of this is dimmer, at a quarter of full brightness at most; while the Cato snoozes, much dimmer, at a tenth at most. Only the 4 colours of a setup, and the green after them, are always at full brightness, so that you can read them (firmware 0.26.1 or later).
 
 The light is dark while the Cato sleeps: press Button 1 to wake it.
 

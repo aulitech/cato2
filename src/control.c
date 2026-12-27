@@ -109,7 +109,8 @@ BUILD_ASSERT(FRAME_MAX >= 244, "the Admin Link needs frames of 244 bytes at leas
 /*
  * A key setup's colours: CHALLENGE_LEN of CHALLENGE_COLOURS, at random, each
  * lit CHALLENGE_ON_MS then CHALLENGE_OFF_MS dark, and CHALLENGE_PAUSE_MS
- * dark after the last: the blink pattern's pace (blink.c), at full brightness.
+ * dark after the last: the blink pattern's pace (blink.c), always at full
+ * brightness, as is the green once they are entered.
  */
 #define CHALLENGE_LEN      4
 #define CHALLENGE_COLOURS  "rgbycmw"
@@ -704,7 +705,7 @@ static void passed(const char *how)
 	wake_tx();
 	session_wait(SESSION_MS);
 	/* Green, nearly steady, until MyCato opens its session: in place of the colours. */
-	blink_code("g", 900, 100, 100);
+	blink_code("g", 900, 100, 100, true);
 	key = k_spin_lock(&lock);
 	still = cc.pending;
 	k_spin_unlock(&lock, key);
@@ -903,7 +904,7 @@ static void do_enrol(const uint8_t peer_pub[PUB_LEN], const char *label)
 	 * already leaves it not pending, and they are stopped below.
 	 */
 	if (!first) {
-		blink_code(challenge, CHALLENGE_ON_MS, CHALLENGE_OFF_MS, CHALLENGE_PAUSE_MS);
+		blink_code(challenge, CHALLENGE_ON_MS, CHALLENGE_OFF_MS, CHALLENGE_PAUSE_MS, true);
 		hid_shake_watch(true);
 	}
 	key = k_spin_lock(&lock);

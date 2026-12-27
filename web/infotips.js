@@ -13,7 +13,8 @@
 //
 // An explanation of more than one paragraph is a part of its own, hidden in the
 // page, with its (i) where an element says so: data-info, the part's id, and
-// data-about, what it is about (General's blink pattern).
+// data-about, what it is about (General's blink pattern). A question's is
+// dialog.js's (ask(), more).
 //
 // Explanations already in a <details> (Pointer's "How it works") are left
 // there. The (i) is never made inert on a read-only tab (roles.js): it only
@@ -84,7 +85,8 @@ function nameBefore(p) {
 	return text.slice(0, 60);
 }
 
-function infoButton(about) {
+/** An (i): shows and hides the parts whose ids its aria-controls has. */
+export function infoButton(about) {
 	const button = document.createElement("button");
 
 	button.type = "button";

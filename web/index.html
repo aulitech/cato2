@@ -1147,7 +1147,7 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 .colour-palette .swatch { width: 26px; height: 26px; }
 dialog.ask .row.colour-palette { justify-content: flex-start; margin-top: 0; }
 dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-between; }
-.colour-entered { min-height: 1.4em; gap: 6px; }
+.colour-entered { min-height: 22px; gap: 6px; }
 .colour-entered .swatch { width: 22px; height: 22px; }
 
 /* Cato settings (settings.js): a box for each part, side by side where
@@ -1377,6 +1377,15 @@ dialog.tune .row button { min-width: 8em; height: 44px; font-size: 16px; }
 dialog.ask { width: min(420px, calc(100vw - 32px)); padding: 16px; }
 dialog.ask h2 { font-size: 15px; margin-bottom: 8px; }
 dialog.ask p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+/* A question with an (i) (dialog.js): the (i) beside it, never alone on a line.
+   Its top edge stays where it is as the explanation opens or a message comes,
+   so that no button moves under the pointer: as high as if the explanation
+   were open, in the middle of the page. */
+dialog.ask h2:has(> .info-button) { display: flex; align-items: flex-start; }
+dialog.ask h2 > .info-button { margin: -3px 0 -3px 6px; }
+dialog.ask:has(h2 > .info-button) { --top: max(24px, 50dvh - 310px); margin-top: var(--top); max-height: calc(100dvh - var(--top) - 24px); }
+dialog.ask .info-text { margin: 0 0 8px; }
+dialog.ask .info-text > :last-child { margin-bottom: 0; }
 .card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
 /* Calibrate (start.js; the names on the General tab): big buttons, one step at a time, what to do next in large type. */
 .start-big { min-height: 44px; padding: 8px 18px; font-size: 15px; }
@@ -3320,7 +3329,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<div class="row upgrade-foot"><button id="upgrade-done" type="button">Close</button></div>
 </dialog>
 <dialog id="ask" class="ask" aria-labelledby="ask-question" aria-describedby="ask-details">
-	<h2 id="ask-question"></h2>
+	<h2><span id="ask-question"></span></h2>
 	<div id="ask-details"></div>
 	<div class="row">
 		<button id="ask-cancel" class="decline">Cancel</button>
