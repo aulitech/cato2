@@ -125,14 +125,14 @@ firmware version and build (`version`), return to factory defaults
 > but macOS, Windows and TVs (no phone or Linux). With firmware 0.27.1, on a Cato with AULI's own UF2
 > bootloader: `free`, a crash on purpose and its log, `factory_reset`, which
 > erased all but the firmware, and an online backup restored after it. With
-> firmware 0.27.2, on two Catos: the upgrade over USB from 0.27.0 and 0.27.1 with
-> every setting kept, and on one of them each `hid pointer` command, by hand, for
-> a device that was not connected. Not yet
+> firmware 0.27.2 and 0.27.3, on two Catos: the upgrades over USB with every
+> setting kept, and on one of them each `hid pointer` command, by hand, for a
+> device that was not connected, with values it takes and values it refuses. Not yet
 > tried on a real Cato: a power cut during a factory reset, a factory reset with
 > files of the user's own on it, the TV tab's buttons kept on it, the erasing of
 > a legacy Cato's stored data, the Pointer tab's
-> mouse buttons, dwell, sync, floor and ceiling, Calibrate with firmware 0.27.2,
-> and MyCato's upgrade over USB of a legacy Cato.
+> mouse buttons, dwell, sync, floor and ceiling, Calibrate with firmware 0.27.2
+> or later, and MyCato's upgrade over USB of a legacy Cato.
 
 ## Requirements
 

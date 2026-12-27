@@ -3786,9 +3786,16 @@ static int pointer_limit(const struct shell *sh, const char *text, bool ceiling)
 	if (err || (ceiling ? value != 0 && (value < POINTER_CEILING_MIN ||
 					     value > POINTER_CEILING_MAX)
 			    : value > POINTER_FLOOR_MAX)) {
-		shell_error(sh, ceiling ? "The ceiling is %d to %d counts/s, or 0 for none"
-					: "The floor is 0 (none) to %d counts/s",
-			    ceiling ? POINTER_CEILING_MIN : POINTER_FLOOR_MAX, POINTER_CEILING_MAX);
+		/*
+		 * Not one call that chooses between the two texts: only the last of
+		 * them would end its line, and MyCato would miss the other.
+		 */
+		if (ceiling) {
+			shell_error(sh, "The ceiling is %d to %d counts/s, or 0 for none",
+				    POINTER_CEILING_MIN, POINTER_CEILING_MAX);
+		} else {
+			shell_error(sh, "The floor is 0 (none) to %d counts/s", POINTER_FLOOR_MAX);
+		}
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {

@@ -1314,8 +1314,8 @@ static int set_range(const struct shell *sh, enum sensor sensor, const char *arg
 		}
 	}
 
-	shell_error(sh, sensor == ACCEL ? "Range must be 2, 4, 8 or 16 (g)"
-					: "Range must be 125, 250, 500, 1000 or 2000 (dps)");
+	shell_error(sh, "%s", sensor == ACCEL ? "Range must be 2, 4, 8 or 16 (g)"
+					      : "Range must be 125, 250, 500, 1000 or 2000 (dps)");
 	return -EINVAL;
 }
 

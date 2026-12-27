@@ -1064,6 +1064,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 	fill($("pointer-axis-x"), POINTER_AXES);
 	fill($("pointer-axis-y"), POINTER_AXES);
+	// Until fixed axes have been chosen once, they start from the firmware's
+	// defaults: never the same one for both directions.
+	$("pointer-axis-x").value = "-z";
+	$("pointer-axis-y").value = "-x";
 	// The Pointer tab: its settings are part of what "hid" reports.
 	const pointerSetting = (id, command, card = "pointer") => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
 		try {
@@ -1106,9 +1110,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	pointerSetting("pointer-deadzone", () => `hid pointer deadzone ${Math.round(Number($("pointer-deadzone").value) * 10) / 10}`);
 	// Below DEADZONE_DRIFT, the gyroscope's drift gets past the dead zone by itself.
 	$("pointer-deadzone").addEventListener("input", deadzoneWarning);
-	// Until fixed axes have been chosen once, start from the firmware's defaults.
-	const manualAxes = () =>
-		`hid pointer axes ${$("pointer-axis-x").value || "-z"} ${$("pointer-axis-y").value || "-x"}`;
+	const manualAxes = () => `hid pointer axes ${$("pointer-axis-x").value} ${$("pointer-axis-y").value}`;
 
 	pointerSetting("pointer-mode", () => ($("pointer-mode").value === "auto" ? "hid pointer axes auto" : manualAxes()));
 
