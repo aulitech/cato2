@@ -43,8 +43,9 @@ function storedEffort() {
 
 /**
  * @param shell  ShellRunner: the sleep commands go through it
+ * @param cato   () => the link to the Cato shown, the one that is put to sleep
  */
-export function initSleepMenu({ shell }) {
+export function initSleepMenu({ shell, cato = () => null }) {
 	const ui = {
 		menu: $("sleep-menu"),
 		toggle: $("sleep-toggle"),
@@ -176,19 +177,23 @@ export function initSleepMenu({ shell }) {
 	}));
 
 	ui.nap.addEventListener("click", async () => {
+		const link = cato();
+
 		close();
 		if (await ask("Let the Cato nap?\n\nIt powers down and disconnects, and wakes when it is " +
 			      "carried a few steps, or when its reset button is pressed. Moving your head " +
 			      "alone won't wake it.", { action: "Nap" })) {
-			run(() => shell.fire("sleep nap"));
+			run(() => shell.fire("sleep nap", { when: () => cato() === link }));
 		}
 	});
 
 	ui.deep.addEventListener("click", async () => {
+		const link = cato();
+
 		close();
 		if (await ask("Put the Cato to sleep?\n\nIt powers down as far as it can and disconnects. " +
 			      "Only its reset button wakes it.", { action: "Sleep", danger: true })) {
-			run(() => shell.fire("sleep off"));
+			run(() => shell.fire("sleep off", { when: () => cato() === link }));
 		}
 	});
 

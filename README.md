@@ -23,6 +23,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   - [Name](#name)
   - [Battery](#battery)
   - [Restart, version and factory reset](#restart-version-and-factory-reset)
+  - [Free memory](#free-memory)
   - [IMU](#imu)
   - [Pairing](#pairing)
   - [HID: mouse, keyboard, consumer control and sensors](#hid-mouse-keyboard-consumer-control-and-sensors)
@@ -93,7 +94,7 @@ for one reading), read the battery (`battery`), list and manage files
 consumer control input and use the Cato as an air mouse (`hid`), set what
 taps do and the Pointer tab's mouse buttons (`tap`), work a paired TV (`tv`),
 see MyCato's Admin Link and its keys (`control`) and the Bluetooth links
-(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), make an online backup (`backup`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
+(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), make an online backup (`backup`), show how much of its memory is free (`free`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
 firmware version and build (`version`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
@@ -121,8 +122,12 @@ firmware version and build (`version`), return to factory defaults
 > and the issues, adding a report to an existing issue, MCUboot's automatic
 > revert of a
 > bad image, refusing a sixth or locked-out device, and pairing with anything
-> but macOS, Windows and TVs (no phone or Linux). `factory_reset` has been used on a real Cato. Not yet tried on a
-> real Cato: the erasing of a legacy Cato's stored data, the Pointer tab's
+> but macOS, Windows and TVs (no phone or Linux). With firmware 0.27.1, on a Cato with AULI's own UF2
+> bootloader: `free`, a crash on purpose and its log, `factory_reset`, which
+> erased all but the firmware, and an online backup restored after it. Not yet
+> tried on a real Cato: a power cut during a factory reset, a factory reset with
+> files of the user's own on it, the TV tab's buttons kept on it, the erasing of
+> a legacy Cato's stored data, the Pointer tab's
 > mouse buttons, dwell, sync, floor and ceiling, and MyCato's upgrade over USB
 > of a legacy Cato.
 
@@ -175,11 +180,13 @@ microphone stream and the TV remote are optional, Kconfig options in the
 The builds there are, are listed in `variants/variants.json`,
 each with a `variants/<id>.conf` of its options:
 
-| Build | Leaves out | Flash (of 463 kB) | RAM (of 256 KB) |
+| Build | Leaves out | Flash (of 900 KB) | RAM (of 256 KB) |
 | --- | --- | --- | --- |
-| `standard` | nothing | 429 kB | 165 kB |
-| `remote` | the microphone | 422 kB | 160 kB |
-| `core` | the microphone and the TV remote | 417 kB | 159 kB |
+| `standard` | nothing | 445 KB | 195 KB |
+| `remote` | the microphone | 438 KB | 190 KB |
+| `core` | the microphone and the TV remote | 433 KB | 189 KB |
+
+(Firmware 0.27.1. For `remote` and `core`, worked out from what they left out of 0.25.0.)
 
 To build one:
 
@@ -426,16 +433,46 @@ image slot at 0x7000
 The `build` line names the [build](#builds-variants) and its optional parts
 (`none` for the core alone). Firmware from before the builds has no such line.
 
-`factory_reset confirm` erases every setting the Cato has stored – name,
-blink, IMU, HID and pointer, Tapper and mouse buttons, microphone gain and TV
-settings, all paired devices and their names, the names of removed ones,
-MyCato's keys, and the Admin Link's identity – and restarts it with the
-defaults, but for a blink pattern of 4 random colours. The firmware itself is not touched, nor are the [files](#files) on
-the QSPI flash. Phones and computers that were paired still hold their half of
+`factory_reset confirm` erases everything the Cato keeps but its firmware
+(`src/reset.c`). That is every setting: name, blink, IMU, HID and pointer, Tapper and mouse
+buttons, microphone gain and TV settings, all paired devices and their names,
+MyCato's keys, and the Admin Link's identity. And, since firmware 0.27.1, all
+[files](#files), with the TV buttons and the names of devices it was paired with
+among them. It then has the defaults, but for a blink pattern of 4 random colours.
+Phones and computers that were paired still hold their half of
 the pairing and cannot reconnect until the Cato is removed ("forgotten") in
 their Bluetooth settings. The Admin Link comes back with a new address and no
 keys, so each browser chooses the Cato again and sets up a new key (the blink
 check).
+
+The command only restarts the Cato. Erasing is the first thing the Cato then does,
+before it uses its settings, its files or Bluetooth, so nothing can be written in
+between. A mark on the QSPI flash, removed last, has the next start finish a
+reset that a power cut interrupted.
+
+### Free memory
+
+`free` shows how much of each of the Cato's memories is free (`src/free.c`, firmware 0.27.1):
+
+```
+Cato_1A2B:~$ free
+ram       23% free    61 of  256 KB
+files     98% free  1136 of 1148 KB
+settings  97% free    43 of   44 KB
+flash     50% free   455 of  900 KB
+```
+
+- `ram` is what the firmware has not set aside for its variables, buffers and
+  stacks, less what it has asked for since it started. `kernel thread stacks`
+  shows how much of each stack has ever been used, but not of the one that
+  start-up ran on (`CONFIG_MAIN_STACK_SIZE`).
+- `files` is the [file system](#files).
+- `settings` counts the settings as they are now, not the earlier values that are
+  still in the flash until their room is needed. One of the 12 pages is always
+  kept free for that, and is not counted.
+- `flash` is the firmware's slot, less the firmware.
+
+The console's heading in MyCato has a button for it.
 
 ### IMU
 
@@ -565,9 +602,9 @@ A device that keeps its name to itself (a Mac does, to a Cato it cannot
 encrypt with) is named from when its link last worked. Once a link is
 encrypted, the Cato saves the device's address and name: the name given on
 MyCato's Connections tab, else the one the device gives. It keeps the last 16
-in a file of its own (`.links`), which outlasts a factory reset, the usual
-reason links break. Neither the Files tab nor the shell can see it. That
-names computers and TVs, which come back from their fixed address; a phone
+in a file of its own (`.links`), which neither the Files tab nor the shell can
+see. A factory reset erases it with everything else. The list names
+computers and TVs, which come back from their fixed address; a phone
 comes back from a private address that changes, which only the lost bond's
 keys could match, so it stays unnamed.
 
@@ -2128,7 +2165,7 @@ The settings have twelve pages, 16 KB more than before; the last eight are
 where layout 2 had them all. A Cato's live settings take about 1 KB, and at
 most a few (five bonds and eight MyCato keys).
 
-The firmware (the standard build) is about 423 KB of slot 0's 900 KB. It is
+The firmware (the standard build) is about 445 KB of slot 0's 900 KB. It is
 built with link-time optimisation (`CONFIG_LTO`, firmware 0.16.7), which
 saved about 24 KB, and without three built-in shell commands nobody used
 (`date`, `app`, `resize`), about 3 KB more. Measured but not worth it:

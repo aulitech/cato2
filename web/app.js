@@ -114,6 +114,7 @@ const ui = {
 	devicePattern: $("device-pattern"),
 	terminal: $("terminal"),
 	clear: $("clear"),
+	free: $("console-free"),
 	firmwareBadge: $("firmware-badge"),
 	firmwareStatus: $("firmware-status"),
 	firmwareLatest: $("firmware-latest"),
@@ -137,6 +138,15 @@ const ui = {
 const stuck = new Map(); // id → { times, until }
 const STUCK_TIMES = 2;
 const STUCK_RETRY_MS = 60000;
+
+// The browser's id for the Cato's Admin Link, to find it again after
+// a reload or when it comes back. Forgotten on Disconnect: the page then
+// connects only when Connect is pressed.
+const CONTROL_KEY = "cato-control";
+// The browser's id for the Cato connected last, kept apart from the one
+// above, which is cleared when key setup fails: only a different Cato goes
+// back to the first tab.
+const LAST_CATO_KEY = "cato-last-connected";
 
 // The Catos this browser knows, as tabs at the side (catos.js; see Catos, below).
 const catoList = initCatos({
@@ -394,7 +404,7 @@ function sendInput(data) {
 term.onData(sendInput);
 
 // Cards and the console drawer; told of all output for the popped-out console.
-const layout = initLayout({ term, sendInput });
+const layout = initLayout({ term, sendInput, showFree });
 
 // Settings, the User guide, About and Privacy, behind the menu in the top row.
 initMenu({
@@ -445,7 +455,7 @@ const battery = initBattery();
 const face = initFace();
 // Developer mode: the Link buffers panel, the button before Bluetooth in the top row.
 const buffers = initBuffers({ shell });
-const sleepMenu = initSleepMenu({ shell });
+const sleepMenu = initSleepMenu({ shell, cato: () => state.cc });
 const orientation = initOrientation({
 	setForward: (axis) => controls.setForward(axis),
 });
@@ -519,10 +529,22 @@ const mic = initMic({ shell, enqueue });
 const REPO = "aulitech/cato2";
 const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
-const tv = initTv({ shell, onTv: (address) => controls.setTv(address) });
+const tv = initTv({
+	shell,
+	onTv: (address) => controls.setTv(address),
+	// The brand and the app buttons are kept on the Cato (tvstore.js).
+	onKept: () => helper?.tvChanged(),
+	onSent: (link) => archive.tvChanged(link),
+	cato: () => state.cc,
+	last: () => rememberedControl() ?? lastCato(),
+	known: () => [rememberedControl(), ...catoList.all().map(({ id }) => id)],
+	run: (link, command, options) => runOn(link, command, options),
+	pipeline,
+	busy: () => state.busy || state.upgradingAll,
+});
 const gestures = initGestures({ shell, actionControls: controls.actionControls, describeAction: controls.describeAction });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
-				    version: self.MYCATO_VERSION });
+				    tvKept: tv.kept, version: self.MYCATO_VERSION });
 const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name),
 	cato: () => state.cc?.device?.id });
 // ------------------------------------------------------- Help: reports ---
@@ -578,14 +600,14 @@ async function gatherDiagnostics() {
 		? `${agent.platform}${high.platformVersion ? ` ${high.platformVersion}` : ""}${high.architecture ? ` (${high.architecture})` : ""}`
 		: navigator.platform;
 
-	// MyCato's own settings, but not the signed-in account's token.
+	// MyCato's own settings, but not the signed-in account's token, nor the TV buttons' pictures.
 	const settings = {};
 
 	try {
 		for (let i = 0; i < localStorage.length; i++) {
 			const key = localStorage.key(i);
 
-			if (key.startsWith("cato-") && key !== "cato-account") {
+			if (key.startsWith("cato-") && key !== "cato-account" && key !== "cato-tv-pictures") {
 				const value = localStorage.getItem(key);
 
 				try {
@@ -714,7 +736,7 @@ const allLinks = () => [state.cc, ...behind.values()].filter(Boolean);
 const runOn = (link, command, options = {}) => (state.cc === link
 	? shell.run(command, { ...options, quiet: true, when: () => state.cc === link })
 	: runOnLink(link, command, options));
-const archive = initArchive({ run: runOn, shown: () => state.cc, links: allLinks, account,
+const archive = initArchive({ run: runOn, shown: () => state.cc, links: allLinks, account, tvButtons: tv.store,
 	busy: () => state.busy || state.upgradingAll, onOffered: (on) => roles.offer("archive", on) });
 
 initReport({ account, collect: collectDiagnostics, onConfig: (config) => archive.setOffered(Boolean(config.archive)) });
@@ -760,7 +782,9 @@ var helper = initHelper({
 	collect: () => collectDiagnostics(),
 	// Calibrate steps a helper begins run in Calibrate's window, opened.
 	showStart: () => start.open(),
-	afterFactoryReset: () => forgetDevice(),
+	// The TV buttons kept on this page's Cato, for a helper's page (tvstore.js).
+	tvButtons: tv.store,
+	afterFactoryReset: (link) => forgetDevice(link),
 	/** A helper asked for firmware version: "" once its upgrade has begun here, or why not. */
 	installFirmware: (version) => {
 		if (state.busy) {
@@ -1542,11 +1566,6 @@ async function watchBehind() {
 	}
 }
 
-// The browser's id for the Cato's Admin Link, to find it again after
-// a reload or when it comes back. Forgotten on Disconnect: the page then
-// connects only when Connect is pressed.
-const CONTROL_KEY = "cato-control";
-
 // The Catos' Admin Links this page has connected to, by id, kept for as long
 // as the page is open. Without getDevices() (Chrome on Windows, unless a flag
 // is set) they are the only way back to a Cato when it comes back, after an
@@ -1573,11 +1592,6 @@ function rememberControl(id) {
 		// Not remembered, then.
 	}
 }
-
-// The browser's id for the Cato connected last, kept apart from the one
-// above, which is cleared when key setup fails: only a different Cato goes
-// back to the first tab.
-const LAST_CATO_KEY = "cato-last-connected";
 
 function lastCato() {
 	try {
@@ -1794,6 +1808,7 @@ function moveCato(from, to) {
 	moveReadings(from, to);
 	moveBackupMark(from, to);
 	moveDriveName(from, to);
+	tv.store.move(from, to);
 	if (lastCato() === from) {
 		rememberLastCato(to);
 	}
@@ -2188,6 +2203,7 @@ async function forgetCato(done, target = null) {
 	behind.delete(id);
 	catoList.remove(id);
 	knownDevices.delete(id);
+	tv.store.forget(id);
 	updateControls();
 	done(`${name === "the Cato" ? "Forgotten" : `${name} forgotten`}. Connecting again sets up a new key.`);
 	// Back to the Cato shown before, if it is still connected behind.
@@ -2402,25 +2418,34 @@ function stopReconnecting() {
 }
 
 /**
- * After a factory reset the board no longer knows this browser: its key goes,
- * and the page connects again only when Connect is pressed.
+ * After a factory reset the Cato (link) no longer knows this browser: its key goes,
+ * and the page connects to it again only when Connect is pressed.
  */
-async function forgetDevice() {
+async function forgetDevice(link = state.cc) {
 	// A helper's page: the user's page does this for its own Cato.
-	if (state.cc?.remote) {
+	if (link?.remote) {
 		return;
 	}
-	const id = state.cc?.device.id ?? rememberedControl();
+	const id = link?.device.id ?? rememberedControl();
+	const other = Boolean(link && state.cc && state.cc !== link); // shown in the moment since
 
-	unlink();
+	if (other) {
+		link.close();
+		behind.delete(id);
+	} else {
+		unlink();
+	}
 	if (id) {
 		await keystore.remove(id).catch(() => {});
 		catoList.remove(id);
 		knownDevices.delete(id);
+		tv.store.forget(id);
 	}
-	setStatus("disconnected", "Disconnected");
-	ui.deviceName.textContent = "";
-	showDevicePattern("", null);
+	if (!other) {
+		setStatus("disconnected", "Disconnected");
+		ui.deviceName.textContent = "";
+		showDevicePattern("", null);
+	}
 	updateControls();
 }
 
@@ -2543,7 +2568,8 @@ function fly(seq, packet, timeout) {
 }
 
 /**
- * Runs a transfer that keeps several requests in flight, for the Files tab.
+ * Runs a transfer that keeps several requests in flight, for the Files tab and
+ * the TV buttons, on the Cato shown: link, or it fails once another is.
  * The task is given the largest packet to send, how many requests the board
  * takes at once, and send(), which sends a request without waiting for the
  * ones before it and gives a promise of its response, a refusal included. A
@@ -2552,13 +2578,19 @@ function fly(seq, packet, timeout) {
  * The task runs in the queue of requests, so that no other is sent among its
  * own, and whatever it leaves in flight is dropped when it ends.
  */
-async function pipeline(task) {
+async function pipeline(task, link = state.cc) {
+	const gone = () => !link || state.cc !== link;
+	const why = () => new Error(link && !link.closed ? "Another Cato is shown now. Keep this one shown until it is done" : "Not connected");
+
+	if (gone()) {
+		throw why();
+	}
 	const packetSize = await tuneLink();
 	const depth = state.depth;
 
 	const run = async () => {
-		if (!smpLinked()) {
-			throw new Error("Not connected");
+		if (gone()) {
+			throw why();
 		}
 		assembler.reset();
 		try {
@@ -2566,6 +2598,12 @@ async function pipeline(task) {
 				packetSize,
 				depth,
 				send(op, group, id, payload, version) {
+					if (gone()) {
+						const refused = Promise.reject(why());
+
+						refused.catch(() => {}); // awaited in its turn, as flyAny()'s
+						return refused;
+					}
 					const seq = nextSeq();
 
 					return flyAny(seq, smp.encodePacket(op, group, id, seq, payload, version));
@@ -3318,6 +3356,7 @@ function updateControls() {
 	// The console has nothing to talk to without a board: it and its button
 	// are dimmed (index.html).
 	document.body.classList.toggle("no-board", !connected);
+	ui.free.disabled = !connected || state.busy;
 	// The tabs are for a board that is there: also while an upgrade waits for
 	// it to restart, which Upgrade (General tab) is showing the progress of.
 	layout.setConnected(connected || state.busy);
@@ -4177,6 +4216,20 @@ ui.clear.addEventListener("click", () => {
 	layout.clear();
 	term.focus();
 });
+ui.free.addEventListener("click", showFree);
+
+/** The console's button for it, here or popped out: how much memory is free, in the console. */
+function showFree() {
+	if (!linked() || state.busy) {
+		termNote(state.busy ? "The Cato is busy: try again once that is done" : "The Cato is not connected");
+		return;
+	}
+	shell.run("free").catch((err) => {
+		if (!(err instanceof ShellError)) { // what the Cato says shows there anyway
+			termNote(err.message);
+		}
+	});
+}
 
 window.addEventListener("beforeunload", (event) => {
 	if (state.busy || state.upgradingAll) {

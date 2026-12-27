@@ -33,6 +33,8 @@ const FILES = [
 	"mic.js",
 	"tv.js",
 	"tvshortcuts.js",
+	"tvstore.js",
+	"transfer.js",
 	"applogos.js",
 	"gestures.js",
 	"settings.js",

@@ -48,6 +48,8 @@ function deadzoneWarning() {
  * @param controlKeyId  () => the first four bytes (hex) of this browser's
  *                Control key for the board connected, or null
  * @param cato    () => the link to the Cato shown: another one, another Cato or connection
+ * @param confirmReset  asks before a factory reset: archive.js
+ * @param onFactoryReset  (link) => right after it
  */
 const BOND_NAME_MAX = 14; // as on the board
 
@@ -333,6 +335,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	}
 
+	/** Sends a command after which the Cato is gone: to the one shown when it was pressed (link), and no other. */
+	const fire = (command, link = cato()) => shell.fire(command, { when: () => cato() === link });
+
 	/** Quotes free text as one shell argument. */
 	function quote(text) {
 		if (/["\\]/.test(text)) {
@@ -451,9 +456,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	});
 
 	$("reboot").addEventListener("click", async () => {
+		const link = cato();
+
 		if (await ask("Restart the Cato?\n\nYou are disconnected for a moment; settings are kept.",
 			      { action: "Restart" })) {
-			act("device", () => shell.fire("reboot"));
+			act("device", () => fire("reboot", link));
 		}
 	});
 
@@ -464,9 +471,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			return;
 		}
 		resetAsked = true;
+		const link = cato();
 		// Asked with what is to become of its online backups (archive.js), which is done first.
-		const sure = await confirmReset("Reset the Cato to factory defaults?\n\nThis erases all its settings and " +
-			"paired devices, and restarts it with a new blink pattern. MyCato forgets it too.",
+		const sure = await confirmReset("Reset the Cato to factory defaults?\n\nThis erases everything on it: all settings, " +
+			"paired devices, TV buttons and files. It restarts with a new blink pattern, and MyCato forgets it too.",
 		"Afterwards, remove (forget) it in the Bluetooth settings of this and every other paired " +
 			"device, to pair it again.").finally(() => {
 			resetAsked = false;
@@ -474,8 +482,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 		if (sure) {
 			act("device", async () => {
-				await shell.fire("factory_reset confirm");
-				await onFactoryReset();
+				await fire("factory_reset confirm", link);
+				await onFactoryReset(link);
 			});
 		}
 	});
@@ -750,15 +758,17 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			  "before pairing again."
 			: "";
 
+		const link = cato();
+
 		if (!(await ask(`Remove ${describeBond(bond)}?${warning}`,
 				{ action: "Remove", danger: true }))) {
 			return;
 		}
 		act("bonds", async () => {
 			if (isMe(bond)) {
-				await shell.fire(`bonds remove ${bond.index}`);
+				await fire(`bonds remove ${bond.index}`, link);
 			} else {
-				await shell.run(`bonds remove ${bond.index}`);
+				await shell.run(`bonds remove ${bond.index}`, { when: () => cato() === link });
 				await loadBonds();
 			}
 		});
@@ -937,10 +947,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	}
 
 	$("bonds-remove-all").addEventListener("click", async () => {
+		const link = cato();
+
 		if (await ask("Remove all paired devices, including this one?\n\nYou are " +
 			      "disconnected, and each device must forget the Cato in its Bluetooth " +
 			      "settings before pairing again.", { action: "Remove all", danger: true })) {
-			act("bonds", () => shell.fire("bonds remove all"));
+			act("bonds", () => fire("bonds remove all", link));
 		}
 	});
 

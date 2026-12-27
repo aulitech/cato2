@@ -21,12 +21,14 @@ target_sources(app PRIVATE
   src/clock.c
   src/crash.c
   src/files.c
+  src/free.c
   src/gesture.c
   src/hid.c
   src/control.c
   src/imu.c
   src/link.c
   src/pad.c
+  src/reset.c
   src/sleep.c
   src/stale.c
   src/standby.c
@@ -39,6 +41,8 @@ target_sources(app PRIVATE
 target_sources_ifdef(CONFIG_APP_MIC app PRIVATE src/mic.c)
 target_sources_ifdef(CONFIG_APP_TV app PRIVATE src/tv.c)
 
+# Stops a build whose memory reaches the place where crashes are recorded.
+zephyr_linker_sources(SECTIONS src/crash_record.ld)
 
 # The Control channel (src/control.c) is an MCUmgr transport of its own, and
 # uses the SDK's reassembly of packets that come in pieces, whose header is the

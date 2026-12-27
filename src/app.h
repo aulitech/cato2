@@ -32,6 +32,15 @@ void hid_disconnected(struct bt_conn *conn);
 int control_init(void);
 
 /*
+ * reset.c: a factory reset asked for before this start, or one a power cut left
+ * unfinished, is done: all settings and files are erased. Call it before
+ * anything reads or writes either. True if it erased the settings.
+ */
+bool reset_finish(void);
+/* Erases all settings, and nothing else. Nothing may use them meanwhile, nor until a restart. */
+int reset_erase_settings(void);
+
+/*
  * Carries the settings and the flash over from earlier flash layouts, once,
  * before the settings are read (storage_layout.c).
  */
@@ -256,6 +265,8 @@ int files_init(void);
 int files_read(const char *name, void *buf, size_t size, size_t *len);
 int files_write(const char *name, const void *data, size_t len);
 int files_remove(const char *name);
+/* The bytes left, and in all, for files. */
+int files_space(size_t *left, size_t *total);
 
 /*
  * link.c: keep the Bluetooth links from sleeping through connection events
@@ -380,8 +391,8 @@ void app_advertising_update(void);
 void stale_failed(struct bt_conn *conn, enum bt_security_err err);
 /*
  * stale.c: a device's name, once its link is encrypted, or when its bond is
- * named or removed: the last 16 are kept, across a factory reset too, to
- * name the device should its link break. NULL or empty: nothing is kept.
+ * named or removed: the last 16 are kept, to name the device should its link
+ * break. NULL or empty: nothing is kept.
  * stale_init() reads them, once the files are mounted and before Bluetooth
  * starts.
  */

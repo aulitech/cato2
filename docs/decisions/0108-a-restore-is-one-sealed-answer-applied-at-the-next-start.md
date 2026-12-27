@@ -1,6 +1,6 @@
 # 108. A restore is one sealed answer, applied at the Cato's next start
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [123](0123-tv-buttons-go-beside-the-backup.md): the TV buttons are put in place right before that start
 - **Date:** 2026-12-26
 - **Part:** The site, firmware and MyCato
 - **Source:** src/backup.c (firmware 0.26.0), netlify/lib/archive.mjs, web/archive.js, [docs/archive.md](../archive.md)

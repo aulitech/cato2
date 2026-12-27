@@ -90,10 +90,11 @@ async function saveText(text, name) {
  * @param shell           the ShellRunner
  * @param eachPeer        controls.js: runs a task for each paired device, chosen in turn
  * @param describeAction  controls.js: an action in a few words
+ * @param tvKept          tv.js: the TV's brand and app buttons, kept on the Cato
  * @param version         MyCato's version, for the text copied or saved
  * @returns { setAvailable(connected, busy), changed(mask) }
  */
-export function initSettings({ shell, eachPeer, describeAction, version }) {
+export function initSettings({ shell, eachPeer, describeAction, tvKept, version }) {
 	const ui = {
 		card: document.querySelector('[data-card="cato-settings"]'),
 		body: $("cato-settings-body"),
@@ -315,8 +316,12 @@ export function initSettings({ shell, eachPeer, describeAction, version }) {
 			}),
 			await part("TV", async () => {
 				const { tv } = parseTv(await run("tv"));
+				const kept = await tvKept();
 
-				return { rows: [["Paired TV", tv ? tv.name || tv.address : "None"]] };
+				return { rows: [
+					["Paired TV", tv ? tv.name || tv.address : "None"],
+					...(kept ? [["Brand", kept.brand], ["App buttons", list(kept.apps)]] : []),
+				] };
 			}),
 			await part("Browsers set up with MyCato", async () => {
 				const keys = parseControlKeys(await run("control keys"));

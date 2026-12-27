@@ -49,13 +49,13 @@ are when each decision was first made.
 | [37](0037-downloads-tried-twice-and-explained.md) | Downloads for upgrades are tried twice, and a failure is explained | 2026-12-17 | MyCato | Accepted |
 | [38](0038-a-feature-is-missing-only-when-its-command-is.md) | A feature is missing only when the shell says its command is | 2026-12-20 | MyCato, firmware | Accepted |
 | [39](0039-refuse-broken-links-without-pausing.md) | Refuse a broken link without pausing advertising | 2026-12-20 | firmware | Accepted |
-| [40](0040-remember-device-names-for-broken-links.md) | Remember device names for broken links, across a factory reset | 2026-12-20 | firmware, MyCato | Accepted |
+| [40](0040-remember-device-names-for-broken-links.md) | Remember device names for broken links, across a factory reset | 2026-12-20 | firmware, MyCato | Accepted; changed by [124](0124-a-factory-reset-erases-everything.md) |
 | [41](0041-a-dimmer-light-while-connected-or-snoozing.md) | A dimmer light while connected or snoozing | 2026-12-20 | firmware, MyCato | Accepted; changed by 119 |
 | [42](0042-say-mouse-keyboard-only-for-tvs.md) | Say mouse; keyboard only while a TV pairs | 2026-12-20 | firmware | Accepted |
 | [43](0043-gestures-act-like-taps.md) | Gestures carry out the same actions as taps | 2026-12-20 | firmware, MyCato | Accepted |
 | [44](0044-hid-joins-and-leaves-off-the-lock.md) | HID joins and leaves wait their turn, not on the work queue | 2026-12-20 | Firmware | Accepted |
 | [45](0045-crash-logs-filed-as-issues.md) | Crash logs are filed as GitHub issues by MyCato | 2026-12-20 | MyCato, site | Accepted |
-| [46](0046-tv-app-buttons.md) | The TV tab's app buttons are editable shortcuts | 2026-12-20 | MyCato | Accepted; extended by 47, changed by 48 and 52 |
+| [46](0046-tv-app-buttons.md) | The TV tab's app buttons are editable shortcuts | 2026-12-20 | MyCato | Accepted; extended by 47, changed by 48, 52 and [122](0122-tv-buttons-are-kept-on-the-cato.md) |
 | [47](0047-tv-app-logos.md) | App buttons show the service's logo | 2026-12-21 | MyCato | Accepted; changed by 50 |
 | [48](0048-tv-edit-mode.md) | One Edit button per TV row, with a mode to choose, move and change | 2026-12-21 | MyCato | Accepted; changed by 49 and 52 |
 | [49](0049-tv-edit-icons.md) | Icons around the chosen button; a press elsewhere finishes | 2026-12-21 | MyCato | Accepted; extended by 50, changed by 52 |
@@ -113,11 +113,11 @@ are when each decision was first made.
 | [101](0101-upgrade-all-over-usb.md) | Upgrade all uses USB for the Catos plugged in | 2026-12-25 | MyCato | Accepted |
 | [102](0102-the-cato-says-its-name.md) | A Cato's name is what the Cato says, not the browser | 2026-12-25 | MyCato | Accepted |
 | [103](0103-mycato-sets-the-clock.md) | MyCato sets the Cato's clock | 2026-12-26 | Firmware and MyCato | Accepted |
-| [104](0104-a-backup-is-one-message-for-the-site.md) | A Cato's backup is one message that only the site can read | 2026-12-26 | Firmware and the site | Accepted |
+| [104](0104-a-backup-is-one-message-for-the-site.md) | A Cato's backup is one message that only the site can read | 2026-12-26 | Firmware and the site | Accepted; extended by [123](0123-tv-buttons-go-beside-the-backup.md) |
 | [105](0105-one-archive-secret-per-site.md) | One secret of its own for each site's archive | 2026-12-26 | The site and firmware | Accepted |
 | [106](0106-only-the-standard-build-by-itself.md) | Only the Standard build by itself | 2026-12-26 | firmware, CI | Accepted |
-| [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted (changed by [115](0115-without-the-cato-a-deletion-can-be-undone.md)) |
-| [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) | A restore is one sealed answer, applied at the Cato's next start | 2026-12-26 | The site, firmware and MyCato | Accepted |
+| [107](0107-one-encrypted-record-for-each-cato.md) | One encrypted record for each Cato's backups | 2026-12-26 | The site | Accepted (changed by [115](0115-without-the-cato-a-deletion-can-be-undone.md), extended by [123](0123-tv-buttons-go-beside-the-backup.md)) |
+| [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) | A restore is one sealed answer, applied at the Cato's next start | 2026-12-26 | The site, firmware and MyCato | Accepted; extended by [123](0123-tv-buttons-go-beside-the-backup.md) |
 | [109](0109-a-factory-reset-is-asked-with-its-backups.md) | The question before a factory reset covers the online backups | 2026-12-26 | MyCato | Accepted (changed by [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md) and [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md)) |
 | [110](0110-a-replacement-keeps-its-own-identity.md) | A replacement takes a backup and keeps its own identity | 2026-12-26 | The site and MyCato | Accepted |
 | [111](0111-the-archive-tab-shows-where-the-site-keeps-backups.md) | The Archive tab shows wherever the site keeps backups | 2026-12-26 | MyCato and the site | Accepted |
@@ -130,7 +130,12 @@ are when each decision was first made.
 | [118](0118-a-stray-tap-ends-no-question-that-waits.md) | A stray tap ends no question that waits | 2026-12-26 | MyCato | Accepted |
 | [119](0119-setup-colours-always-bright.md) | A key setup's colours are always at full brightness, and nothing starts them over | 2026-12-27 | firmware | Accepted; changes [41](0041-a-dimmer-light-while-connected-or-snoozing.md) |
 | [120](0120-the-colour-question-in-a-line.md) | The question for a Cato's colours says what to do in a line, and the rest is behind an (i) | 2026-12-27 | MyCato | Accepted; extends [77](0077-long-explanations-behind-info.md) |
-| [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) | A factory reset asks what is to become of the online backups | 2026-12-27 | MyCato | Accepted; changes [109](0109-a-factory-reset-is-asked-with-its-backups.md) |
+| [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) | A factory reset asks what is to become of the online backups | 2026-12-27 | MyCato | Accepted; changes [109](0109-a-factory-reset-is-asked-with-its-backups.md), changed by [124](0124-a-factory-reset-erases-everything.md) |
+| [122](0122-tv-buttons-are-kept-on-the-cato.md) | The TV tab's app buttons and brand are kept on the Cato | 2026-12-27 | MyCato | Accepted; changes [46](0046-tv-app-buttons.md) |
+| [123](0123-tv-buttons-go-beside-the-backup.md) | TV buttons go into an online backup beside the Cato's message | 2026-12-27 | The site and MyCato | Accepted; extends [104](0104-a-backup-is-one-message-for-the-site.md), [107](0107-one-encrypted-record-for-each-cato.md) and [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) |
+| [124](0124-a-factory-reset-erases-everything.md) | A factory reset erases everything, first thing at the next start | 2026-12-27 | firmware, MyCato | Accepted; changes [40](0040-remember-device-names-for-broken-links.md) and [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) |
+| [125](0125-the-console-shows-how-much-memory-is-free.md) | The console shows how much of each memory is free | 2026-12-27 | firmware, MyCato | Accepted |
+| [126](0126-more-room-on-three-stacks.md) | More room on three stacks, and the crash record near the end of the RAM | 2026-12-27 | firmware | Accepted |
 
 ## Adding a record
 

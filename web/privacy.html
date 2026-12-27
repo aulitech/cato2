@@ -25,7 +25,7 @@ a { color: var(--accent); }
 </head>
 <body>
 <h1>MyCato privacy</h1>
-<p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 26 December 2026</p>
+<p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 27 December 2026</p>
 
 <p>MyCato is the web app that sets up, controls and upgrades a Cato. This page says what it collects, why, where
 it goes and who can see it. In short: almost everything stays on your computer and your Cato, and nothing
@@ -34,8 +34,8 @@ leaves them unless you send a problem report, invite a helper or turn on online 
 <h2>Your Cato and this browser</h2>
 <p>MyCato talks to your Cato directly from your browser, over Bluetooth or USB. What it reads from the Cato
 (its settings, sensor readings, recordings from its microphone, its files) is shown to you and is not sent
-to us. The app keeps its own settings in your browser: appearance, the arrangement of tabs, roles, the TV
-brand you chose, the Cato's battery history for 30 days, and your sign-in if you sign in. Clearing the site's
+to us. The app keeps its own settings in your browser: appearance, the arrangement of tabs, roles, a copy of
+the TV buttons on your Cato, the Cato's battery history for 30 days, and your sign-in if you sign in. Clearing the site's
 data in your browser removes them.</p>
 
 <h2>Helper sessions</h2>
@@ -64,11 +64,13 @@ the invitation is taken back.</p>
 
 <h2 id="online-backup">Online backup</h2>
 <p>Online backup is off until someone turns it on for a Cato, in the Archive tab,
-which shows where MyCato's site keeps backups. MyCato then sends our server a backup whenever the Cato's settings change: all its settings, the names on the General tab
-(which may include yours and your helper's), and its paired devices with their names, addresses and pairing keys.
+which shows where MyCato's site keeps backups. MyCato then sends our server a backup whenever the Cato's settings or TV buttons change: all its settings, the names on the General tab
+(which may include yours and your helper's), its paired devices with their names, addresses and pairing keys, and its TV buttons
+with their names, pictures and steps, which include any text you have a button type.
 <strong>Back up now</strong> sends one without turning it on. <strong>Look for online backups</strong>, and restoring or deleting one, send the same as proof that you have the Cato, but it is not kept.
-If you are signed in, your account's name and its GitHub user name or Google account number are noted with the backup. The Cato's files are not included.</p>
-<p>The Cato encrypts each backup so that only our server can read it, and the server encrypts it again to keep it, with
+If you are signed in, your account's name and its GitHub user name or Google account number are noted with the backup. The files you put on the Cato are not included.</p>
+<p>The Cato encrypts its settings and pairings so that only our server can read them. MyCato sends the TV buttons, which it shows anyway, with them, over the
+same encrypted connection as everything else. The server encrypts all of it again to keep it, with
 <a href="https://www.netlify.com/privacy/">Netlify</a>, who host MyCato. We hold the key, so we could read it; MyCato gives
 nobody, our staff included, a way to look through backups. Anyone with the Cato connected to their own MyCato can see
 when its backups were made and the names in them, restore them to that Cato, and delete them. Those from before a factory reset are only for someone signed in with an account noted in them. A helper in a helper session cannot do any of this. If you set up a Cato for someone else, ask them before you turn it on.</p>
@@ -84,7 +86,7 @@ address or a Google account number. You can take yourself off, and whoever has t
 they see your IP address and the requests your browser makes, under their own privacy policies.</p>
 <p>On the TV tab, <b>Find on the web</b> in an app button's editor sends the app's name, and your browser's country,
 to MyCato's server, which looks it up in Apple's App Store and film search and TVmaze's show search and sends back the
-top media app icons, TV show pictures and film posters. Apple and TVmaze see only MyCato's server, not you, and nothing is kept. The icon you choose is kept with the button, in your browser.</p>
+top media app icons, TV show pictures and film posters. Apple and TVmaze see only MyCato's server, not you, and nothing is kept. The picture you choose is kept with the button, on your Cato and in your browser.</p>
 
 <h2>Signing in</h2>
 <p>You only need to sign in to send a problem report, to join someone's helper session, or to find the online backups of a Cato you do not have. You can sign in with GitHub or with Google. MyCato then

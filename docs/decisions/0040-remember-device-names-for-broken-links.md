@@ -1,6 +1,6 @@
 # 40. Remember device names for broken links, across a factory reset
 
-- **Status:** Accepted
+- **Status:** Accepted; a factory reset erases the names too since [124](0124-a-factory-reset-erases-everything.md)
 - **Date:** 2026-12-20
 - **Part:** firmware, MyCato
 - **Source:** firmware 0.18.3, web app 0.23.4

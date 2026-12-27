@@ -1,6 +1,6 @@
 # 121. A factory reset asks what is to become of the online backups
 
-- **Status:** Accepted; changes [109](0109-a-factory-reset-is-asked-with-its-backups.md)
+- **Status:** Accepted; changes [109](0109-a-factory-reset-is-asked-with-its-backups.md); the Cato's files go too since [124](0124-a-factory-reset-erases-everything.md)
 - **Date:** 2026-12-27
 - **Part:** MyCato
 - **Source:** web/archive.js (`confirmReset()`, `resetChoices()`), web/dialog.js (`choices`), web/controls.js, [docs/archive.md](../archive.md#before-and-after-a-factory-reset)

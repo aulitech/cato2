@@ -1,6 +1,6 @@
 # 107. One encrypted record for each Cato's backups
 
-- **Status:** Accepted (changed by [115](0115-without-the-cato-a-deletion-can-be-undone.md): without the Cato, a deletion hides the backups for 30 days first)
+- **Status:** Accepted (changed by [115](0115-without-the-cato-a-deletion-can-be-undone.md): without the Cato, a deletion hides the backups for 30 days first; extended by [123](0123-tv-buttons-go-beside-the-backup.md))
 - **Date:** 2026-12-26
 - **Part:** The site
 - **Source:** netlify/lib/archive.mjs, netlify/functions/archive.mjs, [docs/archive.md](../archive.md)

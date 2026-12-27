@@ -31,6 +31,11 @@
 // The replacement keeps its own ID and secret. The original's record is marked
 // retired before the answer is given, so that MyCato can say so if it comes back.
 //
+// The Cato's TV buttons are in files (web/tvstore.js), which its message has no room
+// for: MyCato, which shows them anyway, sends them beside it. A record has each list
+// and picture once (files), however many of its backups have it, and none that no
+// backup has. They go back to MyCato with the answer, for it to put on the Cato.
+//
 // Those notes are also how someone signed in finds their Catos, with none
 // connected ("find"). A sign-in alone proves less than the Cato does, so it can do
 // less. It deletes for GONE_MS only: the backups are hidden, and anyone who could
@@ -62,6 +67,11 @@ const PERSON_MAX = 300; // Catos listed for one account
 const CLEAR_MAX = 50; // numbers looked at for clearing out, per new one
 export const GONE_MS = 30 * 24 * 3600_000; // to bring back what was deleted with a sign-in alone
 const GONE_MAX = 1000; // such deletions looked at for clearing out, per new number
+// Of the TV buttons, in bytes, as in web/tvstore.js.
+const LIST_MAX = 48 * 1024;
+const PICTURE_MAX = 16 * 1024;
+const TV_MAX = 256 * 1024; // the list and its pictures
+export const BODY_MAX = 384 * 1024; // characters of a request: those in base64, and a message
 
 const INFO = "cato archive v1";
 const ANSWER_INFO = "cato restore v1";
@@ -231,6 +241,82 @@ export function archiveReady(text, known = PUBLIC) {
 	}
 }
 
+// -------------------------------------------------------- the TV buttons ---
+
+/** A CRC-32 as the Cato writes it: 8 hexadecimal digits. */
+export function crcText(bytes) {
+	let crc = ~0;
+
+	for (const byte of bytes) {
+		crc ^= byte;
+		for (let i = 0; i < 8; i++) {
+			crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+		}
+	}
+	return (~crc >>> 0).toString(16).padStart(8, "0");
+}
+
+/** A file in base64, of max bytes at most, if it is what its name says: its bytes. */
+function fileOf(crc, data, max) {
+	const bytes = typeof data === "string" && data.length <= max * 4 / 3 + 4 && /^[A-Za-z0-9+/]*={0,2}$/.test(data) ? Buffer.from(data, "base64") : null;
+
+	if (!bytes || bytes.length > max || crcText(bytes) !== crc) {
+		throw new HttpError(400, "The TV buttons did not arrive whole. Try again.");
+	}
+	return bytes;
+}
+
+/**
+ * A Cato's TV buttons as MyCato sends them, { crc, list, pictures: { crc: data } }, as
+ * they are kept: { tv: { list: its crc, pictures: [crc] }, files: { crc: data } }. tv is
+ * null for a Cato that has none, and undefined if MyCato could not say. It names every
+ * picture of the list, also one that was not sent: that may come with another backup.
+ */
+export function tvOf(sent) {
+	if (!sent) {
+		return { tv: sent === null ? null : undefined, files: {} };
+	}
+	const bytes = fileOf(sent.crc, sent.list, LIST_MAX);
+	const files = { [sent.crc]: sent.list };
+	let size = bytes.length;
+	let list = null;
+
+	try {
+		list = JSON.parse(bytes.toString("utf8"));
+	} catch {
+		// not one
+	}
+	if (!Array.isArray(list?.buttons)) {
+		throw new HttpError(400, "Not a list of TV buttons.");
+	}
+	const pictures = [...new Set(list.buttons.map((button) => button?.picture))].filter((crc) => /^[0-9a-f]{8}$/.test(crc));
+
+	for (const crc of pictures.filter((one) => Object.hasOwn(sent.pictures ?? {}, one))) {
+		size += fileOf(crc, sent.pictures[crc], PICTURE_MAX).length;
+		files[crc] = sent.pictures[crc];
+	}
+	if (size > TV_MAX) {
+		throw new HttpError(400, "That is more than a backup keeps of TV buttons.");
+	}
+	return { tv: { list: sent.crc, pictures }, files };
+}
+
+/** Whether a Cato has the buttons (tvOf()) that a backup has. One from before they were in backups says nothing of them: as if it had none. */
+const sameTv = (backup, now) => now === undefined || backup.tv?.list === now?.list;
+
+/** A backup's TV buttons, as MyCato sent them; null for none, undefined if it says nothing of them. */
+const tvBack = ({ tv }, files = {}) => tv && { crc: tv.list, list: files[tv.list],
+	pictures: Object.fromEntries(tv.pictures.filter((crc) => files[crc]).map((crc) => [crc, files[crc]])) };
+
+/** A record's files are those of its backups, and of those that can be brought back. was: how it was before. */
+function withFiles({ files, ...record }, was) {
+	const all = { ...was?.files, ...files };
+	const used = new Set([...(record.backups || []), ...(record.gone?.backups || [])].flatMap(({ tv }) => (tv ? [tv.list, ...tv.pictures] : [])));
+	const kept = Object.entries(all).filter(([crc]) => used.has(crc));
+
+	return { ...record, ...(kept.length && { files: Object.fromEntries(kept) }) };
+}
+
 const derived = (privateKey, salt, info) => Buffer.from(hkdfSync("sha256", privateKey, salt, info, 32));
 
 /** A name for something that does not give it away. label: what kind of thing it is. */
@@ -282,9 +368,10 @@ async function update(store, privateKey, cato, change, name = recordName(private
 
 	for (let i = 0; i < TRIES; i++) {
 		const found = await store.get(name);
-		const next = change(found && unlock(key, name, found.value));
+		const was = found && unlock(key, name, found.value);
+		const next = change(was);
 
-		if (!next || await store.set(name, lock(key, name, next),
+		if (!next || await store.set(name, lock(key, name, withFiles(next, was)),
 			found ? { onlyIfMatch: found.etag } : { onlyIfNew: true })) {
 			return;
 		}
@@ -380,15 +467,16 @@ const deletion = ({ at, until, by }, user = null) =>
 
 /**
  * What MyCato is told of the Cato that made the message: { backups, kept: the last
- * one is the Cato as it is now, of, people, retired, gone }.
+ * one is the Cato as it is now, of, people, retired, gone }. tv: its TV buttons (tvOf()).
  */
-function shown(all, { privateKey, message, user, now }) {
+function shown(all, { privateKey, message, tv, user, now }) {
 	const own = all.find(({ before }) => !before);
 	const gone = goneOf(own?.record, now);
+	const last = own?.record.backups?.[0];
 
 	return {
 		backups: all.flatMap(({ record, before }) => listed(record.backups, before)).sort((a, b) => b.at - a.at),
-		kept: own?.record.backups?.[0]?.mark === message.mark,
+		kept: Boolean(last) && last.mark === message.mark && sameTv(last, tv),
 		...(own && { of: handle(privateKey, own.name), people: people(privateKey, own.record.accounts, user) }),
 		...(own?.record.retired && { retired: own.record.retired }),
 		...(gone && { gone: deletion(gone, user) }),
@@ -601,8 +689,8 @@ async function clearGone(store, { site, privateKey }, now) {
 		}));
 }
 
-/** Keeps what a message holds, unless the last backup is the same. given: when its number was. */
-async function save(store, privateKey, message, { who, now, given }) {
+/** Keeps what a message holds, and the TV buttons (tvOf()), unless the last backup is the same. given: when its number was. */
+async function save(store, privateKey, message, { tv, files, who, now, given }) {
 	let saved;
 
 	await update(store, privateKey, message, (record) => {
@@ -613,16 +701,19 @@ async function save(store, privateKey, message, { who, now, given }) {
 		const backups = record?.backups || [];
 		const accounts = record?.accounts || [];
 		const last = backups[0];
-		const same = last?.mark === message.mark;
+		const same = last?.mark === message.mark && sameTv(last, tv);
 		const { firmware, build } = message;
 		// Each has a time of its own, later than the one before: that is how one is told from another.
 		const at = Math.max(now, ...[...backups, ...(record?.gone?.backups || [])].map((backup) => backup.at + 1));
-		const next = same ? [{ ...last, seen: now, firmware, build }, ...backups.slice(1)] : [{
+		// Not known where MyCato is now: those of the last backup, until it is.
+		const its = tv === undefined ? last?.tv : tv;
+		const next = same ? [{ ...last, seen: now, firmware, build, tv: its }, ...backups.slice(1)] : [{
 			at, seen: now, mark: message.mark, firmware, build,
 			name: setting(message.entries, "bt/name"),
 			user: setting(message.entries, "start/user"),
 			helper: setting(message.entries, "start/helper"),
 			entries: message.entries.map(({ name, value }) => [name, value.toString("base64")]),
+			tv: its,
 		}, ...backups].slice(0, BACKUPS_MAX);
 
 		if (who) {
@@ -634,7 +725,8 @@ async function save(store, privateKey, message, { who, now, given }) {
 		saved = !same;
 		// The secret, to be given back with a backup from before a factory reset. The rest stays:
 		// also when the others were deleted, for a save that began before that and is slower.
-		return { ...record, backups: next, accounts: accounts.slice(0, ACCOUNTS_MAX), secret: message.secret.toString("hex") };
+		return { ...record, backups: next, accounts: accounts.slice(0, ACCOUNTS_MAX), secret: message.secret.toString("hex"),
+			files: { ...record?.files, ...files } };
 	});
 	if (who) {
 		await noteFor(store, privateKey, who, { id: message.id, name: recordName(privateKey, message) });
@@ -675,6 +767,10 @@ const PROVED = ["save", "list", "delete", "erase", "back", "drop", "remove", "ke
  *
  * With of too, compare and restore are about a backup of that Cato, to go onto
  * the one that made the message. If they are the same one, compare says { own }.
+ *
+ * With a message, tv says which TV buttons the Cato has: { crc }, or null for none.
+ * With save it is all of them (tvOf()), and restore gives back the backup's in the
+ * same form. compare says { tv: true } if they would change.
  *
  * who(token) gives an account token's user. known: the public keys firmware
  * has, another in tests.
@@ -722,15 +818,16 @@ export async function archiveAction(body, { store, who, key, known, now = Date.n
 	}
 	const given = await useNumber(store, String(body.number), now);
 	const message = openMessage(Buffer.from(body.message, "base64"), { number: body.number, site, privateKey });
+	const { tv, files } = action === "save" ? tvOf(body.tv) : { tv: body.tv && { list: body.tv.crc } };
 
 	if (action === "compare" || action === "restore") {
-		return putBack(store, privateKey, message, { action, at: body.at, of, user, now });
+		return putBack(store, privateKey, message, { action, at: body.at, of, tv, user, now });
 	}
 	const own = { id: message.id, name: recordName(privateKey, message) };
 	let done = {};
 
 	if (action === "save") {
-		done = { saved: await save(store, privateKey, message, { who: user, now, given }), mark: message.mark };
+		done = { saved: await save(store, privateKey, message, { tv, files, who: user, now, given }), mark: message.mark };
 	} else if (action === "list") {
 		// Kept before there were notes.
 		await Promise.all((await records(store, privateKey, message, user)).filter(({ record }) => isIn(record, user))
@@ -758,11 +855,11 @@ export async function archiveAction(body, { store, who, key, known, now = Date.n
 			return retired ? rest : null;
 		});
 	}
-	return { ...done, ...shown(await records(store, privateKey, message, user), { privateKey, message, user, now }) };
+	return { ...done, ...shown(await records(store, privateKey, message, user), { privateKey, message, tv, user, now }) };
 }
 
 /** compare and restore: the backup made at, of the Cato that made the message or of another its user can find (of). */
-async function putBack(store, privateKey, message, { action, at, of, user, now }) {
+async function putBack(store, privateKey, message, { action, at, of, tv, user, now }) {
 	if (of !== undefined && !user) {
 		throw new HttpError(401, "Sign in to restore a backup of another Cato.");
 	}
@@ -780,7 +877,7 @@ async function putBack(store, privateKey, message, { action, at, of, user, now }
 
 	if (action === "compare") {
 		return { ...compare(message.entries, entries), newer: tooNew, retired: from.record.retired ?? null,
-			...(its && !other && { own: true }) };
+			...(backup.tv !== undefined && (tv === undefined || !sameTv(backup, tv)) && { tv: true }), ...(its && !other && { own: true }) };
 	}
 	if (tooNew) {
 		throw new HttpError(409, `Upgrade the Cato first: this backup is from firmware ${tooNew}.`);
@@ -799,5 +896,6 @@ async function putBack(store, privateKey, message, { action, at, of, user, now }
 	// Another Cato keeps its own secret, as it does its ID: its backups stay its own.
 	const secret = !other && from.record.secret ? Buffer.from(from.record.secret, "hex") : message.secret;
 
-	return { answer: sealAnswer(message.answerKey, { ...backup, id: message.id, secret, entries }).toString("base64") };
+	return { answer: sealAnswer(message.answerKey, { ...backup, id: message.id, secret, entries }).toString("base64"),
+		tv: tvBack(backup, from.record.files) };
 }

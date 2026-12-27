@@ -727,6 +727,21 @@ static void remove_leftovers(void)
 	} while (again);
 }
 
+int files_space(size_t *left, size_t *total)
+{
+	struct fs_statvfs stat = { 0 };
+	int err = -ENODEV;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	if (mounted) {
+		err = fs_statvfs(MOUNT_POINT, &stat);
+	}
+	k_mutex_unlock(&lock);
+	*left = stat.f_bfree * stat.f_frsize;
+	*total = stat.f_blocks * stat.f_frsize;
+	return err;
+}
+
 int files_init(void)
 {
 	int err;
