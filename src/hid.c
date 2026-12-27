@@ -29,9 +29,9 @@
  * channel (control.c), which is what its orientation viewer and 6D display
  * show: browsers keep web pages away from HID over GATT altogether.
  *
- * With "hid air on" the board is also an air mouse: turning it moves the
- * pointer. The gyroscope's turn rates, smoothed ("hid air smooth"), are sent
- * as mouse movement, about 100 times a second.
+ * With "hid pointer on", turning the board moves the pointer. The gyroscope's
+ * turn rates, smoothed ("hid pointer smooth"), are sent as mouse movement, about
+ * 100 times a second.
  *
  * The readings come from the IMU's FIFO, each as the chip makes it, 104 a
  * second (imu.c, firmware 0.20.1). Should the FIFO not start, they are polled
@@ -443,16 +443,16 @@ static const char *const report_names[INPUT_COUNT] = {
 
 /*
  * The settings are kept for each paired device (peer) separately: which
- * reports it is sent, how often the sensor ones, and how the air mouse behaves
- * for it. One host may want a mouse and another only the orientation.
+ * reports it is sent, how often the sensor ones, and how the pointer behaves for
+ * it. One host may want a mouse and another only the orientation.
  *
  * A peer without settings of its own has the defaults, which on a board
  * upgraded from firmware with one set of settings for all are those settings.
  */
-/* Smoothing levels ("hid air smooth"): see smooth_rates(). */
-#define AIR_SMOOTH_MAX     10
-#define AIR_SMOOTH_DEFAULT 5
-/* The joystick's settings ("hid air joystick"): see joy_update(). */
+/* Smoothing levels ("hid pointer smooth"): see smooth_rates(). */
+#define POINTER_SMOOTH_MAX     10
+#define POINTER_SMOOTH_DEFAULT 5
+/* The joystick's settings ("hid pointer joystick"): see joy_update(). */
 #define JOY_SPEED_MIN        1
 #define JOY_SPEED_MAX        200
 #define JOY_SPEED_DEFAULT    60
@@ -464,7 +464,7 @@ static const char *const report_names[INPUT_COUNT] = {
 #define JOY_RANGE_MAX        60
 #define JOY_RANGE_DEFAULT    15
 
-struct air_config {
+struct pointer_config {
 	uint8_t on;
 	uint8_t speed;    /* pointer X counts per degree turned */
 	uint8_t deadzone; /* turn rates below this, in tenths of a deg/s, are ignored */
@@ -476,23 +476,23 @@ struct air_config {
 	uint8_t accel;    /* turn rate (deg/s) at which the speeds apply; 0: no acceleration */
 	uint16_t floor;   /* past the dead zone, the pointer at least this fast (counts/s); 0: none */
 	uint16_t ceiling; /* the pointer at most this fast (counts/s); 0: none */
-	uint8_t smooth;   /* smoothing, 0 (none) to AIR_SMOOTH_MAX */
+	uint8_t smooth;   /* smoothing, 0 (none) to POINTER_SMOOTH_MAX */
 	/* Joystick (firmware 0.20.2; joy_update()): */
-	uint8_t mode;         /* AIR_MODE_TURN or AIR_MODE_JOYSTICK */
+	uint8_t mode;         /* POINTER_MODE_TURN or POINTER_MODE_JOYSTICK */
 	uint8_t joy_speed;    /* pointer counts/s per degree of tilt past the dead zone */
 	uint8_t joy_deadzone; /* tilts smaller than this, in tenths of a degree, move nothing */
 	uint8_t joy_accel;    /* tilt (degrees past the dead zone) at which joy_speed applies; 0: none */
 	uint8_t joy_range;    /* tilt (degrees past the dead zone) that is the game controller's full stick */
 } __packed;
 
-/* How turning the Cato moves the pointer ("hid air mode"). */
-#define AIR_MODE_TURN     0 /* the pointer moves as fast as the head turns */
-#define AIR_MODE_JOYSTICK 1 /* the further the head tilts from rest, the faster */
+/* How turning the Cato moves the pointer ("hid pointer mode"). */
+#define POINTER_MODE_TURN     0 /* the pointer moves as fast as the head turns */
+#define POINTER_MODE_JOYSTICK 1 /* the further the head tilts from rest, the faster */
 
 struct hid_profile {
 	uint8_t enabled; /* reports switched on with "hid enable", bit per INPUT_ index */
 	uint8_t rate;    /* sensor reports per second */
-	struct air_config air;
+	struct pointer_config pointer;
 } __packed;
 
 /*
@@ -522,7 +522,7 @@ struct peer_profile {
 #define PROFILE_LEN_0_11_0   (PROFILE_LEN_0_11_1 - 1)
 
 /*
- * A peer whose air mouse settings are kept the same as another's ("hid air
+ * A peer whose pointer settings are kept the same as another's ("hid pointer
  * sync <bond>"): all but on, which is each device's own. The devices linked
  * this way, however many and in either direction, are a sync group: a change
  * on any of them changes them all (firmware 0.15.1; before, only the device
@@ -538,11 +538,11 @@ struct follow_link {
 static struct hid_profile defaults = {
 	.enabled = 0,
 	.rate = SENSOR_RATE_DEFAULT,
-	.air = { .on = 0, .speed = 20, .deadzone = 20, .axis_x = -3, .axis_y = -1,
-		 .manual = 0, .forward = 2, .speed_y = 20, .accel = 60, .floor = 0, .ceiling = 0,
-		 .smooth = AIR_SMOOTH_DEFAULT, .mode = AIR_MODE_TURN, .joy_speed = JOY_SPEED_DEFAULT,
-		 .joy_deadzone = JOY_DEADZONE_DEFAULT, .joy_accel = JOY_ACCEL_DEFAULT,
-		 .joy_range = JOY_RANGE_DEFAULT },
+	.pointer = { .on = 0, .speed = 20, .deadzone = 20, .axis_x = -3, .axis_y = -1,
+		     .manual = 0, .forward = 2, .speed_y = 20, .accel = 60, .floor = 0,
+		     .ceiling = 0, .smooth = POINTER_SMOOTH_DEFAULT, .mode = POINTER_MODE_TURN,
+		     .joy_speed = JOY_SPEED_DEFAULT, .joy_deadzone = JOY_DEADZONE_DEFAULT,
+		     .joy_accel = JOY_ACCEL_DEFAULT, .joy_range = JOY_RANGE_DEFAULT },
 };
 
 static struct peer_profile peers[CONFIG_BT_MAX_PAIRED];
@@ -626,7 +626,7 @@ static bool sensor_wanted(const struct hid_profile *profile, int index)
 static uint8_t keyboard_leds;
 
 /*
- * Air mouse: turning the board moves the pointer. Board axes are stored as
+ * The pointer: turning the board moves it. Board axes are stored as
  * 1, 2, 3 for x, y, z and negative for the opposite direction.
  *
  * Automatic axes work the directions out from gravity, however the board is
@@ -634,37 +634,37 @@ static uint8_t keyboard_leds;
  * board's "forward" axis up or down moves it up or down. Manual axes tie each
  * pointer axis to one gyroscope axis instead.
  */
-#define AIR_SPEED_MIN     1
-#define AIR_SPEED_MAX     200
-#define AIR_DEADZONE_MAX  200 /* tenths of a deg/s */
-#define AIR_FLOOR_MAX     2000  /* counts/s */
-#define AIR_CEILING_MIN   100
-#define AIR_CEILING_MAX   30000
-#define AIR_ACCEL_MAX     250
+#define POINTER_SPEED_MIN     1
+#define POINTER_SPEED_MAX     200
+#define POINTER_DEADZONE_MAX  200 /* tenths of a deg/s */
+#define POINTER_FLOOR_MAX     2000  /* counts/s */
+#define POINTER_CEILING_MIN   100
+#define POINTER_CEILING_MAX   30000
+#define POINTER_ACCEL_MAX     250
 
-static bool air_config_valid(const struct air_config *config)
+static bool pointer_config_valid(const struct pointer_config *config)
 {
 	return config->on <= 1 &&
-	       config->speed >= AIR_SPEED_MIN && config->speed <= AIR_SPEED_MAX &&
-	       config->speed_y >= AIR_SPEED_MIN && config->speed_y <= AIR_SPEED_MAX &&
-	       config->deadzone <= AIR_DEADZONE_MAX &&
+	       config->speed >= POINTER_SPEED_MIN && config->speed <= POINTER_SPEED_MAX &&
+	       config->speed_y >= POINTER_SPEED_MIN && config->speed_y <= POINTER_SPEED_MAX &&
+	       config->deadzone <= POINTER_DEADZONE_MAX &&
 	       abs(config->axis_x) >= 1 && abs(config->axis_x) <= 3 &&
 	       abs(config->axis_y) >= 1 && abs(config->axis_y) <= 3 &&
 	       config->manual <= 1 &&
 	       abs(config->forward) >= 1 && abs(config->forward) <= 3 &&
-	       config->floor <= AIR_FLOOR_MAX && config->smooth <= AIR_SMOOTH_MAX &&
-	       config->mode <= AIR_MODE_JOYSTICK &&
+	       config->floor <= POINTER_FLOOR_MAX && config->smooth <= POINTER_SMOOTH_MAX &&
+	       config->mode <= POINTER_MODE_JOYSTICK &&
 	       config->joy_speed >= JOY_SPEED_MIN && config->joy_speed <= JOY_SPEED_MAX &&
 	       config->joy_deadzone <= JOY_DEADZONE_MAX && config->joy_accel <= JOY_ACCEL_MAX &&
 	       config->joy_range >= JOY_RANGE_MIN && config->joy_range <= JOY_RANGE_MAX &&
 	       (config->ceiling == 0 ||
-		(config->ceiling >= AIR_CEILING_MIN && config->ceiling <= AIR_CEILING_MAX &&
+		(config->ceiling >= POINTER_CEILING_MIN && config->ceiling <= POINTER_CEILING_MAX &&
 		 config->floor < config->ceiling));
 }
 
-static bool air_active(const struct hid_profile *profile)
+static bool pointer_active(const struct hid_profile *profile)
 {
-	return profile->air.on && report_enabled(profile, INPUT_MOUSE);
+	return profile->pointer.on && report_enabled(profile, INPUT_MOUSE);
 }
 
 /* ------------------------------------------------------------- sending --- */
@@ -688,7 +688,7 @@ static const enum link_sender report_sender[INPUT_COUNT] = {
  *
  * Nordic's HID service holds a lock of its own through each send, and a
  * thread other than the system work queue waits there, with no time limit,
- * for a free send buffer: the sensor thread does, with air mouse on and every
+ * for a free send buffer: the sensor thread does, with the pointer on and every
  * buffer taken. A work item sending a report (the 6D position, Tapper) then
  * waited for that lock on the system work queue, and the work queue is where
  * Zephyr sends the notifications it packs together for hosts that take
@@ -764,7 +764,7 @@ static int send_report(uint8_t index, const uint8_t *data, uint8_t len)
  * work queue without waiting there for long (firmware 0.19.2).
  *
  * Nordic's HID services hold a lock of their own (each one's conn_ctx mutex)
- * through each send, and the sensor thread, sending with air mouse or motion
+ * through each send, and the sensor thread, sending with the pointer or motion
  * reports on, may hold it a long time, waiting for a free send buffer.
  * bt_hids_connected() and bt_hids_disconnected() take the same lock, with no
  * time limit, and were called from the connected and disconnected callbacks,
@@ -1320,7 +1320,7 @@ static void send_orientation_stream(void)
 /* What is kept for each connection while the sensors are running. */
 static struct {
 	/* Movement not sent yet: the fractions of a count left over from each sample. */
-	float air_pending[2];
+	float pointer_pending[2];
 	/* Smoothing (smooth_rates()): the pointer's turn rates and speed so far, once primed. */
 	float smooth_rate[2];
 	float smooth_speed;
@@ -1345,7 +1345,7 @@ static struct {
 	/*
 	 * Joystick (joy_update()): how far the head is tilted from where it
 	 * rests, in degrees across and down, once primed; the re-centring
-	 * ("hid air center") it last took. The sensor thread's alone.
+	 * ("hid pointer center") it last took. The sensor thread's alone.
 	 */
 	float joy[2];
 	bool joy_primed;
@@ -1382,7 +1382,7 @@ static atomic_t pad_pressed[CONFIG_BT_MAX_CONN];
 static uint8_t pad_shown;
 static uint32_t pad_shown_ms;
 #define PAD_SHOWN_MS 100 /* not found on for this long: none shown */
-/* Raised by "hid air center" and the center action: each joystick takes where the head is as rest. */
+/* Raised by "hid pointer center" and the center action: joysticks rest where the head is now. */
 static atomic_t joy_centre_generation;
 
 /*
@@ -1469,10 +1469,11 @@ static bool keep_backlog(struct bt_conn *conn, int err)
  * Sends the whole counts of pointer movement saved up for one host, in a
  * report that starts as report. What isn't sent stays saved.
  */
-static void air_send(struct bt_conn *conn, uint8_t report[MOUSE_REPORT_LEN])
+static void pointer_send(struct bt_conn *conn, uint8_t report[MOUSE_REPORT_LEN])
 {
-	float *air_pending = link_state[bt_conn_index(conn)].air_pending;
-	int16_t move[2] = { to_int16(truncf(air_pending[0])), to_int16(truncf(air_pending[1])) };
+	float *pointer_pending = link_state[bt_conn_index(conn)].pointer_pending;
+	int16_t move[2] = { to_int16(truncf(pointer_pending[0])),
+			    to_int16(truncf(pointer_pending[1])) };
 	int err;
 
 	if (move[0] == 0 && move[1] == 0) {
@@ -1482,11 +1483,11 @@ static void air_send(struct bt_conn *conn, uint8_t report[MOUSE_REPORT_LEN])
 	sys_put_le16(move[1], &report[3]);
 	err = send_to(conn, INPUT_MOUSE, report, MOUSE_REPORT_LEN);
 	if (err == 0) {
-		air_pending[0] -= move[0];
-		air_pending[1] -= move[1];
+		pointer_pending[0] -= move[0];
+		pointer_pending[1] -= move[1];
 		link_state[bt_conn_index(conn)].backlog = false;
 	} else if (!keep_backlog(conn, err)) {
-		air_pending[0] = air_pending[1] = 0.0f;
+		pointer_pending[0] = pointer_pending[1] = 0.0f;
 	}
 }
 
@@ -1499,7 +1500,7 @@ static void tap_state_clear(struct bt_conn *conn)
 	link_state[bt_conn_index(conn)].wheel = false;
 }
 
-static float air_rate(const float turn_dps[3], int8_t axis)
+static float pointer_rate(const float turn_dps[3], int8_t axis)
 {
 	float rate = turn_dps[abs(axis) - 1];
 
@@ -1565,7 +1566,8 @@ static void up_update(const float turn_dps[3], const float accel_g[3], float dt)
  * false while they cannot be told: forward is pointing nearly straight up or
  * down, or up is not known yet.
  */
-static bool air_auto_rates(const struct air_config *air, const float turn_dps[3], float rate[2])
+static bool pointer_auto_rates(const struct pointer_config *pointer, const float turn_dps[3],
+			       float rate[2])
 {
 	float forward[3] = { 0.0f, 0.0f, 0.0f };
 	float right[3];
@@ -1574,7 +1576,7 @@ static bool air_auto_rates(const struct air_config *air, const float turn_dps[3]
 	if (!up_known) {
 		return false;
 	}
-	forward[abs(air->forward) - 1] = air->forward < 0 ? -1.0f : 1.0f;
+	forward[abs(pointer->forward) - 1] = pointer->forward < 0 ? -1.0f : 1.0f;
 
 	/* Forward x up points to the right, and is shorter the steeper forward is. */
 	right[0] = forward[1] * up[2] - forward[2] * up[1];
@@ -1595,7 +1597,7 @@ static bool air_auto_rates(const struct air_config *air, const float turn_dps[3]
 }
 
 /*
- * Smoothing ("hid air smooth"): a low-pass filter on the pointer's turn rates
+ * Smoothing ("hid pointer smooth"): a low-pass filter on the pointer's turn rates
  * whose cut-off rises with the turning speed, after the 1€ filter (Casiez,
  * Roussel and Vogel, CHI 2012). Slow, careful turns, where a tremor or a jolt
  * shows most, are smoothed most; fast ones are followed closely, with little
@@ -1649,28 +1651,28 @@ static void smooth_rates(struct bt_conn *conn, uint8_t level, float rate[2], flo
 /*
  * Turns one sample's turn rates (deg/s, zero offset removed) into pointer
  * movement for one host, with that host's settings. The movement is saved
- * up; air_flush() sends it, once for all the samples read together.
+ * up; pointer_flush() sends it, once for all the samples read together.
  */
-static void air_update(struct bt_conn *conn, const struct air_config *air,
-		       const float turn_dps[3], float dt)
+static void pointer_update(struct bt_conn *conn, const struct pointer_config *pointer,
+			   const float turn_dps[3], float dt)
 {
-	float *air_pending = link_state[bt_conn_index(conn)].air_pending;
-	const float deadzone = air->deadzone / 10.0f;
+	float *pointer_pending = link_state[bt_conn_index(conn)].pointer_pending;
+	const float deadzone = pointer->deadzone / 10.0f;
 	float rate[2];
 	float speed;
 	float gain;
 	float velocity[2];
 	float pace;
 
-	if (air->manual) {
-		rate[0] = air_rate(turn_dps, air->axis_x);
-		rate[1] = air_rate(turn_dps, air->axis_y);
-	} else if (!air_auto_rates(air, turn_dps, rate)) {
+	if (pointer->manual) {
+		rate[0] = pointer_rate(turn_dps, pointer->axis_x);
+		rate[1] = pointer_rate(turn_dps, pointer->axis_y);
+	} else if (!pointer_auto_rates(pointer, turn_dps, rate)) {
 		/* No pointer directions for now: smoothing starts afresh after. */
 		link_state[bt_conn_index(conn)].smooth_primed = false;
 		return;
 	}
-	smooth_rates(conn, air->smooth, rate, dt);
+	smooth_rates(conn, pointer->smooth, rate, dt);
 	speed = sqrtf(rate[0] * rate[0] + rate[1] * rate[1]);
 
 	/*
@@ -1690,30 +1692,30 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
 	 * ones cross the screen. At the reference rate it is what it would be
 	 * without acceleration; at half that rate a half, at twice that rate double.
 	 */
-	if (air->accel != 0) {
-		gain *= (speed - deadzone) / air->accel;
+	if (pointer->accel != 0) {
+		gain *= (speed - deadzone) / pointer->accel;
 	}
 	if (link_state[bt_conn_index(conn)].wheel) {
 		/* Tapper's wheel: up and down turn it, a notch per WHEEL_COUNTS; across does nothing. */
 		link_state[bt_conn_index(conn)].wheel_pending -=
-			rate[1] * gain * dt * air->speed_y / WHEEL_COUNTS;
+			rate[1] * gain * dt * pointer->speed_y / WHEEL_COUNTS;
 		return;
 	}
 	/* The pointer's velocity, counts/s, held between the floor and the ceiling as a whole. */
-	velocity[0] = rate[0] * gain * air->speed;
-	velocity[1] = rate[1] * gain * air->speed_y;
+	velocity[0] = rate[0] * gain * pointer->speed;
+	velocity[1] = rate[1] * gain * pointer->speed_y;
 	pace = sqrtf(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
 	if (pace > 0.0f) {
-		float limited = MAX(pace, (float)air->floor);
+		float limited = MAX(pace, (float)pointer->floor);
 
-		if (air->ceiling != 0) {
-			limited = MIN(limited, (float)air->ceiling);
+		if (pointer->ceiling != 0) {
+			limited = MIN(limited, (float)pointer->ceiling);
 		}
 		velocity[0] *= limited / pace;
 		velocity[1] *= limited / pace;
 	}
-	air_pending[0] += velocity[0] * dt;
-	air_pending[1] += velocity[1] * dt;
+	pointer_pending[0] += velocity[0] * dt;
+	pointer_pending[1] += velocity[1] * dt;
 }
 
 /*
@@ -1722,7 +1724,7 @@ static void air_update(struct bt_conn *conn, const struct air_config *air,
  * taken together do not arrive as a burst. Also what a full send buffer
  * kept back (keep_backlog()), now that one may be free.
  */
-static void air_flush(struct bt_conn *conn)
+static void pointer_flush(struct bt_conn *conn)
 {
 	uint8_t index = bt_conn_index(conn);
 	/* With the buttons Tapper holds, or a movement would let them go. */
@@ -1746,11 +1748,11 @@ static void air_flush(struct bt_conn *conn)
 		}
 		return;
 	}
-	air_send(conn, report);
+	pointer_send(conn, report);
 }
 
 /*
- * Joystick ("hid air mode joystick", firmware 0.20.2): tilting the head away
+ * Joystick ("hid pointer mode joystick", firmware 0.20.2): tilting the head away
  * from where it rests moves the pointer, the further the faster, and it
  * keeps moving until the head comes back; the game controller's stick goes
  * by the same tilt. The tilt is the turning since the head last rested, in
@@ -1761,7 +1763,7 @@ static void air_flush(struct bt_conn *conn)
  * head there, slowly (JOY_RECENTRE_S): a gyroscope drifts a little, and
  * whenever the head rests near the middle, what drift there was goes. It
  * starts afresh, where the head is then, each time the joystick starts, on
- * waking from snooze, and with "hid air center".
+ * waking from snooze, and with "hid pointer center".
  */
 #define JOY_RECENTRE_S 4.0f
 #define JOY_TILT_MAX   90.0f
@@ -1778,19 +1780,19 @@ static uint32_t pad_pack(float x, float y)
 static void joy_update(struct bt_conn *conn, const struct hid_profile *profile,
 		       const float turn_dps[3], float dt)
 {
-	const struct air_config *air = &profile->air;
+	const struct pointer_config *pointer = &profile->pointer;
 	uint8_t index = bt_conn_index(conn);
 	float *joy = link_state[index].joy;
-	const float deadzone = air->joy_deadzone / 10.0f;
+	const float deadzone = pointer->joy_deadzone / 10.0f;
 	const atomic_val_t centre = atomic_get(&joy_centre_generation);
 	float rate[2];
 	float tilt;
 	float past;
 
-	if (air->manual) {
-		rate[0] = air_rate(turn_dps, air->axis_x);
-		rate[1] = air_rate(turn_dps, air->axis_y);
-	} else if (!air_auto_rates(air, turn_dps, rate)) {
+	if (pointer->manual) {
+		rate[0] = pointer_rate(turn_dps, pointer->axis_x);
+		rate[1] = pointer_rate(turn_dps, pointer->axis_y);
+	} else if (!pointer_auto_rates(pointer, turn_dps, rate)) {
 		return;
 	}
 	if (!link_state[index].joy_primed || link_state[index].joy_centred != centre) {
@@ -1814,25 +1816,25 @@ static void joy_update(struct bt_conn *conn, const struct hid_profile *profile,
 	}
 
 	/* The stick: the dead zone is its middle, and range past it its edge. */
-	const float reach = MIN(past / air->joy_range, 1.0f) / tilt;
+	const float reach = MIN(past / pointer->joy_range, 1.0f) / tilt;
 
 	atomic_set(&pad_stick[index], pad_pack(joy[0] * reach, joy[1] * reach));
 
-	if (!air_active(profile) || air->mode != AIR_MODE_JOYSTICK) {
+	if (!pointer_active(profile) || pointer->mode != POINTER_MODE_JOYSTICK) {
 		return;
 	}
 	link_state[index].moved_ms = k_uptime_get_32();
 
 	/* The pointer: joy_speed per degree past the dead zone, or with the square of it. */
-	float pace = air->joy_speed * past;
+	float pace = pointer->joy_speed * past;
 	float velocity[2];
 
-	if (air->joy_accel != 0) {
-		pace *= past / air->joy_accel;
+	if (pointer->joy_accel != 0) {
+		pace *= past / pointer->joy_accel;
 	}
-	pace = MAX(pace, (float)air->floor);
-	if (air->ceiling != 0) {
-		pace = MIN(pace, (float)air->ceiling);
+	pace = MAX(pace, (float)pointer->floor);
+	if (pointer->ceiling != 0) {
+		pace = MIN(pace, (float)pointer->ceiling);
 	}
 	velocity[0] = joy[0] / tilt * pace;
 	velocity[1] = joy[1] / tilt * pace;
@@ -1841,8 +1843,8 @@ static void joy_update(struct bt_conn *conn, const struct hid_profile *profile,
 		link_state[index].wheel_pending -= velocity[1] * dt / WHEEL_COUNTS;
 		return;
 	}
-	link_state[index].air_pending[0] += velocity[0] * dt;
-	link_state[index].air_pending[1] += velocity[1] * dt;
+	link_state[index].pointer_pending[0] += velocity[0] * dt;
+	link_state[index].pointer_pending[1] += velocity[1] * dt;
 }
 
 /*
@@ -1861,7 +1863,7 @@ static int pad_send(struct bt_conn *conn, bool always)
 	const struct hid_profile *profile = profile_for(conn);
 
 	/* Off, or the pointer on for this host, which the game controller never is with. */
-	if (!report_enabled(profile, INPUT_GAMEPAD) || air_active(profile)) {
+	if (!report_enabled(profile, INPUT_GAMEPAD) || pointer_active(profile)) {
 		return -EPERM;
 	}
 	if (!atomic_test_bit(&subscribed, INPUT_GAMEPAD)) {
@@ -1895,7 +1897,7 @@ static void check_wanted(struct bt_conn *conn, void *user_data)
 	const struct hid_profile *profile = profile_for(conn);
 	bool *wanted = user_data;
 
-	if (air_active(profile) || report_enabled(profile, INPUT_GAMEPAD) ||
+	if (pointer_active(profile) || report_enabled(profile, INPUT_GAMEPAD) ||
 	    sensor_wanted(profile, INPUT_ACCEL) ||
 	    sensor_wanted(profile, INPUT_GYRO) || sensor_wanted(profile, INPUT_ORIENTATION)) {
 		*wanted = true;
@@ -1913,11 +1915,11 @@ static int8_t gesture_forward(void)
 {
 	const struct hid_profile *profile = have_selected ? profile_of(&selected) : &defaults;
 
-	return profile->air.forward;
+	return profile->pointer.forward;
 }
 
 /*
- * Recording ("hid air record", firmware 0.20.1), for MyCato's Calibrate tab:
+ * Recording ("hid pointer record", firmware 0.20.1), for MyCato's Calibrate tab:
  * the pointer's turn rates as the selected device's pointer works them out
  * (its axes, automatic or fixed, the zero offset removed, before smoothing),
  * each the mean of RECORD_DIV readings, in a ring of RECORD_LEN entries:
@@ -1927,13 +1929,13 @@ static int8_t gesture_forward(void)
  * from 0 when recording starts; MyCato asks how many there are when the
  * wearer keeps still, and reads them back by number while recording goes on.
  * The pointer itself, and what it is sent, are not touched. Recording stops
- * by itself once a ring's worth has gone by with nothing asking ("hid air
+ * by itself once a ring's worth has gone by with nothing asking ("hid pointer
  * record" or a dump): MyCato gone, say, so the sensors do not run on.
  */
 #define RECORD_DIV 2
 #define RECORD_LEN 3328
 #define RECORD_GAP INT16_MIN
-/* At most this many entries for one "hid air record dump". */
+/* At most this many entries for one "hid pointer record dump". */
 #define RECORD_DUMP_MAX 480
 /* Entries that may still be written while being read: not read back. */
 #define RECORD_MARGIN 64
@@ -1964,11 +1966,11 @@ static void record_sample(const float turn_dps[3])
 		memset(&record_part, 0, sizeof(record_part));
 		record_part.generation = generation;
 	}
-	if (profile->air.manual) {
-		rate[0] = air_rate(turn_dps, profile->air.axis_x);
-		rate[1] = air_rate(turn_dps, profile->air.axis_y);
+	if (profile->pointer.manual) {
+		rate[0] = pointer_rate(turn_dps, profile->pointer.axis_x);
+		rate[1] = pointer_rate(turn_dps, profile->pointer.axis_y);
 	} else {
-		known = air_auto_rates(&profile->air, turn_dps, rate);
+		known = pointer_auto_rates(&profile->pointer, turn_dps, rate);
 	}
 	if (known) {
 		record_part.sum[0] += rate[0];
@@ -2175,41 +2177,42 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 	int *since_report = &link_state[bt_conn_index(conn)].since_report;
 
 	/* MyCato's view (pad_view()) shows this host's game controller while it is on. */
-	if (report_enabled(profile, INPUT_GAMEPAD) && !air_active(profile)) {
+	if (report_enabled(profile, INPUT_GAMEPAD) && !pointer_active(profile)) {
 		pad_shown = bt_conn_index(conn) + 1;
 		pad_shown_ms = k_uptime_get_32();
 	}
 
 	/* Snoozing: nothing to any host, and no movement saved up for later. */
 	if (atomic_get(&snoozing)) {
-		link_state[bt_conn_index(conn)].air_pending[0] = 0.0f;
-		link_state[bt_conn_index(conn)].air_pending[1] = 0.0f;
+		link_state[bt_conn_index(conn)].pointer_pending[0] = 0.0f;
+		link_state[bt_conn_index(conn)].pointer_pending[1] = 0.0f;
 		link_state[bt_conn_index(conn)].wheel_pending = 0.0f;
 		/* The stick back in the middle; on waking, the head rests wherever it is then. */
 		link_state[bt_conn_index(conn)].joy_primed = false;
 		atomic_set(&pad_stick[bt_conn_index(conn)], 0);
 		return;
 	}
-	const bool joystick = air_active(profile) && profile->air.mode == AIR_MODE_JOYSTICK;
+	const bool joystick = pointer_active(profile) &&
+			      profile->pointer.mode == POINTER_MODE_JOYSTICK;
 
-	if (air_active(profile) && !joystick) {
-		air_update(conn, &profile->air, sample->turn_dps, sample->dt);
+	if (pointer_active(profile) && !joystick) {
+		pointer_update(conn, &profile->pointer, sample->turn_dps, sample->dt);
 	} else {
 		link_state[bt_conn_index(conn)].smooth_primed = false;
 	}
-	/* The game controller only while the pointer is off (set_enabled(), cmd_air_on()). */
-	if (joystick || (report_enabled(profile, INPUT_GAMEPAD) && !air_active(profile))) {
+	/* The game controller only while the pointer is off (set_enabled(), cmd_pointer_on()). */
+	if (joystick || (report_enabled(profile, INPUT_GAMEPAD) && !pointer_active(profile))) {
 		joy_update(conn, profile, sample->turn_dps, sample->dt);
 	} else {
 		link_state[bt_conn_index(conn)].joy_primed = false;
 	}
-	if (!air_active(profile) && atomic_get(&motion_watchers) != 0) {
+	if (!pointer_active(profile) && atomic_get(&motion_watchers) != 0) {
 		/*
 		 * No pointer for this host, but Tapper or the panel waits for
 		 * stillness: the board's own turning, any way, above the dead zone.
 		 */
 		const float *t = sample->turn_dps;
-		const float floor_dps = MAX(profile->air.deadzone / 10.0f, STILL_FLOOR_DPS);
+		const float floor_dps = MAX(profile->pointer.deadzone / 10.0f, STILL_FLOOR_DPS);
 
 		if (t[0] * t[0] + t[1] * t[1] + t[2] * t[2] > floor_dps * floor_dps) {
 			link_state[bt_conn_index(conn)].moved_ms = k_uptime_get_32();
@@ -2226,8 +2229,8 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 /* After the samples read together: the pointer movement they made, sent to one host. */
 static void flush_samples(struct bt_conn *conn, void *user_data)
 {
-	if (!atomic_get(&snoozing) && air_active(profile_for(conn))) {
-		air_flush(conn);
+	if (!atomic_get(&snoozing) && pointer_active(profile_for(conn))) {
+		pointer_flush(conn);
 	}
 	/* The stick, if it moved: also while snoozing, to bring it back to the middle. */
 	(void)pad_send(conn, false);
@@ -2339,7 +2342,7 @@ static void sensor_thread(void *p1, void *p2, void *p3)
 			 * does not end at once.
 			 */
 			ARRAY_FOR_EACH_PTR(link_state, state) {
-				state->air_pending[0] = state->air_pending[1] = 0.0f;
+				state->pointer_pending[0] = state->pointer_pending[1] = 0.0f;
 				state->smooth_primed = false;
 				state->since_report = 0;
 				state->wheel_pending = 0.0f;
@@ -2464,30 +2467,31 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 		stored.profile.enabled &= ALL_REPORTS;
 		if (len <= PROFILE_LEN_FORMAT_3) {
 			/* No joystick then; the format byte fell where the mode is now. */
-			stored.profile.air.mode = defaults.air.mode;
-			stored.profile.air.joy_speed = defaults.air.joy_speed;
-			stored.profile.air.joy_deadzone = defaults.air.joy_deadzone;
-			stored.profile.air.joy_accel = defaults.air.joy_accel;
-			stored.profile.air.joy_range = defaults.air.joy_range;
+			stored.profile.pointer.mode = defaults.pointer.mode;
+			stored.profile.pointer.joy_speed = defaults.pointer.joy_speed;
+			stored.profile.pointer.joy_deadzone = defaults.pointer.joy_deadzone;
+			stored.profile.pointer.joy_accel = defaults.pointer.joy_accel;
+			stored.profile.pointer.joy_range = defaults.pointer.joy_range;
 			stored.format = PROFILE_FORMAT;
 		}
 		if (len <= PROFILE_LEN_FORMAT_2) {
 			/* No smoothing then; the format byte fell where smoothing is now. */
-			stored.profile.air.smooth = AIR_SMOOTH_DEFAULT;
+			stored.profile.pointer.smooth = POINTER_SMOOTH_DEFAULT;
 			stored.format = PROFILE_FORMAT;
 		}
 		if (len <= PROFILE_LEN_0_11_1) {
 			/* No floor or ceiling then; 0.11.1's format byte fell where the floor is now. */
-			stored.profile.air.floor = 0;
-			stored.profile.air.ceiling = 0;
+			stored.profile.pointer.floor = 0;
+			stored.profile.pointer.ceiling = 0;
 			if (len <= PROFILE_LEN_0_11_0) {
 				/* From before tenths: whole deg/s. */
-				stored.profile.air.deadzone =
-					MIN(stored.profile.air.deadzone * 10, AIR_DEADZONE_MAX);
+				stored.profile.pointer.deadzone =
+					MIN(stored.profile.pointer.deadzone * 10,
+					    POINTER_DEADZONE_MAX);
 			}
 			stored.format = PROFILE_FORMAT;
 		}
-		if (stored.used == 1 && air_config_valid(&stored.profile.air) &&
+		if (stored.used == 1 && pointer_config_valid(&stored.profile.pointer) &&
 		    stored.profile.rate >= SENSOR_RATE_MIN &&
 		    stored.profile.rate <= SENSOR_RATE_MAX) {
 			peers[index] = stored;
@@ -2497,31 +2501,9 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 
 	/*
 	 * The rest are the settings of firmware that had one set for every
-	 * host. They are not written any more, and serve as the defaults.
+	 * host (before 0.3.1). They are not written any more, and serve as the
+	 * defaults. Its pointer settings are not read since 0.27.2.
 	 */
-	if (settings_name_steq(name, "air", NULL)) {
-		/* Fields added since it was saved keep their defaults. */
-		struct air_config stored = defaults.air;
-
-		if (len > sizeof(stored)) {
-			return -EINVAL;
-		}
-		rc = read_cb(cb_arg, &stored, len);
-		if (rc < 0) {
-			return rc;
-		}
-		if (len <= offsetof(struct air_config, speed_y)) {
-			/* Saved when one speed served both directions. */
-			stored.speed_y = stored.speed;
-		}
-		/* Saved in whole deg/s. */
-		stored.deadzone = MIN(stored.deadzone * 10, AIR_DEADZONE_MAX);
-		if (air_config_valid(&stored)) {
-			defaults.air = stored;
-		}
-		return 0;
-	}
-
 	if (len != sizeof(value)) {
 		return -EINVAL;
 	}
@@ -2900,17 +2882,17 @@ static int peer_store(const struct peer_profile *peer)
 	return err;
 }
 
-/* The air mouse settings that sync copies: all but on. */
-static bool air_same(const struct air_config *a, const struct air_config *b)
+/* The pointer settings that sync copies: all but on. */
+static bool pointer_config_same(const struct pointer_config *a, const struct pointer_config *b)
 {
-	struct air_config x = *a;
-	struct air_config y = *b;
+	struct pointer_config x = *a;
+	struct pointer_config y = *b;
 
 	x.on = y.on = 0;
 	return memcmp(&x, &y, sizeof(x)) == 0;
 }
 
-static void air_copy(struct air_config *to, const struct air_config *from)
+static void pointer_config_copy(struct pointer_config *to, const struct pointer_config *from)
 {
 	uint8_t on = to->on;
 
@@ -2919,7 +2901,7 @@ static void air_copy(struct air_config *to, const struct air_config *from)
 }
 
 /*
- * With peers_lock held: every peer in changed's sync group takes its air mouse
+ * With peers_lock held: every peer in changed's sync group takes its pointer
  * settings, from one link to the next in either direction: the device each
  * follows, and those that follow it. A device followed that has no settings of
  * its own is given them, so that a change on a follower reaches it. Those
@@ -2940,10 +2922,10 @@ static void sync_group(struct peer_profile *changed)
 					    bt_addr_le_eq(&LINK(peer)->follows, &from->addr);
 
 			if (peer == from || !peer->used || (peer != up && !follows_from) ||
-			    air_same(&peer->profile.air, &from->profile.air)) {
+			    pointer_config_same(&peer->profile.pointer, &from->profile.pointer)) {
 				continue;
 			}
-			air_copy(&peer->profile.air, &from->profile.air);
+			pointer_config_copy(&peer->profile.pointer, &from->profile.pointer);
 			(void)peer_store(peer);
 			if (n < ARRAY_SIZE(todo)) {
 				todo[n++] = peer;
@@ -3031,7 +3013,7 @@ static size_t group_of(const bt_addr_le_t *addr, bt_addr_le_t *group, size_t max
 
 /*
  * Saves what a command that began with edit_begin() changed. The other devices
- * in its sync group take its air mouse settings.
+ * in its sync group take its pointer settings.
  */
 static int edit_save(const struct shell *sh)
 {
@@ -3182,10 +3164,10 @@ bool hid_pad_on(struct bt_conn *conn)
 {
 	const struct hid_profile *profile = profile_for(conn);
 
-	return report_enabled(profile, INPUT_GAMEPAD) && !air_active(profile);
+	return report_enabled(profile, INPUT_GAMEPAD) && !pointer_active(profile);
 }
 
-void hid_air_center(void)
+void hid_pointer_center(void)
 {
 	atomic_inc(&joy_centre_generation);
 }
@@ -3262,57 +3244,58 @@ static void axis_name(int8_t axis, char name[3])
 	name[2] = '\0';
 }
 
-static void print_air(const struct shell *sh)
+static void print_pointer(const struct shell *sh)
 {
+	const struct pointer_config *pointer = &edit->pointer;
 	char x[3];
 	char y[3];
 	char forward[3];
 	char axes[8] = "auto";
 
-	axis_name(edit->air.axis_x, x);
-	axis_name(edit->air.axis_y, y);
-	axis_name(edit->air.forward, forward);
-	if (edit->air.manual) {
+	axis_name(pointer->axis_x, x);
+	axis_name(pointer->axis_y, y);
+	axis_name(pointer->forward, forward);
+	if (pointer->manual) {
 		snprintf(axes, sizeof(axes), "%s %s", x, y);
 	}
-	shell_print(sh, "air mouse %s, speed %u %u, accel %u deg/s, dead zone %u.%u deg/s, "
+	shell_print(sh, "pointer %s, speed %u %u, accel %u deg/s, dead zone %u.%u deg/s, "
 			"axes %s, forward %s, floor %u counts/s, ceiling %u counts/s, smoothing %u",
-		    edit->air.on ? "on" : "off", edit->air.speed, edit->air.speed_y, edit->air.accel,
-		    edit->air.deadzone / 10, edit->air.deadzone % 10, axes,
-		    forward, edit->air.floor, edit->air.ceiling, edit->air.smooth);
-	/* Firmware 0.20.2: "air joystick on" when the pointer goes by tilt (see joy_update()). */
-	shell_print(sh, "air joystick %s, speed %u counts/s per deg, dead zone %u.%u deg, "
+		    pointer->on ? "on" : "off", pointer->speed, pointer->speed_y, pointer->accel,
+		    pointer->deadzone / 10, pointer->deadzone % 10, axes,
+		    forward, pointer->floor, pointer->ceiling, pointer->smooth);
+	/* Firmware 0.20.2: "pointer joystick on" when it goes by tilt (see joy_update()). */
+	shell_print(sh, "pointer joystick %s, speed %u counts/s per deg, dead zone %u.%u deg, "
 			"accel %u deg, range %u deg",
-		    edit->air.mode == AIR_MODE_JOYSTICK ? "on" : "off", edit->air.joy_speed,
-		    edit->air.joy_deadzone / 10, edit->air.joy_deadzone % 10, edit->air.joy_accel,
-		    edit->air.joy_range);
+		    pointer->mode == POINTER_MODE_JOYSTICK ? "on" : "off", pointer->joy_speed,
+		    pointer->joy_deadzone / 10, pointer->joy_deadzone % 10, pointer->joy_accel,
+		    pointer->joy_range);
 
-	/* "air sync 2": follows bond 2; "air sync off". */
+	/* "pointer sync 2": follows bond 2; "pointer sync off". */
 	if (edit_peer != NULL && LINK(edit_peer)->following) {
 		struct bond_lookup lookup = { .addr = &LINK(edit_peer)->follows };
 
 		bt_foreach_bond(BT_ID_DEFAULT, lookup_bond, &lookup);
 		if (lookup.found_index != 0) {
-			shell_print(sh, "air sync %d", lookup.found_index);
+			shell_print(sh, "pointer sync %d", lookup.found_index);
 		} else {
-			shell_print(sh, "air sync off");
+			shell_print(sh, "pointer sync off");
 		}
 	} else {
-		shell_print(sh, "air sync off");
+		shell_print(sh, "pointer sync off");
 	}
 
-	/* "air synced with 2 3": the rest of its sync group, as "bonds" numbers them; or "none". */
+	/* "pointer synced with 2 3": the rest of its sync group, as in "bonds"; or "none". */
 	bt_addr_le_t group[CONFIG_BT_MAX_PAIRED + 1];
 	size_t n;
 
 	if (!have_selected) {
-		shell_print(sh, "air synced with none");
+		shell_print(sh, "pointer synced with none");
 		return;
 	}
 	k_mutex_lock(&peers_lock, K_FOREVER);
 	n = group_of(&selected, group, ARRAY_SIZE(group));
 	k_mutex_unlock(&peers_lock);
-	shell_fprintf(sh, SHELL_NORMAL, "air synced with");
+	shell_fprintf(sh, SHELL_NORMAL, "pointer synced with");
 	size_t listed = 0;
 
 	for (size_t i = 1; i < n; i++) {
@@ -3380,7 +3363,7 @@ static int cmd_hid(const struct shell *sh, size_t argc, char **argv)
 	shell_print(sh, "hosts %d, listening to:%s", (int)atomic_get(&host_count), list);
 	shell_print(sh, "sensor rate %d Hz", edit->rate);
 	shell_print(sh, "keyboard LEDs 0x%02x", keyboard_leds);
-	print_air(sh);
+	print_pointer(sh);
 	/* For every device: "sleep snooze", until the Cato is moved. */
 	shell_print(sh, "snooze %s", atomic_get(&snoozing) ? "on" : "off");
 	bt_conn_foreach(BT_CONN_TYPE_LE, print_link, (void *)sh);
@@ -3414,8 +3397,8 @@ static int set_enabled(const struct shell *sh, const char *name, bool on)
 	if (on && (mask & BIT(INPUT_GAMEPAD))) {
 		if (mask != BIT(INPUT_GAMEPAD)) {
 			mask &= ~BIT(INPUT_GAMEPAD);
-		} else if (edit->air.on) {
-			edit->air.on = 0;
+		} else if (edit->pointer.on) {
+			edit->pointer.on = 0;
 			shell_print(sh, "Pointer off: it and the game controller are not both on for one "
 					"device");
 		}
@@ -3620,19 +3603,19 @@ static int cmd_rate(const struct shell *sh, size_t argc, char **argv)
 }
 
 
-static int cmd_air(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer(const struct shell *sh, size_t argc, char **argv)
 {
 	if (!view_begin(sh)) {
 		return -ENOENT;
 	}
-	print_air(sh);
+	print_pointer(sh);
 	return 0;
 }
 
-/* ---------------------------------------------------- hid air record --- */
+/* ---------------------------------------------------- hid pointer record --- */
 
 /* "record on, 1234 entries at 52.0 Hz": how many so far, which MyCato marks the steps by. */
-static int cmd_air_record(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_record(const struct shell *sh, size_t argc, char **argv)
 {
 	atomic_val_t hz = atomic_get(&record_hz_x10);
 
@@ -3642,7 +3625,7 @@ static int cmd_air_record(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-static int cmd_air_record_on(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_record_on(const struct shell *sh, size_t argc, char **argv)
 {
 	atomic_set(&recording, 0);
 	atomic_set(&record_count, 0);
@@ -3650,13 +3633,13 @@ static int cmd_air_record_on(const struct shell *sh, size_t argc, char **argv)
 	atomic_set(&record_hz_x10, 0);
 	atomic_inc(&record_generation);
 	atomic_set(&recording, 1);
-	return cmd_air_record(sh, argc, argv);
+	return cmd_pointer_record(sh, argc, argv);
 }
 
-static int cmd_air_record_off(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_record_off(const struct shell *sh, size_t argc, char **argv)
 {
 	atomic_set(&recording, 0);
-	return cmd_air_record(sh, argc, argv);
+	return cmd_pointer_record(sh, argc, argv);
 }
 
 /* Standard base64 of len bytes into out (4 characters for every 3 bytes, and a '\0'). */
@@ -3684,13 +3667,13 @@ static void record_base64(const uint8_t *in, size_t len, char *out)
 }
 
 /*
- * hid air record dump <from> <count>: entries from number from, as lines of
+ * hid pointer record dump <from> <count>: entries from number from, as lines of
  * "d <number> <base64>", 12 entries a line, each across then down, int16
  * little endian. Ends with "end <number>", the number after the last given.
  */
 #define RECORD_PER_LINE 12
 
-static int cmd_air_record_dump(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_record_dump(const struct shell *sh, size_t argc, char **argv)
 {
 	int err = 0;
 	unsigned long from = shell_strtoul(argv[1], 10, &err);
@@ -3726,7 +3709,7 @@ static int cmd_air_record_dump(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-static int cmd_air_on(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_on(const struct shell *sh, size_t argc, char **argv)
 {
 	if (!edit_begin(sh)) {
 		return -ENOENT;
@@ -3734,7 +3717,7 @@ static int cmd_air_on(const struct shell *sh, size_t argc, char **argv)
 	if (!check_enabled(sh, INPUT_MOUSE)) {
 		return -EACCES;
 	}
-	edit->air.on = 1;
+	edit->pointer.on = 1;
 	/* The pointer and the game controller are never both on for one device (firmware 0.20.3). */
 	if (edit->enabled & BIT(INPUT_GAMEPAD)) {
 		edit->enabled &= ~BIT(INPUT_GAMEPAD);
@@ -3743,96 +3726,104 @@ static int cmd_air_on(const struct shell *sh, size_t argc, char **argv)
 	return edit_save(sh);
 }
 
-static int cmd_air_off(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_off(const struct shell *sh, size_t argc, char **argv)
 {
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.on = 0;
+	edit->pointer.on = 0;
 	return edit_save(sh);
 }
 
-static int cmd_air_speed(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_speed(const struct shell *sh, size_t argc, char **argv)
 {
 	int err = 0;
 	unsigned long x = shell_strtoul(argv[1], 10, &err);
 	unsigned long y = argc == 3 ? shell_strtoul(argv[2], 10, &err) : x;
 
-	if (err || x < AIR_SPEED_MIN || x > AIR_SPEED_MAX ||
-	    y < AIR_SPEED_MIN || y > AIR_SPEED_MAX) {
+	if (err || x < POINTER_SPEED_MIN || x > POINTER_SPEED_MAX ||
+	    y < POINTER_SPEED_MIN || y > POINTER_SPEED_MAX) {
 		shell_error(sh, "Speed must be %d to %d (pointer counts per degree turned), "
 				"one value for both directions or one each for X and Y",
-			    AIR_SPEED_MIN, AIR_SPEED_MAX);
+			    POINTER_SPEED_MIN, POINTER_SPEED_MAX);
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.speed = x;
-	edit->air.speed_y = y;
+	edit->pointer.speed = x;
+	edit->pointer.speed_y = y;
 	return edit_save(sh);
 }
 
-static int cmd_air_accel(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_accel(const struct shell *sh, size_t argc, char **argv)
 {
 	int err = 0;
 	unsigned long value = shell_strtoul(argv[1], 10, &err);
 
-	if (err || value > AIR_ACCEL_MAX) {
+	if (err || value > POINTER_ACCEL_MAX) {
 		shell_error(sh, "Give the turn rate, 1 to %d deg/s, at which the pointer moves "
-				"at the set speed, or 0 for no acceleration", AIR_ACCEL_MAX);
+				"at the set speed, or 0 for no acceleration", POINTER_ACCEL_MAX);
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.accel = value;
+	edit->pointer.accel = value;
 	return edit_save(sh);
 }
 
 /*
- * hid air floor <counts/s> | hid air ceiling <counts/s>: the pointer at least
- * (past the dead zone) and at most this fast; 0 for none. The floor stays
+ * hid pointer floor <counts/s> | hid pointer ceiling <counts/s>: the pointer at
+ * least (past the dead zone) and at most this fast; 0 for none. The floor stays
  * below the ceiling.
  */
-static int air_limit(const struct shell *sh, const char *text, bool ceiling)
+static int pointer_limit(const struct shell *sh, const char *text, bool ceiling)
 {
 	int err = 0;
 	unsigned long value = shell_strtoul(text, 10, &err);
 
-	if (err || (ceiling ? value != 0 && (value < AIR_CEILING_MIN || value > AIR_CEILING_MAX)
-			    : value > AIR_FLOOR_MAX)) {
-		shell_error(sh, ceiling ? "The ceiling is %d to %d counts/s, or 0 for none"
-					: "The floor is 0 (none) to %d counts/s",
-			    ceiling ? AIR_CEILING_MIN : AIR_FLOOR_MAX, AIR_CEILING_MAX);
+	if (err || (ceiling ? value != 0 && (value < POINTER_CEILING_MIN ||
+					     value > POINTER_CEILING_MAX)
+			    : value > POINTER_FLOOR_MAX)) {
+		/*
+		 * Not one call that chooses between the two texts: only the last of
+		 * them would end its line, and MyCato would miss the other.
+		 */
+		if (ceiling) {
+			shell_error(sh, "The ceiling is %d to %d counts/s, or 0 for none",
+				    POINTER_CEILING_MIN, POINTER_CEILING_MAX);
+		} else {
+			shell_error(sh, "The floor is 0 (none) to %d counts/s", POINTER_FLOOR_MAX);
+		}
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	if (ceiling ? value != 0 && value <= edit->air.floor
-		    : edit->air.ceiling != 0 && value >= edit->air.ceiling) {
+	if (ceiling ? value != 0 && value <= edit->pointer.floor
+		    : edit->pointer.ceiling != 0 && value >= edit->pointer.ceiling) {
 		shell_error(sh, "The floor must be below the ceiling (floor %u, ceiling %u counts/s)",
-			    ceiling ? edit->air.floor : (unsigned int)value,
-			    ceiling ? (unsigned int)value : edit->air.ceiling);
+			    ceiling ? edit->pointer.floor : (unsigned int)value,
+			    ceiling ? (unsigned int)value : edit->pointer.ceiling);
 		return -EINVAL;
 	}
 	if (ceiling) {
-		edit->air.ceiling = value;
+		edit->pointer.ceiling = value;
 	} else {
-		edit->air.floor = value;
+		edit->pointer.floor = value;
 	}
 	return edit_save(sh);
 }
 
-static int cmd_air_floor(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_floor(const struct shell *sh, size_t argc, char **argv)
 {
-	return air_limit(sh, argv[1], false);
+	return pointer_limit(sh, argv[1], false);
 }
 
-static int cmd_air_ceiling(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_ceiling(const struct shell *sh, size_t argc, char **argv)
 {
-	return air_limit(sh, argv[1], true);
+	return pointer_limit(sh, argv[1], true);
 }
 
 /* "2", "2.5", ".5": tenths, or -1 if not such a number (one decimal at most). */
@@ -3852,41 +3843,41 @@ static int parse_tenths(const char *text)
 	return *at == '\0' && at != text ? whole * 10 + tenth : -1;
 }
 
-static int cmd_air_deadzone(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_deadzone(const struct shell *sh, size_t argc, char **argv)
 {
 	int value = parse_tenths(argv[1]);
 
-	if (value < 0 || value > AIR_DEADZONE_MAX) {
+	if (value < 0 || value > POINTER_DEADZONE_MAX) {
 		shell_error(sh, "Dead zone must be 0 to %d.0 deg/s, in tenths at most",
-			    AIR_DEADZONE_MAX / 10);
+			    POINTER_DEADZONE_MAX / 10);
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.deadzone = value;
+	edit->pointer.deadzone = value;
 	return edit_save(sh);
 }
 
-/* hid air smooth <0-10>: see smooth_rates(). */
-static int cmd_air_smooth(const struct shell *sh, size_t argc, char **argv)
+/* hid pointer smooth <0-10>: see smooth_rates(). */
+static int cmd_pointer_smooth(const struct shell *sh, size_t argc, char **argv)
 {
 	int err = 0;
 	unsigned long value = shell_strtoul(argv[1], 10, &err);
 
-	if (err || value > AIR_SMOOTH_MAX) {
-		shell_error(sh, "Smoothing is 0 (none) to %d", AIR_SMOOTH_MAX);
+	if (err || value > POINTER_SMOOTH_MAX) {
+		shell_error(sh, "Smoothing is 0 (none) to %d", POINTER_SMOOTH_MAX);
 		return -EINVAL;
 	}
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.smooth = value;
+	edit->pointer.smooth = value;
 	return edit_save(sh);
 }
 
-/* hid air mode turn|joystick: see joy_update(). */
-static int cmd_air_mode(const struct shell *sh, size_t argc, char **argv)
+/* hid pointer mode turn|joystick: see joy_update(). */
+static int cmd_pointer_mode(const struct shell *sh, size_t argc, char **argv)
 {
 	bool joystick = strcmp(argv[1], "joystick") == 0;
 
@@ -3897,14 +3888,14 @@ static int cmd_air_mode(const struct shell *sh, size_t argc, char **argv)
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.mode = joystick ? AIR_MODE_JOYSTICK : AIR_MODE_TURN;
+	edit->pointer.mode = joystick ? POINTER_MODE_JOYSTICK : POINTER_MODE_TURN;
 	return edit_save(sh);
 }
 
-/* hid air center: every joystick takes where the head is now as where it rests. */
-static int cmd_air_center(const struct shell *sh, size_t argc, char **argv)
+/* hid pointer center: every joystick takes where the head is now as where it rests. */
+static int cmd_pointer_center(const struct shell *sh, size_t argc, char **argv)
 {
-	hid_air_center();
+	hid_pointer_center();
 	shell_print(sh, "Centred");
 	return 0;
 }
@@ -3918,8 +3909,8 @@ static long whole_in(const char *text, long min, long max)
 	return err || value < (unsigned long)min || value > (unsigned long)max ? -1 : (long)value;
 }
 
-/* hid air joystick speed|deadzone|accel|range <value> */
-static int cmd_air_joy_speed(const struct shell *sh, size_t argc, char **argv)
+/* hid pointer joystick speed|deadzone|accel|range <value> */
+static int cmd_pointer_joy_speed(const struct shell *sh, size_t argc, char **argv)
 {
 	long value = whole_in(argv[1], JOY_SPEED_MIN, JOY_SPEED_MAX);
 
@@ -3931,11 +3922,11 @@ static int cmd_air_joy_speed(const struct shell *sh, size_t argc, char **argv)
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.joy_speed = value;
+	edit->pointer.joy_speed = value;
 	return edit_save(sh);
 }
 
-static int cmd_air_joy_deadzone(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_joy_deadzone(const struct shell *sh, size_t argc, char **argv)
 {
 	int value = parse_tenths(argv[1]);
 
@@ -3947,11 +3938,11 @@ static int cmd_air_joy_deadzone(const struct shell *sh, size_t argc, char **argv
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.joy_deadzone = value;
+	edit->pointer.joy_deadzone = value;
 	return edit_save(sh);
 }
 
-static int cmd_air_joy_accel(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_joy_accel(const struct shell *sh, size_t argc, char **argv)
 {
 	long value = whole_in(argv[1], 0, JOY_ACCEL_MAX);
 
@@ -3962,11 +3953,11 @@ static int cmd_air_joy_accel(const struct shell *sh, size_t argc, char **argv)
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.joy_accel = value;
+	edit->pointer.joy_accel = value;
 	return edit_save(sh);
 }
 
-static int cmd_air_joy_range(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_joy_range(const struct shell *sh, size_t argc, char **argv)
 {
 	long value = whole_in(argv[1], JOY_RANGE_MIN, JOY_RANGE_MAX);
 
@@ -3977,7 +3968,7 @@ static int cmd_air_joy_range(const struct shell *sh, size_t argc, char **argv)
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.joy_range = value;
+	edit->pointer.joy_range = value;
 	return edit_save(sh);
 }
 
@@ -3996,7 +3987,7 @@ static int8_t parse_axis(const char *text)
 	return letter != NULL ? sign * (int8_t)(letter - "xyz" + 1) : 0;
 }
 
-static int cmd_air_axes(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_axes(const struct shell *sh, size_t argc, char **argv)
 {
 	int8_t x = parse_axis(argv[1]);
 	int8_t y = argc == 3 ? parse_axis(argv[2]) : 0;
@@ -4005,7 +3996,7 @@ static int cmd_air_axes(const struct shell *sh, size_t argc, char **argv)
 		return -ENOENT;
 	}
 	if (argc == 2 && strcmp(argv[1], "auto") == 0) {
-		edit->air.manual = 0;
+		edit->pointer.manual = 0;
 		return edit_save(sh);
 	}
 	if (x == 0 || y == 0) {
@@ -4013,13 +4004,13 @@ static int cmd_air_axes(const struct shell *sh, size_t argc, char **argv)
 				"pointer Y, each one of: +x -x +y -y +z -z");
 		return -EINVAL;
 	}
-	edit->air.axis_x = x;
-	edit->air.axis_y = y;
-	edit->air.manual = 1;
+	edit->pointer.axis_x = x;
+	edit->pointer.axis_y = y;
+	edit->pointer.manual = 1;
 	return edit_save(sh);
 }
 
-static int cmd_air_forward(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_forward(const struct shell *sh, size_t argc, char **argv)
 {
 	int8_t forward = parse_axis(argv[1]);
 
@@ -4031,26 +4022,21 @@ static int cmd_air_forward(const struct shell *sh, size_t argc, char **argv)
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
-	edit->air.forward = forward;
+	edit->pointer.forward = forward;
 	return edit_save(sh);
 }
 
 /*
- * hid air sync <bond> | off: the selected peer leaves its sync group, if in
- * one; then, with a bond, takes that device's air mouse settings, all but on
+ * hid pointer sync <bond> | off: the selected peer leaves its sync group, if in
+ * one; then, with a bond, takes that device's pointer settings, all but on
  * (each device's own), and joins its sync group: from then on a change on any
- * device in it changes them all. "always", which firmware before 0.15.1 needed
- * to keep them the same, is taken and changes nothing.
+ * device in it changes them all.
  */
-static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
+static int cmd_pointer_sync(const struct shell *sh, size_t argc, char **argv)
 {
 	struct bond_lookup lookup = { 0 };
 	int err = 0;
 
-	if (argc > 2 && strcmp(argv[2], "always") != 0) {
-		shell_error(sh, "Give: hid air sync <bond>, or hid air sync off");
-		return -EINVAL;
-	}
 	if (!edit_begin(sh)) {
 		return -ENOENT;
 	}
@@ -4080,7 +4066,7 @@ static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
 	 * following the other can make no circle.
 	 */
 	group_leave(&selected);
-	air_copy(&edit_peer->profile.air, &profile_of(&lookup.found)->air);
+	pointer_config_copy(&edit_peer->profile.pointer, &profile_of(&lookup.found)->pointer);
 	LINK(edit_peer)->following = 1;
 	bt_addr_le_copy(&LINK(edit_peer)->follows, &lookup.found);
 	err = edit_save(sh);
@@ -4088,58 +4074,61 @@ static int cmd_air_sync(const struct shell *sh, size_t argc, char **argv)
 	return err;
 }
 
-SHELL_STATIC_SUBCMD_SET_CREATE(air_record_cmds,
-	SHELL_CMD(on, NULL, "Start recording afresh", cmd_air_record_on),
-	SHELL_CMD(off, NULL, "Stop recording; what was recorded is kept", cmd_air_record_off),
+SHELL_STATIC_SUBCMD_SET_CREATE(pointer_record_cmds,
+	SHELL_CMD(on, NULL, "Start recording afresh", cmd_pointer_record_on),
+	SHELL_CMD(off, NULL, "Stop recording; what was recorded is kept", cmd_pointer_record_off),
 	SHELL_CMD_ARG(dump, NULL, "<from> <count>  Entries recorded, in base64, up to 480",
-		      cmd_air_record_dump, 3, 0),
+		      cmd_pointer_record_dump, 3, 0),
 	SHELL_SUBCMD_SET_END
 );
 
-SHELL_STATIC_SUBCMD_SET_CREATE(air_joy_cmds,
+SHELL_STATIC_SUBCMD_SET_CREATE(pointer_joy_cmds,
 	SHELL_CMD_ARG(speed, NULL, "<1-200>  Pointer counts/s per degree of tilt past the dead zone",
-		      cmd_air_joy_speed, 2, 0),
+		      cmd_pointer_joy_speed, 2, 0),
 	SHELL_CMD_ARG(deadzone, NULL, "<0-20.0>  Tilts smaller than this, in degrees (tenths), "
-		      "move nothing", cmd_air_joy_deadzone, 2, 0),
+		      "move nothing", cmd_pointer_joy_deadzone, 2, 0),
 	SHELL_CMD_ARG(accel, NULL, "<0-60>  Quadratic acceleration: the tilt past the dead zone, "
-		      "in degrees, at which the speed applies. 0 turns it off", cmd_air_joy_accel, 2, 0),
+		      "in degrees, at which the speed applies. 0 turns it off",
+		      cmd_pointer_joy_accel, 2, 0),
 	SHELL_CMD_ARG(range, NULL, "<3-60>  The tilt past the dead zone, in degrees, that is the "
-		      "game controller's full stick", cmd_air_joy_range, 2, 0),
+		      "game controller's full stick", cmd_pointer_joy_range, 2, 0),
 	SHELL_SUBCMD_SET_END
 );
 
-SHELL_STATIC_SUBCMD_SET_CREATE(air_cmds,
+SHELL_STATIC_SUBCMD_SET_CREATE(pointer_cmds,
 	SHELL_CMD(on, NULL, "Move the pointer by turning the Cato (the game controller goes off)",
-		  cmd_air_on),
+		  cmd_pointer_on),
 	SHELL_CMD_ARG(sync, NULL, "<bond> | off  Take that device's settings (all but on) and keep "
-		      "them the same: a change on either changes both; off ends it", cmd_air_sync, 2, 1),
-	SHELL_CMD(off, NULL, "Stop moving the pointer", cmd_air_off),
+		      "them the same: a change on either changes both; off ends it",
+		      cmd_pointer_sync, 2, 0),
+	SHELL_CMD(off, NULL, "Stop moving the pointer", cmd_pointer_off),
 	SHELL_CMD_ARG(speed, NULL, "<x> [y]  Pointer counts per degree turned, 1-200: one "
-		      "value for both directions, or X then Y", cmd_air_speed, 2, 1),
+		      "value for both directions, or X then Y", cmd_pointer_speed, 2, 1),
 	SHELL_CMD_ARG(accel, NULL, "<0-250>  Quadratic acceleration: the turn rate, in deg/s, "
 		      "at which the pointer moves at the set speed. 0 turns it off",
-		      cmd_air_accel, 2, 0),
+		      cmd_pointer_accel, 2, 0),
 	SHELL_CMD_ARG(floor, NULL, "<counts/s>  Past the dead zone, the pointer at least this fast, "
-		      "0 (none) to 2000", cmd_air_floor, 2, 0),
+		      "0 (none) to 2000", cmd_pointer_floor, 2, 0),
 	SHELL_CMD_ARG(ceiling, NULL, "<counts/s>  The pointer at most this fast, 100 to 30000, "
-		      "or 0 for none", cmd_air_ceiling, 2, 0),
+		      "or 0 for none", cmd_pointer_ceiling, 2, 0),
 	SHELL_CMD_ARG(deadzone, NULL, "<0-20.0>  Ignore turning slower than this, in deg/s (tenths)",
-		      cmd_air_deadzone, 2, 0),
+		      cmd_pointer_deadzone, 2, 0),
 	SHELL_CMD_ARG(smooth, NULL, "<0-10>  Smooth the pointer's movement: more smooths slow "
-		      "turns more, with more lag; 0 for none", cmd_air_smooth, 2, 0),
-	SHELL_CMD(record, &air_record_cmds, "Record the pointer's turn rates, for calibration",
-		  cmd_air_record),
+		      "turns more, with more lag; 0 for none", cmd_pointer_smooth, 2, 0),
+	SHELL_CMD(record, &pointer_record_cmds, "Record the pointer's turn rates, for calibration",
+		  cmd_pointer_record),
 	SHELL_CMD_ARG(mode, NULL, "turn | joystick  Turn: the pointer moves as fast as the head "
-		      "turns. Joystick: the further the head tilts from rest, the faster", cmd_air_mode,
-		      2, 0),
-	SHELL_CMD(joystick, &air_joy_cmds, "The joystick's settings, for the pointer and the game "
-		  "controller", NULL),
+		      "turns. Joystick: the further the head tilts from rest, the faster",
+		      cmd_pointer_mode, 2, 0),
+	SHELL_CMD(joystick, &pointer_joy_cmds, "The joystick's settings, for the pointer and the "
+		  "game controller", NULL),
 	SHELL_CMD(center, NULL, "The joystick takes where the head is now as where it rests",
-		  cmd_air_center),
+		  cmd_pointer_center),
 	SHELL_CMD_ARG(axes, NULL, "auto | <x> <y>  Work the axes out from gravity, or name the "
-		      "gyroscope axis for pointer X and Y (+x -x +y -y +z -z)", cmd_air_axes, 2, 1),
+		      "gyroscope axis for pointer X and Y (+x -x +y -y +z -z)",
+		      cmd_pointer_axes, 2, 1),
 	SHELL_CMD_ARG(forward, NULL, "<axis>  The Cato's axis that points at the screen, for "
-		      "automatic axes (+x -x +y -y +z -z)", cmd_air_forward, 2, 0),
+		      "automatic axes (+x -x +y -y +z -z)", cmd_pointer_forward, 2, 0),
 	SHELL_SUBCMD_SET_END
 );
 
@@ -4159,7 +4148,9 @@ SHELL_STATIC_SUBCMD_SET_CREATE(hid_cmds,
 	SHELL_CMD_ARG(disable, NULL, "<mouse|keyboard|accel|gyro|orientation|consumer|gamepad|"
 		      "all>  Turn a report off", cmd_disable, 2, 0),
 	SHELL_CMD(mouse, &mouse_cmds, "Send mouse movement, clicks and scrolling", NULL),
-	SHELL_CMD(air, &air_cmds, "Air mouse: show or change its settings", cmd_air),
+	/* No more words than that: one after it that is no command is refused, not passed over. */
+	SHELL_CMD_ARG(pointer, &pointer_cmds, "Turning the Cato moves the pointer: show or change its "
+		      "settings", cmd_pointer, 1, 0),
 	SHELL_CMD_ARG(key, NULL, "<key>  Tap a key, e.g. enter, a, ctrl+c, shift+f5", cmd_key, 2, 0),
 	SHELL_CMD_ARG(consumer, NULL, "<name|usage>  Tap a consumer control, e.g. volup, mute, "
 		      "playpause, or a usage number such as 0xe9", cmd_consumer, 2, 0),
@@ -4170,4 +4161,6 @@ SHELL_STATIC_SUBCMD_SET_CREATE(hid_cmds,
 	SHELL_SUBCMD_SET_END
 );
 
-SHELL_CMD_REGISTER(hid, &hid_cmds, "Bluetooth HID: mouse, keyboard and sensor reports", cmd_hid);
+/* As for "hid pointer": "hid" with a word it does not know, such as an older name, is refused. */
+SHELL_CMD_ARG_REGISTER(hid, &hid_cmds, "Bluetooth HID: mouse, keyboard and sensor reports", cmd_hid, 1,
+		       0);

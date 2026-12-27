@@ -755,8 +755,8 @@ static int cmd_put(const struct shell *sh, size_t argc, char **argv)
 	len = arrived;
 	k_mutex_unlock(&lock);
 	if (err) {
-		shell_error(sh, err == -EINVAL ? "Not the next piece: %u bytes so far"
-					       : "Not a piece of a backup: %u bytes so far",
+		shell_error(sh, "%s: %u bytes so far",
+			    err == -EINVAL ? "Not the next piece" : "Not a piece of a backup",
 			    (unsigned int)len);
 		return err;
 	}

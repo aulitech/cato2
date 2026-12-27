@@ -8,7 +8,7 @@
 ## Context
 
 Nordic's HID services hold a lock of their own, one for each service,
-through each report sent. With air mouse or motion reports on, the sensor
+through each report sent. With the pointer or motion reports on, the sensor
 thread sends from its own thread, so when every send buffer is taken it waits
 there for one, with no time limit, while holding that lock. Send buffers come
 free on the system work queue.

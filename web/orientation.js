@@ -8,7 +8,7 @@
 // while the panel is showing.
 //
 // Around the board is a screen: where the board believes the screen it points
-// at to be, which the pointer (air mouse) needs to know. The user moves it to
+// at to be, which the pointer needs to know. The user moves it to
 // the side of the board the real screen is on.
 
 import { createModelView, parseStl } from "./model.js";

@@ -19,8 +19,8 @@
  * - Detected by the IMU chip (imu.c, imu_gestures_set()): double tap, free fall,
  *   tilt, significant motion and steps, reported here by gesture_chip_event().
  * - From the motion stream (hid.c's sensor thread, gesture_sample()), in the
- *   frame the air mouse uses: up from gravity, forward as set for the pointer
- *   ("hid air forward"), right across them. Turning about up is yaw (left
+ *   frame the pointer uses: up from gravity, forward as set for the pointer
+ *   ("hid pointer forward"), right across them. Turning about up is yaw (left
  *   positive), about right pitch (up positive), about forward roll (right
  *   positive).
  *
