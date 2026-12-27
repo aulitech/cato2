@@ -2,8 +2,8 @@
 
 **Status: in progress, 2026-12-27.** Built so far: backing up a Cato, restoring a
 backup to the same Cato or to another, finding a Cato without having it, seeing who
-can, and deleting what is kept ([what is built](#what-is-built)). The files and the TV
-buttons are still to come. The Archive tab shows wherever the site has its key ([decision 111](decisions/0111-the-archive-tab-shows-where-the-site-keeps-backups.md)).
+can, and deleting what is kept ([what is built](#what-is-built)). The other files are still
+to come. The Archive tab shows wherever the site has its key ([decision 111](decisions/0111-the-archive-tab-shows-where-the-site-keeps-backups.md)).
 Each step gets its own [decision records](decisions/README.md)
 as it is made.
 
@@ -34,7 +34,8 @@ they next connect.
    Nobody can search all of them: there is no staff access.
 8. Backups are opt-in: nothing is sent until someone connected to the Cato turns
    them on. From then on it is backed up by itself.
-9. Its files are included only if that is turned on.
+9. Its files are included only if that is turned on. The TV buttons, which are kept in files too,
+   are part of its set-up, and always included.
 
 "Admin connection" means an open session on the Admin Link
 ([control-channel.md](control-channel.md)). A helper session is not one: it goes
@@ -66,12 +67,12 @@ nowhere with it:
 | Pointer and report settings of each paired device | the Cato | yes, by the device's address |
 | Pairings: each device's address, name and keys, and the Cato's own Bluetooth address and identity key | the Cato, sealed | yes: [tried](#pairings-can-be-restored) |
 | Firmware version and build | the Cato | that version or newer |
-| TV app buttons and brand, dwell | the browser | yes, to the browser |
-| Files, at most 1148 KB | the Cato | if turned on |
+| TV app buttons, with their pictures, and brand | the Cato, by way of MyCato | yes |
+| Other files, at most 1148 KB | the Cato | if turned on |
 
 Not kept: MyCato's keys and the Admin Link's own address (a restore that
-changed them would cut off the browser doing it), the clock, the crash log and
-the battery history.
+changed them would cut off the browser doing it), the clock, the crash log,
+the battery history, and what is only about one browser, such as **Dwell** on the Pointer tab.
 
 ## Keys
 
@@ -86,7 +87,9 @@ sends a random number. The Cato makes a one-time key pair, agrees a key with the
 site's public key, and encrypts with it everything it has stored, its ID and its own
 secret. The site's number is part of the key, so an old message is no use. It
 works once, for a minute. MyCato only passes the message on: it can neither
-read nor change it. The first backup tells the site the Cato's secret; from then
+read nor change it. The TV buttons are the exception
+([decision 123](decisions/0123-tv-buttons-go-beside-the-backup.md)): MyCato, which shows them, reads them
+from the Cato and sends them beside the message. The first backup tells the site the Cato's secret; from then
 on, backups made under it are given only to a Cato that has it.
 
 **Where a record is.** Under `HMAC(site's secret, ID)`, so that a list of
@@ -105,7 +108,7 @@ The names are read from the backups themselves, and searched in the page
 | --- | --- |
 | a device ID | no |
 | a copy of the site's storage | no |
-| MyCato's page, or a helper's | settings, not pairing keys |
+| MyCato's page, or a helper's | settings and TV buttons, not pairing keys |
 | the sign-in of someone who can find the Cato | its names and dates, and they can put it on a Cato they have |
 | the storage and the site's secrets | yes |
 
@@ -118,7 +121,9 @@ every backup on it, so a copy is kept offline, as for the
 ## Before and after a factory reset
 
 A Cato that is passed on is reset first, and what came before is not its new
-wearer's. So the Cato's secret is a new one after each factory reset. Its
+wearer's. The reset erases everything on the Cato, its files and TV buttons too
+([decision 124](decisions/0124-a-factory-reset-erases-everything.md)). So
+the Cato's secret is a new one after each factory reset. Its
 backups, and the accounts that have had an admin connection, are kept under the
 secret it had then.
 
@@ -156,6 +161,10 @@ without waiting for a change.
   changed back, the mark is the same, and nothing is saved for it.
 - MyCato saves 30 s after the last change, if the mark is another. The last
   20 different backups are kept.
+- The TV buttons have a mark of their own, their list's checksum, and a change of them alone is
+  saved too. MyCato can read files only from the Cato shown. For another it sends the copy it has, if that is
+  still what the Cato has. Otherwise the backup keeps the TV buttons of the one before it, and
+  they follow when that Cato is shown.
 - Not during an upgrade, a file transfer, a helper's control or a restore.
 - Backup is off until it is turned on, for each Cato. The first time a Cato
   connects, MyCato offers it: what is kept, where and who can find it, with
@@ -179,7 +188,9 @@ without waiting for a change.
    by older firmware ([decision 21](decisions/0021-no-downgrade-compatibility-until-2.md)).
 4. The backup is sent to the Cato, encrypted for it alone, and checked whole
    ([decision 108](decisions/0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md)).
-   Then it is kept in a file on the Cato.
+   Then it is kept in a file on the Cato. MyCato puts the TV buttons in place last,
+   in one step, and puts back those that were there if the Cato refuses the rest. Those that were there stay on
+   the Cato, for **Undo**.
 5. The Cato restarts, and applies it before Bluetooth starts
    ([why](#pairings-can-be-restored)). What says
    that it is to be done goes last, so that if power is lost it is applied again from the start.
@@ -198,7 +209,8 @@ connects again, MyCato says so and offers to reset it to factory defaults, which
 gives it a new address. Its paired devices must not forget the Cato then: they
 belong to the replacement.
 
-**If restored pairings do not work**, each device is paired again. Its settings
+**If restored pairings do not work**, the device is told to connect in its Bluetooth settings: it may have stopped
+trying ([what is built](#what-is-built)). If that fails, it is paired again. Its settings
 wait on the Cato under its address, and apply when it is back.
 
 ### Pairings can be restored
@@ -278,6 +290,13 @@ The Cato proves more than a sign-in does, so it allows more
 | Two backups of a Cato at the same moment | each gets a date of its own: it is what tells one from another |
 | Backups deleted from elsewhere, while MyCato takes the Cato for backed up | at each connection the site says whether the last backup is the Cato as it is; if not, MyCato makes one |
 | Two commands to one Cato at once, one of them the backup's | MyCato sends a Cato one command at a time, and the next when it has answered |
+| The TV buttons are changed while a backup is made | the backup has the list as it was read, whole, and the change sets off the next one |
+| ...or were changed from elsewhere, while MyCato takes the Cato for backed up | their checksum is compared at each connection |
+| ...or are changed while a backup is restored | a change made before goes to the Cato first, so that **Undo** brings it back; after that they can't be changed until the restore is over |
+| The Cato refuses a restore, or does not restart, once its TV buttons are replaced | MyCato puts back those that were there |
+| The connection is lost just then, and the restore is tried again | the Cato keeps the TV buttons from before the first try, and the second one does not replace them |
+| Another Cato is shown while TV buttons are on their way | files go only to the Cato shown: the restore stops, with nothing changed |
+| A backup is deleted while another with the same picture is saved | lists and pictures are in the Cato's record, and follow its backups in the same conditional write |
 
 Left open:
 
@@ -286,6 +305,9 @@ Left open:
 - One backup put on two Catos at the same moment: both get it, without the warning.
 - **Find a Cato** shows what the site said when it was opened. If something has changed since,
   what is pressed is refused, and the list is read again.
+- If the connection is lost in the moment between the TV buttons being in place and the Cato accepting the
+  settings, it has the backup's TV buttons and its own settings. MyCato says what still differs; restoring again
+  completes it.
 - What is due after 30 days is deleted when the site is next used, not on the day.
   Nobody can see it or bring it back in between.
 
@@ -304,7 +326,8 @@ Left open:
   defaults** offers to delete the online backups. A reset made without MyCato doesn't.
 - **Made-up Catos.** A save needs no sign-in, so anyone can send backups of Catos
   that do not exist. They can take up space, not reach anyone's backups.
-  Requests are limited ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)).
+  Requests are limited ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)): 100 a minute
+  from one address, of at most 384 KB each since they can have TV buttons.
 - **Pairing keys.** Whoever restores a pairing has a Cato that can type on that
   computer. This is why decision 6 matters.
 - **Nobody left with access.** If a Cato is lost and nobody who had an admin
@@ -332,7 +355,8 @@ Left open:
   backups for 30 days, `back` brings them back, and `leave` takes the account itself off. With one
   of those Catos, `compare` and `restore` are for a replacement.
   Each Cato's backups are one encrypted record
-  ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)). It needs
+  ([decision 107](decisions/0107-one-encrypted-record-for-each-cato.md)), which has each list of TV buttons
+  and each picture once ([decision 123](decisions/0123-tv-buttons-go-beside-the-backup.md)). It needs
   the site's key, `ARCHIVE_KEY`; without it, it says that online backup is not set up.
   `GET /api/report-config` tells MyCato whether there is one (`archive`).
 - **MyCato** (`web/archive.js`), where the site has its key: the offer, **Turn on**, **Not
@@ -344,7 +368,8 @@ Left open:
   Catos behind the one shown included. Not over a helper session: a helper's page
   cannot make the message.
   **Reset to factory defaults** asks what is to become of the backups
-  ([before and after a factory reset](#before-and-after-a-factory-reset)).
+  ([before and after a factory reset](#before-and-after-a-factory-reset)). The TV buttons are read from the Cato,
+  and put back on it, by `web/tvstore.js`.
 
 Tried on a Cato: a message of 751 bytes, made in 0.2 s, opened by the site's code
 with every setting in it. The secret stayed the same over a restart. That a factory
@@ -401,7 +426,23 @@ order. That found three races that the tests had missed, all closed: a late save
 brought back what was deleted, after a newer save or a second deletion; and an account that
 was noted again just as it was taken off, and could no longer find the Cato.
 
-Not tried yet: resetting an original that was replaced; an original and its
+Backing up, restoring and undoing the TV buttons was tried with a stand-in for the Cato that keeps files as
+`src/files.c` does, and the site's own code: on the same Cato, on a replacement, after a factory reset, and with the
+connection lost, the Cato refusing, no room on it, and another Cato shown, at each step.
+
+On 27 December 2026 a third Cato was reset with firmware 0.27.1, which erases everything but the firmware
+([decision 124](decisions/0124-a-factory-reset-erases-everything.md)), and restored over USB with the site's code on
+the computer beside it. Without the sign-in it found nothing, as it should. With it, all 20 settings were as before to
+the byte, pairings included. The choice to keep backups had to be made again.
+
+- The TV connected again by itself.
+- **The Mac did not.** It tried 3 s after the reset, was turned away as its pairing was gone, and stopped trying
+  ("removed pairing info, stop always connect" in its log). After a restore it has to be told to connect, in its
+  Bluetooth settings. In the trials before this one the Mac came back by itself; why is not known.
+
+So MyCato says what to do when a restore brings pairings back, and the guide does too.
+
+Not tried yet: whether the Mac then connects; the TV buttons in a backup of a real Cato; resetting an original that was replaced; an original and its
 replacement both on; power lost in a restore; Windows, Android, an iPhone or an iPad.
 
 ## Order of work
@@ -416,4 +457,4 @@ Each step is released, and tried on a real Cato, before the next.
 3. **The tab**: find, view, delete, and who can find it. Done.
 4. **Restore** to the same Cato; then to a replacement. Done, on two Catos.
 5. The offer to delete at a factory reset. Done.
-6. **TV buttons**, then **files**.
+6. **TV buttons**: done ([decision 122](decisions/0122-tv-buttons-are-kept-on-the-cato.md)). Then other **files**.

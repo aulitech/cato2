@@ -65,10 +65,12 @@ LOG_MODULE_REGISTER(crash, LOG_LEVEL_INF);
 #define CRASH_MAGIC 0xc4a54ed4 /* ...d3 before the time, ...d2 before the work queue's wait */
 
 /*
- * Kept high in RAM, clear of the memory that this firmware, MCUboot and the
- * UF2 bootloader use, so the record survives the trip through both loaders.
+ * Kept high in RAM, where crash_record.ld puts it: above the memory that this
+ * firmware, MCUboot and the UF2 bootloader use, and below that bootloader's
+ * stack, so the record survives the trip through both loaders.
  */
-#define CRASH_RECORD ((struct crash_record *)0x20030000)
+extern struct crash_record crash_record_ram;
+#define CRASH_RECORD (&crash_record_ram)
 
 #define WDT_TIMEOUT_MS 4000
 #define FEED_MS        1000

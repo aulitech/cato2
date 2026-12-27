@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes } from "node:crypto";
 import test from "node:test";
 
-import { archiveAction, archiveReady, BACKUPS_MAX, compare, GONE_MS, MESSAGE_MAX, newer, newNumber, NUMBER_MS, openMessage, recordName, siteKey, useNumber } from "./archive.mjs";
+import { crc32 } from "node:zlib";
+
+import { archiveAction, archiveReady, BACKUPS_MAX, BODY_MAX, compare, crcText, GONE_MS, MESSAGE_MAX, newer, newNumber, NUMBER_MS, openMessage, recordName, siteKey, tvOf, useNumber } from "./archive.mjs";
 
 const site = createECDH("prime256v1");
 
@@ -836,4 +838,223 @@ test("what would change is told without a value, but for the names people gave",
 	assert.deepEqual(got.names, { "bt/name": ["Kitchen", "Bedroom"] });
 	assert.deepEqual(got.devices, { back: ["Mac", ""], gone: ["TV"] });
 	assert.ok(!JSON.stringify(got).includes("SECRET") && !/K[123]/.test(JSON.stringify(got)));
+});
+
+// ------------------------------------------------------- the TV buttons ---
+
+const PICTURES = Object.fromEntries(["red", "green", "blue"].map((name) => {
+	const bytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(`PICTURE-${name}`)]);
+
+	return [name, { crc: crcText(bytes), data: bytes.toString("base64") }];
+}));
+
+/** A Cato's TV buttons as MyCato sends them. buttons: name -> its picture (of PICTURES), or null. without: pictures not sent. */
+function tvButtons(buttons, { without = [] } = {}) {
+	const list = Buffer.from(JSON.stringify({ v: 1, brand: "sony", buttons: Object.entries(buttons).map(([name, picture]) =>
+		({ id: name, name, steps: [], ...(picture && { picture: PICTURES[picture].crc }) })) }));
+
+	return { crc: crcText(list), list: list.toString("base64"), pictures: Object.fromEntries(Object.values(buttons)
+		.filter((one) => one && !without.includes(one)).map((one) => [PICTURES[one].crc, PICTURES[one].data])) };
+}
+
+/** A Cato's record, read as the site does. */
+function recordOf(p, { id = "0102030405060708", secret = 7 } = {}) {
+	const name = recordName(privateKey, { id, secret: Buffer.alloc(16, secret) });
+	const { iv, data } = p.store.held.get(name).value;
+	const bytes = Buffer.from(data, "base64");
+	const decipher = createDecipheriv("aes-256-gcm", Buffer.from(hkdfSync("sha256", privateKey, Buffer.from(id, "hex"), "cato archive record v1", 32)),
+		Buffer.from(iv, "base64"));
+
+	decipher.setAAD(Buffer.from(name));
+	return JSON.parse(decipher.update(bytes.subarray(0, -16)).toString());
+}
+
+const filesIn = (p, cato) => Object.keys(recordOf(p, cato).files ?? {}).sort();
+const crcs = (...sent) => [...new Set(sent.flatMap(({ crc, pictures }) => [crc, ...Object.keys(pictures)]))].sort();
+const mine = { account: "good" };
+/** All that MyCato is given to put back a backup. */
+const reply = (p, cato, at, more = {}) => p.send("restore", cato, 5000, { at, ...more });
+
+test("a checksum is the one the Cato writes", () => {
+	for (const bytes of [Buffer.alloc(0), Buffer.from("123456789"), randomBytes(5000)]) {
+		assert.equal(crcText(bytes), crc32(bytes).toString(16).padStart(8, "0"));
+	}
+	assert.equal(crcText(Buffer.from("123456789")), "cbf43926");
+});
+
+test("TV buttons are kept with a backup, and come back as they were", async () => {
+	const p = page();
+	const tv = tvButtons({ Films: "red", News: null, Radio: "red" });
+
+	assert.equal((await p.send("save", {}, 1000, { tv })).saved, true);
+	assert.deepEqual((await reply(p, {}, 1000)).tv, tv);
+	assert.ok(!readable(p.store).includes("PICTURE-red"));
+	assert.ok(!JSON.stringify(await p.send("list")).includes(tv.crc));
+});
+
+test("a change of the TV buttons alone is a new backup, and without a change it is not", async () => {
+	const p = page();
+	const [a, b] = [tvButtons({ Films: "red" }), tvButtons({ Films: "red", News: "green" })];
+
+	await p.send("save", {}, 1000, { tv: a });
+	assert.equal((await p.send("save", {}, 2000, { tv: a })).saved, false);
+	const { saved, backups } = await p.send("save", {}, 3000, { tv: b });
+
+	assert.deepEqual([saved, backups.length], [true, 2]);
+	assert.equal((await p.send("save", {}, 4000, { tv: null })).saved, true); // taken off
+	assert.deepEqual((await reply(p, {}, 1000)).tv, a);
+	assert.deepEqual((await reply(p, {}, 3000)).tv, b);
+	assert.equal((await reply(p, {}, 4000)).tv, null);
+});
+
+test("each list and picture is kept once, for as long as a backup has it", async () => {
+	const p = page();
+	const [a, b] = [tvButtons({ Films: "red", News: "green" }), tvButtons({ Films: "red", Radio: "blue" })];
+
+	await p.send("save", {}, 1000, { tv: a });
+	await p.send("save", { settings: { n: "1" } }, 2000, { tv: a });
+	assert.deepEqual(filesIn(p), crcs(a));
+	await p.send("save", { settings: { n: "2" } }, 3000, { tv: b });
+	assert.deepEqual(filesIn(p), crcs(a, b));
+	await p.send("delete", {}, 4000, { at: 1000 });
+	assert.deepEqual(filesIn(p), crcs(a, b));
+	await p.send("delete", {}, 5000, { at: 2000 });
+	assert.deepEqual(filesIn(p), crcs(b));
+	for (let i = 0; i < BACKUPS_MAX; i++) {
+		await p.send("save", { settings: { m: String(i) } }, 6000 + i * 1000, { tv: null });
+	}
+	assert.deepEqual(filesIn(p), []);
+});
+
+test("not known where MyCato is: the last backup's stay, and that is no change", async () => {
+	const p = page();
+	const tv = tvButtons({ Films: "red" });
+
+	await p.send("save", {}, 1000, { tv });
+	assert.equal((await p.send("save", {}, 2000)).saved, false);
+	assert.equal((await p.send("save", { settings: { n: "1" } }, 3000)).saved, true);
+	assert.deepEqual((await reply(p, {}, 3000)).tv, tv);
+	assert.deepEqual((await reply(p, {}, 1000)).tv, tv);
+});
+
+test("a backup from before they were in one: a Cato that has none is as it was, and a restore says nothing of them", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000);
+	assert.equal((await reply(p, {}, 1000)).tv, undefined);
+	assert.equal(JSON.stringify(await reply(p, {}, 1000)).includes('"tv"'), false);
+	assert.equal((await p.send("compare", {}, 1500, { at: 1000, tv: { crc: "12345678" } })).tv, undefined);
+	assert.equal((await p.send("list", {}, 1500, { tv: null })).kept, true);
+	assert.equal((await p.send("list", {}, 1500, { tv: { crc: "12345678" } })).kept, false);
+	assert.equal((await p.send("save", {}, 2000, { tv: null })).saved, false);
+	assert.equal((await reply(p, {}, 1000)).tv, null); // seen since: it had none
+	assert.equal((await p.send("save", {}, 3000, { tv: tvButtons({ Films: null }) })).saved, true);
+});
+
+test("the site says whether the last backup has the TV buttons there are, and what a restore would do to them", async () => {
+	const p = page();
+	const [a, b] = [tvButtons({ Films: "red" }), tvButtons({ News: null })];
+	const kept = async (tv, now = 5000) => (await p.send("list", {}, now, { tv })).kept;
+	const changes = async (at, tv) => (await p.send("compare", {}, 5000, { at, tv })).tv;
+
+	await p.send("save", {}, 1000, { tv: a });
+	assert.deepEqual([await kept({ crc: a.crc }), await kept({ crc: b.crc }), await kept(null), await kept(undefined)], [true, false, false, true]);
+	await p.send("save", {}, 2000, { tv: null });
+	assert.deepEqual([await kept({ crc: a.crc }), await kept(null)], [false, true]);
+	assert.deepEqual([await changes(1000, { crc: a.crc }), await changes(1000, { crc: b.crc }), await changes(1000, null), await changes(1000, undefined)],
+		[undefined, true, true, true]);
+	assert.deepEqual([await changes(2000, null), await changes(2000, { crc: a.crc })], [undefined, true]);
+});
+
+test("they go onto a replacement, whose own backups stay its own", async () => {
+	const p = page();
+	const tv = tvButtons({ Films: "red" });
+	const other = { id: "0a0b0c0d0e0f0102", secret: 3 };
+
+	await p.send("save", {}, 1000, { tv, ...mine });
+	const [{ of }] = (await p.alone("find", "good")).catos;
+
+	assert.equal((await p.send("compare", other, 2000, { at: 1000, of, tv: null, ...mine })).tv, true);
+	assert.deepEqual((await reply(p, other, 1000, { of, ...mine })).tv, tv);
+	await p.send("save", other, 6000, { tv, ...mine });
+	assert.deepEqual(filesIn(p, other), crcs(tv));
+	await p.send("erase", {}, 7000);
+	assert.deepEqual(filesIn(p, other), crcs(tv));
+	assert.equal(recordOf(p).files, undefined);
+});
+
+test("deleted with a sign-in alone, they come back with the backups, and go for good with them", async () => {
+	const p = page();
+	const [a, b] = [tvButtons({ Films: "red" }), tvButtons({ News: "green" })];
+	const hide = async (now) => p.alone("hide", "good", now, { of: (await p.alone("find", "good", now)).catos[0].of });
+
+	await p.send("save", {}, 1000, { tv: a, ...mine });
+	await hide(2000);
+	assert.deepEqual(filesIn(p), crcs(a));
+	await p.send("save", {}, 3000, { tv: b });
+	assert.deepEqual(filesIn(p), crcs(a, b)); // it goes on beside them
+	await p.send("delete", {}, 4000, { at: 3000 });
+	assert.deepEqual(filesIn(p), crcs(a)); // the only one: what could come back stays
+	await p.send("back", {}, 5000);
+	assert.deepEqual((await reply(p, {}, 1000)).tv, a);
+	await hide(6000);
+	await p.send("save", {}, 7000, { tv: b });
+	await p.send("drop", {}, 8000);
+	assert.deepEqual(filesIn(p), crcs(b));
+	await p.send("save", {}, 9000, { tv: b, ...mine });
+	await hide(10_000);
+	await p.ask({ action: "number" }, 10_000 + GONE_MS);
+	assert.equal(recordOf(p).files, undefined);
+});
+
+test("of two saves at once with other TV buttons, both have theirs", async () => {
+	const p = page();
+	const all = ["red", "green", "blue"].map((name) => tvButtons({ [name]: name }));
+	const saves = await Promise.all(all.map((tv, i) => p.send("save", { settings: { n: String(i) } }, 1000, { tv })));
+
+	assert.ok(saves.every(({ saved }) => saved));
+	assert.deepEqual(filesIn(p), crcs(...all));
+	assert.deepEqual((await Promise.all((await p.send("list")).backups.map(({ at }) => reply(p, {}, at)))).map(({ tv }) => tv.crc).sort(),
+		all.map(({ crc }) => crc).sort());
+});
+
+test("a picture that could not be read comes with a later backup, to those before it too", async () => {
+	const p = page();
+	const [part, whole] = [tvButtons({ Films: "red", News: "green" }, { without: ["green"] }), tvButtons({ Films: "red", News: "green" })];
+
+	await p.send("save", {}, 1000, { tv: part });
+	assert.deepEqual((await reply(p, {}, 1000)).tv, part);
+	assert.equal((await p.send("save", {}, 2000, { tv: whole })).saved, false);
+	assert.deepEqual((await reply(p, {}, 1000)).tv, whole);
+	await p.send("save", { settings: { n: "1" } }, 3000, { tv: part }); // ...and one is not lost again
+	assert.deepEqual((await reply(p, {}, 3000)).tv, whole);
+});
+
+test("what is not whole, not buttons, or too much is refused, and nothing is kept", async () => {
+	const p = page();
+	const tv = tvButtons({ Films: "red" });
+	const file = (bytes) => ({ crc: crcText(bytes), list: bytes.toString("base64") });
+	const large = (n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(n - 3)]);
+	const withPictures = (all) => {
+		const list = Buffer.from(JSON.stringify({ v: 1, buttons: all.map((bytes) => ({ picture: crcText(bytes) })) }));
+
+		return { ...file(list), pictures: Object.fromEntries(all.map((bytes) => [crcText(bytes), bytes.toString("base64")])) };
+	};
+
+	for (const [sent, why] of [
+		[{ ...tv, crc: "00000000" }, /whole/], [{ ...tv, list: `${tv.list.slice(0, -4)}AAAA` }, /whole/], [{ ...tv, list: "%%" }, /whole/],
+		[{ ...tv, list: undefined }, /whole/], [{ ...tv, pictures: { [PICTURES.red.crc]: PICTURES.blue.data } }, /whole/], [5, /whole/],
+		[{ ...tv, pictures: { [PICTURES.red.crc]: 7 } }, /whole/], [file(Buffer.from("no list")), /Not a list/], [file(Buffer.from("null")), /Not a list/],
+		[file(Buffer.from('{"buttons":5}')), /Not a list/], [file(Buffer.alloc(48 * 1024 + 1, 32)), /whole/],
+		[withPictures([large(16 * 1024 + 1)]), /whole/], [withPictures(Array.from({ length: 16 }, () => large(16 * 1024))), /more than/],
+	]) {
+		await assert.rejects(p.send("save", {}, 1000, { tv: sent }), why);
+	}
+	assert.deepEqual((await p.send("list")).backups, []);
+	const most = withPictures(Array.from({ length: 15 }, () => large(16 * 1024)));
+
+	assert.equal((await p.send("save", {}, 1000, { tv: most })).saved, true);
+	assert.ok(JSON.stringify({ action: "save", number: NUMBER, message: "A".repeat(MESSAGE_MAX * 4 / 3 + 4), account: "x".repeat(2000), tv: most }).length < BODY_MAX);
+	// Pictures that no button has are not kept, whatever they are called.
+	assert.deepEqual(Object.keys(tvOf({ ...tv, pictures: { ...tv.pictures, ["__proto__x"]: "AA==", [PICTURES.blue.crc]: PICTURES.blue.data } }).files).sort(), crcs(tv));
 });

@@ -89,15 +89,15 @@ const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
 	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
-	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^control$/, /^button$/, /^backup$/,
+	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^control$/, /^button$/, /^backup$/, /^free$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.
 // "backup seal" would let a helper list and delete the Cato's online backups.
 const USER_ONLY = [/^bootloader\b/, /^files\b/, /^mic\s/, /^backup\s/];
 // Commands a helper's run only once the user allows each: what each does, for the asking.
 const ASK_USER = [
-	[/^factory_reset\b/, () => "reset your Cato to its factory settings. It forgets every paired device, " +
-		"and this computer's key, so you then connect it again yourself"],
+	[/^factory_reset\b/, () => "reset your Cato to its factory settings. That erases everything on it: settings, " +
+		"paired devices, TV buttons and files. It forgets this computer too, so you then connect it again yourself"],
 	[/^bonds remove all\b/, () => "forget every paired device"],
 	[/^bonds remove (\d+)/, (m) => `forget paired device ${m[1]}`],
 	[/^control keys remove (\d+)/, (m) => `remove MyCato key ${m[1]}`],
@@ -421,6 +421,24 @@ class RemoteLink {
 		return (images || []).map((image) => ({ ...image, hash: image.hash ? Uint8Array.from(image.hash) : null }));
 	}
 
+	/**
+	 * The user's TV buttons, which their page keeps on the Cato (tvstore.js,
+	 * forHelper()); changed first, if next says how.
+	 */
+	async tvButtons(next = null) {
+		const message = { t: "tvButtons", next, term: this.session.control.term };
+
+		if (JSON.stringify(message).length > PART_CHARS) {
+			throw new Error("That is too much for a helper session. Make fewer changes at once.");
+		}
+		const { kept, error } = await this.session.request(message);
+
+		if (error) {
+			throw new Error(error);
+		}
+		return kept;
+	}
+
 	sendShell() {
 		return Promise.reject(new Error("Typing in the console is not part of a helper session."));
 	}
@@ -457,6 +475,7 @@ class RemoteLink {
  *   releaseOwn()           a helper's page: let go of its own Cato, without forgetting it
  *   consoleWrite(text)     shows text in this page's console
  *   note(text)             a line in the console, dimmed
+ *   tvButtons              the TV buttons kept on the Cato (tvstore.js)
  *   updated()              the session started, ended or changed hands: app.js updates its controls
  */
 export function initHelper(deps) {
@@ -1098,6 +1117,9 @@ export function initHelper(deps) {
 	function onHostMessage(message) {
 		const s = session;
 
+		if (!s) {
+			return; // it has just ended
+		}
 		switch (message.t) {
 		case "run":
 			hostRun(s, message);
@@ -1135,6 +1157,9 @@ export function initHelper(deps) {
 			break;
 		case "firmware":
 			hostFirmware(s, message);
+			break;
+		case "tvButtons":
+			hostTvButtons(s, message);
 			break;
 		case "diag":
 			hostDiag(s, message);
@@ -1186,6 +1211,49 @@ export function initHelper(deps) {
 		return "";
 	}
 
+	/** The helper's page asks for the TV buttons kept on the Cato; changed first, if next says how. */
+	async function hostTvButtons(s, { id, next, term }) {
+		const change = Boolean(next);
+		const answer = (error) => {
+			if (change) {
+				did(s, "Changed the TV buttons.", `not done: ${error}`);
+			}
+			s.channel.send({ t: "answer", id, error });
+		};
+		// Asked again right before the change: control may have moved meanwhile.
+		const may = () => (session !== s ? "The helper session has ended." : change ? helperMay(s, "tv", term)
+			: ["read", "write"].includes(s.grant.levels.tv) ? "" : `Your role (${s.grant.name}) does not show you that.`);
+
+		if (may()) {
+			answer(may());
+			return;
+		}
+		s.tvAsked = true; // the answer says how they are: no need to say that they changed
+		try {
+			const { mark, ...kept } = await deps.tvButtons.forHelper(next, may);
+
+			if (session === s) {
+				if (change) {
+					did(s, "Changed the TV buttons.");
+				}
+				s.tvMark = mark;
+				sendLarge(s, id, { kept });
+			}
+		} catch (err) {
+			answer(err.message);
+		}
+		s.tvAsked = false;
+		tellTv(s);
+	}
+
+	/** Tells the helper's page that the TV buttons are not as it was last told. */
+	function tellTv(s) {
+		if (session === s && s.tvMark !== undefined && !s.tvAsked && deps.tvButtons.mark() !== s.tvMark) {
+			s.tvMark = deps.tvButtons.mark();
+			s.channel.send({ t: "tvChanged" });
+		}
+	}
+
 	async function hostRun(s, { id, command, quiet, timeout, term, fire }) {
 		const why = refusal(command, term, s.control, s.user, s.grant);
 		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
@@ -1199,7 +1267,10 @@ export function initHelper(deps) {
 			reply({ error: why, refused: true });
 			return;
 		}
-		if (!deps.cato()) {
+		const link = deps.cato();
+		const same = () => deps.cato() === link; // or it was for a Cato, or a connection, that is gone by now
+
+		if (!link) {
 			reply({ error: "The Cato is not connected." });
 			return;
 		}
@@ -1227,11 +1298,11 @@ export function initHelper(deps) {
 			let lines = [];
 
 			if (fire) {
-				await shell.fire(command);
+				await shell.fire(command, { when: same });
 			} else {
 				const ms = Math.min(Math.max(Number(timeout) || 4000, 1000), RUN_TIMEOUT_MAX_MS);
 
-				lines = await shell.run(command, { quiet: Boolean(quiet), timeout: ms });
+				lines = await shell.run(command, { quiet: Boolean(quiet), timeout: ms, when: same });
 			}
 			if (!reads) {
 				did(s, clean, asking ? "you allowed it" : "");
@@ -1239,7 +1310,7 @@ export function initHelper(deps) {
 			reply({ lines });
 			if (/^factory_reset\b/.test(clean)) {
 				// The Cato no longer knows this browser: as when the user resets it.
-				deps.afterFactoryReset?.();
+				deps.afterFactoryReset?.(link);
 			}
 		} catch (err) {
 			if (!reads) {
@@ -1703,6 +1774,12 @@ export function initHelper(deps) {
 		}
 		case "changed":
 			s.link?.onchanged?.(Number(message.mask) || 0);
+			break;
+		case "tvChanged":
+			// Not asked for yet, they are once the TV tab shows.
+			if (s.link && deps.tvButtons.can()) {
+				deps.tvButtons.sync(s.link);
+			}
 			break;
 		case "status":
 			if (Array.isArray(message.status)) {
@@ -2435,6 +2512,12 @@ export function initHelper(deps) {
 		changed(mask) {
 			if (session?.role === "host") {
 				session.channel.send({ t: "changed", mask });
+			}
+		},
+		/** The TV's brand or app buttons are not what this page showed before. */
+		tvChanged() {
+			if (session?.role === "host") {
+				tellTv(session);
 			}
 		},
 		/** What the user's console shows, for the helper's. */

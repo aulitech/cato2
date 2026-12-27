@@ -74,6 +74,14 @@ function checkCommand(command) {
 	}
 }
 
+/** A command's turn has come. when: false if it is for another Cato than the one shown by now. */
+function checkTurn(command, when) {
+	checkCommand(command);
+	if (when && !when()) {
+		throw new Error("Not sent: another Cato is shown");
+	}
+}
+
 export class ShellRunner {
 	/**
 	 * @param send     async (string) => void, writes to the board
@@ -155,12 +163,7 @@ export class ShellRunner {
 	 * (another Cato is shown by then).
 	 */
 	run(command, { quiet = false, timeout = 4000, when = null } = {}) {
-		const check = () => {
-			checkCommand(command);
-			if (when && !when()) {
-				throw new Error("Not sent: another Cato is shown");
-			}
-		};
+		const check = () => checkTurn(command, when);
 
 		if (this.via) {
 			const via = this.via;
@@ -191,12 +194,12 @@ export class ShellRunner {
 
 	/**
 	 * Sends a command that ends the connection (sleep, bootloader), so no
-	 * reply is awaited.
+	 * reply is awaited. when: as for run().
 	 */
-	fire(command) {
+	fire(command, { when = null } = {}) {
 		const via = this.via;
 		const result = this.queue.then(() => {
-			checkCommand(command);
+			checkTurn(command, when);
 			return via ? via(command, { fire: true }) : this.send(`${CLEAR_LINE}${command}\r`);
 		});
 

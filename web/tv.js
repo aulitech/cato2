@@ -12,15 +12,17 @@
 // keyboard keys for moving about (Esc is Back, F5 Home), so what each button
 // sends depends on the brand chosen. Any other consumer control, or key, can
 // be sent from the row under the remote.
+//
+// The brand and the app buttons are kept on the Cato (tvstore.js).
 
 import { isMissing, parseBonds } from "./shell.js";
 import { CHANGED } from "./links.js";
 import { initTvShortcuts } from "./tvshortcuts.js";
+import { initTvStore } from "./tvstore.js";
 import { cleanAscii } from "./textclean.js";
 
 const $ = (id) => document.getElementById(id);
 
-const BRAND_KEY = "cato-tv-brand";
 // "tv press" lets go by itself 3 s after the last one: press again sooner.
 const HOLD_RENEW_MS = 1500;
 const POLL_MS = 4000;
@@ -137,9 +139,11 @@ export function parseTv(lines) {
  * @param shell  ShellRunner
  * @param onTv   (address or null) => void: the bond that is the TV, so that
  *               the other tabs do not take it for this device
- * @returns { refresh(), setAvailable(connected, busy) }
+ * @param onKept () => void: the brand or the app buttons changed
+ * @param kept   how to reach what is kept on the Cato shown: initTvStore()'s
+ *               cato, last, run, pipeline and busy
  */
-export function initTv({ shell, onTv }) {
+export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 	const ui = {
 		card: document.querySelector('[data-card="tv"]'),
 		state: $("tv-state"),
@@ -154,6 +158,7 @@ export function initTv({ shell, onTv }) {
 		key: $("tv-key"),
 		keySend: $("tv-key-send"),
 		message: $("tv-message"),
+		appMessage: $("tv-app-message"),
 	};
 
 	let available = false;
@@ -174,18 +179,25 @@ export function initTv({ shell, onTv }) {
 	for (const [id, brand] of Object.entries(BRANDS)) {
 		ui.brand.add(new Option(brand.name, id));
 	}
-	try {
-		ui.brand.value = BRANDS[localStorage.getItem(BRAND_KEY)] ? localStorage.getItem(BRAND_KEY) : "android";
-	} catch {
-		ui.brand.value = "android";
-	}
 
 	function message(text = "", isError = false) {
 		ui.message.textContent = text;
 		ui.message.classList.toggle("error", isError);
 	}
 
-	const brand = () => BRANDS[ui.brand.value] || BRANDS.android;
+	// What is kept on the Cato: the brand, and the app buttons.
+	const store = initTvStore({ ...kept, say: sayKept, onChange: () => {
+		update();
+		onKept();
+	} });
+
+	/** About what is kept, right under the app buttons. */
+	function sayKept(text = "", isError = false) {
+		ui.appMessage.textContent = text;
+		ui.appMessage.classList.toggle("error", isError);
+	}
+
+	const brand = () => BRANDS[store.brand()] || BRANDS.android;
 	const visible = () => Boolean(ui.card.offsetParent);
 	const sendable = () => available && supported && Boolean(status?.tv?.connected);
 	// The remote's buttons, by their names here (for a shortcut's steps).
@@ -200,6 +212,8 @@ export function initTv({ shell, onTv }) {
 
 		ui.peer.disabled = !ready;
 		ui.pair.disabled = !ready;
+		ui.brand.value = BRANDS[store.brand()] ? store.brand() : "android";
+		ui.brand.disabled = !ready || !store.can();
 		ui.pair.textContent = status && status.pairingLeft ? `Stop pairing (${status.pairingLeft} s)` : "Pair a TV…";
 		for (const button of ui.pad.querySelectorAll("button[data-tv]")) {
 			const target = brand().keys[button.dataset.tv];
@@ -229,7 +243,11 @@ export function initTv({ shell, onTv }) {
 	// ---------------------------------------------------------- the board ---
 
 	async function load() {
-		if (!available || loading) {
+		if (!available) {
+			return;
+		}
+		if (loading) {
+			stale = true; // of the Cato shown before, it may be: once more after it
 			return;
 		}
 		loading = true;
@@ -241,7 +259,9 @@ export function initTv({ shell, onTv }) {
 			bonds = parseBonds(await shell.run("bonds", { quiet: true })).bonds;
 			showStatus(parseTv(lines));
 		} catch (err) {
-			if (isMissing(err)) {
+			if (stale) {
+				// read again just below
+			} else if (isMissing(err)) {
 				supported = false;
 				message("This Cato's firmware has no TV remote. Install a build with it (General tab, Upgrade, Select different version) " +
 					"to use this tab.", true);
@@ -334,12 +354,12 @@ export function initTv({ shell, onTv }) {
 	});
 
 	ui.brand.addEventListener("change", () => {
-		try {
-			localStorage.setItem(BRAND_KEY, ui.brand.value);
-		} catch {
-			// kept for this visit only
+		const why = store.change({ brand: ui.brand.value });
+
+		sayKept(why, true);
+		if (why) {
+			update(); // as it is
 		}
-		update();
 	});
 
 	// ------------------------------------------------------------ buttons ---
@@ -424,7 +444,15 @@ export function initTv({ shell, onTv }) {
 		if (stale && available && visible()) {
 			load();
 		}
+		readKept();
 	});
+
+	/** Reads what is kept on the Cato once it is looked at, or sends it what was changed here and is not there yet. */
+	function readKept() {
+		if (available && supported && (visible() || store.waiting())) {
+			store.sync();
+		}
+	}
 
 	function usageTarget() {
 		// A number ("0x0e9", "233"), a name from the list, or both as the list shows them.
@@ -475,11 +503,19 @@ export function initTv({ shell, onTv }) {
 		}
 	});
 
-	shortcuts = initTvShortcuts({ run, brand, buttons: padButtons, ready: sendable, message });
+	shortcuts = initTvShortcuts({ run, brand, buttons: padButtons, ready: sendable, message, store, sayKept });
 	update();
 
 	return {
 		refresh: load,
+		/** What is kept on the Cato shown, for the Cato settings tab: { brand, apps: [name] }, or null if it cannot be read. */
+		async kept() {
+			if (!store.can()) {
+				await store.sync();
+			}
+			return store.buttons() ? { brand: brand().name, apps: store.buttons().map(({ name }) => name) } : null;
+		},
+		store,
 		/** Whether the board says what changed, so that the tab need not look. */
 		setNotices(on) {
 			notices = on;
@@ -509,11 +545,13 @@ export function initTv({ shell, onTv }) {
 					status = null;
 					supported = true;
 					message();
+					sayKept(store.waiting() ? "Your last change here goes to the Cato once it is connected again." : "");
 				}
 			}
 			update();
 			if (available && !was) {
 				load();
+				readKept();
 			}
 		},
 	};

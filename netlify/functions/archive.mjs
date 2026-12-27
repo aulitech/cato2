@@ -12,10 +12,8 @@
 // save is two requests, so it leaves room for a clinic's Catos behind one address.
 
 import { getStore } from "@netlify/blobs";
-import { archiveAction } from "../lib/archive.mjs";
+import { archiveAction, BODY_MAX } from "../lib/archive.mjs";
 import { account, env, handle, json, readJson } from "../lib/common.mjs";
-
-const BODY_MAX = 32 * 1024;
 
 function blobStore() {
 	const store = getStore({ name: "archive", consistency: "strong" });

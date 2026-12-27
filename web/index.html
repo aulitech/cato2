@@ -453,16 +453,16 @@ body:not([data-console="open"]) #console,
 body:not([data-console="open"]) #console-resizer { display: none; }
 
 .dock-buttons { display: inline-flex; gap: 2px; }
-.dock-buttons button, #console-close {
+.dock-buttons button, #console-free, #console-close {
 	display: inline-flex;
 	padding: 3px;
 	border-color: transparent;
 	background: none;
 	color: var(--muted);
 }
-.dock-buttons button:hover, #console-close:hover { color: var(--text); }
+.dock-buttons button:hover, #console-free:enabled:hover, #console-close:hover { color: var(--text); }
 .dock-buttons button[aria-pressed="true"] { color: var(--accent); }
-.dock-buttons svg, #console-close svg { width: 16px; height: 16px; }
+.dock-buttons svg, #console-free svg, #console-close svg { width: 16px; height: 16px; }
 #console-toggle[aria-pressed="true"], #orientation-toggle[aria-pressed="true"], #buffers-toggle[aria-pressed="true"], #sleep-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 /* The Sleep button's choices: open while the pointer rests on it, or pressed. */
 .sleep-menu { position: relative; display: inline-flex; }
@@ -904,7 +904,8 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 #tv-pad .tv-apps button:not(.app-logo):hover:not(:disabled) { background: linear-gradient(180deg, #555d69 0%, #3c434d 55%, #2f353e 100%); }
 #tv-pad .tv-apps button:not(.app-logo):disabled { color: rgb(231 233 236 / 0.45); }
 #tv-pad #tv-app-edit[aria-pressed="true"] { color: #7cc4ff; border-color: #1f6fb2; }
-#tv-pad .tv-app-panel .note { color: rgb(255 255 255 / 0.75); }
+#tv-pad .tv-app-panel .note, #tv-app-reading, #tv-pad #tv-app-message { color: rgb(255 255 255 / 0.75); }
+#tv-pad #tv-app-message.error { color: #ff9b94; }
 .tv-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
 /* Volume and channel: one pill each, + above, − below, its name between. */
 .tv-rocker { display: flex; flex-direction: column; align-items: center; padding: 3px;
@@ -951,6 +952,8 @@ button.tv-round svg { width: 22px; height: 22px; fill: none; stroke: currentColo
 .tv-app-panel .note { margin: 0; }
 .tv-app-panel .row { justify-content: center; }
 .tv-app-panel .row button { min-height: 44px; padding: 8px 16px; }
+#tv-app-reading, #tv-app-message { margin: 0; text-align: center; }
+#tv-app-message:empty { display: none; }
 /* An app button with its service's logo (applogos.js): a small tile in the service's colours. */
 .tv-shortcut > button.app-logo { width: 76px; height: 52px; min-height: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
 	background: var(--logo-bg); color: var(--logo-fg); border: 1px solid rgba(128, 128, 128, 0.45); }
@@ -2772,9 +2775,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<div id="archive-offer" hidden>
 					<h3 class="card-subhead">Keep an online backup of this Cato?</h3>
-					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings change.</p>
+					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings or TV buttons change.</p>
 					<ul>
-						<li><strong>What is kept:</strong> all its settings, the names on the General tab, and its paired devices with their pairings. Encrypted, on AULI's server. Not its files.</li>
+						<li><strong>What is kept:</strong> all its settings, the names on the General tab, its paired devices with their pairings, and its TV buttons. Encrypted, on AULI's server. Not the files you put on it.</li>
 						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your name is noted with it: you can then find it without this Cato, and put it on another one.</li>
 						<li><strong>After a factory reset:</strong> only someone who was signed in when a backup was made can restore it.</li>
 						<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
@@ -2937,6 +2940,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</div>
 					<div class="tv-apps" role="group" aria-label="Apps">
 						<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
+						<p id="tv-app-reading" class="note" hidden>Reading the Cato's app buttons…</p>
 						<div class="tv-app-tools">
 							<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
 						</div>
@@ -2947,6 +2951,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 								<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
 							</div>
 						</div>
+						<!-- Last, so that nothing above moves as they come and go. -->
+						<div id="tv-app-offer" class="tv-app-panel" hidden>
+							<p class="note">These app buttons are the Cato's own. This browser had others before. Those you do not choose are deleted.</p>
+							<div class="row">
+								<button id="tv-app-offer-use" type="button">Use this browser's</button>
+								<button id="tv-app-offer-keep" type="button">Keep the Cato's</button>
+							</div>
+						</div>
+						<p id="tv-app-message" class="message" role="status"></p>
 					</div>
 					<div class="tv-brandmark" aria-hidden="true">Cato</div>
 				</div>
@@ -3146,6 +3159,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.5 2.5 8 8M6.5 4h-3a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1H11a1 1 0 0 0 1-1v-3"/></svg>
 				</button>
 			</span>
+			<button id="console-free" title="Show how much memory is free" aria-label="Show how much of the Cato's memory is free" disabled>
+				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5V8h5.5A5.5 5.5 0 0 0 8 2.5z" fill="currentColor"/></svg>
+			</button>
 			<button id="clear" class="small">Clear</button>
 			<button id="console-close" title="Hide the console" aria-label="Hide the console">
 				<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>
