@@ -4,7 +4,31 @@
 // it looks like the rest of the app, names the action on its button, and
 // does not stop the page (and with it the connection) while it is open.
 
+import { infoButton } from "./infotips.js";
+
 const $ = (id) => document.getElementById(id);
+
+/** The paragraphs of texts, one each. */
+const paragraphs = (texts) => texts.map((text) => {
+	const paragraph = document.createElement("p");
+
+	paragraph.textContent = text;
+	return paragraph;
+});
+
+/** Puts an (i) at the end of the question; returns the text it shows and hides. */
+function behindInfo(more) {
+	const info = infoButton();
+	const text = document.createElement("div");
+
+	text.id = "ask-more";
+	text.className = "info-text";
+	text.hidden = true;
+	text.append(...paragraphs(more.split("\n\n")));
+	info.setAttribute("aria-controls", text.id);
+	$("ask-question").after(info);
+	return text;
+}
 
 /**
  * Asks the user to confirm. The message is a question, optionally followed
@@ -16,15 +40,22 @@ const $ = (id) => document.getElementById(id);
  * @param link    optional { label, href }: a link beside the buttons, for
  *                something to do first (such as ms-settings:bluetooth)
  * @param alternative  optional label of a second answer, beside the action
- * @param nodes   optional elements shown after the details
+ * @param nodes   optional elements shown after the details; one with
+ *                autofocus has the focus at first
  * @param cancel  the label of the button that declines
  * @param until   optional promise: when it settles, the dialog closes by
- *                itself, answering what it resolved to (false if it failed)
+ *                itself, answering what it resolved to (false if it failed).
+ *                Until then only a button or Escape (Android's back gesture)
+ *                closes it, not a click beside it
+ * @param more    optional text, its paragraphs apart by a blank line: what
+ *                helps but need not be read first, behind an (i) at the end
+ *                of the question. What an answer costs is never put there:
+ *                that belongs in the message (decision 120)
  * @returns a promise of true if confirmed, "alternative" if the second
  *          answer was chosen, false if cancelled or dismissed
  */
 export function ask(message, { action = "OK", danger = false, link = null, alternative = null, nodes = [],
-	cancel = "Cancel", until = null } = {}) {
+	cancel = "Cancel", until = null, more = "" } = {}) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
 
@@ -45,12 +76,8 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 	const [question, ...details] = message.split("\n\n");
 
 	$("ask-question").textContent = question;
-	$("ask-details").replaceChildren(...details.map((text) => {
-		const paragraph = document.createElement("p");
-
-		paragraph.textContent = text;
-		return paragraph;
-	}), ...nodes);
+	dialog.querySelector("h2 > .info-button")?.remove(); // the last question's
+	$("ask-details").replaceChildren(...paragraphs(details), ...(more ? [behindInfo(more)] : []), ...nodes);
 	confirm.hidden = action === null;
 	confirm.textContent = action ?? "";
 	confirm.className = danger ? "danger" : "primary";
@@ -71,16 +98,18 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 		};
 		const answer = (event) => {
 			// The link does its own thing, and the question stays open; so do
-			// the buttons of what is shown in the details (nodes).
-			if (event.type === "click" && event.target.closest("#ask-link, #ask-details")) {
+			// the buttons of what is shown in the details (nodes), and the (i).
+			if (event.type === "click" && event.target.closest("#ask-link, #ask-details, .info-button")) {
 				return;
 			}
 			if (event.type === "click" && !event.target.closest("button")) {
 				const box = dialog.getBoundingClientRect();
 
-				// Only a click outside the box, on the backdrop, is a Cancel.
-				if (event.clientX >= box.left && event.clientX <= box.right &&
-				    event.clientY >= box.top && event.clientY <= box.bottom) {
+				// Only a click outside the box, on the backdrop, is a Cancel. Not
+				// even that of a question that waits: a stray tap would end what is
+				// under way, such as a key's setup (decision 118).
+				if (until || (event.clientX >= box.left && event.clientX <= box.right &&
+				    event.clientY >= box.top && event.clientY <= box.bottom)) {
 					return;
 				}
 			}
@@ -94,7 +123,7 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 		dialog.addEventListener("cancel", answer);
 		dialog.showModal();
 		// Enter must not confirm something destructive by accident.
-		(danger || action === null ? $("ask-cancel") : confirm).focus();
+		(dialog.querySelector("[autofocus]") ?? (danger || action === null ? $("ask-cancel") : confirm)).focus();
 		until?.then(finish, () => finish(false));
 	});
 }

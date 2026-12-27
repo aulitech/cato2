@@ -103,7 +103,7 @@ static void released(uint32_t now)
 		first = false;
 		doubles++;
 		warning = true;
-		blink_code(WARN_COLOURS, WARN_ON_MS, WARN_OFF_MS, WARN_PAUSE_MS);
+		blink_code(WARN_COLOURS, WARN_ON_MS, WARN_OFF_MS, WARN_PAUSE_MS, false);
 		k_work_reschedule(&warn_work, K_MSEC(WARN_MS));
 		LOG_INF("Button 1: double press, sleeping in %d s unless pressed",
 			WARN_MS / 1000);

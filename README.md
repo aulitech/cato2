@@ -319,7 +319,10 @@ connected), it blinks blue four times at a quarter, half, three quarters and
 full brightness, 300 ms on and 100 ms off, then rests 500 ms. While a
 device is connected (its link encrypted), nothing shows brighter than 25%,
 and while the Cato snoozes, 10%; the four blue blinks are scaled to that
-(firmware 0.18.3, `blink_connected()` from `main.c`). Above both:
+(firmware 0.18.3, `blink_connected()` from `main.c`). Key setup's colours and
+green alone are always at full brightness, and nothing that happens meanwhile
+starts them over (firmware 0.26.1,
+[decision 119](docs/decisions/0119-setup-colours-always-bright.md)). Above both:
 
 | LED | When |
 | --- | --- |

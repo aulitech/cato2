@@ -76,8 +76,12 @@ them off the Cato):
    yellow, cyan, magenta and white, each as likely: 2,401 possibilities),
    not its blink pattern, and its light shows them at full brightness, each
    800 ms of a 1000 ms step and 2 s dark after the last (up to 0.16.4 it
-   flashed white). A setup on a new connection gets new colours; wrong
-   answers in one setup are checked against the same ones. MyCato asks the user to choose the same
+   flashed white). From firmware 0.26.1 they stay that bright while a device
+   is connected or the Cato snoozes, and a device connecting meanwhile no
+   longer starts them over
+   ([decision 119](decisions/0119-setup-colours-always-bright.md)). A setup
+   on a new connection gets new colours; wrong answers in one setup are
+   checked against the same ones. MyCato asks the user to choose the same
    colours in order, with **Check**, or to shake it; and **Cancel**.
    **Check** sends `colours` (op 9): HKDF-SHA-256 with the colours' letters
    (as `blink pattern` takes them: `r` `g` `b` `y` `c` `m` `w`) as salt, the new long-term key as input

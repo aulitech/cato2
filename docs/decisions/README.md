@@ -50,7 +50,7 @@ are when each decision was first made.
 | [38](0038-a-feature-is-missing-only-when-its-command-is.md) | A feature is missing only when the shell says its command is | 2026-12-20 | MyCato, firmware | Accepted |
 | [39](0039-refuse-broken-links-without-pausing.md) | Refuse a broken link without pausing advertising | 2026-12-20 | firmware | Accepted |
 | [40](0040-remember-device-names-for-broken-links.md) | Remember device names for broken links, across a factory reset | 2026-12-20 | firmware, MyCato | Accepted |
-| [41](0041-a-dimmer-light-while-connected-or-snoozing.md) | A dimmer light while connected or snoozing | 2026-12-20 | firmware, MyCato | Accepted |
+| [41](0041-a-dimmer-light-while-connected-or-snoozing.md) | A dimmer light while connected or snoozing | 2026-12-20 | firmware, MyCato | Accepted; changed by 119 |
 | [42](0042-say-mouse-keyboard-only-for-tvs.md) | Say mouse; keyboard only while a TV pairs | 2026-12-20 | firmware | Accepted |
 | [43](0043-gestures-act-like-taps.md) | Gestures carry out the same actions as taps | 2026-12-20 | firmware, MyCato | Accepted |
 | [44](0044-hid-joins-and-leaves-off-the-lock.md) | HID joins and leaves wait their turn, not on the work queue | 2026-12-20 | Firmware | Accepted |
@@ -86,7 +86,7 @@ are when each decision was first made.
 | [74](0074-tv-remote-drawn-as-a-remote.md) | The TV tab's remote is drawn as a remote | 2026-12-23 | MyCato | Accepted |
 | [75](0075-game-controller-picture-in-remote-style.md) | The game controller's picture is drawn in the TV remote's style | 2026-12-23 | MyCato | Accepted |
 | [76](0076-same-version-is-up-to-date.md) | A Cato running the latest version is up to date, whichever build of it | 2026-12-23 | MyCato | Accepted |
-| [77](0077-long-explanations-behind-info.md) | Long explanations are behind an (i) | 2026-12-23 | MyCato | Accepted |
+| [77](0077-long-explanations-behind-info.md) | Long explanations are behind an (i) | 2026-12-23 | MyCato | Accepted; extended by 120 |
 | [78](0078-reconnect-countdown-in-top-bar.md) | A countdown in the top bar while MyCato reconnects | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
 | [79](0079-stop-and-switch-at-once.md) | Stopping and switching Catos happen at once, and reconnecting listens all the time | 2026-12-23 | MyCato | Accepted; changed by 117 |
 | [80](0080-warn-when-mycato-is-open-twice.md) | The top bar says when MyCato is open twice in one browser | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
@@ -127,6 +127,9 @@ are when each decision was first made.
 | [115](0115-without-the-cato-a-deletion-can-be-undone.md) | Without the Cato, a deletion can be undone for 30 days | 2026-12-26 | The site and MyCato | Accepted; changes [107](0107-one-encrypted-record-for-each-cato.md) |
 | [116](0116-a-cato-is-recognised-by-its-key.md) | A Cato is recognised by its key when the browser's id for it changes | 2026-12-26 | MyCato | Accepted |
 | [117](0117-a-new-browser-waits-and-is-told-why.md) | A new browser waits for the other MyCato, and what is said of connecting shows under the tabs | 2026-12-26 | MyCato | Accepted |
+| [118](0118-a-stray-tap-ends-no-question-that-waits.md) | A stray tap ends no question that waits | 2026-12-26 | MyCato | Accepted |
+| [119](0119-setup-colours-always-bright.md) | A key setup's colours are always at full brightness, and nothing starts them over | 2026-12-27 | firmware | Accepted; changes [41](0041-a-dimmer-light-while-connected-or-snoozing.md) |
+| [120](0120-the-colour-question-in-a-line.md) | The question for a Cato's colours says what to do in a line, and the rest is behind an (i) | 2026-12-27 | MyCato | Accepted; extends [77](0077-long-explanations-behind-info.md) |
 
 ## Adding a record
 

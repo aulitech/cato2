@@ -24,7 +24,8 @@
  * (four devices connected), four blue blinks of rising brightness repeat.
  * Above both come key setup (blink_code(), from control.c: colours chosen
  * for it at random, the same steps at full brightness, until they are
- * entered or the Cato is shaken; then green), an upgrade being uploaded
+ * entered or the Cato is shaken; then green), the warning before button 1's
+ * sleep (blink_code() too, from button.c: magenta), an upgrade being uploaded
  * over Bluetooth (fast red, from MCUmgr's upload events) and a file
  * transfer, at full brightness. MCUboot pulses it yellow itself while it
  * swaps images (mcuboot_hooks/swap_led.c).
@@ -32,7 +33,10 @@
  * While a device is connected (its link encrypted: blink_connected(), from
  * main.c), all of it is at a quarter of full brightness at most; while the Cato
  * snoozes (hid.c), at a tenth at most. The four blue blinks are scaled to
- * that, so they still rise.
+ * that, so they still rise. Key setup alone is always at full brightness: its
+ * colours have to be read off the light. For the same reason nothing that
+ * happens meanwhile, such as a device connecting, starts them over
+ * (beneath_changed()).
  *
  * Half brightness is the PWM's (PWM1, which nothing else uses): each LED
  * low for half of a 1 ms period. The PWM keeps the 16 MHz clock running, so
@@ -137,6 +141,7 @@ static bool connected;
 
 /* Guarded by the lock, like the one above. */
 static char code[CODE_MAX_LEN + 1]; /* blink_code(): shown instead, while set */
+static bool code_bright; /* it is at full brightness, whatever is connected */
 static uint32_t code_on_ms;
 static uint32_t code_off_ms;
 static uint32_t code_pause_ms;
@@ -190,12 +195,25 @@ static bool pattern_valid(const char *p)
 	return colours_valid(p, PATTERN_MIN_LEN, PATTERN_MAX_LEN);
 }
 
+/*
+ * With the lock held: what shows beneath blink_code()'s colours has changed.
+ * It is shown at once, or, while they show, once they are done
+ * (blink_code_done()): giving changed would start them over, and whoever is
+ * reading them off the light would see some of them twice.
+ */
+static void beneath_changed(void)
+{
+	if (!code[0]) {
+		k_sem_give(&changed);
+	}
+}
+
 static void apply_pattern(const char *p)
 {
 	k_mutex_lock(&lock, K_FOREVER);
 	strcpy(pattern, p);
+	beneath_changed();
 	k_mutex_unlock(&lock);
-	k_sem_give(&changed);
 }
 
 /* Called when main() loads settings, for each stored "blink/..." value. */
@@ -378,9 +396,11 @@ static void blink_thread(void *p1, void *p2, void *p3)
 		}
 		quiet_ms = k_uptime_get() - transfer_seen_ms;
 		if (transfer_on && quiet_ms >= TRANSFER_QUIET_MS) {
-			/* Its end was never reported. */
+			/* Its end was never reported. Colours over it carry on (beneath_changed()). */
 			transfer_on = false;
-			step = 0;
+			if (!code[0]) {
+				step = 0;
+			}
 		}
 		if (code[0]) {
 			/*
@@ -395,6 +415,9 @@ static void blink_thread(void *p1, void *p2, void *p3)
 			}
 			lit = step % 2 ? 0 : step_leds(code[step / 2]);
 			ms = step % 2 == 0 ? code_on_ms : step == 2 * n - 1 ? code_pause_ms : code_off_ms;
+			if (code_bright) {
+				most = DIM_TOP;
+			}
 		} else if (upgrade_on) {
 			/* Fast red: on at even steps, off at odd. */
 			lit = step % 2 ? 0 : RED;
@@ -432,8 +455,8 @@ static void blink_thread(void *p1, void *p2, void *p3)
 		step++;
 		if (k_sem_take(&changed, K_MSEC(ms)) == 0) {
 			/*
-			 * New rate or pattern, or a transfer has moved or ended:
-			 * the configured blink starts over.
+			 * Other colours, or what shows beneath them has changed
+			 * (beneath_changed()): what shows now starts over.
 			 */
 			step = 0;
 		}
@@ -443,7 +466,8 @@ static void blink_thread(void *p1, void *p2, void *p3)
 K_THREAD_DEFINE(blink_tid, 2048, blink_thread, NULL, NULL, NULL,
 		K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
 
-void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms)
+void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms,
+		bool bright)
 {
 	if (!colours_valid(colours, 1, CODE_MAX_LEN) || !rate_valid(on_ms) ||
 	    !rate_valid(off_ms) || !rate_valid(pause_ms)) {
@@ -454,6 +478,7 @@ void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t p
 	code_on_ms = on_ms;
 	code_off_ms = off_ms;
 	code_pause_ms = pause_ms;
+	code_bright = bright;
 	k_mutex_unlock(&lock);
 	k_sem_give(&changed);
 }
@@ -477,34 +502,28 @@ void blink_transfer(uint32_t bytes)
 	transfer_on = true;
 	transfer_step = bytes / TRANSFER_STEP_BYTES;
 	transfer_seen_ms = k_uptime_get();
+	beneath_changed();
 	k_mutex_unlock(&lock);
-	k_sem_give(&changed);
 }
 
 void blink_transfer_done(void)
 {
-	bool was_on;
-
 	k_mutex_lock(&lock, K_FOREVER);
-	was_on = transfer_on;
-	transfer_on = false;
-	k_mutex_unlock(&lock);
-	if (was_on) {
-		k_sem_give(&changed);
+	if (transfer_on) {
+		transfer_on = false;
+		beneath_changed();
 	}
+	k_mutex_unlock(&lock);
 }
 
 void blink_advertising(bool on)
 {
-	bool was;
-
 	k_mutex_lock(&lock, K_FOREVER);
-	was = advertising;
-	advertising = on;
-	k_mutex_unlock(&lock);
-	if (was != on) {
-		k_sem_give(&changed);
+	if (advertising != on) {
+		advertising = on;
+		beneath_changed();
 	}
+	k_mutex_unlock(&lock);
 }
 
 int blink_pattern_random(void)
@@ -533,34 +552,30 @@ int blink_pattern_random(void)
 
 void blink_connected(bool on)
 {
-	bool was;
-
 	k_mutex_lock(&lock, K_FOREVER);
-	was = connected;
-	connected = on;
-	k_mutex_unlock(&lock);
-	if (was != on) {
-		k_sem_give(&changed);
+	if (connected != on) {
+		connected = on;
+		beneath_changed();
 	}
+	k_mutex_unlock(&lock);
 }
 
 void blink_snooze_changed(void)
 {
 	/* Shown from the next step; this makes it now. */
-	k_sem_give(&changed);
+	k_mutex_lock(&lock, K_FOREVER);
+	beneath_changed();
+	k_mutex_unlock(&lock);
 }
 
 void blink_admin_fast(bool fast)
 {
-	bool was;
-
 	k_mutex_lock(&lock, K_FOREVER);
-	was = admin_fast;
-	admin_fast = fast;
-	k_mutex_unlock(&lock);
-	if (was != fast) {
-		k_sem_give(&changed);
+	if (admin_fast != fast) {
+		admin_fast = fast;
+		beneath_changed();
 	}
+	k_mutex_unlock(&lock);
 }
 
 /* MCUmgr's upload of an image (CONFIG_MCUMGR_GRP_IMG_STATUS_HOOKS). */
@@ -573,19 +588,17 @@ static enum mgmt_cb_return on_upgrade(uint32_t event, enum mgmt_cb_return prev_s
 		  event == MGMT_EVT_OP_IMG_MGMT_DFU_CHUNK_WRITE_COMPLETE;
 	bool off = event == MGMT_EVT_OP_IMG_MGMT_DFU_STOPPED ||
 		   event == MGMT_EVT_OP_IMG_MGMT_DFU_PENDING;
-	bool was;
 
 	if (!on && !off) {
 		return MGMT_CB_OK;
 	}
 	k_mutex_lock(&lock, K_FOREVER);
-	was = upgrade_on;
-	upgrade_on = on;
 	upgrade_seen_ms = k_uptime_get();
-	k_mutex_unlock(&lock);
-	if (was != on) {
-		k_sem_give(&changed);
+	if (upgrade_on != on) {
+		upgrade_on = on;
+		beneath_changed();
 	}
+	k_mutex_unlock(&lock);
 	return MGMT_CB_OK;
 }
 
@@ -614,12 +627,22 @@ void blink_stop(void)
 
 static int cmd_blink(const struct shell *sh, size_t argc, char **argv)
 {
+	char shown[sizeof(pattern)];
+	bool fast;
+	uint32_t step_ms;
+	uint32_t pause_ms;
+
+	/* Printed without the lock: the shell may wait for room, and the sensor thread uses it. */
 	k_mutex_lock(&lock, K_FOREVER);
-	/* The step time as firmware before 0.16.5 said it: MyCato reads this line. */
-	shell_print(sh, "rate %u ms, pattern %s", STEP_MS, pattern);
-	shell_print(sh, "Admin Link advertising %s: steps of %u ms, %u ms dark after the last",
-		    admin_fast ? "fast" : "slow", paced(STEP_MS), paced(PAUSE_MS));
+	strcpy(shown, pattern);
+	fast = admin_fast;
+	step_ms = paced(STEP_MS);
+	pause_ms = paced(PAUSE_MS);
 	k_mutex_unlock(&lock);
+	/* The step time as firmware before 0.16.5 said it: MyCato reads this line. */
+	shell_print(sh, "rate %u ms, pattern %s", STEP_MS, shown);
+	shell_print(sh, "Admin Link advertising %s: steps of %u ms, %u ms dark after the last",
+		    fast ? "fast" : "slow", step_ms, pause_ms);
 
 	return 0;
 }

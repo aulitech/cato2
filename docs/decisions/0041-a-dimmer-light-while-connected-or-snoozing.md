@@ -1,6 +1,6 @@
 # 41. A dimmer light while connected or snoozing
 
-- **Status:** Accepted
+- **Status:** Accepted; changed by [119](0119-setup-colours-always-bright.md)
 - **Date:** 2026-12-20
 - **Part:** firmware, MyCato
 - **Source:** firmware 0.18.3, web app 0.23.4
