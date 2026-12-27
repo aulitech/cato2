@@ -1331,9 +1331,9 @@ does not advertise the Control service.
 
 The **Bluetooth** button (an icon; it reads Connect, Disconnect, Connecting or "Reconnecting: choose a Cato instead" to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
 service, so it lists only Catos MyCato can use. The first time with a Cato,
-the key is set up (confirmed by shaking the Cato, unless it is the Cato's first), and kept in IndexedDB as a key the
+the key is set up (confirmed by the colours on the Cato's light or by shaking it, unless it is the Cato's first), and kept in IndexedDB as a key the
 page can use but not read (`web/keystore.js`). After that the Cato's Control
-link is taken up by itself: after a reload, and while it is waited for after
+link is taken up by itself: after a reload where the browser allows it (below), and while it is waited for after
 it goes. A key is only ever set up when the user pressed Connect. Nothing is
 taken up or let go while an upgrade or file transfer runs, except the Control
 link coming back after an upgrade's reset. Disconnecting forgets the Cato
@@ -1343,13 +1343,18 @@ the Cato is waited for), the button gives that up at once, closing a
 connection half made, and opens the chooser; the Cato chosen is connected
 once the attempt given up has closed, so that it cannot cut the new
 connection off. Closing the chooser leaves the page disconnected, and not
-reconnecting. A Connect the user pressed runs to its end, and further
-presses are ignored until it is done.
+reconnecting. A Cato chosen there and still being connected to is given up at
+once when another Cato's tab or + is pressed, or its own mark (web app 0.34.2).
 
 One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when
-Connect was pressed), takes over: the first is told who took over and does
-not take the Cato back by itself. The Connections tab lists the Cato's
+a tab or + was pressed), takes over: the first is told who took over and does
+not take the Cato back by itself. Taking over needs a key the Cato knows. A
+browser new to the Cato says where to disconnect it, stays connected as the
+second one until the first has gone, and then sets up its key (web app 0.34.2,
+[decision 117](docs/decisions/0117-a-new-browser-waits-and-is-told-why.md)).
+What is said about connecting shows under the Catos' tabs (`sayCato()` in
+`web/app.js`). The Connections tab lists the Cato's
 MyCato keys, this browser's marked, with **Remove**; Settings has **Forget
 this Cato**, which throws away both halves of this browser's key.
 
@@ -1361,7 +1366,7 @@ If the connection drops for any reason but disconnecting (the Cato
 restarted, slept, went out of range), the app reconnects by itself as soon as
 the Cato is back. After a reload it also reconnects to the Cato it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
-given before (`navigator.bluetooth.getDevices`); elsewhere, press the Bluetooth button.
+given before (`navigator.bluetooth.getDevices`); elsewhere, pressing the Cato's tab opens the browser's list, to choose it there.
 Each time it looks (web app 0.19.5), it first listens up to 5 s for the
 Cato's advertisement (`watchAdvertisements()`, `hearDevice()` in `links.js`), and
 connects once it hears one. Chrome on a Mac lets go of a device it has not
@@ -1371,12 +1376,16 @@ range" however long the Cato had been back (issue 77). Listening makes it
 scan. Where a browser cannot listen, it connects straight away; once
 listening has worked in the page, a look that hears nothing does not try to
 connect.
-Where the browser cannot list its devices (Chrome on Windows, unless
+Where the browser cannot list its devices (Chrome on any system, unless
 `chrome://flags/#enable-web-bluetooth-new-permissions-backend` is on), the
-page keeps the Cato it connected to last for as long as it is open, and
-reconnects to that one (web app 0.19.6): the Cato comes back by itself after
-an upgrade or a restart, though not after a reload. Before, every look said
-"no Cato remembered in this browser" until the Bluetooth button was pressed.
+page keeps the Catos it connected to for as long as it is open, and
+reconnects to those (web app 0.19.6): a Cato comes back by itself after
+an upgrade or a restart, though not after a reload. Such a browser also has a
+new id for each Cato every time it starts. MyCato then recognises a Cato chosen in the
+list by its key, and keeps its tab and its battery history (web app 0.34.2,
+[decision 116](docs/decisions/0116-a-cato-is-recognised-by-its-key.md)).
+On Android, a Cato not seen for 3 minutes can also drop out of what the
+browser remembers; its tab then opens the list again.
 
 The page is laid out as tabs (General, Blink, IMU, Connections, HID,
 Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer

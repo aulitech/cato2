@@ -1,6 +1,6 @@
 # 79. Stopping and switching Catos happen at once, and reconnecting listens all the time
 
-- **Status:** Accepted
+- **Status:** Accepted; the same for a Cato chosen in the browser's list, and for +: [117](0117-a-new-browser-waits-and-is-told-why.md)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web app 0.28.3

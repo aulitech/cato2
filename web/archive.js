@@ -155,6 +155,20 @@ function load() {
 	}
 }
 
+/** The browser has another id for a Cato now (from, to): what is remembered of its last backup goes with it. */
+export function moveBackupMark(from, to) {
+	const { [from]: mark, ...all } = load();
+
+	if (!mark) {
+		return;
+	}
+	try {
+		localStorage.setItem(STORE_KEY, JSON.stringify({ [to]: mark, ...all }));
+	} catch {
+		// it is asked again: the site keeps no backup twice
+	}
+}
+
 /**
  * @param run      (link, command, options) => Promise<lines>, on that Cato and no other
  * @param shown    () => the link of the Cato shown, or null
