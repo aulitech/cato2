@@ -327,6 +327,12 @@ body[data-dock="left"] #controls { order: -2; }
 .cato-action { width: 44px; height: 44px; align-items: center; justify-content: center; }
 .cato-action svg { width: 22px; height: 22px; }
 .cato-action[hidden] { display: none; }
+/* Last, so that nothing pressed moves when it comes. */
+#cato-message { flex: none; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+#cato-message.warn { color: var(--warn); }
+#cato-message.error { color: var(--error); }
+/* The tip of + would cover it: the pointer is still on +, just pressed. */
+.cato-actions:has(+ #cato-message:not([hidden])) .icon-button::after { display: none; }
 /* Their tips open away from the edge of the page. */
 .cato-actions .icon-button[data-tip]:hover::after, .cato-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
 /* The Catos' tabs say which Cato is shown and how it is connected: the top
@@ -337,7 +343,10 @@ body[data-dock="left"] #controls { order: -2; }
 body.has-catos #device-name, body.has-catos #device-pattern { display: none !important; }
 @keyframes cato-pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .cato-tab[data-state="connecting"] .cato-tab-bt { animation: none; } }
-body[data-dock="bottom"] #catos { flex: none; flex-direction: row; align-items: center; padding: 12px 16px 0; }
+/* The tabs and + in a row, the tabs giving way; what is said on a line of its
+   own, over both columns: the second is the one it may widen, so + stays. */
+body[data-dock="bottom"] #catos:not([hidden]) { flex: none; display: grid; grid-template-columns: minmax(0, max-content) minmax(44px, 1fr); align-items: center; padding: 12px 16px 0; }
+body[data-dock="bottom"] #cato-message { grid-column: 1 / -1; }
 body[data-dock="bottom"] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
 
@@ -1902,7 +1911,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 /* Narrow windows have no room at the sides: the drawer goes underneath. */
 @media (max-width: 900px) {
 	#workspace, body[data-dock] #workspace { flex-direction: column; }
-	#catos, body[data-dock] #catos { flex: none; flex-direction: row; align-items: center; order: -1; padding: 12px 16px 0; }
+	#catos:not([hidden]), body[data-dock] #catos:not([hidden]) { flex: none; display: grid; grid-template-columns: minmax(0, max-content) minmax(44px, 1fr); align-items: center; order: -1; padding: 12px 16px 0; }
+	#cato-message { grid-column: 1 / -1; }
 	body[data-dock] #controls { order: 0; }
 	#cato-list, body[data-dock] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 	.cato-tab { width: auto; max-width: 220px; }
@@ -2120,6 +2130,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="cato-actions">
 			<button id="cato-add" class="icon-button cato-action" type="button" aria-label="Add a Cato" data-tip="Add a Cato"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button>
 		</div>
+		<!-- Why a Cato did not connect, and what to do (app.js, sayCato()). -->
+		<p id="cato-message" class="message" role="status" hidden></p>
 	</nav>
 	<main id="controls">
 		<section class="card" data-card="device">

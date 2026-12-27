@@ -1,6 +1,6 @@
 # 16. One MyCato at a time; a second takes over only by consent
 
-- **Status:** Accepted
+- **Status:** Accepted; a new browser waits for the other MyCato: [117](0117-a-new-browser-waits-and-is-told-why.md)
 - **Date:** 2026-12-02
 - **Part:** firmware, MyCato
 - **Source:** commits 9bbb63f, b0bb18a (PR #48), c92dc09 (PR #21)

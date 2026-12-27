@@ -124,6 +124,30 @@ function noteLevel({ id, name }, percent, charging) {
 	}
 }
 
+/** The browser has another id for a Cato now (from, to): its readings go on under that one. */
+export function moveReadings(from, to) {
+	const all = loadHistory();
+	const seen = loadSeen();
+
+	if (all[from]) {
+		all[to] = {
+			name: all[to]?.name || all[from].name,
+			points: [...all[from].points, ...(all[to]?.points ?? [])].sort((a, b) => a[0] - b[0]),
+		};
+		delete all[from];
+		saveHistory(all);
+	}
+	if (seen[from]) {
+		seen[to] = Math.max(Number(seen[from]) || 0, Number(seen[to]) || 0);
+		delete seen[from];
+		try {
+			localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+		} catch {
+			// as in saveHistory()
+		}
+	}
+}
+
 /**
  * The readings as stretches of one level, oldest first: { start, end (ms),
  * percent, charging, joined: the next one follows without a break }.

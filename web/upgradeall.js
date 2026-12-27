@@ -136,6 +136,20 @@ function keepDriveName(id, name) {
 	}
 }
 
+/** The browser has another id for a Cato now (from, to): the name of its drive goes with it. */
+export function moveDriveName(from, to) {
+	const { [from]: name, ...all } = driveNames();
+
+	if (!name) {
+		return;
+	}
+	try {
+		localStorage.setItem(DRIVES_KEY, JSON.stringify({ [to]: name, ...all }));
+	} catch {
+		// as above
+	}
+}
+
 /** Whether a Cato's drive is among those of these names: its own if it is known, else whichever it has. */
 function driveKnown(id, names) {
 	const own = driveNames()[id];

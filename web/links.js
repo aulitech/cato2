@@ -64,6 +64,9 @@ const CC_ANSWER_MS = 8000;
 const CC_ENROL_MS = 20000; // the board works out its half of the key
 const CC_CONFIRM_MS = 180000; // for the user to enter the colours or shake the Cato
 const CC_RETRY_MS = 4000; // Windows keeps an old link up for a few seconds
+const CC_FREE_MS = 600000; // for another MyCato to let go of the Cato (untilFree())
+const CC_STRAY_MS = 1000; // for an answer that may still be on its way (hello())
+const CC_BYE_MS = 1000; // to tell the Cato that this MyCato is going (close())
 const INFO_KEY = "cato cc key v1";
 const INFO_SESSION = "cato cc session v1";
 const INFO_COLOURS = "cato cc colours v1";
@@ -123,8 +126,31 @@ function letGo(device, lookup) {
 	settling.set(device.id, done);
 }
 
+// Nor does disconnect() stop a connection still being made, but in the newest
+// Chrome: it comes up later all the same, with nobody using it, and the Cato
+// keeps it for 20 s, telling any other MyCato that it is busy. So a link given
+// up before it was up is let go once it is, unless a newer link to that Cato
+// has taken the connection up meanwhile: newest is the last one to connect.
+const newest = new WeakMap(); // device → its ControlLink
+
+function connectFor(link) {
+	const { device } = link;
+	const up = device.gatt.connect();
+
+	newest.set(device, link);
+	up.then((server) => {
+		if (link.closed && newest.get(device) === link) {
+			letGo(device, server.getPrimaryService(CC_SERVICE).catch(() => {}));
+		}
+	}, () => {});
+	return up;
+}
+
 /** The browser connected but its service lookup never answered: see above. */
 export class Stuck extends Error {}
+
+/** What Chrome says of a device it no longer has among those it has seen nearby. */
+export const GONE_FROM_LIST = /no longer in range/i;
 
 /**
  * Listens for the device's advertisements, for at most ms: resolves "heard"
@@ -190,8 +216,17 @@ export class Refused extends Error {
 		this.name = "Refused";
 		this.reason = reason;
 		this.detail = detail; // for "busy": the name of the MyCato connected
+		this.byUser = false; // the user said no: they need not be told
 	}
 }
+
+/** Refused because the user would not go on. */
+function declined(reason, detail) {
+	return Object.assign(new Refused(reason, detail), { byUser: true });
+}
+
+/** The MyCato that has the Cato, from the Cato's answer that it is busy. */
+const nameOfOther = (answer) => new TextDecoder().decode(answer.slice(1)) || "another MyCato";
 
 /**
  * Something the Control channel carries, looking to the tabs like the
@@ -302,7 +337,9 @@ export function standInServer(device, { battery, face, audio = null }) {
 
 /**
  * MyCato's channel to one Cato's Admin Link. open() connects, and
- * sets up a key first if this browser has none for it: keys is keystore.js,
+ * sets up a key first if this browser has none for it. Keys is keystore.js;
+ * recall() resolves with the keys that may be this Cato's although the browser
+ * has another id for it now, the likeliest first, as { record, likely }.
  * confirm({ done, check, count }) asks the user to enter the count colours
  * the Cato shows or to shake it, until the promise done settles (true once
  * the Cato says either happened), resolving true then and false if the user
@@ -311,15 +348,26 @@ export function standInServer(device, { battery, face, audio = null }) {
  * with { right } or { right: false, waitS, tooSoon }. Label names this browser to the board. With
  * enrol false (reconnecting by itself, not asked to by the user) no key is
  * set up: open() rejects with Refused("unknown") instead.
+ *
+ * While another MyCato has the Cato, takeover(its name, gone) asks the user
+ * whether to take it over, with a key, unless gone resolves first: it has let
+ * go. Without a key the Cato knows, wait(its name, free, known) says that it
+ * must let go there first, until the promise free settles, and resolves false
+ * if the user gives up (known: this browser has a key, but not one the Cato
+ * still knows).
  */
 export class ControlLink {
-	constructor(device, { keys, confirm, label, enrol = true, takeover = null, turn = null }) {
+	constructor(device, {
+		keys, confirm, label, enrol = true, takeover = null, wait = null, recall = null, turn = null,
+	}) {
 		this.mayEnrol = enrol;
+		this.recall = recall;
 		// () => a promise of release(): MyCato's connections to Catos take
 		// turns for the radio connection itself, see open().
 		this.turn = turn;
 		this.timing = {}; // open()'s steps, see mark()
-		this.takeover = takeover; // (name) => Promise<boolean>: may this take over from that MyCato?
+		this.takeover = takeover; // (name, gone) => Promise<boolean>: may this take over from that MyCato?
+		this.wait = wait; // (name, free, known) => Promise<boolean>: until that MyCato lets go
 		this.takenBy = null; // who took the Admin Link from this page
 		this.device = device;
 		this.name = boardNameOf(device);
@@ -329,6 +377,19 @@ export class ControlLink {
 		this.char = null;
 		this.lookup = null; // the browser's service lookup under way, see letGo()
 		this.closed = false;
+		// Rejects once closed, so that no step of connecting is waited for in vain.
+		this.ended = new Promise((resolve, reject) => {
+			this.end = () => reject(new Error("Given up while connecting"));
+		});
+		this.ended.catch(() => {});
+		// While another MyCato has the Cato (whenBusy()): the Cato keeps a second
+		// one for a minute only, which is no reason to give up.
+		this.patient = false;
+		this.dropped = false; // the Cato let this one go meanwhile
+		this.freed = false; // it said the other has gone
+		this.onfreed = null; // called as it does
+		this.nudge = null; // ends the wait under way (nudged())
+		this.isNew = false; // open() set up a key
 		this.state = "hello"; // then "open"
 		this.frameMax = CC_FRAME_DEFAULT;
 		this.rxChain = Promise.resolve();
@@ -344,7 +405,15 @@ export class ControlLink {
 		this.onsmp = null; // (Uint8Array) => void, pieces of MCUmgr packets
 		this.onclose = null; // (reason) => void, when it goes by itself: "gone" or "taken"
 		this.onchanged = null; // (mask of CHANGED) => void, the board saying what changed
-		this.onGattGone = () => this.gone("gone");
+		this.onGattGone = () => {
+			if (this.patient) {
+				this.dropped = true;
+				this.abortWait?.();
+				this.nudge?.();
+				return;
+			}
+			this.gone("gone");
+		};
 		this.status = null; // [battery %, 6D face, 6D bits, flags (from firmware 0.16.4)], once the board has said
 		this.statusWaiters = [];
 		this.audioPieces = [];
@@ -369,20 +438,24 @@ export class ControlLink {
 				if (attempt >= 1 || this.closed || err instanceof Refused || err instanceof Stuck || err.name === "NotFoundError") {
 					throw err;
 				}
+				// Dropped from the browser's list of those nearby: where the page
+				// cannot listen, only the browser's own list finds it again.
+				if (GONE_FROM_LIST.test(err.message) && typeof this.device.watchAdvertisements !== "function") {
+					throw err;
+				}
 				this.device.gatt.disconnect();
 				this.retried = err.message;
-				await sleep(CC_RETRY_MS);
+				await Promise.race([sleep(CC_RETRY_MS), this.ended]);
 			}
 		}
 	}
 
 	async connectOnce() {
 		// Every step: Windows may never answer one, just after the board restarts.
-		const within = (promise, what) => Promise.race([promise, sleep(CC_CONNECT_MS).then(() => {
-			throw new Error(`${what}: no answer in time`);
-		})]);
+		const within = (promise, what) => this.inTime(promise, CC_CONNECT_MS, what);
+
 		this.step = "Bluetooth";
-		const server = await within(this.device.gatt.connect(), "Connecting");
+		const server = await within(connectFor(this), "Connecting");
 
 		this.mark("bluetooth");
 		if (this.closed) {
@@ -434,16 +507,28 @@ export class ControlLink {
 		this.markedAt = now;
 	}
 
-	/** Connects and opens a session, setting up a key first if need be. */
-	async open() {
-		this.timing = {};
-		this.openedAt = this.markedAt = performance.now();
+	/** A step of connecting, for at most ms, and no longer than this link is wanted: a browser may never answer. */
+	inTime(promise, ms, what) {
+		let timer;
+		const late = new Promise((resolve, reject) => {
+			timer = setTimeout(() => reject(new Error(`${what}: no answer in time`)), ms);
+		});
+
+		return Promise.race([promise, this.ended, late]).finally(() => clearTimeout(timer));
+	}
+
+	/** The radio connection and the Admin Link's channel, in turn with MyCato's others. */
+	async reach() {
 		// One radio connection at a time: the computer catches a Cato's
 		// advertisement in the gaps between its other links, and connections
 		// made together share those gaps. Only until the channel is found:
 		// the hello, a key's setup and the session don't hold up the next.
 		this.step = "waiting for its turn";
-		const release = this.turn ? await this.turn() : () => {};
+		const turn = this.turn ? this.turn() : Promise.resolve(() => {});
+		const release = await Promise.race([turn, this.ended]).catch((err) => {
+			turn.then((pass) => pass()); // given up while waiting for it
+			throw err;
+		});
 
 		try {
 			if (this.closed) {
@@ -454,8 +539,19 @@ export class ControlLink {
 			}
 			this.step = "Bluetooth";
 			// The last link to this Cato is let go first, if that is under way.
-			await settling.get(this.device.id);
+			await Promise.race([settling.get(this.device.id), this.ended]);
 			await this.connect();
+		} finally {
+			release();
+		}
+	}
+
+	/** Connects and opens a session, setting up a key first if need be. */
+	async open() {
+		this.timing = {};
+		this.openedAt = this.markedAt = performance.now();
+		try {
+			await this.reach();
 		} catch (err) {
 			// Not left connecting, nor connected with no session.
 			if (!this.closed) {
@@ -463,37 +559,28 @@ export class ControlLink {
 				letGo(this.device, this.lookup);
 			}
 			throw err;
-		} finally {
-			release();
 		}
 		this.step = "hello";
 		this.device.addEventListener("gattserverdisconnected", this.onGattGone);
 		try {
-			let record = await this.keys.get(this.device.id);
-			let answer = await this.hello(record?.keyId);
+			const own = await this.keys.get(this.device.id);
+			// None: the browser may have a new id for a Cato it has a key for,
+			// as Chrome does each time it starts, unless a flag is on. The
+			// Cato is asked about those keys, one after another (decision 116).
+			const others = own || !this.mayEnrol || !this.recall ? [] : await this.recall();
+			const records = own ? [own] : others.map(({ record }) => record);
+			let { record, answer } = await this.greet(records);
 
 			this.mark("hello");
-			this.step = "session";
-
 			if (answer[0] === CC_NOTICE.BUSY) {
-				// Another MyCato is connected: taken over from it only if the
-				// user says so (never when reconnecting by itself), and only
-				// with a key the board knows.
-				const other = new TextDecoder().decode(answer.slice(1)) || "another MyCato";
-
-				if (!record || !this.mayEnrol || !this.takeover || !await this.takeover(other)) {
-					throw new Refused(record ? "busy" : "busy-new", other);
-				}
-				const ready = this.answer(CC_ANSWER_MS);
-
-				await this.writeClear(concat([CC.CONTROL, CC_OP.TAKEOVER], record.keyId));
-				if ((await ready)[0] !== CC_NOTICE.READY) {
-					throw new Refused("busy", other);
-				}
-				answer = await this.hello(record.keyId);
+				this.step = "busy";
+				({ record, answer } = await this.whenBusy(answer, records,
+					Boolean(own) || others.some(({ likely }) => likely)));
+				this.mark("busy");
 			}
+			this.step = "session";
 			if (answer[0] === CC_NOTICE.UNKNOWN) {
-				if (record) {
+				if (own) {
 					// The board no longer has this browser's key (a factory reset).
 					await this.keys.remove(this.device.id);
 				}
@@ -504,13 +591,12 @@ export class ControlLink {
 					throw new Refused("pairing-off");
 				}
 				record = await this.enrol();
+				this.isNew = true;
 				answer = await this.hello(record.keyId);
 			}
-			if (answer[0] === CC_NOTICE.REFUSED) {
-				throw new Refused(CC_REFUSED[answer[1]] || `reason ${answer[1]}`);
-			}
+			this.checkAnswer(answer);
 			if (answer[0] !== CC_NOTICE.SESSION) {
-				throw new Error("The Cato answered something unexpected");
+				throw new Error(`The Cato answered something unexpected (${answer[0]})`);
 			}
 			await this.session(record.ltk, answer);
 			this.mark("session");
@@ -518,7 +604,12 @@ export class ControlLink {
 			this.keyId = record.keyId;
 			this.openGate();
 			// The first sealed frame: tells the board the key is good (and keeps a new one).
-			await this.send(CC.CONTROL, Uint8Array.of(CC_OP.NOP));
+			await this.inTime(this.send(CC.CONTROL, Uint8Array.of(CC_OP.NOP)), CC_ANSWER_MS, "Sending");
+			if (record.deviceId !== this.device.id) {
+				// Kept under the browser's id of now as well. The other stays until
+				// what else is kept by it has gone over (app.js, sameCato()).
+				await this.keys.put({ ...record, deviceId: this.device.id }).catch(() => {});
+			}
 			return this;
 		} catch (err) {
 			await this.close(false);
@@ -526,45 +617,281 @@ export class ControlLink {
 		}
 	}
 
-	/** Writes a frame in the clear (before the session). */
+	/** Fails if the Cato's answer is a no: it refused, or another MyCato took it over just then. */
+	checkAnswer(answer) {
+		if (answer[0] === CC_NOTICE.TAKEN) {
+			throw new Refused("busy", nameOfOther(answer));
+		}
+		if (answer[0] === CC_NOTICE.REFUSED) {
+			throw new Refused(CC_REFUSED[answer[1]] || `reason ${answer[1]}`);
+		}
+	}
+
+	/**
+	 * Says hello with each of these keys until the Cato knows one, which opens
+	 * a session: { record, answer }, the Cato's answer; or its answer that it
+	 * knows none, and a null record. Another MyCato having it, the first
+	 * answer says so, whichever the key.
+	 */
+	async greet(records) {
+		let answer;
+
+		for (const record of records.length ? records : [null]) {
+			answer = await this.hello(record?.keyId);
+			if (answer[0] !== CC_NOTICE.UNKNOWN) {
+				return { record, answer };
+			}
+		}
+		return { record: null, answer };
+	}
+
+	/**
+	 * Another MyCato has the Cato, and only one can. Never taken from it when
+	 * reconnecting by itself. Otherwise, with a key the Cato is likely to know,
+	 * it is taken over, if the user agrees; without, this one waits until the
+	 * other lets go. Resolves as greet() does, once the Cato is this MyCato's.
+	 */
+	async whenBusy(answer, records, likely) {
+		const other = nameOfOther(answer);
+
+		if (!this.mayEnrol) {
+			throw new Refused("busy", other);
+		}
+		this.patient = true;
+		try {
+			if (likely && this.takeover) {
+				// The other going meanwhile answers it.
+				const gone = new Promise((resolve) => {
+					this.onfreed = () => resolve(true);
+				});
+
+				if (!this.freed && !await this.takeover(other, gone)) {
+					throw declined("busy", other);
+				}
+				const taken = await this.takeOver(records);
+
+				if (taken) {
+					return taken;
+				}
+			}
+			if (!this.wait) {
+				throw new Refused("busy-new", other);
+			}
+			return await this.untilFree(records, other, likely);
+		} finally {
+			this.patient = false;
+		}
+	}
+
+	/** Takes the Cato over with the first of these keys it knows: as greet() does, or null if it knows none. */
+	async takeOver(records) {
+		for (let tries = 0; ; tries++) {
+			try {
+				// The question may have been open for longer than the Cato waits.
+				if (this.dropped) {
+					await this.again();
+					const greeted = await this.greet(records);
+
+					if (greeted.answer[0] !== CC_NOTICE.BUSY) {
+						return greeted; // the other has gone meanwhile
+					}
+				}
+				for (const record of records) {
+					const answer = await this.asked(concat([CC.CONTROL, CC_OP.TAKEOVER], record.keyId));
+
+					// Still busy: not a key it knows. Anything else: the other has
+					// gone, made to or by itself, and hello says which key it knows.
+					if (answer[0] !== CC_NOTICE.BUSY) {
+						return await this.greet([record, ...records.filter((one) => one !== record)]);
+					}
+				}
+				return null;
+			} catch (err) {
+				// Let go by the Cato just then.
+				if (tries >= 1 || this.closed || !this.wasDropped()) {
+					throw err;
+				}
+			}
+		}
+	}
+
+	/** Whether the link has dropped, which a write may say before the browser's event does. */
+	wasDropped() {
+		this.dropped ||= !this.device.gatt.connected;
+		return this.dropped;
+	}
+
+	/**
+	 * Stays connected, as the second MyCato, until the first lets go of the
+	 * Cato, which then says that this one's turn has come (READY); as greet()
+	 * does, then. Let go by the Cato meanwhile, it connects again.
+	 */
+	async untilFree(records, other, known) {
+		const late = performance.now() + CC_FREE_MS;
+		let given = false;
+		let settle;
+		const free = new Promise((resolve) => {
+			settle = resolve;
+		});
+
+		this.wait(other, free, known).then((went) => {
+			if (!went) {
+				given = true;
+				this.end();
+				this.abortWait?.();
+				this.nudge?.();
+			}
+		});
+		let trouble = null; // the last try's
+
+		try {
+			for (;;) {
+				if (!given && !this.closed && !this.dropped && !this.freed) {
+					await this.nudged(late - performance.now());
+				}
+				if (given || this.closed) {
+					throw declined("busy-new", other);
+				}
+				if (performance.now() >= late) {
+					throw trouble ?? new Refused("busy-new", other);
+				}
+				try {
+					if (this.wasDropped()) {
+						await this.again();
+					}
+					this.freed = false;
+					const greeted = await this.greet(records);
+
+					trouble = null;
+					if (greeted.answer[0] !== CC_NOTICE.BUSY && !given) {
+						return greeted;
+					}
+				} catch (err) {
+					if (err instanceof Stuck || err.name === "NotFoundError") {
+						throw err;
+					}
+					// Out of reach for a moment, or let go just then: once more,
+					// on a new connection, after a while.
+					trouble = err;
+					letGo(this.device, this.lookup);
+					this.dropped = true;
+					if (!given && !this.closed) {
+						await this.nudged(CC_RETRY_MS);
+					}
+				}
+			}
+		} finally {
+			settle(true);
+		}
+	}
+
+	/** Connects again, the Cato having let this MyCato go while another had it. */
+	async again() {
+		if (this.char) {
+			this.char.oncharacteristicvaluechanged = null;
+		}
+		this.txChain = Promise.resolve(); // the last connection's writes went with it
+		await this.reach();
+		this.step = "busy";
+		this.dropped = false;
+		this.freed = false;
+	}
+
+	/** Until something happens (READY, the link dropped, the user giving up), for at most ms. */
+	nudged(ms) {
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => this.nudge?.(), ms);
+
+			this.nudge = () => {
+				clearTimeout(timer);
+				this.nudge = null;
+				resolve();
+			};
+		});
+	}
+
+	/**
+	 * Writes a frame in the clear (before the session), once the one before is
+	 * written: Android takes one at a time, and fails a second.
+	 */
 	writeClear(bytes) {
-		return this.char.writeValueWithoutResponse(bytes);
+		const { char } = this;
+		const written = this.txChain.then(() => char.writeValueWithoutResponse(bytes));
+
+		this.txChain = written.catch(() => {});
+		return written;
 	}
 
 	/** Waits for the next notice of the handshake. */
 	answer(ms = CC_ANSWER_MS) {
 		return new Promise((resolve, reject) => {
+			// This wait's own, and no later one's, is what ends here.
+			const over = () => {
+				clearTimeout(timer);
+				if (this.waiter === waiter) {
+					this.waiter = null;
+				}
+				if (this.abortWait === abort) {
+					this.abortWait = null;
+				}
+			};
 			const timer = setTimeout(() => {
-				this.waiter = null;
-				this.abortWait = null;
+				over();
 				reject(new Error("The Cato did not answer"));
 			}, ms);
-
-			this.waiter = (payload) => {
-				clearTimeout(timer);
-				this.waiter = null;
-				this.abortWait = null;
+			const waiter = (payload) => {
+				over();
 				resolve(payload);
 			};
 			// Closed meanwhile: given up at once, not when the time runs out.
-			this.abortWait = () => {
-				clearTimeout(timer);
-				this.waiter = null;
-				this.abortWait = null;
-				reject(new Error("Closed"));
+			const abort = () => {
+				over();
+				reject(new Error("The connection dropped"));
 			};
+
+			this.waiter = waiter;
+			this.abortWait = abort;
 		});
 	}
 
-	async hello(keyId) {
+	/** Writes a frame in the clear, and waits for the notice that answers it. */
+	async asked(bytes, ms) {
+		const answer = this.answer(ms);
+		const { abortWait } = this;
+
+		answer.catch(() => {}); // not written: that is what is thrown
+		try {
+			// Or not answered in time: the browser may never say it is written.
+			await Promise.race([this.writeClear(bytes), answer]);
+		} catch (err) {
+			abortWait();
+			throw err;
+		}
+		return answer;
+	}
+
+	/** Says hello, with a key's id or none: the Cato's answer. */
+	async hello(keyId, again = true) {
 		this.nonceHost = crypto.getRandomValues(new Uint8Array(16));
 		this.gate = new Promise((resolve) => {
 			this.openGate = resolve;
 		});
-		const answer = this.answer();
-
-		await this.writeClear(concat([CC.CONTROL, CC_OP.HELLO, CC_VERSION],
+		let answer = await this.asked(concat([CC.CONTROL, CC_OP.HELLO, CC_VERSION],
 			keyId ?? new Uint8Array(16), this.nonceHost));
+
+		// Late answers to the key's setup (its colours checked and the Cato
+		// shaken at once, say) are none to this.
+		while (answer[0] === CC_NOTICE.SHAKEN || answer[0] === CC_NOTICE.COLOURS) {
+			answer = await this.answer();
+		}
+		// The other MyCato went just as this was asked: that it is this one's
+		// turn (READY), or that a takeover came too late ("bad", which a hello
+		// never is), is no answer to it. That follows, unless the Cato read the
+		// hello while it was still busy: then it is said again.
+		if (again && (answer[0] === CC_NOTICE.READY ||
+		    (answer[0] === CC_NOTICE.REFUSED && CC_REFUSED[answer[1]] === "bad"))) {
+			return await this.answer(CC_STRAY_MS).catch(() => null) ?? this.hello(keyId, false);
+		}
 		return answer;
 	}
 
@@ -573,14 +900,9 @@ export class ControlLink {
 		const pair = await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
 		const mine = new Uint8Array(await subtle().exportKey("raw", pair.publicKey));
 		const label = new TextEncoder().encode(this.label).slice(0, 40);
-		const answering = this.answer(CC_ENROL_MS);
+		const answer = await this.asked(concat([CC.CONTROL, CC_OP.ENROL], mine, label), CC_ENROL_MS);
 
-		await this.writeClear(concat([CC.CONTROL, CC_OP.ENROL], mine, label));
-		const answer = await answering;
-
-		if (answer[0] === CC_NOTICE.REFUSED) {
-			throw new Refused(CC_REFUSED[answer[1]] || `reason ${answer[1]}`);
-		}
+		this.checkAnswer(answer);
 		if (answer[0] !== CC_NOTICE.ENROLLED || answer.length < 1 + 65 + 16) {
 			throw new Error("The Cato's key setup answer was not understood");
 		}
@@ -606,7 +928,7 @@ export class ControlLink {
 			}
 			if (!confirmed) {
 				derived.fill(0);
-				throw new Refused("not-confirmed");
+				throw watch.over() ?? declined("not-confirmed");
 			}
 		}
 		const ltk = await subtle().importKey("raw", derived, "HKDF", false, ["deriveBits"]);
@@ -625,6 +947,7 @@ export class ControlLink {
 	 */
 	watchConfirm(derived, colours) {
 		let settle;
+		let over = null; // why it ended with no answer, if the user did not end it: a Refused
 		let reply = null; // resolve() of the check under way
 		const done = new Promise((resolve) => {
 			settle = resolve;
@@ -639,10 +962,16 @@ export class ControlLink {
 			reply = null;
 			settle(value);
 		};
-		const timer = setTimeout(() => finish(false), CC_CONFIRM_MS);
+		const timer = setTimeout(() => {
+			over ??= new Refused("not-confirmed");
+			finish(false);
+		}, CC_CONFIRM_MS);
 		const onNotice = (payload) => {
 			if (payload[0] === CC_NOTICE.SHAKEN) {
 				finish(true);
+			} else if (payload[0] === CC_NOTICE.TAKEN) {
+				over ??= new Refused("busy", nameOfOther(payload));
+				finish(false);
 			} else if (payload[0] === CC_NOTICE.COLOURS && payload.length >= 4) {
 				const answered = reply;
 
@@ -652,35 +981,41 @@ export class ControlLink {
 		};
 
 		this.waiter = onNotice;
-		this.abortWait = () => finish(false);
+		this.abortWait = () => {
+			over ??= new Refused("dropped");
+			finish(false);
+		};
 		const check = async (letters) => {
 			if (reply) {
 				throw new Error("Still checking the colours entered before");
 			}
-			const proof = await hkdf(new TextEncoder().encode(letters), derived, INFO_COLOURS, 16);
+			let late = null;
 			const answered = new Promise((resolve, reject) => {
-				const late = setTimeout(() => {
-					reply = null;
-					reject(new Error("The Cato did not answer"));
-				}, CC_ANSWER_MS);
-
-				reply = (payload) => {
-					clearTimeout(late);
-					resolve(payload);
-				};
+				late = setTimeout(() => reject(new Error("The Cato did not answer")), CC_ANSWER_MS);
+				reply = resolve;
 			});
+			const mine = reply;
 
-			await this.writeClear(concat([CC.CONTROL, CC_OP.COLOURS], proof));
-			// Right: the Cato says it is confirmed (done), in place of an answer.
-			const payload = await Promise.race([answered, done.then(() => null)]);
+			answered.catch(() => {}); // not sent: that is what is thrown
+			try {
+				const proof = await hkdf(new TextEncoder().encode(letters), derived, INFO_COLOURS, 16);
+				// Right: the Cato says it is confirmed (done), in place of an answer.
+				const payload = await Promise.race([answered, done.then(() => null),
+					this.writeClear(concat([CC.CONTROL, CC_OP.COLOURS], proof)).then(() => answered)]);
 
-			if (payload === null) {
-				return { right: await done };
+				if (payload === null) {
+					return { right: await done };
+				}
+				return { right: false, tooSoon: payload[1] === COLOURS_TOO_SOON, waitS: payload[2] | (payload[3] << 8) };
+			} finally {
+				clearTimeout(late);
+				if (reply === mine) {
+					reply = null;
+				}
 			}
-			return { right: false, tooSoon: payload[1] === COLOURS_TOO_SOON, waitS: payload[2] | (payload[3] << 8) };
 		};
 
-		return { done, check: colours ? check : null, stop: () => finish(false) };
+		return { done, check: colours ? check : null, stop: () => finish(false), over: () => over };
 	}
 
 	async session(ltk, answer) {
@@ -709,6 +1044,11 @@ export class ControlLink {
 			if (channel === CC.NOTICE) {
 				const payload = frame.slice(1);
 
+				if (payload[0] === CC_NOTICE.READY && !this.waiter) {
+					this.freed = true;
+					this.onfreed?.();
+					this.nudge?.();
+				}
 				this.waiter?.(payload);
 				if (payload[0] === CC_NOTICE.SESSION) {
 					// Sealed frames may follow at once: none is read before
@@ -850,11 +1190,18 @@ export class ControlLink {
 			return;
 		}
 		if (tell && this.state === "open") {
-			await this.send(CC.CONTROL, Uint8Array.of(CC_OP.CLOSE)).catch(() => {});
+			// A courtesy: the Cato sees it go all the same. Not waited for in
+			// vain, behind a write that the browser never says is written.
+			await Promise.race([this.send(CC.CONTROL, Uint8Array.of(CC_OP.CLOSE)).catch(() => {}), sleep(CC_BYE_MS)]);
+			if (this.closed) {
+				return; // gone by itself meanwhile
+			}
 		}
 		this.closed = true;
+		this.end();
 		this.waiter = null;
 		this.abortWait?.();
+		this.nudge?.();
 		this.openGate?.();
 		this.device.removeEventListener("gattserverdisconnected", this.onGattGone);
 		if (this.char) {
