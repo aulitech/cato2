@@ -99,6 +99,9 @@ function colourEntry(check, count) {
 	for (const colour of COLOURS) {
 		const button = document.createElement("button");
 
+		// The first has the focus, not Cancel: Enter pressed by mistake must
+		// not end the setup, and it is what to look at first.
+		button.autofocus = colour === COLOURS[0];
 		button.append(swatch(colour.key));
 		button.title = colour.name;
 		button.setAttribute("aria-label", colour.name);
@@ -150,28 +153,31 @@ function colourEntry(check, count) {
  * Asks the user to enter the Cato's colours or shake it, while the key setup
  * waits for either (check is null if its firmware only takes a shake):
  * resolves true once the Cato says it is confirmed, false if the user
- * cancels or time runs out.
+ * cancels or time runs out. What to do is said in a line, above the colours;
+ * how, and why, is behind the (i) (decision 120).
  */
 export function confirmSetup({ done, check, count = 0, replaces = false }) {
-	// Said with either way of confirming: firmware that replaces a key also shows colours.
+	// In view with either way of confirming: a key goes.
 	const full = replaces
-		? "\n\nEvery place for a MyCato key on this Cato is taken: once this browser is set up, the key " +
-			"used least recently is removed (the Connections tab shows which)."
+		? "\n\nThe Cato has no room for another MyCato key: the one used least recently will be removed."
 		: "";
-	const shake = "Turn the Cato quickly one way and back, twice, as if shaking your head " +
-		"(if you wear it, shake or nod your head).";
-	const message = check
-		? "Enter the colours on the Cato's light to finish setting up\n\n" +
-			`Its light is showing ${count || "some"} colours chosen for this setup alone, brightly: each for a second, ` +
-			"then 2 seconds dark, over and over. They are not its usual blink pattern. " +
-			`Choose the same colours in the same order, then Check. Or shake it: ${shake}\n\n` +
-			"Its light turns green, and MyCato connects. This shows that whoever is setting up can see the Cato " +
-			"or has it with them. Nothing is kept if you cancel, or if 3 minutes go by." + full
-		: "Shake the Cato to finish setting up\n\n" +
-			`Its light is flashing white. ${shake} Its light turns green, and MyCato connects.\n\n` +
-			"This shows that whoever is setting up has the Cato with them. Nothing is kept if you cancel, " +
-			"or if 3 minutes go by." + full;
+	const shake = "one way and back, twice, as if shaking your head. If you wear it, shake or nod your head.";
+	const kept = "Nothing is kept if you cancel, or if 3 minutes go by.";
+	const [message, more] = check ? [
+		"Enter the colours on the Cato's light\n\n" +
+			`Choose the ${count ? `${count} ` : ""}colours it blinks, in the same order, then press Check. ` +
+			`Or shake the Cato. You have 3 minutes.${full}`,
+		"The light shows each colour for a second, then stays dark for 2 seconds before the first one again. " +
+			"The colours are chosen for this setup alone: they are not the Cato's usual blink pattern.\n\n" +
+			`To shake it, turn the Cato quickly ${shake}\n\n` +
+			"Once the colours are right, or it has been shaken, the light turns green and MyCato connects. This " +
+			`shows that whoever is setting up can see the Cato or has it with them. ${kept}`,
+	] : [
+		`Shake the Cato to finish setting up\n\nTurn it quickly ${shake} You have 3 minutes.${full}`,
+		"Its light flashes white until then. Then it turns green, and MyCato connects. This shows that whoever " +
+			`is setting up has the Cato with them. ${kept}`,
+	];
 
-	return ask(message, { action: null, nodes: check ? [colourEntry(check, count)] : [], until: done })
+	return ask(message, { action: null, nodes: check ? [colourEntry(check, count)] : [], until: done, more })
 		.then((answer) => answer === true);
 }

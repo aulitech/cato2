@@ -31,6 +31,12 @@
 // The replacement keeps its own ID and secret. The original's record is marked
 // retired before the answer is given, so that MyCato can say so if it comes back.
 //
+// Those notes are also how someone signed in finds their Catos, with none
+// connected ("find"). A sign-in alone proves less than the Cato does, so it can do
+// less. It deletes for GONE_MS only: the backups are hidden, and anyone who could
+// find them can bring them back. And it takes nobody but itself off the accounts
+// that can find a Cato. With the Cato connected, both are done at once, for anyone.
+//
 // The store is anything with get(key) -> { value, etag } | null, set(key,
 // value, { onlyIfNew | onlyIfMatch, expires }) -> boolean (written),
 // delete(key), and keys(prefix, max, { expires }) -> [{ key, expires }]: Netlify Blobs on the
@@ -54,6 +60,8 @@ const TRIES = 6; // to write a record others are writing
 const RECORDS_MAX = 100; // of one Cato: one more with each factory reset
 const PERSON_MAX = 300; // Catos listed for one account
 const CLEAR_MAX = 50; // numbers looked at for clearing out, per new one
+export const GONE_MS = 30 * 24 * 3600_000; // to bring back what was deleted with a sign-in alone
+const GONE_MAX = 1000; // such deletions looked at for clearing out, per new number
 
 const INFO = "cato archive v1";
 const ANSWER_INFO = "cato restore v1";
@@ -225,13 +233,18 @@ export function archiveReady(text, known = PUBLIC) {
 
 const derived = (privateKey, salt, info) => Buffer.from(hkdfSync("sha256", privateKey, salt, info, 32));
 
+/** A name for something that does not give it away. label: what kind of thing it is. */
+const hidden = (privateKey, label, value) => createHmac("sha256", derived(privateKey, "", "cato archive names v1"))
+	.update(label).update(value).digest("hex").slice(0, 40);
+
 /** Where a Cato's record is: a name that gives neither its ID nor its secret. */
 export function recordName(privateKey, { id, secret }) {
-	const key = derived(privateKey, "", "cato archive names v1");
-	const part = (label, value) => createHmac("sha256", key).update(label).update(value).digest("hex").slice(0, 40);
-
-	return `cato/${part("id", id)}/${part("secret", Buffer.concat([Buffer.from(id, "hex"), secret]))}`;
+	return `cato/${hidden(privateKey, "id", id)}/${hidden(privateKey, "secret", Buffer.concat([Buffer.from(id, "hex"), secret]))}`;
 }
+
+/** What MyCato calls a record ("of"), and an account noted in one ("who"). */
+const handle = (privateKey, name) => hidden(privateKey, "of", name);
+const handleOf = (privateKey, { provider, login }) => hidden(privateKey, "person", JSON.stringify([provider, login]));
 
 const recordKey = (privateKey, id) => derived(privateKey, Buffer.from(id, "hex"), "cato archive record v1");
 
@@ -285,8 +298,12 @@ const setting = (entries, name) => {
 	return found ? cleanText(found.value.toString("utf8"), 64) : "";
 };
 
-const isIn = (record, user) => Boolean(user) && (record?.accounts || [])
-	.some(({ provider, login }) => provider === user.provider && login === user.login);
+const isSame = (a, b) => a.provider === b.provider && a.login === b.login;
+/** Whether an account is noted in a record, or in what was deleted of one. */
+const isIn = (record, user) => Boolean(user) && (record?.accounts || []).some((account) => isSame(account, user));
+/** What was deleted of a record with a sign-in alone, while it can be brought back; or null. */
+const goneOf = (record, now) => (now < record?.gone?.until ? record.gone : null);
+const notThere = () => new HttpError(404, "This backup is no longer there.");
 
 /**
  * The records a Cato's message gives access to: its own, and, for someone signed
@@ -311,12 +328,7 @@ async function records(store, privateKey, cato, user) {
 const personKey = (privateKey) => derived(privateKey, "", "cato archive person v1");
 
 /** Where an account's notes are, and the one of a record: names that give neither. */
-function personPlace(privateKey, { provider, login }, name = "") {
-	const key = derived(privateKey, "", "cato archive names v1");
-	const part = (label, value) => createHmac("sha256", key).update(label).update(value).digest("hex").slice(0, 40);
-
-	return `person/${part("person", JSON.stringify([provider, login]))}/${name && part("of", name)}`;
-}
+const personPlace = (privateKey, user, name = "") => `person/${handleOf(privateKey, user)}/${name && handle(privateKey, name)}`;
 
 /** Notes for an account that a record is one of its own. Once there, it stays as it is. */
 async function noteFor(store, privateKey, user, { id, name }) {
@@ -326,10 +338,10 @@ async function noteFor(store, privateKey, user, { id, name }) {
 }
 
 /**
- * The record a note of this account's leads to: { id, name, record }, or null
- * if there is none, or the account is not in it (any more).
+ * The record a note of an account's leads to: { of, id, name, record }, or null.
+ * The account may not be noted in it any more, nor it have any backups (theirs()).
  */
-async function noted(store, privateKey, user, place) {
+async function noted(store, privateKey, place) {
 	const note = await store.get(place);
 
 	if (!note) {
@@ -337,21 +349,66 @@ async function noted(store, privateKey, user, place) {
 	}
 	const { id, name } = unlock(personKey(privateKey), place, note.value);
 	const found = await store.get(name);
-	const record = found && unlock(recordKey(privateKey, id), name, found.value);
 
-	return record?.backups?.length && isIn(record, user) ? { id, name, record } : null;
+	return found && { of: handle(privateKey, name), id, name, record: unlock(recordKey(privateKey, id), name, found.value) };
 }
 
-/** What MyCato is told of them: never what a pairing holds, nor the ID. */
-function shown(all) {
-	const retired = all.find(({ record, before }) => !before && record.retired)?.record.retired;
+const theirs = (record, user) => Boolean(record?.backups?.length) && isIn(record, user);
+
+/** The record that MyCato calls of, if it is one of this account's; or a 404. */
+async function called(store, privateKey, user, of) {
+	return (typeof of === "string" && /^[0-9a-f]{40}$/.test(of) &&
+		await noted(store, privateKey, personPlace(privateKey, user) + of)) || Promise.reject(notThere());
+}
+
+/** What MyCato is told of backups: never what a pairing holds, nor the ID. */
+const listed = (backups = [], before = false) => backups.map(({ at, seen, firmware, build, name, user, helper, entries }) =>
+	({ at, seen, firmware, build, name, user, helper, settings: entries.length, ...(before && { before }) }));
+
+/** An account's name, or a GitHub login: never a Google account's number, or an email address. */
+const nameOf = ({ provider, login, name }) => cleanText(name, 64) || (provider === "github" ? login : "");
+
+/** What MyCato is told of who can find a Cato. */
+const people = (privateKey, accounts = [], user = null) => accounts.map((account) => ({
+	who: handleOf(privateKey, account), name: nameOf(account), provider: account.provider, last: account.last,
+	...(user && isSame(account, user) && { you: true }),
+}));
+
+/** What MyCato is told of a deletion that can be undone. */
+const deletion = ({ at, until, by }, user = null) =>
+	({ at, until, by: { name: nameOf(by), provider: by.provider }, ...(user && isSame(by, user) && { you: true }) });
+
+/**
+ * What MyCato is told of the Cato that made the message: { backups, kept: the last
+ * one is the Cato as it is now, of, people, retired, gone }.
+ */
+function shown(all, { privateKey, message, user, now }) {
+	const own = all.find(({ before }) => !before);
+	const gone = goneOf(own?.record, now);
 
 	return {
-		...(retired && { retired }),
-		backups: all.flatMap(({ record, before }) => (record.backups || []).map(
-			({ at, seen, firmware, build, name, user, helper, entries }) =>
-				({ at, seen, firmware, build, name, user, helper, settings: entries.length, ...(before && { before }) })))
-			.sort((a, b) => b.at - a.at),
+		backups: all.flatMap(({ record, before }) => listed(record.backups, before)).sort((a, b) => b.at - a.at),
+		kept: own?.record.backups?.[0]?.mark === message.mark,
+		...(own && { of: handle(privateKey, own.name), people: people(privateKey, own.record.accounts, user) }),
+		...(own?.record.retired && { retired: own.record.retired }),
+		...(gone && { gone: deletion(gone, user) }),
+	};
+}
+
+/** The Catos an account can find, the last backed up first, and those of them that were deleted and can be brought back. */
+async function find(store, privateKey, user, now) {
+	const places = await store.keys(personPlace(privateKey, user), PERSON_MAX + 1);
+	const all = (await Promise.all(places.slice(0, PERSON_MAX).map(({ key }) => noted(store, privateKey, key)))).filter(Boolean);
+	const newest = (a, b) => b.backups[0].at - a.backups[0].at;
+
+	return {
+		catos: all.filter(({ record }) => theirs(record, user)).map(({ of, record }) => ({
+			of, ...(record.retired && { retired: record.retired }), backups: listed(record.backups),
+			people: people(privateKey, record.accounts, user),
+		})).sort(newest),
+		deleted: all.filter(({ record }) => isIn(goneOf(record, now), user)).map(({ of, record }) =>
+			({ of, ...deletion(record.gone, user), backups: listed(record.gone.backups) })).sort(newest),
+		more: places.length > PERSON_MAX,
 	};
 }
 
@@ -405,27 +462,143 @@ export function compare(now, then) {
 }
 
 /**
- * A record without its backup made at, or without any. Without any, only when is
- * left, so that a save already under way does not bring them back, and that the
- * Cato was replaced: nobody's account, nor the accounts' notes of it.
+ * Deletes these accounts' notes of a record. One noted in it again meanwhile, by a
+ * save that still found its note there, gets it back.
+ */
+async function forgetBy(store, privateKey, { id, name }, accounts) {
+	if (!accounts.length) {
+		return;
+	}
+	await Promise.all(accounts.map((account) => store.delete(personPlace(privateKey, account, name))));
+	const found = await store.get(name);
+	const record = found && unlock(recordKey(privateKey, id), name, found.value);
+
+	await Promise.all(accounts.filter((account) => isIn(record, account) || isIn(record?.gone, account))
+		.map((account) => noteFor(store, privateKey, account, { id, name })));
+}
+
+/**
+ * What is left of a record without backups: when they were deleted, so that a save
+ * already under way does not bring them back, and that the Cato was replaced.
+ */
+const erased = (record, at) => ({ erased: Math.max(at, record.erased || 0), ...(record.retired && { retired: record.retired }) });
+
+/**
+ * A record without its backup made at, or without any, those that could be brought
+ * back included. Without any, nobody's account is left, nor the accounts' notes of it.
  */
 async function emptied(store, privateKey, cato, name, now, at = null) {
-	let gone;
+	let off;
 
 	await update(store, privateKey, cato, (record) => {
 		const left = at === null ? [] : (record?.backups || []).filter((backup) => backup.at !== at);
+		const gone = at === null ? null : goneOf(record, now);
 
-		gone = [];
-		if (!record || (at !== null && record.erased)) {
+		off = [];
+		if (!record || (at !== null && left.length === (record.backups || []).length)) {
 			return null;
 		}
 		if (left.length) {
 			return { ...record, backups: left };
 		}
-		gone = record.accounts || [];
-		return { erased: now, ...(record.retired && { retired: record.retired }) };
+		off = [...(record.accounts || []), ...(record.gone?.accounts || [])].filter((account) => !isIn(gone, account));
+		return { ...erased(record, now), ...(gone && { gone, secret: record.secret }) };
 	}, name);
-	await Promise.all(gone.map((account) => store.delete(personPlace(privateKey, account, name))));
+	await forgetBy(store, privateKey, { id: cato.id, name }, off);
+}
+
+/** Two lists of backups as one, and two of accounts. */
+const joined = (a = [], b = []) => [...a, ...b.filter(({ at }) => !a.some((backup) => backup.at === at))]
+	.sort((x, y) => y.at - x.at).slice(0, BACKUPS_MAX);
+const joinedAccounts = (a = [], b = []) => [...a, ...b.filter((account) => !a.some((other) => isSame(account, other)))]
+	.sort((x, y) => y.last - x.last).slice(0, ACCOUNTS_MAX);
+
+/** Deletes for good what could be brought back, if due(it): with the Cato at once, else when its time is up. */
+async function drop(store, privateKey, { id, name }, due = () => true) {
+	let off;
+
+	await update(store, privateKey, { id }, (record) => {
+		off = [];
+		if (!record?.gone || !due(record.gone)) {
+			return null;
+		}
+		const { gone, ...rest } = record;
+
+		off = gone.accounts.filter((account) => !isIn(rest, account));
+		return rest.backups?.length ? rest : erased(rest, gone.at);
+	}, name);
+	await forgetBy(store, privateKey, { id, name }, off);
+}
+
+/**
+ * Deletes a Cato's backups for someone who is only signed in: they are hidden, from
+ * everyone, until they are brought back, or for good after GONE_MS. The Cato's own
+ * choice stays as it is: if it is in use and backed up, that starts afresh beside them.
+ */
+async function hide(store, { site, privateKey }, user, { id, name }, now) {
+	const until = now + GONE_MS;
+	const place = `gone/${site}/${until}/${handle(privateKey, name)}`;
+
+	await drop(store, privateKey, { id, name }, (gone) => now >= gone.until); // of an earlier one, not cleared out yet
+	// First, so that nothing is hidden that would not be cleared out.
+	await store.set(place, lock(personKey(privateKey), place, { id, name }), { onlyIfNew: true });
+	await update(store, privateKey, { id }, (record) => {
+		if (!theirs(record, user)) {
+			throw notThere();
+		}
+		return { ...record, backups: [], accounts: [], gone: {
+			at: now, until, by: { provider: user.provider, login: user.login, name: user.name || "" },
+			backups: joined(record.backups, record.gone?.backups),
+			accounts: joinedAccounts(record.accounts, record.gone?.accounts),
+		} };
+	}, name);
+}
+
+/** Brings back what was deleted so: with the Cato, or for an account (user) that could find it then. */
+async function bringBack(store, privateKey, { id, name }, now, user = null) {
+	await update(store, privateKey, { id }, (record) => {
+		const gone = goneOf(record, now);
+
+		if (!gone || (user && !isIn(gone, user))) {
+			throw notThere();
+		}
+		const { gone: _, ...rest } = record;
+
+		return { ...rest, backups: joined(rest.backups, gone.backups), accounts: joinedAccounts(rest.accounts, gone.accounts) };
+	}, name);
+}
+
+/** Takes an account (isOne(account)) off those that can find a Cato, or could bring its backups back. */
+async function takeOff(store, privateKey, { id, name }, isOne) {
+	let off;
+
+	await update(store, privateKey, { id }, (record) => {
+		const others = (accounts = []) => accounts.filter((account) => !isOne(account));
+
+		off = [...(record?.accounts || []), ...(record?.gone?.accounts || [])].filter(isOne);
+		return off.length ? { ...record, accounts: others(record.accounts),
+			...(record.gone && { gone: { ...record.gone, accounts: others(record.gone.accounts) } }) } : null;
+	}, name);
+	await forgetBy(store, privateKey, { id, name }, off);
+}
+
+/** Clears out what was hidden GONE_MS ago. With each new number, as nothing on the site runs by itself; nor does it ever stop one. */
+async function clearGone(store, { site, privateKey }, now) {
+	const places = await store.keys(`gone/${site}/`, GONE_MAX).catch(() => []);
+
+	await Promise.all(places.map(({ key }) => key).filter((place) => now >= Number(place.split("/")[2])).slice(0, CLEAR_MAX)
+		.map(async (place) => {
+			try {
+				const found = await store.get(place);
+
+				if (found) {
+					await drop(store, privateKey, unlock(personKey(privateKey), place, found.value), (gone) => now >= gone.until);
+				}
+				await store.delete(place);
+			} catch (err) {
+				console.error("not cleared out", err.message);
+			}
+		}));
 }
 
 /** Keeps what a message holds, unless the last backup is the same. given: when its number was. */
@@ -442,8 +615,10 @@ async function save(store, privateKey, message, { who, now, given }) {
 		const last = backups[0];
 		const same = last?.mark === message.mark;
 		const { firmware, build } = message;
+		// Each has a time of its own, later than the one before: that is how one is told from another.
+		const at = Math.max(now, ...[...backups, ...(record?.gone?.backups || [])].map((backup) => backup.at + 1));
 		const next = same ? [{ ...last, seen: now, firmware, build }, ...backups.slice(1)] : [{
-			at: now, seen: now, mark: message.mark, firmware, build,
+			at, seen: now, mark: message.mark, firmware, build,
 			name: setting(message.entries, "bt/name"),
 			user: setting(message.entries, "start/user"),
 			helper: setting(message.entries, "start/helper"),
@@ -457,63 +632,68 @@ async function save(store, privateKey, message, { who, now, given }) {
 			accounts.unshift({ provider: who.provider, login: who.login, name: who.name || "", first, last: now });
 		}
 		saved = !same;
-		// The secret, to be given back with a backup from before a factory reset.
-		return { ...(record?.retired && { retired: record.retired }), backups: next, accounts: accounts.slice(0, ACCOUNTS_MAX),
-			secret: message.secret.toString("hex") };
+		// The secret, to be given back with a backup from before a factory reset. The rest stays:
+		// also when the others were deleted, for a save that began before that and is slower.
+		return { ...record, backups: next, accounts: accounts.slice(0, ACCOUNTS_MAX), secret: message.secret.toString("hex") };
 	});
 	if (who) {
 		await noteFor(store, privateKey, who, { id: message.id, name: recordName(privateKey, message) });
 	}
-	return { saved, mark: message.mark, ...shown(await records(store, privateKey, message, who)) };
+	return saved;
 }
 
+const ALONE = ["find", "hide", "back", "leave"]; // with a sign-in and no Cato
+const PROVED = ["save", "list", "delete", "erase", "back", "drop", "remove", "keep", "compare", "restore"]; // with a Cato's message
+
 /**
- * One request of MyCato's:
+ * One request of MyCato's: { action, account: the page's token, if signed in, ... }.
  *
- *   { action: "number" }                    { number, site } for "backup seal"
- *   { action: "save", number, message }     the backup kept, unless it is the
- *                                           same as the last: { saved, mark,
- *                                           backups }
- *   { action: "list", number, message }     { backups }: the message is only
- *                                           the proof, and is not kept
- *   { action: "erase", number, message }    all of those deleted, at once
- *   { action: "delete", number, message,    the backup made then deleted:
- *     at }                                  { backups }, those left
- *   { action: "compare", number, message,   what putting back the backup made
- *     at }                                  then would change (compare()), and
- *                                           { newer: its firmware, if newer
- *                                           than the Cato's, or null }
- *   { action: "restore", number, message,   { answer }: that backup, for "backup
- *     at }                                  put" and "backup restore"
- *   { action: "others", number, message }   { catos: [{ of, retired, backups }],
- *                                           more }: the other Catos the account
- *                                           is noted for, the last backed up first
- *   { action: "keep", number, message }     no longer marked as replaced: { backups }
+ * "number" gives { number, site } for "backup seal".
  *
- * With of (from "others"), compare and restore are about a backup of that other
- * Cato, to go onto the one that made the message. compare says { retired } too:
- * when a backup of the original was last put onto another Cato. "list" and
- * "save" say it of the Cato itself.
+ * With the message that made, and its number, about the Cato that made it. All
+ * but the last two are answered with what is kept of that Cato then (shown()):
  *
- * account: the page's account token, if signed in; who(token) gives its user.
- * known: the public keys firmware has, another in tests.
+ *   save         its backup is kept, unless it is the same as the last: { saved, mark } too
+ *   list         nothing changes: the message is only the proof, and is not kept
+ *   delete, at   the backup made then is deleted
+ *   erase        all of them are, at once
+ *   back         those deleted with a sign-in alone are brought back
+ *   drop         ...or are deleted for good
+ *   remove, who  that account (people's who) can no longer find the Cato
+ *   keep         it is no longer marked as replaced
+ *   compare, at  what putting back the backup made then would change (compare()),
+ *                with { newer: its firmware, if newer than the Cato's, or null,
+ *                retired: when one of these was last put onto another Cato, or null }
+ *   restore, at  { answer }: that backup, for "backup put" and "backup restore"
+ *
+ * With a sign-in alone, answered with the Catos that the account can find (find()):
+ *
+ *   find         nothing changes
+ *   hide, of     that one's backups are deleted, but can be brought back for GONE_MS
+ *   back, of     ...and are
+ *   leave, of    the account can no longer find it
+ *
+ * With of too, compare and restore are about a backup of that Cato, to go onto
+ * the one that made the message. If they are the same one, compare says { own }.
+ *
+ * who(token) gives an account token's user. known: the public keys firmware
+ * has, another in tests.
  */
 export async function archiveAction(body, { store, who, key, known, now = Date.now() }) {
-	const { site, privateKey } = siteKey(key, known);
+	const keys = siteKey(key, known);
+	const { site, privateKey } = keys;
+	const { action, of } = body || {};
 
-	if (body?.action === "number") {
-		return { number: await newNumber(store, now), site };
-	}
-	if (!["save", "list", "erase", "delete", "compare", "restore", "others", "keep"].includes(body?.action)) {
-		throw new HttpError(400, "Not something the archive does");
-	}
-	if (typeof body.message !== "string" || body.message.length > MESSAGE_MAX * 4 / 3 + 4 ||
-	    !/^[A-Za-z0-9+/]*={0,2}$/.test(body.message)) {
-		throw bad("not base64");
-	}
-	const given = await useNumber(store, String(body.number), now);
-	const message = openMessage(Buffer.from(body.message, "base64"), { number: body.number, site, privateKey });
+	if (action === "number") {
+		const [number] = await Promise.all([newNumber(store, now), clearGone(store, keys, now)]);
 
+		return { number, site };
+	}
+	const alone = ALONE.includes(action) && body.message === undefined;
+
+	if (!alone && !PROVED.includes(action)) {
+		throw new HttpError(400, "MyCato has changed since this page was opened. Load it again.");
+	}
 	let user = null;
 
 	if (body.account) {
@@ -523,80 +703,101 @@ export async function archiveAction(body, { store, who, key, known, now = Date.n
 			// A sign-in no longer good: the same as signed out.
 		}
 	}
-	if (body.action === "list") {
-		const all = await records(store, privateKey, message, user);
+	if (alone) {
+		if (!user) {
+			throw new HttpError(401, "Sign in to find a Cato.");
+		}
+		if (action !== "find") {
+			const its = await called(store, privateKey, user, of);
 
-		// Kept before there were notes, or its note was lost to a deletion at the same moment.
-		await Promise.all(all.filter(({ record }) => isIn(record, user))
+			await (action === "hide" ? hide(store, keys, user, its, now)
+				: action === "back" ? bringBack(store, privateKey, its, now, user)
+				: takeOff(store, privateKey, its, (account) => isSame(account, user)));
+		}
+		return find(store, privateKey, user, now);
+	}
+	if (typeof body.message !== "string" || body.message.length > MESSAGE_MAX * 4 / 3 + 4 ||
+	    !/^[A-Za-z0-9+/]*={0,2}$/.test(body.message)) {
+		throw bad("not base64");
+	}
+	const given = await useNumber(store, String(body.number), now);
+	const message = openMessage(Buffer.from(body.message, "base64"), { number: body.number, site, privateKey });
+
+	if (action === "compare" || action === "restore") {
+		return putBack(store, privateKey, message, { action, at: body.at, of, user, now });
+	}
+	const own = { id: message.id, name: recordName(privateKey, message) };
+	let done = {};
+
+	if (action === "save") {
+		done = { saved: await save(store, privateKey, message, { who: user, now, given }), mark: message.mark };
+	} else if (action === "list") {
+		// Kept before there were notes.
+		await Promise.all((await records(store, privateKey, message, user)).filter(({ record }) => isIn(record, user))
 			.map(({ name }) => noteFor(store, privateKey, user, { id: message.id, name })));
-		return shown(all);
-	}
-	if (!user && (body.action === "others" || body.of !== undefined)) {
-		throw new HttpError(401, "Sign in to restore a backup of another Cato.");
-	}
-	if (body.action === "others") {
-		const places = await store.keys(personPlace(privateKey, user), PERSON_MAX + 1);
-		const all = await Promise.all(places.slice(0, PERSON_MAX).map(async ({ key }) =>
-			({ of: key.slice(key.lastIndexOf("/") + 1), ...await noted(store, privateKey, user, key) })));
+	} else if (action === "delete" || action === "erase") {
+		const all = (await records(store, privateKey, message, user))
+			.filter(({ record }) => action === "erase" || record.backups?.some(({ at }) => at === body.at));
 
-		return {
-			catos: all.filter(({ record, id }) => record && id !== message.id)
-				.map(({ of, record }) => ({ of, ...shown([{ record }]) }))
-				.sort((a, b) => b.backups[0].at - a.backups[0].at),
-			more: places.length > PERSON_MAX,
-		};
-	}
-	if (body.action === "keep") {
+		if (action === "delete" && !all.length) {
+			throw notThere();
+		}
+		for (const { name } of all) {
+			await emptied(store, privateKey, message, name, now, action === "erase" ? null : body.at);
+		}
+	} else if (action === "back") {
+		await bringBack(store, privateKey, own, now);
+	} else if (action === "drop") {
+		await drop(store, privateKey, own);
+	} else if (action === "remove") {
+		await takeOff(store, privateKey, own, (account) => handleOf(privateKey, account) === body.who);
+	} else { // keep
 		await update(store, privateKey, message, (record) => {
 			const { retired, ...rest } = record || {};
 
 			return retired ? rest : null;
 		});
-		return shown(await records(store, privateKey, message, user));
 	}
-	if (body.action === "erase") {
-		for (const { name } of await records(store, privateKey, message, user)) {
-			await emptied(store, privateKey, message, name, now);
-		}
-		return { backups: [] };
+	return { ...done, ...shown(await records(store, privateKey, message, user), { privateKey, message, user, now }) };
+}
+
+/** compare and restore: the backup made at, of the Cato that made the message or of another its user can find (of). */
+async function putBack(store, privateKey, message, { action, at, of, user, now }) {
+	if (of !== undefined && !user) {
+		throw new HttpError(401, "Sign in to restore a backup of another Cato.");
 	}
-	if (["delete", "compare", "restore"].includes(body.action)) {
-		const other = body.of !== undefined && body.action !== "delete";
-		const all = !other ? await records(store, privateKey, message, user)
-			: /^[0-9a-f]{40}$/.test(body.of) ? [await noted(store, privateKey, user, personPlace(privateKey, user) + body.of)].filter(Boolean) : [];
-		const from = all.find(({ record }) => record.backups?.some(({ at }) => at === body.at));
+	const its = of === undefined ? null : await called(store, privateKey, user, of);
+	const other = Boolean(its) && its.id !== message.id;
+	const all = !its ? await records(store, privateKey, message, user) : theirs(its.record, user) ? [its] : [];
+	const from = all.find(({ record }) => record.backups?.some((backup) => backup.at === at));
 
-		if (!from) {
-			throw new HttpError(404, "This backup is no longer there.");
-		}
-		if (body.action === "delete") {
-			await emptied(store, privateKey, message, from.name, now, body.at);
-			return shown(await records(store, privateKey, message, user));
-		}
-		const backup = from.record.backups.find(({ at }) => at === body.at);
-		const entries = backup.entries.map(([name, value]) => ({ name, value: Buffer.from(value, "base64") }));
-		const tooNew = newer(backup.firmware, message.firmware) ? backup.firmware : null;
-
-		if (body.action === "compare") {
-			return { ...compare(message.entries, entries), newer: tooNew, retired: from.record.retired ?? null };
-		}
-		if (tooNew) {
-			throw new HttpError(409, `Upgrade the Cato first: this backup is from firmware ${tooNew}.`);
-		}
-		// First, so that there is no replacement whose original does not know. Put back
-		// on the original itself, it is in use again: MyCato has said what that means.
-		await update(store, privateKey, other ? from : message, (record) => {
-			const { retired, ...rest } = record || {};
-
-			if (!rest.backups?.some(({ at }) => at === body.at)) {
-				throw new HttpError(404, "This backup is no longer there.");
-			}
-			return other ? { ...rest, retired: now } : retired ? rest : null;
-		}, from.name);
-		// Another Cato keeps its own secret, as it does its ID: its backups stay its own.
-		const secret = !other && from.record.secret ? Buffer.from(from.record.secret, "hex") : message.secret;
-
-		return { answer: sealAnswer(message.answerKey, { ...backup, id: message.id, secret, entries }).toString("base64") };
+	if (!from) {
+		throw notThere();
 	}
-	return save(store, privateKey, message, { who: user, now, given });
+	const backup = from.record.backups.find((one) => one.at === at);
+	const entries = backup.entries.map(([name, value]) => ({ name, value: Buffer.from(value, "base64") }));
+	const tooNew = newer(backup.firmware, message.firmware) ? backup.firmware : null;
+
+	if (action === "compare") {
+		return { ...compare(message.entries, entries), newer: tooNew, retired: from.record.retired ?? null,
+			...(its && !other && { own: true }) };
+	}
+	if (tooNew) {
+		throw new HttpError(409, `Upgrade the Cato first: this backup is from firmware ${tooNew}.`);
+	}
+	// First, so that there is no replacement whose original does not know. Put back
+	// on the original itself, it is in use again: MyCato has said what that means.
+	await update(store, privateKey, its || message, (record) => {
+		const { retired, ...rest } = record || {};
+
+		// Deleted meanwhile, or the account was taken off.
+		if (!rest.backups?.some((one) => one.at === at) || ((its || from.before) && !isIn(rest, user))) {
+			throw notThere();
+		}
+		return other ? { ...rest, retired: now } : retired ? rest : null;
+	}, from.name);
+	// Another Cato keeps its own secret, as it does its ID: its backups stay its own.
+	const secret = !other && from.record.secret ? Buffer.from(from.record.secret, "hex") : message.secret;
+
+	return { answer: sealAnswer(message.answerKey, { ...backup, id: message.id, secret, entries }).toString("base64") };
 }

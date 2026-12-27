@@ -62,16 +62,22 @@ browser and system). They change nothing unless you give them control. What they
 as long as it helps to support you, and is never published. Untick the setting, or turn Developer mode off, and
 the invitation is taken back.</p>
 
-<h2>Online backup</h2>
+<h2 id="online-backup">Online backup</h2>
 <p>Online backup is off until someone turns it on for a Cato, in the Archive tab,
 which shows where MyCato's site keeps backups. MyCato then sends our server a backup whenever the Cato's settings change: all its settings, the names on the General tab
 (which may include yours and your helper's), and its paired devices with their names, addresses and pairing keys.
-<strong>Back up now</strong> sends one without turning it on, and <strong>Look for online backups</strong> and <strong>Restore another Cato's backup</strong> send the same as proof that you have the Cato, but it is not kept.
+<strong>Back up now</strong> sends one without turning it on. <strong>Look for online backups</strong>, and restoring or deleting one, send the same as proof that you have the Cato, but it is not kept.
 If you are signed in, your account's name and its GitHub user name or Google account number are noted with the backup. The Cato's files are not included.</p>
 <p>The Cato encrypts each backup so that only our server can read it, and the server encrypts it again to keep it, with
 <a href="https://www.netlify.com/privacy/">Netlify</a>, who host MyCato. We hold the key, so we could read it; MyCato gives
 nobody, our staff included, a way to look through backups. Anyone with the Cato connected to their own MyCato can see
-when its backups were made and the names in them, restore them to that Cato, and delete them. Those from before a factory reset are only for someone signed in with an account noted in them. Someone whose account is noted can also find those backups later and put them on another Cato, such as a replacement, without the first one. It then works with the same paired devices. A helper in a helper session cannot. If you set up a Cato for someone else, ask them before you turn it on.</p>
+when its backups were made and the names in them, restore them to that Cato, and delete them. Those from before a factory reset are only for someone signed in with an account noted in them. A helper in a helper session cannot do any of this. If you set up a Cato for someone else, ask them before you turn it on.</p>
+<p><strong>Finding a Cato without having it.</strong> Someone whose account is noted with a Cato's backups can find them later by
+signing in. They see when the backups were made and the names in them. They can put them on another Cato, such as a
+replacement, which then works with the same paired devices, and they can delete them. What they type to search stays in
+their browser. They, and anyone who has the Cato connected, also see who else can find it: each account's name (or its GitHub
+user name, if it has no name), whether it is with GitHub or Google, and the date of the last backup made with it; never an email
+address or a Google account number. You can take yourself off, and whoever has the Cato connected can take anyone off.</p>
 
 <h2>Firmware and hosting</h2>
 <p>The app is served by Netlify, and its firmware catalog and files come from GitHub. Like any website,
@@ -81,12 +87,13 @@ to MyCato's server, which looks it up in Apple's App Store and film search and T
 top media app icons, TV show pictures and film posters. Apple and TVmaze see only MyCato's server, not you, and nothing is kept. The icon you choose is kept with the button, in your browser.</p>
 
 <h2>Signing in</h2>
-<p>You only need to sign in to send a problem report, or to join someone's helper session. You can sign in with GitHub or with Google. MyCato then
+<p>You only need to sign in to send a problem report, to join someone's helper session, or to find the online backups of a Cato you do not have. You can sign in with GitHub or with Google. MyCato then
 receives your name (and, for GitHub, your username) and your email addresses that GitHub or Google has
 verified, and nothing else: not your password, your repositories, your contacts or your files. The access
 GitHub or Google grants is used once, to read those details, and then thrown away.</p>
 <p>Your name and verified addresses are kept in your browser until you sign out, in a token our server has signed so
-that a report cannot claim addresses you do not have. Our server does not store them. <strong>Sign out</strong>
+that a report cannot claim addresses you do not have. Our server does not store them, but for your account's name and user name or number with
+an <a href="#online-backup">online backup</a>. <strong>Sign out</strong>
 under Settings › Account removes them.</p>
 
 <h2>Problem reports</h2>
@@ -122,11 +129,12 @@ see everything before it is sent, and choose what goes with it.</p>
 <p>If you sign in with Google, MyCato receives your name and, if Google has verified it, your email address,
 through Google's <code>openid</code>, <code>email</code> and <code>profile</code> permissions. If you sign in with GitHub, it
 receives your name, username and verified email addresses (<code>user:email</code>). These are used only to
-let you send reports, to put on a report the addresses you choose, so that the team can reply to you, and, when
-you join a helper session, to show the person who invited you who you are. They
+let you send reports, to put on a report the addresses you choose, so that the team can reply to you, when
+you join a helper session, to show the person who invited you who you are, and, when a Cato is backed up online while you are
+signed in, to let you find its backups later. They
 are not used for advertising, not sold, and not shared with anyone outside Auli.Tech except as part of a report
-you send: your name in the public report, and your email address kept privately for the team alone, as
-described above. MyCato never receives access to your Google Drive,
+you send (your name in the public report, and your email address kept privately for the team alone) and with a Cato's online backups
+(your name, to those who have that Cato or can find it), as described above. MyCato never receives access to your Google Drive,
 Gmail, contacts, repositories or anything else in your accounts.</p>
 
 <h2>How it is protected</h2>
@@ -140,11 +148,14 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 
 <h2>How long it is kept</h2>
 <ul>
-	<li>Your sign-in: in your browser until you sign out. Our server keeps nothing of it.</li>
+	<li>Your sign-in: in your browser until you sign out. Our server keeps nothing of it, but for what is noted with an online backup.</li>
 	<li>A helper invitation: until it is used, cancelled or declined, and never more than 10 minutes (30 for
 		MyCato's diagnostics). Nothing of the session itself is kept, but for what MyCato's diagnostics read.</li>
-	<li>Online backups: the last 20 different ones of each Cato, until they are deleted in the Archive tab. What stays
-		after that is only when they were deleted, and when one was last put on another Cato, not whose they were.</li>
+	<li>Online backups: the last 20 different ones of each Cato, until they are deleted in the Archive tab. With the Cato
+		connected, that is at once. Deleted without it, they are hidden from everyone at once, and deleted 30 days later, when our server
+		is next used for a backup. Until then, those who could find them, and whoever has the Cato connected, can bring them back, in case
+		it was a mistake. What stays after they are deleted is only when that was, and when one was last put on another Cato, not
+		whose they were.</li>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
 	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>

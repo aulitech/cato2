@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
-// node --test netlify/lib/
+// node --test netlify/lib/archive.test.mjs
 
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes } from "node:crypto";
 import test from "node:test";
 
-import { archiveAction, archiveReady, BACKUPS_MAX, compare, MESSAGE_MAX, newer, newNumber, NUMBER_MS, openMessage, recordName, siteKey, useNumber } from "./archive.mjs";
+import { archiveAction, archiveReady, BACKUPS_MAX, compare, GONE_MS, MESSAGE_MAX, newer, newNumber, NUMBER_MS, openMessage, recordName, siteKey, useNumber } from "./archive.mjs";
 
 const site = createECDH("prime256v1");
 
@@ -145,14 +145,23 @@ function contents({ id = "0102030405060708", secret = 7, settings = {}, firmware
 	]);
 }
 
+/**
+ * What is stored, as someone with a copy of it could read it. Look in it for words that
+ * random text does not have by chance: long ones, or short ones with what is round them.
+ */
+const readable = ({ held }) => [...held].map(([key, { value }]) =>
+	`${key} ${JSON.stringify(value)} ${Buffer.from(value.data || "", "base64").toString("latin1")}`).join("\n");
+
 /** MyCato, for a site of its own. */
 function page() {
 	const store = memoryStore();
 	const who = (token) => {
-		if (!["good", "other"].includes(token)) {
+		const login = { good: "sam", other: "pat", third: "kim" }[token];
+
+		if (!login) {
 			throw new Error("expired");
 		}
-		return token === "good" ? { provider: "github", login: "sam", name: "Sam" } : { provider: "github", login: "pat", name: "Pat" };
+		return { provider: "github", login, name: login[0].toUpperCase() + login.slice(1) };
 	};
 	const ask = (body, now) => archiveAction(body, { store, who, key: KEY, known: KNOWN, now });
 
@@ -167,6 +176,8 @@ function page() {
 		async send(action, cato, now = 1000, more = {}) {
 			return ask({ action, ...await this.proof(cato, now), ...more }, now);
 		},
+		/** With a sign-in alone. */
+		alone: (action, account, now = 3000, more = {}) => ask({ action, account, ...more }, now),
 	};
 }
 
@@ -214,10 +225,10 @@ test("what is stored gives no ID, name, setting or pairing's key", async () => {
 	const p = page();
 
 	await p.send("save", {}, 1000, { account: "good" });
-	const [[name, { value }]] = [...p.store.held].filter(([key]) => key.startsWith("cato/"));
-	const kept = name + JSON.stringify(value) + Buffer.from(value.data, "base64").toString("latin1");
+	const kept = readable(p.store);
 
-	for (const secret of ["0102030405060708", "Kitchen", "PAIRINGKEY", "bt/keys", "sam", "Sam", Buffer.alloc(16, 7).toString("latin1")]) {
+	assert.match(kept, /^cato\/[0-9a-f]{40}\/[0-9a-f]{40} /m);
+	for (const secret of ["0102030405060708", "Kitchen", "PAIRINGKEY", "bt/keys", '"sam"', '"Sam"', Buffer.alloc(16, 7).toString("latin1")]) {
 		assert.ok(!kept.includes(secret), secret);
 	}
 	assert.ok(!JSON.stringify(await p.send("list")).includes("PAIRING"));
@@ -285,10 +296,11 @@ test("a message is used once, and only for what the archive does", async () => {
 
 	await p.ask({ action: "list", ...proof }, 1000);
 	await assert.rejects(p.ask({ action: "save", ...proof }, 1000), /too long/);
-	await assert.rejects(p.ask({ action: "open", ...proof }, 1000), /Not something/);
+	await assert.rejects(p.ask({ action: "open", ...proof }, 1000), /Load it again/);
+	await assert.rejects(p.ask({ action: "find", ...proof }, 1000), /Load it again/);
 	await assert.rejects(p.ask({ action: "save", number: NUMBER, message: "%%" }, 1000), /base64/);
 	await assert.rejects(p.ask({ action: "save", number: NUMBER, message: 5 }, 1000), /base64/);
-	await assert.rejects(p.ask(null, 1000), /Not something/);
+	await assert.rejects(p.ask(null, 1000), /Load it again/);
 });
 
 test("numbers never used are cleared out", async () => {
@@ -375,35 +387,49 @@ test("backups from before a factory reset: only for an account noted in them", a
 
 const OTHER = { id: "1112131415161718", secret: 9, settings: { "bt/name": "Spare" } };
 
+test("someone signed in finds the Catos their account is noted for, with none connected", async () => {
+	const p = page();
+
+	await p.send("save", { settings: { "start/user": "Ann", "start/helper": "Bo" } }, 1000, { account: "good" });
+	await p.send("save", { settings: { "start/user": "Ann" } }, 2000);
+	await p.send("save", OTHER, 1500, { account: "good" });
+	await p.send("save", { id: "2122232425262728", secret: 3 }, 1600, { account: "other" });
+	for (const none of [undefined, "", "old"]) {
+		await assert.rejects(p.alone("find", none), /Sign in/);
+	}
+	const found = await p.alone("find", "good");
+
+	assert.deepEqual([found.deleted, found.more], [[], false]);
+	assert.deepEqual(found.catos.map(({ backups }) => backups.map(({ at, name, user, helper, settings, firmware }) => [at, name, user, helper, settings, firmware])),
+		[[[2000, "Kitchen", "Ann", "", 3, "0.25.1"], [1000, "Kitchen", "Ann", "Bo", 4, "0.25.1"]], [[1500, "Spare", "", "", 2, "0.25.1"]]]);
+	assert.deepEqual(found.catos[0].people.map(({ who, ...rest }) => [who.length, rest]),
+		[[40, { name: "Sam", provider: "github", last: 1000, you: true }]]);
+	assert.doesNotMatch(JSON.stringify(found), /01020304|11121314|PAIRING|"sam"/);
+	assert.equal((await p.alone("find", "other")).catos.length, 1);
+	// What MyCato calls it is the same for all, and as the Cato's own page is told.
+	assert.equal((await p.send("list", {}, 4000)).of, found.catos[0].of);
+});
+
 test("another Cato's backup: only for an account noted in it, and the Cato stays itself", async () => {
 	const p = page();
-	const others = async (account, cato = OTHER) => (await p.send("others", cato, 3000, { account })).catos;
 
 	await p.send("save", {}, 1000, { account: "good" });
 	await p.send("save", { settings: { "start/user": "Ann" } }, 2000);
 	await p.send("save", OTHER, 2500, { account: "good" });
-	await assert.rejects(others(), /Sign in/);
-	await assert.rejects(others("old"), /Sign in/);
-	assert.deepEqual(await others("other"), []);
-	const [kitchen, ...rest] = await others("good");
-
-	assert.deepEqual(rest, []); // not the one that asks
-	assert.deepEqual(kitchen.backups.map(({ at, name, user }) => [at, name, user]), [[2000, "Kitchen", "Ann"], [1000, "Kitchen", ""]]);
-	assert.doesNotMatch(JSON.stringify(kitchen), /01020304|PAIRING/);
-	assert.deepEqual((await others("good", {})).map(({ backups }) => backups[0].name), ["Spare"]);
-	const { of } = kitchen;
+	const { of } = (await p.alone("find", "good")).catos[1];
 
 	for (const [account, error] of [[undefined, /Sign in/], ["old", /Sign in/], ["other", /no longer there/]]) {
 		for (const action of ["compare", "restore"]) {
 			await assert.rejects(p.send(action, OTHER, 3000, { of, at: 1000, account }), error);
 		}
 	}
-	for (const bad of ["", "../x", "0".repeat(40), null, {}, [of, of]]) {
+	for (const bad of ["", "../x", "0".repeat(40), null, {}, [of], [of, of]]) {
 		await assert.rejects(p.send("restore", OTHER, 3000, { of: bad, at: 1000, account: "good" }), /no longer there/);
+		await assert.rejects(p.alone("hide", "good", 3000, { of: bad }), /no longer there/);
 	}
 	const what = await p.send("compare", OTHER, 3000, { of, at: 1000, account: "good" });
 
-	assert.deepEqual([what.names["bt/name"], what.retired], [["Spare", "Kitchen"], null]);
+	assert.deepEqual([what.names["bt/name"], what.retired, what.own], [["Spare", "Kitchen"], null, undefined]);
 	// Its own ID and secret, with the other's settings and pairings.
 	assert.deepEqual(await restored(p, OTHER, 1000, { of, account: "good" }), contents({ id: OTHER.id, secret: 9 }));
 	assert.equal((await p.send("list", OTHER, 6000)).backups.length, 1);
@@ -416,7 +442,7 @@ test("the original is told that it was replaced, until it is used again", async 
 	const p = page();
 
 	await p.send("save", {}, 1000, { account: "good" });
-	const [{ of }] = (await p.send("others", OTHER, 3000, { account: "good" })).catos;
+	const [{ of }] = (await p.alone("find", "good")).catos;
 	const retired = async () => (await p.send("list", {}, 6000)).retired;
 
 	await assert.rejects(p.send("restore", { ...OTHER, firmware: "0.24.0" }, 4000, { of, at: 1000, account: "good" }), /Upgrade/);
@@ -424,7 +450,7 @@ test("the original is told that it was replaced, until it is used again", async 
 	await restored(p, OTHER, 1000, { of, account: "good" }); // at 5000
 	assert.equal(await retired(), 5000);
 	assert.equal((await p.send("list", OTHER, 6000, { account: "good" })).retired, undefined);
-	assert.equal((await p.send("others", OTHER, 6000, { account: "good" })).catos[0].retired, 5000);
+	assert.equal((await p.alone("find", "good", 6000)).catos[0].retired, 5000);
 	assert.equal((await p.send("compare", OTHER, 6000, { of, at: 1000, account: "good" })).retired, 5000);
 	assert.equal((await p.send("save", { settings: { "tap/x": "1" } }, 7000)).retired, 5000);
 	// Another Cato, or the original after a factory reset, cannot say so for it.
@@ -445,28 +471,28 @@ test("the original is told that it was replaced, until it is used again", async 
 test("an account's notes: gone with the backups, back with the next, and they give nothing away", async () => {
 	const p = page();
 	const notes = () => [...p.store.held.keys()].filter((key) => key.startsWith("person/"));
-	const others = async (account) => (await p.send("others", OTHER, 3000, { account })).catos.length;
+	const found = async (account) => (await p.alone("find", account)).catos.length;
 
 	await p.send("save", {}, 1000, { account: "good" });
 	await p.send("save", { settings: { "tap/x": "1" } }, 1500, { account: "other" });
 	await p.send("save", {}, 2000, { account: "good" });
 	assert.equal(notes().length, 2);
-	assert.doesNotMatch(JSON.stringify([...p.store.held]), /sam|github|0102030405060708|Kitchen/i);
+	assert.doesNotMatch(readable(p.store), /["/]sam["/]|["/]github["/]|0102030405060708|Kitchen/i);
 	const [mine, theirs] = notes();
 
 	// One account's note in another's place.
 	p.store.held.set(theirs, p.store.held.get(mine));
-	await assert.rejects(others("other"));
+	await assert.rejects(found("other"));
 	await p.send("erase", {}, 4000);
-	assert.deepEqual([notes(), await others("good")], [[], 0]);
+	assert.deepEqual([notes(), await found("good")], [[], 0]);
 	await p.send("save", {}, 5000, { account: "good" });
-	assert.equal(await others("good"), 1);
+	assert.equal(await found("good"), 1);
 	// Kept before there were notes: seen when it is next listed, by that account.
 	p.store.held.delete(notes()[0]);
 	await p.send("list", {}, 6000, { account: "other" });
 	assert.deepEqual(notes(), []);
 	await p.send("list", {}, 6000, { account: "good" });
-	assert.equal(await others("good"), 1);
+	assert.equal(await found("good"), 1);
 	await p.send("delete", {}, 7000, { at: 5000 });
 	assert.deepEqual(notes(), []);
 });
@@ -475,7 +501,7 @@ test("put onto another Cato while the original is saved, or deleted", async () =
 	const p = page();
 
 	await p.send("save", {}, 1000, { account: "good" });
-	const [{ of }] = (await p.send("others", OTHER, 3000, { account: "good" })).catos;
+	const [{ of }] = (await p.alone("find", "good")).catos;
 	const more = { of, at: 1000, account: "good" };
 
 	await Promise.all([p.send("restore", OTHER, 4000, more), p.send("save", { settings: { "tap/x": "1" } }, 4000)]);
@@ -487,6 +513,282 @@ test("put onto another Cato while the original is saved, or deleted", async () =
 	assert.equal(erased.status, "fulfilled");
 	assert.equal((await p.send("list", {}, 7000)).backups.length, 0);
 	await assert.rejects(p.send("restore", OTHER, 7000, more), /no longer there/);
+});
+
+test("a Cato's own backup, found by its user, goes back to it as its own", async () => {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	await p.send("save", { secret: 8, settings: { "bt/name": "Later" } }, 2000, { account: "good" }); // after a factory reset
+	const { catos } = await p.alone("find", "good");
+
+	assert.deepEqual(catos.map(({ backups }) => backups.map(({ name }) => name)), [["Later"], ["Kitchen"]]);
+	for (const [cato, { of }, at, secret] of [[{ secret: 8 }, catos[0], 2000, 8], [{ secret: 8 }, catos[1], 1000, 7]]) {
+		assert.equal((await p.send("compare", cato, 3000, { of, at, account: "good" })).own, true);
+		assert.equal((await restored(p, cato, at, { of, account: "good" })).subarray(9, 25)[0], secret);
+	}
+	assert.deepEqual((await p.alone("find", "good")).catos.map(({ retired }) => retired), [undefined, undefined]);
+});
+
+// ----------------------------------------- deleted with a sign-in alone ---
+
+const DAY = 24 * 3600_000;
+
+/** Two accounts noted with one Cato's two backups: { p, of }. */
+async function shared() {
+	const p = page();
+
+	await p.send("save", {}, 1000, { account: "good" });
+	await p.send("save", { settings: { "start/user": "Ann" } }, 2000, { account: "other" });
+	return { p, of: (await p.alone("find", "good")).catos[0].of };
+}
+
+test("deleted with a sign-in alone: gone for all, and back within 30 days for anyone who could find it", async () => {
+	const { p, of } = await shared();
+	const sees = async (account, now) => {
+		const { catos, deleted } = await p.alone("find", account, now);
+
+		return [catos.map(({ backups }) => backups.length), deleted.map(({ backups }) => backups.length)];
+	};
+	const { deleted, catos } = await p.alone("hide", "good", 5000, { of });
+
+	assert.deepEqual([catos.length, deleted.map(({ of: its, at, until, by, you, backups }) => [its, at, until, by, you, backups.map((b) => b.at)])],
+		[0, [[of, 5000, 5000 + GONE_MS, { name: "Sam", provider: "github" }, true, [2000, 1000]]]]);
+	assert.equal(GONE_MS, 30 * DAY);
+	assert.deepEqual(await sees("other", 6000), [[], [2]]);
+	for (const at of [1000, 2000]) {
+		await assert.rejects(p.send("restore", OTHER, 6000, { of, at, account: "good" }), /no longer there/);
+	}
+	await assert.rejects(p.alone("hide", "good", 6000, { of }), /no longer there/);
+	// Not for an account that could not find it, nor one signed out.
+	await p.send("save", { id: "2122232425262728", secret: 3 }, 1600, { account: "third" });
+	await assert.rejects(p.alone("back", "third", 6000, { of }), /no longer there/);
+	await assert.rejects(p.alone("back", undefined, 6000, { of }), /Sign in/);
+	await p.alone("back", "other", 4999 + GONE_MS, { of });
+	assert.deepEqual([await sees("good", 7000), await sees("other", 7000)], [[[2], []], [[2], []]]);
+	assert.equal((await restored(p, OTHER, 1000, { of, account: "good" })).subarray(1, 9).toString("hex"), OTHER.id);
+	await assert.rejects(p.alone("back", "good", 7000, { of }), /no longer there/);
+	// Too late: nothing is left of it, nor of who could find it.
+	await p.alone("hide", "other", 10_000, { of });
+	assert.deepEqual(await sees("good", 9_999 + GONE_MS), [[], [2]]);
+	assert.deepEqual(await sees("good", 10_000 + GONE_MS), [[], []]);
+	await assert.rejects(p.alone("back", "good", 10_000 + GONE_MS, { of }), /no longer there/);
+	const left = async (now) => {
+		await p.ask({ action: "number" }, now);
+		return [...p.store.held.keys()].map((key) => key.split("/")[0]).filter((kind) => kind !== "number").sort();
+	};
+
+	// Two Catos, three accounts' notes, and the second deletion, to be cleared out when its time is up.
+	assert.deepEqual(await left(9_999 + GONE_MS), ["cato", "cato", "gone", "person", "person", "person"]);
+	assert.deepEqual(await left(10_000 + GONE_MS), ["cato", "cato", "person"]);
+	assert.deepEqual((await p.send("list", {}, 10_000 + GONE_MS)).backups, []);
+});
+
+test("the Cato, still in use, starts afresh, is told, and can bring them back or not", async () => {
+	const { p, of } = await shared();
+
+	await p.alone("hide", "other", 5000, { of });
+	const list = await p.send("list", {}, 6000, { account: "good" });
+
+	assert.deepEqual([list.backups, list.people, list.kept, list.gone], [[], [], false,
+		{ at: 5000, until: 5000 + GONE_MS, by: { name: "Pat", provider: "github" } }]);
+	assert.equal((await p.send("list", {}, 6000, { account: "other" })).gone.you, true);
+	assert.equal((await p.send("list", { secret: 8 }, 6000)).gone, undefined); // another, or after a factory reset
+	const again = await p.send("save", { settings: { "tap/x": "1" } }, 7000, { account: "good" });
+
+	assert.deepEqual([again.backups.map(({ at }) => at), again.kept, again.gone.at], [[7000], true, 5000]);
+	const both = await p.alone("find", "good", 8000);
+
+	assert.deepEqual([both.catos.map(({ backups }) => backups.length), both.deleted.map(({ backups }) => backups.length)], [[1], [2]]);
+	assert.deepEqual((await p.alone("find", "other", 8000)).catos, []);
+	// The only one made since deleted: the others can still come back, for the same accounts.
+	assert.deepEqual((await p.send("delete", {}, 9000, { at: 7000 })).gone.at, 5000);
+	assert.equal((await p.alone("find", "good", 9000)).deleted.length, 1);
+	await p.send("save", { settings: { "tap/x": "2" } }, 9500);
+	const back = await p.send("back", {}, 10_000, { account: "good" });
+
+	assert.deepEqual([back.backups.map(({ at }) => at), back.people.map(({ name }) => name), back.gone], [[9500, 2000, 1000], ["Pat", "Sam"], undefined]);
+	await assert.rejects(p.send("back", {}, 10_000), /no longer there/);
+	// With the Cato, for good at once.
+	await p.alone("hide", "good", 11_000, { of });
+	await p.send("save", {}, 12_000);
+	const dropped = await p.send("drop", {}, 13_000, { account: "good" });
+
+	assert.deepEqual([dropped.backups.map(({ at }) => at), dropped.gone], [[12_000], undefined]);
+	assert.deepEqual((await p.alone("find", "good", 14_000)).deleted, []);
+	assert.equal([...p.store.held.keys()].filter((key) => key.startsWith("person/")).length, 0);
+});
+
+test("all deleted with the Cato: those that could come back too", async () => {
+	const { p, of } = await shared();
+
+	await p.alone("hide", "good", 5000, { of });
+	await p.send("save", {}, 6000, { account: "good" });
+	const left = await p.send("erase", {}, 7000);
+
+	assert.deepEqual([left.backups, left.gone, left.people], [[], undefined, []]);
+	await assert.rejects(p.alone("back", "other", 8000, { of }), /no longer there/);
+	assert.equal([...p.store.held.keys()].filter((key) => key.startsWith("person/")).length, 0);
+});
+
+test("deleted twice: all of it can come back until the later one's time", async () => {
+	const { p, of } = await shared();
+
+	await p.alone("hide", "good", 5000, { of });
+	await p.send("save", { settings: { "tap/x": "1" } }, 6000, { account: "good" });
+	const { deleted } = await p.alone("hide", "good", 5000 + 10 * DAY, { of });
+
+	assert.deepEqual(deleted.map(({ backups, until }) => [backups.map(({ at }) => at), until]), [[[6000, 2000, 1000], 5000 + 40 * DAY]]);
+	await p.ask({ action: "number" }, 5000 + 31 * DAY); // the first one's time: nothing yet
+	assert.deepEqual((await p.alone("back", "other", 5000 + 32 * DAY, { of })).catos[0].backups.map(({ at }) => at), [6000, 2000, 1000]);
+	// An earlier one whose time was up, not cleared out: not brought back by a later one.
+	await p.alone("hide", "good", 5000 + 50 * DAY, { of });
+	await p.send("save", {}, 5000 + 51 * DAY, { account: "good" });
+	p.store.held.delete([...p.store.held.keys()].find((key) => key.startsWith("gone/")));
+	assert.deepEqual((await p.alone("hide", "good", 5000 + 81 * DAY, { of })).deleted[0].backups.map(({ at }) => at), [5000 + 51 * DAY]);
+	assert.equal((await p.alone("find", "other", 5000 + 81 * DAY)).deleted.length, 0);
+});
+
+test("what cannot be cleared out stops nothing", async () => {
+	const { p, of } = await shared();
+
+	await p.alone("hide", "good", 5000, { of });
+	const [place] = [...p.store.held.keys()].filter((key) => key.startsWith("gone/"));
+	const { data } = p.store.held.get(place).value;
+
+	p.store.held.get(place).value.data = data.slice(4) + data.slice(0, 4);
+	assert.match((await p.ask({ action: "number" }, 5000 + GONE_MS)).number, /^[0-9a-f]{32}$/);
+	assert.match(place, /^gone\/main\/\d+\/[0-9a-f]{40}$/);
+	assert.doesNotMatch(readable(p.store), /["/]sam["/]|0102030405060708|Kitchen/i);
+	p.store.keys = () => Promise.reject(new Error("the store is away"));
+	await assert.rejects(newNumber(p.store), /away/); // that one does need it
+});
+
+// --------------------------------------------------- who can find a Cato ---
+
+test("with the Cato, anyone is taken off; with a sign-in alone, only oneself", async () => {
+	const { p, of } = await shared();
+	const names = (list) => list.map(({ name, you }) => (you ? `${name}, you` : name));
+	const { people } = await p.send("list", {}, 3000, { account: "good" });
+
+	assert.deepEqual(names(people), ["Pat", "Sam, you"]);
+	assert.deepEqual(names((await p.send("list", {}, 3000)).people), ["Pat", "Sam"]);
+	const [pat] = people;
+
+	// Neither another Cato, nor a made-up name, nor a sign-in alone takes them off.
+	await p.send("remove", { secret: 8 }, 3000, { who: pat.who, account: "good" });
+	for (const who of [undefined, null, "", "0".repeat(40), { who: pat.who }]) {
+		assert.equal((await p.send("remove", {}, 3000, { who })).people.length, 2);
+	}
+	await assert.rejects(p.alone("remove", "good", 3000, { of, who: pat.who }), /base64/);
+	assert.deepEqual(names((await p.send("remove", {}, 4000, { who: pat.who, account: "good" })).people), ["Sam, you"]);
+	assert.deepEqual((await p.alone("find", "other")).catos, []);
+	for (const [action, more] of [["restore", { at: 1000 }], ["compare", { at: 1000 }]]) {
+		await assert.rejects(p.send(action, OTHER, 5000, { of, account: "other", ...more }), /no longer there/);
+	}
+	await assert.rejects(p.alone("hide", "other", 5000, { of }), /no longer there/);
+	assert.equal((await p.alone("find", "good")).catos.length, 1);
+	assert.deepEqual((await p.alone("leave", "good", 6000, { of })).catos, []);
+	assert.deepEqual((await p.send("list", {}, 6000)).backups.length, 2); // they stay, for the Cato itself
+	assert.equal([...p.store.held.keys()].filter((key) => key.startsWith("person/")).length, 0);
+	// Connected again while signed in: noted again.
+	await p.send("save", {}, 7000, { account: "other" });
+	assert.equal((await p.alone("find", "other", 8000)).catos.length, 1);
+});
+
+test("taken off: also from what could be brought back", async () => {
+	const { p, of } = await shared();
+	const { people } = await p.send("list", {}, 3000);
+
+	await p.alone("hide", "good", 4000, { of });
+	await p.send("remove", {}, 5000, { who: people.find(({ name }) => name === "Pat").who });
+	await assert.rejects(p.alone("back", "other", 6000, { of }), /no longer there/);
+	assert.deepEqual((await p.alone("find", "other", 6000)).deleted, []);
+	assert.equal((await p.alone("find", "good", 6000)).deleted.length, 1);
+	await p.alone("leave", "good", 7000, { of });
+	assert.deepEqual((await p.send("back", {}, 8000)).people, []);
+});
+
+test("at the same moment: deleted and saved, taken off and restored, brought back and saved", async () => {
+	for (const saveFirst of [true, false]) {
+		const { p, of } = await shared();
+		const jobs = [() => p.send("save", { settings: { "tap/x": "1" } }, 5000), () => p.alone("hide", "good", 5000, { of })];
+
+		await Promise.all((saveFirst ? jobs : jobs.reverse()).map((job) => job()));
+		await Promise.all([p.send("save", { settings: { "tap/x": "2" } }, 6000), p.alone("back", "good", 6000, { of })]);
+		assert.deepEqual((await p.send("list", {}, 7000)).backups.map(({ at }) => at), [6000, 5000, 2000, 1000]);
+	}
+	const { p, of } = await shared();
+	const { people } = await p.send("list", {}, 3000);
+	const [, restore] = await Promise.allSettled([p.send("remove", {}, 5000, { who: people[1].who }),
+		p.send("restore", OTHER, 5000, { of, at: 1000, account: "good" })]);
+	const { retired, people: left } = await p.send("list", {}, 6000);
+
+	// Given out before, or refused: never given out without the original knowing.
+	assert.equal(retired, restore.status === "fulfilled" ? 5000 : undefined);
+	assert.deepEqual(left.map(({ name }) => name), ["Pat"]);
+	const both = await Promise.allSettled([1, 2].map(() => p.alone("hide", "other", 8000, { of })));
+
+	assert.ok(both.some(({ status }) => status === "fulfilled"));
+	assert.equal((await p.alone("find", "other", 9000)).deleted[0].backups.length, 2);
+});
+
+test("a save begun before a deletion is refused, whatever was saved or deleted since", async () => {
+	const p = page();
+	const early = await p.proof({}, 1000);
+	const later = await p.proof({ settings: { "tap/x": "later" } }, 3000);
+
+	await p.send("save", { settings: { "tap/x": "0" } }, 1000);
+	await p.send("erase", {}, 2000);
+	await p.ask({ action: "save", ...later }, 3500);
+	await assert.rejects(p.ask({ action: "save", ...early }, 4000), /deleted meanwhile/);
+	// Of two deletions, the one that began first may be done last.
+	const between = await p.proof({}, 5000);
+
+	await p.send("erase", {}, 6000);
+	await p.send("erase", {}, 4500);
+	await assert.rejects(p.ask({ action: "save", ...between }, 6500), /deleted meanwhile/);
+	assert.deepEqual((await p.send("list", {}, 7000)).backups, []);
+});
+
+test("taken off, and noted again by a save at that moment: the account still finds the Cato", async () => {
+	const { p, of } = await shared();
+	const [who] = (await p.send("list", {}, 3000)).people.filter(({ name }) => name === "Sam").map((person) => person.who);
+	const { delete: remove } = p.store;
+
+	p.store.delete = async (key) => {
+		if (key.startsWith("person/")) {
+			p.store.delete = remove;
+			await p.send("save", { settings: { "tap/x": "new" } }, 5000, { account: "good" }); // finds its note still there
+		}
+		return remove(key);
+	};
+	assert.deepEqual((await p.send("remove", {}, 5000, { who })).people.map(({ name }) => name), ["Sam", "Pat"]);
+	assert.deepEqual((await p.alone("find", "good", 6000)).catos.map((cato) => cato.of), [of]);
+});
+
+test("no two backups of a Cato have the same date: it is what tells one from another", async () => {
+	const { p, of } = await shared();
+	const save = (x) => p.send("save", { settings: { "tap/x": x } }, 5000);
+
+	await Promise.all(["1", "2"].map(save));
+	assert.deepEqual((await p.send("list", {}, 6000)).backups.map(({ at }) => at), [5001, 5000, 2000, 1000]);
+	await p.alone("hide", "good", 6000, { of });
+	await save("3");
+	await p.send("back", {}, 7000);
+	assert.deepEqual((await p.send("list", {}, 7000)).backups.map(({ at }) => at), [5002, 5001, 5000, 2000, 1000]);
+});
+
+test("the site says whether the last backup is the Cato as it is", async () => {
+	const p = page();
+
+	assert.equal((await p.send("list")).kept, false);
+	assert.equal((await p.send("save")).kept, true);
+	assert.equal((await p.send("list")).kept, true);
+	assert.equal((await p.send("list", { settings: { "tap/x": "1" } })).kept, false);
+	await p.send("save", { settings: { "tap/x": "1" } }, 2000);
+	assert.equal((await p.send("list")).kept, false); // it is there, but not the last
+	assert.equal((await p.send("delete", {}, 3000, { at: 2000 })).kept, true);
 });
 
 test("one backup deleted: the others stay, and a save at the same moment is kept", async () => {

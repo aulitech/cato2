@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //
 // The Archive tab: online backups of the Catos (docs/archive.md): whether a Cato
-// is backed up, Back up now, restoring one of its own or of another Cato, and
-// deleting what is kept. The tab, and with it all of this, is there only where
+// is backed up, Back up now, restoring one, who can find it, and deleting what is
+// kept. Finding other Catos, with or without one connected, is archivefind.js.
+// The tab, and with it all of this, is there only where
 // the site keeps backups, which it says when the page opens (setOffered()); what
 // it said last counts until then, and while it cannot be reached.
 //
@@ -31,9 +32,14 @@
 // back up first; and an account that signs in is noted at once.
 //
 // A backup can also go onto another Cato, a replacement, for someone signed in
-// whose account is noted with it ("others"). The original is then marked as
+// whose account is noted with it (archivefind.js). The original is then marked as
 // replaced on the site, and the tab says so when it is next connected: both would
 // answer the same devices.
+//
+// Someone who can find a Cato can also delete its backups without it, for 30 days
+// until they are gone for good. The tab says that too when the Cato is connected, with
+// a button to bring them back. A Cato that is backed up by itself goes on being so:
+// the site says at each connection whether its last backup is the Cato as it is.
 //
 // Races: one look at a Cato at a time, and one more if it changes meanwhile;
 // a command goes only to the Cato it is for (the page may show another by its
@@ -46,10 +52,10 @@
 import { CHANGED } from "./links.js";
 import { isMissing, ShellError } from "./shell.js";
 import { ask } from "./dialog.js";
-import { SITE } from "./native.js";
+import { initFind } from "./archivefind.js";
+import { dateOf, iconButton, lineOf, lineWith, personLine, personName, post, stamp, when, whoIs } from "./archiveparts.js";
 
 const $ = (id) => document.getElementById(id);
-const API = `${SITE}/api/archive`;
 const OFFERED_KEY = "cato-archive-offered"; // "yes" if the site last said that it keeps backups
 const STORE_KEY = "cato-archive"; // the last backup made from here, by the browser's id for the Cato: { mark, who }
 const LINKED_MS = 5000; // after a Cato connects: what the page shows is read first
@@ -132,27 +138,6 @@ export function parseSealed(lines) {
 	return message;
 }
 
-async function post(body) {
-	let response;
-
-	try {
-		response = await fetch(API, {
-			method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-		});
-	} catch {
-		throw new Error("The site cannot be reached");
-	}
-	const data = await response.json().catch(() => null);
-
-	if (!response.ok || !data) {
-		const err = new Error(data?.error || "Online backup is not available on this site.");
-
-		err.status = response.status;
-		throw err;
-	}
-	return data;
-}
-
 /** Whether the site said last that it keeps backups: what the page goes by until it says so again. */
 export function wasOffered() {
 	try {
@@ -170,21 +155,19 @@ function load() {
 	}
 }
 
-// A clock turned back.
-const RESTORE_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" ' +
-	'stroke-linejoin="round" aria-hidden="true"><path d="M3 9a6 6 0 1 0 1.9-4.4L3 6.4M3 3v3.4h3.4M9 5.8V9l2.3 1.4"/></svg>';
-const DELETE_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" ' +
-	'stroke-linejoin="round" aria-hidden="true"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg>';
-// A list.
-const OLDER_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" ' +
-	'aria-hidden="true"><path d="M3 4.5h.01M3 9h.01M3 13.5h.01M6.5 4.5h8.5M6.5 9h8.5M6.5 13.5h8.5"/></svg>';
-/** As when(), with no comma in it: "Dec 26 2026 9:37 AM". */
-const day = (at) => when(at).replace(/,/g, "");
-const field = (name, none) => (!name ? none : name.includes(",") ? `“${name}”` : name);
-/** A backup as a line: date, Cato, wearer, settings, firmware (the template in index.html). */
-const lineOf = ({ at, name, user, settings, firmware, before }) => [day(at), field(name, "no name"), field(user, "no wearer"),
-	settings, firmware, ...(before ? ["from before a factory reset"] : [])].join(", ");
-const when = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+/** The browser has another id for a Cato now (from, to): what is remembered of its last backup goes with it. */
+export function moveBackupMark(from, to) {
+	const { [from]: mark, ...all } = load();
+
+	if (!mark) {
+		return;
+	}
+	try {
+		localStorage.setItem(STORE_KEY, JSON.stringify({ [to]: mark, ...all }));
+	} catch {
+		// it is asked again: the site keeps no backup twice
+	}
+}
 
 /**
  * @param run      (link, command, options) => Promise<lines>, on that Cato and no other
@@ -200,15 +183,14 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		tools: $("archive-tools"), toggle: $("archive-toggle"), now: $("archive-now"), erase: $("archive-erase"),
 		look: $("archive-look"), undo: $("archive-undo"), restoreNote: $("archive-restore-note"),
 		template: $("archive-template"), list: $("archive-list"), message: $("archive-message"), signIn: $("archive-sign-in"),
-		others: $("archive-others"), othersCard: $("archive-others-card"), othersTitle: $("archive-others-title"),
-		othersList: $("archive-others-list"), othersBack: $("archive-others-back"), othersClose: $("archive-others-close"),
-		othersMore: $("archive-others-more"),
+		people: $("archive-people"), peoplePart: $("archive-people-part"), peopleTemplate: $("archive-people-template"), peopleNote: $("archive-people-note"),
 		retired: $("archive-retired"), retiredText: $("archive-retired-text"), keep: $("archive-keep"), reset: $("archive-reset"),
+		gone: $("archive-gone"), goneText: $("archive-gone-text"), back: $("archive-back"), drop: $("archive-drop"),
 	};
 	const cards = new WeakMap(); // link -> what is known of its Cato's backups
 	const restoring = new Map(); // the browser's id for a Cato -> { undo, at, timer }: until it is back, and checked
 	let shownList = null; // what the list was last made from
-	let shownOthers = null; // and the one of other Catos
+	let shownPeople = null; // and the one of who can find the Cato
 	let available = false;
 	let acting = null; // the link of the Cato a button here is at work on
 
@@ -219,13 +201,11 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 
 	function cardOf(link) {
 		if (!cards.has(link)) {
-			cards.set(link, { status: null, missing: false, backups: null, timer: null, running: null, again: false, listing: false, failed: false, saveError: null,
-				note: "", error: false });
+			cards.set(link, { status: null, missing: false, backups: null, unkept: false, timer: null, running: null, again: false, listing: false, failed: false,
+				saveError: null, note: "", error: false });
 		}
 		return cards.get(link);
 	}
-
-	const whoIs = (user) => (user ? `${user.provider}:${user.login}` : null);
 
 	/** Whether the site has what the Cato holds now, and, signed in, whether the account is noted with it. */
 	function isKept(link, mark) {
@@ -264,10 +244,11 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		const card = link && !link.remote ? cardOf(link) : null;
 		const status = card?.status;
 		const last = card?.backups?.[0];
-		const ready = available && Boolean(status) && !acting && !restoring.has(link.device.id);
+		const ready = isReady(link);
 
-		ui.state.textContent = !card ? "" : card.missing ? NEEDS : !status ? "Asking the Cato…"
-			: status.choice === "on" ? "On: this Cato is backed up by itself." : "Off: this Cato is not backed up by itself.";
+		ui.state.textContent = !link ? (restoring.size ? "The Cato is restarting." : links().length ? "Choose a Cato's tab to see its backups." : "No Cato is connected.") : !card ? ""
+			: card.missing ? NEEDS : !status ? "Asking the Cato…"
+				: status.choice === "on" ? "On: this Cato is backed up by itself." : "Off: this Cato is not backed up by itself.";
 		ui.offer.hidden = !status || status.choice !== "";
 		ui.tools.hidden = !status;
 		ui.toggle.ariaPressed = String(status?.choice === "on");
@@ -277,85 +258,56 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		ui.restoreNote.hidden = !status || status.undo !== null;
 		ui.on.disabled = ui.notNow.disabled = ui.now.disabled = ui.toggle.disabled = ui.look.disabled = ui.undo.disabled = !ready;
 		ui.erase.disabled = !ready || !last;
-		ui.others.hidden = typeof status?.undo !== "boolean" || !account.get() || card.others?.who === whoIs(account.get());
-		ui.others.disabled = ui.keep.disabled = ui.reset.disabled = !ready;
+		ui.keep.disabled = ui.reset.disabled = ui.back.disabled = ui.drop.disabled = !ready;
 		ui.retired.hidden = !status || !card.retired;
 		ui.retiredText.textContent = card?.retired ? `A backup of this Cato was put on another one on ${when(card.retired)}. Used near the same devices, they take connections from each other. If the other one replaces this one, reset this one to factory defaults.` : "";
-		renderOthers(status, card, ready);
+		ui.gone.hidden = !status || !card.gone;
+		ui.goneText.textContent = card?.gone ? `This Cato's online backups were deleted on ${when(card.gone.at)} by ${card.gone.you ? "you" : personName(card.gone.by)}, without the Cato. They can be brought back until ${dateOf(card.gone.until)}.` : "";
+		ui.message.hidden = !card;
 		ui.message.textContent = card?.note || "";
 		ui.message.classList.toggle("error", Boolean(card?.error));
 		renderList(status, card?.backups, ready);
-		const signIn = Boolean(status) && !account.get();
+		renderPeople(status && card.backups?.length ? card.people : null, ready);
+		finder.render();
+		const signIn = !account.get() && (Boolean(status) || !link);
+		const why = link ? "You are not signed in. After a factory reset, or if this Cato is lost or broken, only someone who was signed in when it was backed up can restore it. Signed in, you can also find other Catos' backups."
+			: "To find the Catos that were backed up while you were signed in, sign in.";
 
-		if (signIn && ui.signIn.dataset.offered !== account.offered().join()) {
-			ui.signIn.dataset.offered = account.offered().join(); // known a moment after the page opens
-			ui.signIn.replaceChildren(signInNode("You are not signed in. After a factory reset, this Cato's online backups can only be restored by someone who was signed in when they were made. You also need to be signed in to put another Cato's backup on this one."));
+		// Which sign-ins there are is known a moment after the page opens.
+		if (signIn && ui.signIn.dataset.made !== `${account.offered()} ${why}`) {
+			ui.signIn.dataset.made = `${account.offered()} ${why}`;
+			ui.signIn.replaceChildren(signInNode(why));
 		}
 		ui.signIn.hidden = !signIn;
-		$("tab-archive")?.classList.toggle("flagged", Boolean(offered && status && (status.choice === "" || card.retired)));
+		$("tab-archive")?.classList.toggle("flagged",
+			Boolean(offered && status && (status.choice === "" || card.retired || (card.gone && !card.gone.you))));
 	}
 
-	/** A button with only an icon, for a task on the Cato shown. */
-	function iconButton(icon, tip, label, task, kind = "") {
-		const made = document.createElement("button");
+	/** Whether a button can be pressed for a Cato now. */
+	const isReady = (link) => available && Boolean(link && !link.remote && cardOf(link).status) && !acting && !restoring.has(link.device.id);
 
-		made.className = `icon-button ${kind}`.trim();
-		made.innerHTML = icon;
-		made.dataset.tip = tip;
-		made.ariaLabel = label;
-		made.addEventListener("click", () => act(task));
-		return made;
+	/** What the site said is kept of a Cato: also who can find it, what the site calls it, whether it was replaced, and what can be brought back. */
+	function told(card, { backups, people = [], of = null, retired = null, gone = null }) {
+		Object.assign(card, { backups, people, of, retired, gone });
 	}
 
-	/** A line of a list: a button before the text, or none, and one after it, or none. */
-	function lineWith(text, before, after) {
-		const line = document.createElement("li");
+	/** Who can find the Cato without having it: null where that is not known. Made again only when it differs. */
+	function renderPeople(people, ready) {
+		const is = JSON.stringify(people);
 
-		line.append(...[before, Object.assign(document.createElement("span"), { textContent: text }), after].filter(Boolean));
-		return line;
-	}
-
-	/** The other Catos the account can restore from: the last backup of each, or all of one of them (card.other). */
-	function renderOthers(status, card, ready) {
-		const others = status && card.others?.who === whoIs(account.get()) ? card.others : null; // not another account's
-		const one = others?.catos.find(({ of }) => of === card.other);
-		const is = JSON.stringify([others, one?.of]);
-
-		ui.othersCard.hidden = !others;
-		ui.othersBack.hidden = !one;
-		if (is !== shownOthers) {
-			shownOthers = is;
-			const lines = one ? one.backups.map((backup) => ({ of: one.of, backup }))
-				: (others?.catos || []).map(({ of, backups }) => ({ of, backup: backups[0], older: backups.length > 1 }));
-
-			ui.othersTitle.textContent = one ? `All backups of ${field(one.backups[0].name, "the Cato with no name")}` : "Other Catos: the last backup of each";
-			ui.othersMore.hidden = !others?.more;
-			ui.othersList.replaceChildren(...lines.map(({ of, backup, older }) => {
-				const name = backup.name || "a Cato with no name";
-
-				return lineWith(lineOf(backup),
-					iconButton(RESTORE_ICON, "Restore onto this Cato…", `Restore the backup of ${name} of ${day(backup.at)} onto this Cato…`,
-						(link, its) => restore(link, its, backup, of)),
-					older && iconButton(OLDER_ICON, "Older backups", `Older backups of ${name}`, async (link, its) => {
-						its.other = of;
-					}, "older"));
-			}));
-			if (others && !lines.length) {
-				ui.othersList.append(lineWith("None. A Cato is listed once it was backed up while you were signed in."));
-			}
-			ui.othersList.classList.toggle("empty", !lines.length);
-			ui.othersList.scrollTop = 0;
+		ui.peoplePart.hidden = !people;
+		if (is !== shownPeople) {
+			shownPeople = is;
+			ui.people.hidden = ui.peopleTemplate.hidden = !people?.length;
+			ui.people.replaceChildren(...(people || []).map((person) => lineWith(personLine(person), null,
+				iconButton("takeOff", "Take off…", `Take ${person.you ? "yourself" : personName(person)} off those who can find this Cato…`,
+					() => act((link) => takeOff(link, person)), "at-end"))));
+			ui.peopleNote.textContent = !people?.length ? "Nobody. If this Cato is lost or broken, nobody can restore it."
+				: people.length === 1 && people[0].you ? "Only you. A helper who connects to this Cato once, signed in, could restore it too." : "";
 		}
-		ui.othersBack.disabled = ui.othersClose.disabled = !ready;
-		for (const button of ui.othersList.querySelectorAll("button")) {
+		for (const button of ui.people.querySelectorAll("button")) {
 			button.disabled = !ready;
 		}
-	}
-
-	/** What the site said of a Cato's own backups. */
-	function told(card, { backups, retired }) {
-		card.backups = backups;
-		card.retired = retired ?? null;
 	}
 
 	/** A line for each backup, as the template above them says. Made again only when it differs: a button stays under the pointer. */
@@ -371,10 +323,10 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 
 			ui.template.classList.toggle("indented", canRestore && Boolean(backups?.length));
 			ui.list.replaceChildren(...(status && backups || []).map((backup) => lineWith(lineOf(backup),
-				canRestore && iconButton(RESTORE_ICON, "Restore this backup…", `Restore the backup of ${day(backup.at)}…`,
-					(link, its) => restore(link, its, backup)),
-				iconButton(DELETE_ICON, "Delete this backup…", `Delete the backup of ${day(backup.at)}…`,
-					(link, its) => remove(link, its, backup), "danger"))));
+				canRestore && iconButton("restore", "Restore this backup…", `Restore the backup of ${stamp(backup.at)}…`,
+					() => act((link, its) => restore(link, its, backup))),
+				iconButton("delete", "Delete this backup…", `Delete the backup of ${stamp(backup.at)}…`,
+					() => act((link, its) => remove(link, its, backup)), "danger at-end"))));
 			if (none) {
 				ui.list.append(Object.assign(document.createElement("li"), { textContent: none }));
 			}
@@ -419,6 +371,7 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		const result = await withProof(link, "save", {}, user);
 
 		told(card, result);
+		card.unkept = false;
 		remember(link, result.mark, whoIs(user));
 		return result;
 	}
@@ -436,17 +389,21 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 			card.again = true;
 			return;
 		}
+		const saveIfDue = async () => {
+			if (card.status?.choice === "on" && (card.unkept || !isKept(link, card.status.mark)) && acting !== link && free(link)) {
+				await save(link);
+				if (card.note === card.saveError) {
+					say(link, ""); // it works now; what else is said, such as "Restored.", stays
+				}
+			}
+		};
+
 		card.running = (async () => {
 			try {
-				const status = await readStatus(link);
-
-				if (status?.choice === "on" && !isKept(link, status.mark) && acting !== link && free(link)) {
-					await save(link);
-					if (card.note === card.saveError) {
-						say(link, ""); // it works now; what else is said, such as "Restored.", stays
-					}
-				}
+				await readStatus(link);
+				await saveIfDue();
 				await list(link, true); // once a link: it may have been replaced by another Cato meanwhile
+				await saveIfDue(); // or its backups deleted, from elsewhere
 			} catch (err) {
 				if (!link.closed && card.status?.choice === "on") {
 					card.saveError = `The last backup did not work: ${err.message.replace(/\.$/, "")}. MyCato tries again by itself.`;
@@ -470,12 +427,15 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		card.timer = setTimeout(() => look(link), ms);
 	}
 
-	/** The backups of a Cato that is backed up, when the tab shows: read once a link, then as they change from here. */
+	/**
+	 * The backups of a Cato that is backed up, when the tab shows: read once a link,
+	 * then as they change from here. True: its last backup is not the Cato as it is.
+	 */
 	async function list(link, quiet = false) {
 		const card = cardOf(link);
 
 		if (!free(link) || card.status?.choice !== "on" || card.backups || card.listing || card.failed || acting) {
-			return;
+			return false;
 		}
 		card.listing = true;
 		try {
@@ -483,6 +443,8 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 
 			if (!card.backups) { // not over what a backup made meanwhile said
 				told(card, result);
+				card.unkept = !result.kept;
+				return card.unkept;
 			}
 		} catch (err) {
 			card.failed = true; // until the tab is next shown
@@ -492,6 +454,15 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		} finally {
 			card.listing = false;
 			render();
+		}
+		return false;
+	}
+
+	/** Something else is kept of a Cato now, done without it: if it is connected here too, its tab says so. */
+	function lookAgain(of) {
+		for (const link of links().filter((one) => cards.get(one)?.of === of)) {
+			cardOf(link).backups = null;
+			later(link, 0);
 		}
 	}
 
@@ -506,7 +477,9 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 			if (!cardOf(link).status && !cardOf(link).missing) {
 				await readStatus(link);
 			}
-			await list(link);
+			if (await list(link)) {
+				later(link, 0);
+			}
 		} catch {
 			// Shown as not known: asked again when the tab is next shown.
 		}
@@ -550,16 +523,30 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		if (card.status?.choice === "on") {
 			await choose(link, "off");
 		}
-		card.backups = (await withProof(link, "erase")).backups; // what is said of a replacement stays
+		told(card, await withProof(link, "erase"));
 		remember(link, null);
 		say(link, "The online backups are deleted.");
+		finder.refresh();
 	}
 
 	async function remove(link, card, backup) {
 		if (await ask(`Delete the backup of ${when(backup.at)}?\n\nIt cannot be brought back. The Cato keeps its settings, and the other backups stay.`,
 			{ action: "Delete", danger: true })) {
-			card.backups = (await withProof(link, "delete", { at: backup.at })).backups;
+			told(card, await withProof(link, "delete", { at: backup.at }));
 			say(link, "The backup is deleted.");
+			finder.refresh();
+		}
+	}
+
+	/** Takes someone off those who can find a Cato without having it: with the Cato, anyone may be. */
+	async function takeOff(link, person) {
+		const [who, they, them] = person.you ? ["yourself", "you", "you"] : [personName(person), "they", "them"];
+
+		if (await ask(`Take ${who} off those who can find this Cato?\n\nWithout the Cato, ${they} can then no longer see its backups, put them on another one, or delete them. A backup made while ${they} are signed in and connected to it adds ${them} again.`,
+			{ action: "Take off", danger: true })) {
+			told(cardOf(link), await withProof(link, "remove", { who: person.who }));
+			say(link, `${person.you ? "You are" : `${personName(person)} is`} taken off.`);
+			finder.refresh();
 		}
 	}
 
@@ -697,6 +684,9 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		const what = await withProof(link, "compare", { at, of });
 
 		say(link, "");
+		if (what.own) {
+			of = undefined; // found, but it is this very Cato's
+		}
 		if (what.newer) {
 			throw new Error(`Upgrade the Cato first: this backup is from firmware ${what.newer}.`);
 		}
@@ -766,26 +756,47 @@ export function initArchive({ run, shown, links, busy, account, onOffered }) {
 		render();
 		show();
 		later(link, CHANGED_MS);
+		finder.refresh(); // one of those may be replaced now
+		if (job.of) {
+			lookAgain(job.of); // the one replaced: both answer the same devices now
+		}
 	}
 
-	ui.undo.addEventListener("click", () => act(undo));
-	ui.others.addEventListener("click", () => act(async (link, card) => {
-		say(link, "Looking…");
-		const user = await account.fresh().catch(() => account.get());
-		const others = await withProof(link, "others", {}, user);
+	const finder = initFind({
+		account,
+		target() {
+			const link = shown();
+			const card = link && !link.remote ? cardOf(link) : null;
 
-		Object.assign(card, { others: { ...others, who: whoIs(user) }, other: null });
-		say(link, "");
-	}));
-	ui.othersBack.addEventListener("click", () => act(async (link, card) => {
-		card.other = null;
-	}));
-	ui.othersClose.addEventListener("click", () => act(async (link, card) => {
-		card.others = null;
-	}));
+			return { name: link?.name || "the Cato connected",
+				can: !card ? null : card.missing || card.status?.undo === null ? "old" : isReady(link) ? "yes" : "wait" };
+		},
+		connected() {
+			const called = (link) => (link && cards.get(link)?.of) || null;
+
+			return { any: links().length > 0, shown: called(shown()), all: new Set(links().map(called).filter(Boolean)) };
+		},
+		restore: (backup, of) => act((link, card) => restore(link, card, backup, of)),
+		onChanged: lookAgain,
+	});
+
+	ui.undo.addEventListener("click", () => act(undo));
 	ui.keep.addEventListener("click", () => act(async (link, card) => {
 		told(card, await withProof(link, "keep"));
 		say(link, "MyCato no longer says so. Undo the restore on the other Cato, or reset that one.");
+		finder.refresh();
+	}));
+	ui.back.addEventListener("click", () => act(async (link, card) => {
+		told(card, await withProof(link, "back"));
+		say(link, "The deleted backups are back.");
+		finder.refresh();
+	}));
+	ui.drop.addEventListener("click", () => act(async (link, card) => {
+		if (await ask("Delete them for good now?\n\nNobody can bring them back then. Backups made since stay, and the Cato keeps its settings.", { action: "Delete for good", danger: true })) {
+			told(card, await withProof(link, "drop"));
+			say(link, "They are deleted for good.");
+			finder.refresh();
+		}
 	}));
 	// The question is the General tab's (confirmReset()).
 	ui.reset.addEventListener("click", () => $("factory-reset").click());

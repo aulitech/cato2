@@ -10,9 +10,9 @@
 // own Bluetooth mark disconnects or forgets its Cato (app.js asks which).
 //
 // Kept in localStorage: [{ id, name, pattern, paused }], in the order they
-// were added. id is the browser's id for the Cato's Admin Link; paused is
-// set by Disconnect, so the Cato is not connected again by itself (even after
-// a reload) until it is chosen.
+// were added. id is the browser's id for the Cato's Admin Link, which it may
+// change (move()); paused is set by Disconnect, so the Cato is not connected
+// again by itself (even after a reload) until it is chosen.
 
 import { showPattern } from "./colours.js";
 
@@ -143,6 +143,18 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 			} else {
 				catos.push({ id, name: "", pattern: "", paused: false, ...clean });
 			}
+			write(catos);
+			render();
+		},
+		/** The browser has another id for the Cato now: its tab stays, as it was. */
+		move(from, to) {
+			const cato = catos.find((entry) => entry.id === from);
+
+			if (!cato || from === to) {
+				return;
+			}
+			catos = catos.filter((entry) => entry.id !== to); // one tab for one Cato
+			cato.id = to;
 			write(catos);
 			render();
 		},

@@ -99,7 +99,8 @@ firmware version and build (`version`), return to factory defaults
 
 > **Verified on hardware** (XIAO nRF52840 Sense, UF2 bootloader 0.6.1): UF2 first
 > flash, MCUboot chain-load, the shell over BLE and USB, every shell command
-> below, pairing with a Mac, the HID input and property reports as seen by macOS, and OTA
+> below, pairing with a Mac and with two TVs, a Mac and a TV connected at
+> once, the HID input and property reports as seen by macOS, and OTA
 > upgrades in both directions; and, with the SoftDevice gone, the move of a
 > Cato from the earlier flash layout by one USB upgrade (name, settings and
 > bond kept) and a Bluetooth upgrade after it; and the files: the `files`
@@ -108,17 +109,19 @@ firmware version and build (`version`), return to factory defaults
 > after a restart; the microphone stream (50 frames a second, none lost, at
 > MTU 498) and its gain; the `tv` commands and the pairing window's
 > advertising; and moving a Cato between the `standard` and `core` builds
-> with its settings kept. MyCato's Files tab has sent its own packets to a real Cato
+> with its settings kept; and an online backup, restored to the same Cato after
+> a factory reset and to another Cato. MyCato in Chrome on an Android phone has connected to
+> real Catos, and set up its key by their colours and by a shake. MyCato's
+> Files tab has sent its own packets to a real Cato
 > but has not been used against one from the browser. On the hosted MyCato,
 > signing in with GitHub and with Google, Claude's review of a report and
 > sending it (the issue in `aulitech/cato2` with no email address, its files
 > and `contact.json` in the private `aulitech/cato2-reports`) have been used.
-> Not exercised: pairing with a real TV, Claude's check against the user guide
+> Not exercised: Claude's check against the user guide
 > and the issues, adding a report to an existing issue, MCUboot's automatic
 > revert of a
-> bad image, refusing a sixth or locked-out device, more than one device
-> connected at once, and hosts other than macOS and Windows (no phone or
-> Linux). `factory_reset` has been used on a real Cato. Not yet tried on a
+> bad image, refusing a sixth or locked-out device, and pairing with anything
+> but macOS, Windows and TVs (no phone or Linux). `factory_reset` has been used on a real Cato. Not yet tried on a
 > real Cato: the erasing of a legacy Cato's stored data, the Pointer tab's
 > mouse buttons, dwell, sync, floor and ceiling, and MyCato's upgrade over USB
 > of a legacy Cato.
@@ -319,7 +322,10 @@ connected), it blinks blue four times at a quarter, half, three quarters and
 full brightness, 300 ms on and 100 ms off, then rests 500 ms. While a
 device is connected (its link encrypted), nothing shows brighter than 25%,
 and while the Cato snoozes, 10%; the four blue blinks are scaled to that
-(firmware 0.18.3, `blink_connected()` from `main.c`). Above both:
+(firmware 0.18.3, `blink_connected()` from `main.c`). Key setup's colours and
+green alone are always at full brightness, and nothing that happens meanwhile
+starts them over (firmware 0.26.1,
+[decision 119](docs/decisions/0119-setup-colours-always-bright.md)). Above both:
 
 | LED | When |
 | --- | --- |
@@ -1117,7 +1123,9 @@ then `files commit` in the shell.
 
 Keeps a Cato's settings and pairings online, encrypted, once someone turns it on
 for that Cato, and restores them to it, or to a replacement for someone who was
-signed in when they were made ([docs/archive.md](docs/archive.md)). MyCato's
+signed in when they were made ([docs/archive.md](docs/archive.md)). Someone signed in also
+finds those Catos with none connected (**Find a Cato**, `web/archivefind.js`), and can delete
+their backups, with 30 days to change their mind. MyCato's
 **Archive** tab shows where the site has its key (`archive` in `GET /api/report-config`). `backup` says whether backup
 is on, how much would be kept, a mark that changes whenever any of it does
 (firmware 0.25.1 and later), and whether a restore can be undone (0.26.0 and later):
@@ -1329,9 +1337,9 @@ does not advertise the Control service.
 
 The **Bluetooth** button (an icon; it reads Connect, Disconnect, Connecting or "Reconnecting: choose a Cato instead" to screen readers and in its tip) opens the browser's Bluetooth chooser, filtered to the Control
 service, so it lists only Catos MyCato can use. The first time with a Cato,
-the key is set up (confirmed by shaking the Cato, unless it is the Cato's first), and kept in IndexedDB as a key the
+the key is set up (confirmed by the colours on the Cato's light or by shaking it, unless it is the Cato's first), and kept in IndexedDB as a key the
 page can use but not read (`web/keystore.js`). After that the Cato's Control
-link is taken up by itself: after a reload, and while it is waited for after
+link is taken up by itself: after a reload where the browser allows it (below), and while it is waited for after
 it goes. A key is only ever set up when the user pressed Connect. Nothing is
 taken up or let go while an upgrade or file transfer runs, except the Control
 link coming back after an upgrade's reset. Disconnecting forgets the Cato
@@ -1341,13 +1349,18 @@ the Cato is waited for), the button gives that up at once, closing a
 connection half made, and opens the chooser; the Cato chosen is connected
 once the attempt given up has closed, so that it cannot cut the new
 connection off. Closing the chooser leaves the page disconnected, and not
-reconnecting. A Connect the user pressed runs to its end, and further
-presses are ignored until it is done.
+reconnecting. A Cato chosen there and still being connected to is given up at
+once when another Cato's tab or + is pressed, or its own mark (web app 0.34.2).
 
 One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when
-Connect was pressed), takes over: the first is told who took over and does
-not take the Cato back by itself. The Connections tab lists the Cato's
+a tab or + was pressed), takes over: the first is told who took over and does
+not take the Cato back by itself. Taking over needs a key the Cato knows. A
+browser new to the Cato says where to disconnect it, stays connected as the
+second one until the first has gone, and then sets up its key (web app 0.34.2,
+[decision 117](docs/decisions/0117-a-new-browser-waits-and-is-told-why.md)).
+What is said about connecting shows under the Catos' tabs (`sayCato()` in
+`web/app.js`). The Connections tab lists the Cato's
 MyCato keys, this browser's marked, with **Remove**; Settings has **Forget
 this Cato**, which throws away both halves of this browser's key.
 
@@ -1359,7 +1372,7 @@ If the connection drops for any reason but disconnecting (the Cato
 restarted, slept, went out of range), the app reconnects by itself as soon as
 the Cato is back. After a reload it also reconnects to the Cato it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
-given before (`navigator.bluetooth.getDevices`); elsewhere, press the Bluetooth button.
+given before (`navigator.bluetooth.getDevices`); elsewhere, pressing the Cato's tab opens the browser's list, to choose it there.
 Each time it looks (web app 0.19.5), it first listens up to 5 s for the
 Cato's advertisement (`watchAdvertisements()`, `hearDevice()` in `links.js`), and
 connects once it hears one. Chrome on a Mac lets go of a device it has not
@@ -1369,12 +1382,16 @@ range" however long the Cato had been back (issue 77). Listening makes it
 scan. Where a browser cannot listen, it connects straight away; once
 listening has worked in the page, a look that hears nothing does not try to
 connect.
-Where the browser cannot list its devices (Chrome on Windows, unless
+Where the browser cannot list its devices (Chrome on any system, unless
 `chrome://flags/#enable-web-bluetooth-new-permissions-backend` is on), the
-page keeps the Cato it connected to last for as long as it is open, and
-reconnects to that one (web app 0.19.6): the Cato comes back by itself after
-an upgrade or a restart, though not after a reload. Before, every look said
-"no Cato remembered in this browser" until the Bluetooth button was pressed.
+page keeps the Catos it connected to for as long as it is open, and
+reconnects to those (web app 0.19.6): a Cato comes back by itself after
+an upgrade or a restart, though not after a reload. Such a browser also has a
+new id for each Cato every time it starts. MyCato then recognises a Cato chosen in the
+list by its key, and keeps its tab and its battery history (web app 0.34.2,
+[decision 116](docs/decisions/0116-a-cato-is-recognised-by-its-key.md)).
+On Android, a Cato not seen for 3 minutes can also drop out of what the
+browser remembers; its tab then opens the list again.
 
 The page is laid out as tabs (General, Blink, IMU, Connections, HID,
 Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
@@ -1382,7 +1399,8 @@ mode on). One shows at a time, and dragging a tab sideways changes the order.
 The tabs stay in one row, which scrolls sideways when the window is too
 narrow for them. With no Cato connected the tabs are hidden, but for
 those the role in use keeps active then: with "Full access"
-that is Roles, Help and Upgrade (for the upgrade over USB and the catalog, which need no connection). In a role
+that is General (whose Upgrade does USB and the catalog, which need no connection), Archive (to find a Cato's
+online backups), Help and Roles. In a role
 that keeps Upgrade for a connected Cato, it can still be opened while it has
 its dot: a Cato in update mode, or a legacy Cato's own drive, was noticed. If
 the dot goes while the tab is showing, it stays open until another is chosen.
@@ -1399,7 +1417,7 @@ write, and whether it is active only when a Cato is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
-write but Blink, IMU, HID, Mic and Roles, which are hidden; Help and Upgrade
+write but Blink, IMU, HID, Mic and Roles, which are hidden; General, Archive and Help
 also with no Cato; no console); and "Limited" (General, Pointer, TV and
 Help read and write, Help also with no Cato; every other tab hidden, and no
 console). On a read-only tab everything still shows and refreshes, and
@@ -1966,10 +1984,11 @@ stable release the description of the pull request that brought it to
 `main`, for a preview the message of the commit it was built from – the
 builds, and the **change history**: the commits that changed the firmware
 since the release before it (the previous preview, or the latest stable
-release), each linked. The catalog description is in them too, inside a
-`<!-- cato-catalog … -->` comment, where MyCato reads it through the GitHub
-API. MyCato's Upgrade (General tab, Select different version) shows the notes in a panel under each release, and
-larger in a viewer.
+release), each linked. Which files are not firmware is read from the workflow
+(`paths-ignore`), so the notes list what it builds for. The catalog description
+is in them too, inside a `<!-- cato-catalog … -->` comment, where MyCato reads
+it through the GitHub API. MyCato's Upgrade (General tab, Select different
+version) shows the notes in a panel under each release, and larger in a viewer.
 
 A web page on another site may read the GitHub API, but not release
 downloads. So the catalog workflow (`.github/workflows/catalog.yml`, with
@@ -1984,9 +2003,10 @@ branch, as its only commit:
 
 It runs after every build and whenever a release is published, edited or
 deleted on GitHub: **the releases are what to change**. Delete a release to
-take it out of the catalog; edit its notes (outside the comment) at will. The
-branch keeps every prerelease and the eight newest stable releases; MyCato
-lists older ones, which cannot be chosen.
+take it out of the catalog; edit its notes (outside the comment) at will. For an
+old release, edit them by hand: the script counts the changes from the newest
+release. The branch keeps every prerelease and the eight newest stable releases;
+MyCato lists older ones, which cannot be chosen.
 
 **Select different version**, beside the latest version on MyCato's **Upgrade** tab, opens the
 catalog: every release, newest first (previews when asked for), and its

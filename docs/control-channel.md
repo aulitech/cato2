@@ -58,7 +58,7 @@ devices. The Control channel keeps exactly that level, and adds nothing weaker.
 2. If **Allow new devices to pair** is on and there is room, the two exchange fresh elliptic-curve public keys (ECDH, P-256). If pairing is off, the Cato refuses with a notice that MyCato turns into "On a device already paired, open the Connections tab and tick Allow new devices to pair".
 3. Both work out the same 32-byte long-term key from the shared secret (HKDF-SHA-256). The Cato also gives the key a random 16-byte id, which it sends to MyCato.
 4. The Cato keeps up to 8 such keys, each with the browser's label (for example "MyCato on Windows, Chrome"), in its settings. These are separate from the five Bluetooth bonds. A phone that only runs MyCato no longer uses one of those.
-5. MyCato keeps the key in the browser (IndexedDB) as a key the page can use but can never read out (a non-extractable WebCrypto key), under the Cato's serial number.
+5. MyCato keeps the key in the browser (IndexedDB) as a key the page can use but can never read out (a non-extractable WebCrypto key), under the browser's id for the Cato.
 
 The Cato keeps the key only once the colours it shows for the setup are
 entered or it has been shaken, whichever comes first (the shake from firmware 0.12.2, the colours
@@ -76,8 +76,12 @@ them off the Cato):
    yellow, cyan, magenta and white, each as likely: 2,401 possibilities),
    not its blink pattern, and its light shows them at full brightness, each
    800 ms of a 1000 ms step and 2 s dark after the last (up to 0.16.4 it
-   flashed white). A setup on a new connection gets new colours; wrong
-   answers in one setup are checked against the same ones. MyCato asks the user to choose the same
+   flashed white). From firmware 0.26.1 they stay that bright while a device
+   is connected or the Cato snoozes, and a device connecting meanwhile no
+   longer starts them over
+   ([decision 119](decisions/0119-setup-colours-always-bright.md)). A setup
+   on a new connection gets new colours; wrong answers in one setup are
+   checked against the same ones. MyCato asks the user to choose the same
    colours in order, with **Check**, or to shake it; and **Cancel**.
    **Check** sends `colours` (op 9): HKDF-SHA-256 with the colours' letters
    (as `blink pattern` takes them: `r` `g` `b` `y` `c` `m` `w`) as salt, the new long-term key as input
@@ -115,7 +119,7 @@ sit in between, as with Just Works pairing.
 
 **Each connection**
 
-1. MyCato sends the key's id and a fresh random number. The Cato answers with its own fresh random number.
+1. MyCato sends the key's id and a fresh random number (`hello`). The Cato answers with its own fresh random number, or that it doesn't know that key. It can be asked again on the same connection: Chrome gives a Cato a new id each time it starts, and MyCato then asks about the other keys it has, one after another (web app 0.34.2, [decision 116](decisions/0116-a-cato-is-recognised-by-its-key.md)).
 2. Both derive two session keys from the long-term key and both numbers (HKDF), one for each direction.
 3. From then on, every frame is encrypted and checked with AES-128-GCM, with a 16-byte tag. Its nonce is a counter that only ever goes up, kept on both sides and never sent. Bluetooth delivers frames in order, so both sides always know the next one.
 4. Any frame that fails its check, or comes out of order, ends the connection. That covers someone reading the traffic, changing it, replaying it, or taking over the connection, which on an unencrypted Bluetooth link is otherwise possible after a one-off password check.
@@ -221,7 +225,7 @@ be measured alongside orientation.
 - **The order of ways:** **USB**, then **Control**, then (only for firmware without the Control service) the old paired Bluetooth way. `linksChanged()` keeps choosing as now. HID goes from the list.
 - **Code:** a `ControlLink` in `links.js`, modelled on `HidControl`. The orientation, battery, 6D and mic tabs get small adapters, like the existing `OrientationSource`, so they don't need to change.
 - **Connect:** "USB cable" or "Bluetooth" stays. "Bluetooth" opens the chooser filtered on the Control service (plus the old filters during the migration). The first time with a Cato, the key setup runs. If pairing is off, MyCato says how to turn it on.
-- **Reconnecting:** by itself, through `getDevices()`, without asking. Where the browser has no `getDevices()` (Chrome on Windows without the flag), through the Cato the page connected to last, until it is reloaded. A connection that drops at once is tried again after a few seconds, for Windows' lingering link.
+- **Reconnecting:** by itself, through `getDevices()`, without asking. Where the browser has no `getDevices()` (Chrome on any system without the flag), through the Catos the page connected to, until it is reloaded. After that, pressing a Cato's tab opens the browser's list. A connection that drops at once is tried again after a few seconds, for Windows' lingering link.
 
 ## What gets removed
 
@@ -308,6 +312,10 @@ What the first releases settled, beyond the design above:
   A MyCato taken over does not reconnect by itself; one reconnecting by itself
   never takes over, and after "busy" leaves the Cato alone for a minute. A
   second connection that does not take over within a minute is let go.
+  A browser with no key the Cato knows can't take over. It stays connected as
+  the second one, and is told "ready" when the first lets go; let go after its
+  minute, it connects again (web app 0.34.2,
+  [decision 117](decisions/0117-a-new-browser-waits-and-is-told-why.md)).
 - **The removals of "Later, once Catos have moved on" that concern the
   Cato were done at once** (0.7.7): its console (Nordic UART Service), MCUmgr
   over Bluetooth, and the orientation, 6D and audio services are gone from the
@@ -364,4 +372,4 @@ What the first releases settled, beyond the design above:
 4. **When the paired way goes from MyCato:** at once (web app 0.11.1), with the USB console: Control is MyCato's only connection, USB only the update drive.
 5. **The usual identity's console, MCUmgr, orientation, audio and 6D services:** dropped (firmware 0.7.7).
 6. **Connections:** six: four devices, one MyCato, and a second taking over.
-7. **A second MyCato:** takes over, by its user's say-so.
+7. **A second MyCato:** takes over, by its user's say-so. Without a key the Cato knows, it waits for the first to let go.

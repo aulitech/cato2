@@ -147,10 +147,14 @@ void blink_transfer_done(void);
 /*
  * blink.c: show these colours (the "blink pattern" notation, no "-"), each
  * on_ms lit then off_ms dark, with pause_ms dark after the last, over and
- * over, instead of anything else, until blink_code_done(). For the Control
- * channel's key setup (control.c).
+ * over, instead of anything else, until blink_code_done(). Nothing else that
+ * happens to the light meanwhile starts them over. bright: at full brightness
+ * even while a device is connected or the Cato snoozes, for the Control
+ * channel's key setup (control.c), whose colours are read off the light; else
+ * dimmed as all the rest is, for button 1's sleep warning (button.c).
  */
-void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms);
+void blink_code(const char *colours, uint32_t on_ms, uint32_t off_ms, uint32_t pause_ms,
+		bool bright);
 void blink_code_done(void);
 
 /*
