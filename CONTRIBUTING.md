@@ -453,6 +453,9 @@ tar -tvf cato-keys.zip && mkdir check && tar -xf cato-keys.zip -C check
 
 - Watch a run with `gh run list --workflow firmware.yml` and
   `gh run watch <id>`.
+- MyCato offers the two newest stable releases. A new one makes the third
+  obsolete by itself: its files leave the `firmware` branch, and it stays on
+  GitHub (`--keep` in `catalog.yml`, `KEPT` in `web/history.js`).
 - The releases are the catalog. Deleting a release removes it from MyCato,
   and editing its notes changes what MyCato shows. Keep the
   `<!-- cato-catalog … -->` comment in the notes.
