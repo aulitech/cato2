@@ -84,6 +84,7 @@ export function initMenu({ term, refit, about, away, open }) {
 			setOpen(false);
 		}
 	});
+	window.addEventListener("popstate", () => setOpen(false)); // the browser's Back: see back.js
 	menu.addEventListener("keydown", (event) => {
 		const items = [...menu.querySelectorAll("button, a")];
 		const at = items.indexOf(document.activeElement);

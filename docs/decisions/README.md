@@ -138,11 +138,12 @@ are when each decision was first made.
 | [126](0126-more-room-on-three-stacks.md) | More room on three stacks, and the crash record near the end of the RAM | 2026-12-27 | firmware | Accepted |
 | [127](0127-the-pointer-has-one-name.md) | The pointer has one name, and no other is taken | 2026-12-27 | firmware, MyCato, docs | Accepted; changes [63](0063-pointer-calibration-from-recorded-turns.md) |
 | [128](0128-a-cato-that-does-not-answer.md) | A Cato that does not answer is chosen again from its own tab, and a grey mark offers Forget | 2026-12-27 | MyCato | Accepted; changes [58](0058-several-catos.md), [79](0079-stop-and-switch-at-once.md), [116](0116-a-cato-is-recognised-by-its-key.md) and [117](0117-a-new-browser-waits-and-is-told-why.md) |
-| [129](0129-a-welcome-message-with-no-cato-known.md) | With no Cato known, a welcome message says how to connect the first one | 2026-12-28 | MyCato | Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md); added to by 131 |
+| [129](0129-a-welcome-message-with-no-cato-known.md) | With no Cato known, a welcome message says how to connect the first one | 2026-12-28 | MyCato | Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md); added to by 131 and 134 |
 | [130](0130-the-user-guide-a-section-at-a-time.md) | The user guide shows a section at a time, with drawn pictures, and stays one Markdown file | 2026-12-28 | MyCato, Netlify Functions | Accepted |
 | [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) | MyCato is off until its privacy box is ticked | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md) |
 | [132](0132-the-consoles-button-is-for-developers.md) | The console's button shows in Developer mode, or while the console does | 2026-12-28 | MyCato | Accepted |
 | [133](0133-a-tabs-content-is-a-centered-block.md) | A tab's content is a centered block, laid out by its own width | 2026-12-28 | MyCato | Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md) |
+| [134](0134-the-browsers-back-goes-through-what-was-shown.md) | The browser's Back goes through what was shown | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md) |
 
 ## Adding a record
 

@@ -1472,9 +1472,9 @@ of **+**: how to connect the first Cato, with an **Add a Cato** of its own, the
 user guide, and Upgrade for an older Cato, if the browser and the role in use
 allow that. The tabs that work without a Cato (Help, Archive, and Roles in
 Developer mode) are in the menu meanwhile. One opened there takes the message's
-place, and the tabs and **+** are back with it. The message shows again once the
-last Cato is forgotten or reset to factory defaults (`showWelcome()` in
-`web/app.js`, web app 0.36.2,
+place, and the tabs and **+** are back with it. The message shows again with the
+browser's **Back**, and once the last Cato is forgotten or reset to factory
+defaults (`showWelcome()` in `web/app.js`, web app 0.36.2,
 [decision 129](docs/decisions/0129-a-welcome-message-with-no-cato-known.md)). In
 a narrow window the console, empty then, makes room for it.
 
@@ -1501,6 +1501,17 @@ centered, at most 800 pixels wide, with the row of tabs in line with it. What is
 in it goes by the container's width (`@container tab`), not by the window's, of
 which the Catos' tabs and the console can take more than half (web app 0.36.6,
 [decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md)).
+
+The browser's **Back** and **Forward** go through what was shown in MyCato: the
+Cato, its tab, a page or a question over it, the section of the user guide, and
+the list that one Cato's backups were opened from. Each place is an entry in the
+browser's history, all with the same address (`web/back.js`). Only what someone
+does makes one: what happens by itself, such as a Cato that drops out and comes
+back, changes the entry there is. Back closes a page or a question as Escape
+does, and passes over what can't be shown any more: a tab that is hidden now, or
+a Cato that is not connected. From the first place it leaves MyCato, as it leaves
+any site (web app 0.36.7,
+[decision 134](docs/decisions/0134-the-browsers-back-goes-through-what-was-shown.md)).
 
 **Roles** decide how much of the app a person gets. A role says for each tab
 (the Roles tab among them) whether it is hidden, read only, or read and

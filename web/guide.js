@@ -20,6 +20,7 @@
 // folds instead, all folded when the guide opens, and one unfolded is
 // scrolled to the top.
 
+import { backTo, nowAt } from "./back.js";
 import { renderNotes, slug } from "./notes.js";
 
 const $ = (id) => document.getElementById(id);
@@ -258,6 +259,7 @@ function firstFound() {
 // ---------------------------------------------- Sections and their parts ---
 
 const all = () => sections.flatMap((entry) => [entry, ...entry.parts]);
+const idOf = (target) => target.heading.id.slice(PREFIX.length);
 const topOf = (node) => node.getBoundingClientRect().top - ui.main.getBoundingClientRect().top;
 // Not in a section that is hidden or folded. (An older iPhone's browser has only the second way.)
 const shows = (node) => (node.checkVisibility ? node.checkVisibility() : node.offsetParent !== null);
@@ -302,13 +304,17 @@ function show(entry) {
 	labelAll();
 }
 
-/** Goes to a section or a part of one, whatever is folded over it; the keyboard goes on from there. */
-function goTo(target, smooth = false) {
+/**
+ * Goes to a section or a part of one, whatever is folded over it; the keyboard
+ * goes on from there. by: who chose it, for the browser's Back (back.js).
+ */
+function goTo(target, { smooth = false, by = "user" } = {}) {
 	const entry = sections.find((one) => one === target || one.parts.includes(target));
 	const showing = NARROW.matches || entry === shown;
 
 	setOpen(entry, true);
 	show(entry);
+	nowAt({ part: idOf(target) }, by);
 	if (target.folds) {
 		target.node.open = true;
 		foundOpen.delete(target); // asked for: it stays open
@@ -391,6 +397,7 @@ function applyMode() {
 				labelAll();
 				if (open) {
 					shown = entry;
+					nowAt({ part: idOf(entry) });
 					scrollTo(entry, true);
 				}
 			});
@@ -454,7 +461,7 @@ function drawerLink(target) {
 	link.textContent = target.label;
 	link.addEventListener("click", (event) => {
 		event.preventDefault();
-		goTo(target, true);
+		goTo(target, { smooth: true });
 	});
 	target.link = link;
 	return made("li", "", link);
@@ -605,7 +612,7 @@ ui.text.addEventListener("click", (event) => {
 		const target = all().find((one) => one.heading.id === href.slice(1));
 
 		if (target) {
-			goTo(target, true);
+			goTo(target, { smooth: true });
 		}
 	}
 });
@@ -642,12 +649,16 @@ export async function showGuide(section) {
 		ui.text.textContent = "The user guide could not be loaded. Check the internet connection and try again.";
 		return;
 	}
-	const target = section && all().find((one) => one.heading.id === PREFIX + section);
+	const target = section && all().find((one) => idOf(one) === section);
 
 	if (target) {
-		goTo(target);
+		goTo(target, { by: "" });
 	} else {
 		show(sections[0]);
+		nowAt({ part: idOf(sections[0]) });
 		ui.main.scrollTop = 0;
 	}
 }
+
+// The browser's Back and Forward: the section or part read before, or the guide itself again.
+backTo({ part: showGuide });

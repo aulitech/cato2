@@ -40,6 +40,7 @@ import { initHistory } from "./history.js";
 import { initAccount } from "./account.js";
 import { initReport } from "./report.js";
 import { ask } from "./dialog.js";
+import { backTo, nowAt } from "./back.js";
 import { confirmSetup, showPattern } from "./colours.js";
 import { initCatos } from "./catos.js";
 
@@ -566,7 +567,7 @@ const tv = initTv({
 const gestures = initGestures({ shell, actionControls: controls.actionControls, describeAction: controls.describeAction });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    tvKept: tv.kept, version: self.MYCATO_VERSION });
-const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name),
+const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name, "user"),
 	cato: () => state.cc?.device?.id });
 // ------------------------------------------------------- Help: reports ---
 
@@ -1121,6 +1122,7 @@ function adoptCc(link, { switching = null } = {}) {
 
 // The Catos connected and not shown: their Admin Links, by the browser's id.
 const behind = new Map();
+let catoShown = null; // the one shown, as showCatos() last had it
 const BEHIND_EVERY_MS = 10000; // after a look that could not listen
 const BEHIND_AGAIN_MS = 1000; // after one that listened its whole time
 const BEHIND_IDLE_MS = 2000; // with none to look for: nothing is listened for meanwhile
@@ -1336,6 +1338,49 @@ function showCatos() {
 	catoList.render(shown, states, !BLUETOOTH || Boolean(helper?.guest));
 	showWelcome();
 	showStuck(); // one stopped or forgotten is not named any more
+	// Another one is shown only because someone chose it; not if the last one is forgotten.
+	nowAt({ cato: shown }, shown && shown !== catoShown && catoList.get(catoShown) ? "user" : "");
+	catoShown = shown;
+}
+
+backTo({
+	/**
+	 * The browser's Back: a Cato shown before, on its tab, if it is still
+	 * connected. None is looked for because of it.
+	 *
+	 * @param typed  whether something was typed just now, for the one showing: it is sent there first
+	 */
+	cato(id, tab, typed) {
+		const showing = state.cc;
+		const choose = () => {
+			selectCato(id); // or says why not now
+			if (state.cc?.device.id === id || state.disconnecting) {
+				layout.show(tab); // now, or with the Cato in a moment (selectOnceLetGo())
+			}
+		};
+
+		if (!behind.has(id) || behind.get(id).closed) {
+			return false;
+		}
+		if (typed) {
+			allSent().then(() => state.cc === showing && choose()); // not if another was chosen meanwhile
+		} else {
+			choose();
+		}
+		return true;
+	},
+});
+
+/** Once the Cato shown has had all it was to be told, and answered; a second at most. */
+async function allSent() {
+	const end = performance.now() + 1000;
+	let queue = null;
+
+	while (queue !== shell.queue && performance.now() < end) {
+		queue = shell.queue;
+		await Promise.race([queue, sleep(end - performance.now())]);
+		await sleep(20); // some settings take more than one command
+	}
 }
 
 /**

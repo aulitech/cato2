@@ -88,6 +88,7 @@ How to use each, and what is different there, is under [On a phone or tablet](#o
 - **The first time, there is a box to tick.** MyCato starts once you agree to its use of your data: see [The box to tick first](#the-box-to-tick-first).
 - **Your changes are kept.** Every change you make on a tab goes to the Cato straight away. The Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
 - **Longer explanations** are behind an **(i)**: the one for a whole tab is in the tab's top right corner, and others are beside a part's heading or a setting's name. Press it to show the explanation right below, and again to hide it. The (i) shows in colour while its explanation is open. <!-- icon: info -->
+- **Your browser's Back button** goes back to what you saw before: another tab, another Cato, or another section of this guide. It closes a page such as Settings, and answers a question with **Cancel**. **Forward** goes on again. Back on the first thing you saw leaves MyCato. On an Android phone, the back gesture does the same.
 
 ### How to use this guide
 <!-- fold -->
@@ -135,7 +136,7 @@ One tab shows at a time: press a tab's name to show it. If the tabs do not all f
 
 You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab.
 
-**While no Cato is connected,** most tabs are hidden. General (for Upgrade), Archive (to find a Cato's online backups) and Help still work, and so does Roles when Developer mode is on. While the welcome message shows, open them from the menu. Upgrade has a button in the message.
+**While no Cato is connected,** most tabs are hidden. General (for Upgrade), Archive (to find a Cato's online backups) and Help still work, and so does Roles when Developer mode is on. While the welcome message shows, open them from the menu; your browser's **Back** button brings the message back. Upgrade has a button in the message.
 
 **The technical tabs,** IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under [Settings](#settings-and-about)).
 

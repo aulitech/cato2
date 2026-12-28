@@ -1,7 +1,8 @@
 # 129. With no Cato known, a welcome message says how to connect the first one
 
 - **Status:** Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md); added to by
-  [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md), with a box to tick first
+  [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md), with a box to tick first, and by
+  [134](0134-the-browsers-back-goes-through-what-was-shown.md): the browser's Back brings the message back
 - **Date:** 2026-12-28
 - **Part:** MyCato
 - **Source:** web app 0.36.2: web/index.html (`#welcome`), web/app.js (`showWelcome()`), web/layout.js (`setBare()`,

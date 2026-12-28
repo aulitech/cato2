@@ -327,6 +327,9 @@
 
 		root.dataset.asks = whom(noBluetooth);
 		raise();
+		if (history.state?.mycato) {
+			import("./back.js").catch(() => {}); // the browser's Back goes past what MyCato showed before
+		}
 		if (noBluetooth) {
 			// The page behind it as it will be (app.js).
 			document.body.classList.add("no-bluetooth");

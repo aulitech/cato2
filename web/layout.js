@@ -4,6 +4,8 @@
 // lives in a drawer that docks to the left, right or bottom of the window, or
 // pops out into a window of its own. Everything chosen is remembered.
 
+import { backTo, nowAt } from "./back.js";
+
 const STORE_KEY = "cato-layout";
 const DOCKS = ["left", "bottom", "right"];
 const POPOUT = "popout";
@@ -91,7 +93,8 @@ function initTabs(layout, persist) {
 	// news on it (its dot, "flagged", below).
 	const activeOffline = (tab) => tab.dataset.offline === "on" || tab.classList.contains("flagged");
 
-	function select(name, focus = false) {
+	/** by: "user" or "keys" if someone chose it (back.js), nothing if it shows by itself. */
+	function select(name, { focus = false, by = "" } = {}) {
 		if (!live && !activeOffline(tabs.get(name))) {
 			return;
 		}
@@ -110,6 +113,7 @@ function initTabs(layout, persist) {
 		}
 		layout.tab = name;
 		persist();
+		nowAt({ tab: name }, by);
 		// For the tabs that read again what changed while they were not showing.
 		window.dispatchEvent(new CustomEvent("tab-shown", { detail: name }));
 	}
@@ -124,6 +128,7 @@ function initTabs(layout, persist) {
 			if (tab.getAttribute("aria-selected") === "true" && (all || !(activeOffline(tab) && !tab.hidden))) {
 				tab.setAttribute("aria-selected", "false");
 				$(`panel-${name}`).classList.remove("open");
+				nowAt({ tab: null });
 			}
 		}
 		// One tab stays reachable from the keyboard: the one showing, or the
@@ -195,18 +200,37 @@ function initTabs(layout, persist) {
 		}
 	}
 
-	/** A tab the role in use shows: chosen now if a Cato is connected, else the one that comes back with it. */
-	function show(name) {
+	/** A tab the role in use shows: chosen now if a Cato is connected, else the one that comes back with it. by: see select(). */
+	function show(name, by) {
 		if (!tabs.has(name) || tabs.get(name).hidden) {
 			return;
 		}
 		if (live) {
-			select(name);
+			select(name, { by });
 		} else {
 			layout.tab = name;
 			persist();
 		}
 	}
+
+	backTo({
+		/** The browser's Back: a tab as it was open, or none (with no Cato connected). */
+		tab(name) {
+			if (name === null) {
+				if (!live) {
+					settle(true);
+				}
+				return !live;
+			}
+			const tab = tabs.get(name);
+
+			if (!tab || tab.hidden || (!live && !activeOffline(tab))) {
+				return false;
+			}
+			select(name, { focus: tablist.contains(document.activeElement) }); // the keyboard's place goes with it
+			return true;
+		},
+	});
 
 	// A wheel that only turns up and down moves the row sideways.
 	tablist.addEventListener("wheel", (event) => {
@@ -247,7 +271,7 @@ function initTabs(layout, persist) {
 				return;
 			}
 			event.preventDefault();
-			select(all[(to + all.length) % all.length].dataset.tab, true);
+			select(all[(to + all.length) % all.length].dataset.tab, { focus: true, by: "keys" });
 		});
 
 		// A press that moves is a drag: the tab trades places with whichever
@@ -292,7 +316,7 @@ function initTabs(layout, persist) {
 			if (dragging) {
 				remember();
 			} else {
-				select(name);
+				select(name, { by: "user" });
 			}
 			dragging = false;
 		};
@@ -303,7 +327,7 @@ function initTabs(layout, persist) {
 			}
 			if (name === FIRST) {
 				// Not dragged: a press is a click.
-				tab.addEventListener("pointerup", () => select(name), { once: true });
+				tab.addEventListener("pointerup", () => select(name, { by: "user" }), { once: true });
 				return;
 			}
 			start = { x: event.clientX, y: event.clientY };
@@ -312,10 +336,11 @@ function initTabs(layout, persist) {
 			window.addEventListener("pointerup", onUp);
 			window.addEventListener("pointercancel", onUp);
 		});
-		// From the keyboard, and from anything else that clicks without a pointer.
+		// From the keyboard, and from anything else that clicks without a pointer:
+		// roles.js too, which does as the tab showing is hidden.
 		tab.addEventListener("click", (event) => {
 			if (event.detail === 0) {
-				select(name);
+				select(name, { by: event.isTrusted ? "user" : "" });
 			}
 		});
 	}
@@ -363,7 +388,7 @@ function initTabs(layout, persist) {
 			.map((tab) => ({ name: tab.dataset.tab, label: tab.textContent }));
 	}
 
-	return { setLive, setBare, away, open: (name) => select(name, true), home, show };
+	return { setLive, setBare, away, open: (name) => select(name, { focus: true, by: "user" }), home, show };
 }
 
 // ---------------------------------------------------------------- Console ---
@@ -608,7 +633,7 @@ export function initLayout({ term, sendInput, showFree }) {
 		openTab: tabs.open,
 		/** Back to the first tab: a different Cato has connected. */
 		home: tabs.home,
-		/** Shows a tab by its name (its card's data-card), if the role in use has it. */
+		/** Shows a tab by its name (its card's data-card), if the role in use has it; by "user" if someone chose it (back.js). */
 		show: tabs.show,
 	};
 }

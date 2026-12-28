@@ -239,6 +239,14 @@ repository's `package.json`; Netlify installs it before bundling them.
   ([decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md)).
   Look at a changed tab with the window 1000 pixels wide and the console at its
   side, which leaves the tab 278, as well as in a wide window.
+- **The browser's Back** closes a `<dialog>` of `web/index.html` as Escape does,
+  without anything being done for it: a new one needs only an `id`. One that must
+  not close yet cancels its `cancel` event. If a tab shows something further in,
+  as Archive does with one Cato's backups, have it say so with `nowAt()`, and
+  give `backTo()` the way to show it again (`web/back.js`,
+  [decision 134](docs/decisions/0134-the-browsers-back-goes-through-what-was-shown.md)).
+  Try a change with the browser's own button: pressed once, it must show what was
+  there before.
 - **Server functions** (sign-in, Claude, sending reports, helper
   invitations) need the site's secrets and OAuth callbacks registered for the
   site's own host, so they don't run locally. Test them on the preview site once merged. Without them,
