@@ -64,6 +64,9 @@ function loadPrefs() {
 }
 
 function savePrefs(change) {
+	if (document.documentElement.classList.contains("asking")) {
+		return; // nothing is kept before the person has agreed (firstscreen.js)
+	}
 	try {
 		localStorage.setItem(STORE_KEY, JSON.stringify({ ...loadPrefs(), ...change }));
 	} catch {
@@ -607,6 +610,12 @@ ui.text.addEventListener("click", (event) => {
 	}
 });
 ui.page.addEventListener("close", () => highlights?.delete("guide-search"));
+// As menu.js does for the other pages: its button, and a click outside it, close it.
+ui.page.addEventListener("click", (event) => {
+	if (event.target === ui.page || event.target.closest(".page-close")) {
+		ui.page.close();
+	}
+});
 
 /** Opens the guide, at a section or a part of one (its id, as the server names it) if given. */
 export async function showGuide(section) {

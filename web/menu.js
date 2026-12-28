@@ -118,7 +118,8 @@ export function initMenu({ term, refit, about, away, open }) {
 		});
 	}
 
-	for (const page of document.querySelectorAll("dialog.page")) {
+	// The user guide closes itself: it opens before this runs, too (guide.js).
+	for (const page of document.querySelectorAll("dialog.page:not(#page-guide)")) {
 		page.querySelector(".page-close").addEventListener("click", () => page.close());
 		// A click on the backdrop, outside the page, closes it.
 		page.addEventListener("click", (event) => {

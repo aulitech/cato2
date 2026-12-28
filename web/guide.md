@@ -85,6 +85,7 @@ How to use each, and what is different there, is under [On a phone or tablet](#o
 
 ### Good to know
 
+- **The first time, there is a box to tick.** MyCato starts once you agree to its use of your data: see [The box to tick first](#the-box-to-tick-first).
 - **Your changes are kept.** Every change you make on a tab goes to the Cato straight away. The Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
 - **Longer explanations** are behind an **(i)** beside a tab's heading, a part's heading or a setting's name. Press it to show the explanation in its place, and again to hide it. The (i) shows in colour while its explanation is open. <!-- icon: info -->
 
@@ -179,6 +180,17 @@ So **+X up** means that the Cato stands on its USB end, and **+Z up** that it li
 ## Connecting
 
 You choose the Cato once, in a list the browser shows. From then on MyCato knows it, and gives it a tab.
+
+### The box to tick first
+
+The first time you open MyCato in a browser, a panel slides up from the bottom of the window. It asks you to agree to MyCato's use of your data. MyCato has to read how your Cato moves, and that can say something about your health.
+
+1. **Read the few lines** above the box: what MyCato uses, why, where it stays and who else gets it. **Privacy policy** opens all the details, and **User guide** opens this guide.
+2. **Tick the box.** You can press anywhere in its frame. MyCato starts, the panel slides shut, and you can connect a Cato.
+
+Until you tick it, MyCato is off: it looks for no Cato, sends nothing and keeps nothing.
+
+MyCato asks once in each browser, and again only if its privacy policy changes in a way that matters. You can [take it back](#take-back-your-agreement) at any time.
 
 ### Connect a Cato
 
@@ -1438,6 +1450,19 @@ In this order:
 6. **Forgetting the USB drives** chosen for upgrades, and **Forget this Cato**, both with Developer mode on.
 7. **Developer mode**: more advanced controls.
 8. **Allow remote diagnostics**, with Developer mode on. See [Remote diagnostics by AULI](#remote-diagnostics-by-auli).
+9. **Privacy**: your agreement to MyCato's use of your data, and the privacy policy. See the next part.
+
+### Take back your agreement
+<!-- fold -->
+
+Untick **I agree to MyCato's use of my data**, the last setting. MyCato lets go of your Catos, and the panel with the box slides up again. MyCato stays off until you tick it. If MyCato is open in other windows of the same browser, they stop too.
+
+- **Nothing you set up is deleted.** Your Cato goes on working with your devices, and your Catos' tabs are back once you agree again.
+- **During an upgrade or a file transfer** MyCato asks you to wait until it is done.
+- **To delete your online backups as well,** do that first, on the [Archive tab](#archive-tab).
+- **To remove what MyCato keeps in this browser,** clear the site's data in the browser's own settings. That includes the keys for your Catos, so you may have to enter their colours again.
+
+The box covers only what MyCato can't work without. Signing in, helper sessions, reports, online backup and remote diagnostics ask for themselves, when you use them.
 
 ### Your account
 <!-- fold -->
@@ -1610,6 +1635,13 @@ After that first time, either of them can take the Cato over from the other: pre
 <!-- fold -->
 
 They need a connected Cato: press its tab, or **+** (Add a Cato).
+
+### My Catos are gone, and MyCato asks me to tick a box
+<!-- fold -->
+
+They are not gone. MyCato is off until you agree to its use of your data, and everything you set up is kept. Tick the box, and your Catos' tabs are back.
+
+It asks everyone once, also those who used MyCato before it had the box. If it asks each time you open it, the browser is not keeping the answer: a private window does that, and so does a setting that clears a site's data when the browser closes.
 
 ### There are two tabs for the same Cato
 <!-- fold -->

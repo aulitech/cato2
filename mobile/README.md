@@ -68,7 +68,9 @@ In Xcode:
 2. Plug in an iPhone and choose it at the top.
 3. Press **Run**.
 
-The first time it looks for a Cato, iOS asks to allow Bluetooth.
+The app starts with the privacy box, as in a browser: nothing runs until it is
+ticked ([decision 131](../docs/decisions/0131-mycato-is-off-until-its-privacy-box-is-ticked.md)).
+The first time it looks for a Cato after that, iOS asks to allow Bluetooth.
 
 For the Simulator, choose an iPhone instead. The app runs there, but it finds
 no Catos.

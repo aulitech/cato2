@@ -112,7 +112,15 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 			return;
 		}
 		lastDrawn = drawn;
+		// The keyboard's place, if it is on one of them: kept as they are drawn again.
+		const held = list.contains(document.activeElement) ? document.activeElement : null;
+		const heldId = held?.closest(".cato-tab").dataset.id;
+
 		list.replaceChildren(...catos.map((cato) => tab(cato, cato.id === selected, states.get(cato.id) || "off")));
+		if (held) {
+			[...list.children].find((row) => row.dataset.id === heldId)
+				?.querySelector(`.${held.className}`)?.focus({ preventScroll: true });
+		}
 		// Shown with no Catos too: Add a Cato is the way to connect one.
 		nav.hidden = hidden;
 		document.body.classList.toggle("has-catos", !nav.hidden);

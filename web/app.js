@@ -43,6 +43,21 @@ import { ask } from "./dialog.js";
 import { confirmSetup, showPattern } from "./colours.js";
 import { initCatos } from "./catos.js";
 
+// This runs once the person has agreed to what MyCato does with their data
+// (firstscreen.js, which loads it). Should they take that back, the page is loaded
+// again: not in the middle of an upgrade; and in the iOS app a Cato's
+// connection outlasts the page, so it is ended first.
+window.mycatoFirstScreen.running({
+	notNow: () => (state.busy || state.upgradingAll
+		? "An upgrade or a file transfer is under way. Untick this once it is done." : ""),
+	letGo: async () => {
+		if (NATIVE) {
+			giveUpLooks();
+			await Promise.all(allLinks().filter((link) => !link.remote).map((link) => link.close()));
+		}
+	},
+});
+
 // The page's own errors and warnings, the last PAGE_LOG_MAX of them, for the
 // console log a report (Help tab) can include.
 const PAGE_LOG_MAX = 500;
@@ -1358,6 +1373,7 @@ function placeNote() {
 
 $("welcome-add").addEventListener("click", () => addCato());
 $("welcome-upgrade").addEventListener("click", () => showUpgrade(true));
+$("welcome-add").disabled = $("welcome-upgrade").disabled = false; // until here, for lack of the agreement
 $("welcome-guide").addEventListener("click", () => showGuide(BLUETOOTH ? "connecting" : undefined));
 window.addEventListener("roles-applied", showWelcome);
 window.addEventListener("tab-shown", placeNote);

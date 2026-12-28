@@ -1478,6 +1478,17 @@ last Cato is forgotten or reset to factory defaults (`showWelcome()` in
 [decision 129](docs/decisions/0129-a-welcome-message-with-no-cato-known.md)). In
 a narrow window the console, empty then, makes room for it.
 
+The first time in a browser, a sheet slides up over that screen, whoever opens
+it, with a box to tick: people agree there to MyCato's use of their data, which
+can say something about their health. Until they do, MyCato is off:
+`web/firstscreen.js` does not run `web/app.js`, so nothing looks for a Cato,
+nothing is asked of the server and nothing is kept. The privacy policy and the
+user guide can be read. Once MyCato runs, the sheet slides shut and is gone. The
+answer stays in the browser, and the same box in Settings takes it back: the page
+loads again, which lets go of the Catos, and asks. What MyCato can do without (signing
+in, helpers, reports, online backup) goes on being asked where it is used (web
+app 0.36.4, [decision 131](docs/decisions/0131-mycato-is-off-until-its-privacy-box-is-ticked.md)).
+
 The Orientation
 view is not a tab: the **Orientation** button in the top row (a cube), there
 while a Cato is connected, shows it in a translucent
@@ -1508,8 +1519,8 @@ remembered in the browser.
 
 The menu at the right end of the top row opens **Settings** (light or dark
 appearance, console text size, Developer mode, the role in use, resetting the
-arrangement, forgetting USB drives, and the **Account** signed in for
-reports), the **User guide**, **About**, which shows the app's version,
+arrangement, forgetting USB drives, the **Account** signed in for
+reports, and the box for MyCato's use of your data), the **User guide**, **About**, which shows the app's version,
 the Cato's firmware version and the latest published one, and **Privacy**,
 the privacy policy (`web/privacy.html`). That is a link in the page's own
 HTML, as Google's sign-in asks the home page to link its privacy policy.
@@ -1927,7 +1938,7 @@ those accounts, driven through `window.mycatoDiagnostics`:
 
 ```sh
 cd tools/diagnose && npm install
-node diagnose.mjs login                 # once: sign in, in a Chrome window of its own
+node diagnose.mjs login                 # once: tick the privacy box and sign in, in a Chrome window of its own
 node diagnose.mjs list                  # the Catos waiting
 node diagnose.mjs collect Cato_CB2E     # everything, to ~/.mycato/diagnostics/<cato>-<time>.json
 node diagnose.mjs run Cato_CB2E "link info" "crash"

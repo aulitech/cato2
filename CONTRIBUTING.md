@@ -223,6 +223,16 @@ repository's `package.json`; Netlify installs it before bundling them.
 - **Service worker:** `web/sw.js` caches the app under its version. While
   developing, tick DevTools › Application › Service workers › *Update on
   reload*, or you will see old files.
+- **The privacy box:** a browser that has not agreed to MyCato's use of its
+  user's data shows only the first screen, under a sheet with a box to tick, and
+  `web/app.js` does not run (`web/firstscreen.js`,
+  [decision 131](docs/decisions/0131-mycato-is-off-until-its-privacy-box-is-ticked.md)).
+  An automated browser with a new profile meets it too: have it press `#agree`.
+  When you change what MyCato reads, keeps or sends, update `web/privacy.html`
+  in the same pull request. If people must agree to it anew (other data, another
+  use of it, someone else who gets it), raise `POLICY` in `web/firstscreen.js`, and
+  everyone is asked again. What MyCato can do without is never added to the box:
+  it asks for itself, where it is used.
 - **Server functions** (sign-in, Claude, sending reports, helper
   invitations) need the site's secrets and OAuth callbacks registered for the
   site's own host, so they don't run locally. Test them on the preview site once merged. Without them,

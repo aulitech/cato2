@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MIT -->
-<html lang="en">
+<html lang="en" class="asking">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,6 +25,10 @@ try {
 	// The system's theme, then.
 }
 </script>
+<!-- Whether to ask for someone's agreement first: until they give it, app.js does not run.
+     Without this file nothing does, so that is said on the first screen. -->
+<script src="firstscreen.js" onerror="document.addEventListener('DOMContentLoaded', () => { for (const id of ['agree-trouble', 'agree-again']) document.getElementById(id).hidden = false; document.getElementById('agree-below').className = 'told'; })"></script>
+<link rel="modulepreload" href="app.js">
 <style>
 :root {
 	color-scheme: light dark;
@@ -429,6 +433,68 @@ body.no-catos #tabbed.offline #panels:not(:has(> .open)) > .welcome { display: f
 .welcome #cato-message { font-size: 16px; scroll-margin-bottom: 12px; }
 .welcome-more { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .welcome-more .row { gap: 16px; }
+/* MyCato's privacy box (firstscreen.js). While MyCato is "asking", only the first
+   screen shows, behind it: what will stand beside that keeps its room, so that
+   nothing there moves as MyCato starts. */
+html.asking body > header > :not(h1) { visibility: hidden; }
+html.asking body #console-resizer, html.asking body #console { display: block; visibility: hidden; }
+html.asking body #console { width: 480px; } /* as layout.js has it */
+html.asking #controls > :not(.welcome) { display: none; }
+html.asking .welcome { display: flex; width: 100%; }
+/* How to add a Cato: not for someone who has one, or helps with someone else's. */
+html.asking:is([data-asks~="known"], [data-asks~="helper"]) .welcome .ble-only { display: none; }
+/* The sheet it is on slides up from the window's foot, over all else. "shutting",
+   it slides down again, and takes the presses meanwhile: none reaches the page
+   behind it. In a low window its text scrolls, and the box stays in sight. */
+#agree-ask { display: none; position: fixed; inset: 0; z-index: 1100; flex-direction: column; align-items: center; justify-content: flex-end; font-size: 16px; line-height: 1.45; }
+html.asking #agree-ask, #agree-ask.shutting { display: flex; }
+#agree-ask::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.5); animation: agree-dim 0.5s ease-out; transition: opacity 0.5s ease-in; }
+#agree-ask.shutting::before { opacity: 0; animation: none; }
+.agree {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 100%;
+	max-width: 600px;
+	max-height: calc(100vh - 16px);
+	max-height: calc(100dvh - 16px);
+	padding: 18px 24px max(20px, env(safe-area-inset-bottom));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border: 1px solid var(--border);
+	border-bottom: none;
+	border-radius: 16px 16px 0 0;
+	outline: none;
+	background: var(--panel);
+	box-shadow: 0 -8px 32px rgb(0 0 0 / 0.3);
+	animation: agree-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+	transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.6);
+}
+#agree-ask.shutting .agree { transform: translateY(100%); animation: none; }
+@keyframes agree-up { from { transform: translateY(100%); } }
+@keyframes agree-dim { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .agree, #agree-ask::before { animation: none; transition: none; } }
+.agree > * { flex: none; }
+.agree p { margin: 0; }
+.agree-head, .agree-read { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.agree h2 { margin-right: auto; font-size: 20px; line-height: 1.3; }
+.agree button, .agree .button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; }
+.agree .button { border: 1px solid var(--button-border); border-radius: 6px; background: var(--button); color: var(--text); text-decoration: none; }
+.agree .button:hover { background: color-mix(in srgb, var(--button), var(--text) 12%); }
+#agree-what { display: flex; flex-direction: column; gap: 6px; }
+/* All of its row ticks it: easy to hit with a head mouse. */
+.agree-box { position: sticky; top: 12px; bottom: 12px; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 14px; border: 2px solid var(--accent); border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 12px var(--panel); font-weight: 600; cursor: pointer; }
+.agree-box:hover { background: var(--button); }
+.agree-box:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agree-box input { flex: none; width: 30px; height: 30px; margin: 0; accent-color: var(--accent); cursor: inherit; outline: none; }
+#agree-below { display: grid; }
+#agree-below > * { grid-area: 1 / 1; }
+#agree-below.told > #agree-how { visibility: hidden; }
+#agree-trouble { align-content: start; gap: 12px; font-weight: 600; }
+/* What is only for some: whom() in firstscreen.js. */
+.agree-for { display: none; }
+html[data-asks~="nobt"] .agree-for.nobt, html[data-asks~="again"] .agree-for.again, html[data-asks~="known"] .agree-for.known, html[data-asks~="helper"] .agree-for.helper { display: block; }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
@@ -2173,6 +2239,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	.dock-buttons button:not([data-dock="popout"]) { display: none; }
 	/* The welcome message needs the room; with no Cato the console is empty. */
 	body.no-catos.no-board #console, body.no-catos.no-board #console-resizer, body.no-catos.no-board #console-toggle { display: none; }
+	html.asking body #console, html.asking body #console-resizer, html.asking body #console-toggle { display: none; }
 }
 
 /* The Game controller tab's picture (padview.js), drawn as the TV remote is
@@ -2296,6 +2363,37 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 </head>
 <body class="no-board">
 
+<!-- MyCato's privacy box (firstscreen.js), on a visit on which it asks: a sheet that slides up over
+     the first screen. MyCato is off until the box is ticked: the sheet then slides shut, and is gone. -->
+<div id="agree-ask">
+	<section id="agree-sheet" class="agree" role="dialog" aria-modal="true" aria-labelledby="agree-title" aria-describedby="agree-what" tabindex="-1">
+		<div class="agree-head">
+			<h2 id="agree-title">Your data</h2>
+			<div class="agree-read">
+				<a id="agree-policy" class="button" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+				<button id="agree-guide" type="button" aria-haspopup="dialog" aria-controls="page-guide" disabled>User guide</button>
+			</div>
+		</div>
+		<p class="agree-for nobt">This browser can't connect to a Cato: it has no Bluetooth for web pages. Use Chrome or Edge, on a computer or an Android phone or tablet.</p>
+		<p class="agree-for again">MyCato's privacy policy has changed since you agreed to it, so MyCato asks again.</p>
+		<p class="agree-for known">MyCato asks this before it starts. Your Catos go on working meanwhile, and everything you set up is kept: MyCato connects to them again once you tick the box.</p>
+		<p class="agree-for helper">Someone has asked you to help with their Cato. The invitation opens once you tick the box.</p>
+		<div id="agree-what">
+			<p class="agree-for helper"><b>As a helper:</b> you sign in, and the person you help sees your name and email address.</p>
+			<p><b>What:</b> your Cato's movement, battery, settings and names, and sound when you record with it. That can say something about your health.</p>
+			<p><b>Why:</b> to show it to you and set up your Cato.</p>
+			<p><b>Where:</b> on your Cato and on this device.</p>
+			<p><b>Who else gets it:</b> nobody, Auli.Tech included, unless you later invite a helper, send a report or turn on online backup.</p>
+		</div>
+		<label class="agree-box"><input id="agree" type="checkbox" autocomplete="off" required disabled aria-describedby="agree-what agree-how"><span>I agree to this use of my data, also where it is about my health</span></label>
+		<!-- What is said shows in the note's place, so that the box above it stays where it is. -->
+		<div id="agree-below">
+			<p id="agree-how">MyCato is off until you tick this. You can take it back at any time in Settings. For someone else's Cato, tick it only if they agree or you may decide for them.</p>
+			<div id="agree-trouble" class="row" role="status" hidden><span id="agree-trouble-text">MyCato could not be loaded. Check the internet connection, and anything that blocks parts of a page, such as an ad blocker. Then try again.</span><button id="agree-again" type="button" onclick="location.reload()" hidden>Try again</button></div>
+		</div>
+	</section>
+</div>
+
 <header>
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
 	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span></span>
@@ -2384,21 +2482,21 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	</nav>
 	<main id="controls">
 		<!-- With no Cato known (app.js, showWelcome()), in the place of the tabs and +, until a tab is opened (layout.js). -->
-		<section id="welcome" class="welcome" aria-labelledby="welcome-title">
+		<section id="welcome" class="welcome" aria-labelledby="welcome-title" inert>
 			<h2 id="welcome-title">Welcome to MyCato</h2>
 			<p>MyCato sets up what your Cato does on your computer, phone and TV.</p>
 			<ol class="ble-only">
 				<li>Wake your Cato: press its white button once, and keep it close.</li>
 				<li>Press <b>Add a Cato</b>, then choose yours in the list that opens.</li>
 			</ol>
-			<button id="welcome-add" class="primary welcome-add ble-only" type="button"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11"/></svg>Add a Cato</button>
+			<button id="welcome-add" class="primary welcome-add ble-only" type="button" disabled><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11"/></svg>Add a Cato</button>
 			<!-- What is said of connecting, when that was pressed (app.js, sayCato()). -->
 			<div id="welcome-said"></div>
 			<div class="welcome-more">
 				<p class="ble-only">Not in the list? The user guide says what helps.<span id="welcome-older"> An older Cato needs an upgrade over USB first.</span></p>
 				<div class="row">
 					<button id="welcome-guide" type="button" aria-haspopup="dialog" aria-controls="page-guide">User guide</button>
-					<button id="welcome-upgrade" class="ble-only" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog">Upgrade an older Cato</button>
+					<button id="welcome-upgrade" class="ble-only" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog" disabled>Upgrade an older Cato</button>
 				</div>
 			</div>
 		</section>
@@ -3690,6 +3788,16 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 			</div>
 			<input id="setting-diagnose" type="checkbox">
 		</div>
+		<h3 class="settings-section">Privacy</h3>
+		<div class="setting">
+			<div>
+				<label for="setting-agree">I agree to MyCato's use of my data</label>
+				<p class="note"><span id="setting-agree-when"></span> Untick this to take it back. MyCato then lets go of your Catos and stays off until you agree again. Nothing you set up is deleted.</p>
+				<p id="setting-agree-note" class="message" role="status"></p>
+				<p class="note"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+			</div>
+			<input id="setting-agree" type="checkbox" autocomplete="off">
+		</div>
 		<p id="settings-note" class="note"></p>
 	</div>
 </dialog>
@@ -3916,6 +4024,6 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 <script src="version.js"></script>
 <script src="vendor/xterm.js"></script>
 <script src="vendor/addon-fit.js"></script>
-<script type="module" src="app.js"></script>
+<!-- app.js, which starts all the rest, is run by firstscreen.js. -->
 </body>
 </html>

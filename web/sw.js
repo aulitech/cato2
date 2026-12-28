@@ -12,6 +12,7 @@ const CACHE = `mycato-${self.MYCATO_VERSION}`;
 const FILES = [
 	"./",
 	"index.html",
+	"firstscreen.js",
 	"app.js",
 	"archive.js",
 	"archivefind.js",
