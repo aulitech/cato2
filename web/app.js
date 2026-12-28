@@ -1029,6 +1029,7 @@ function adoptCc(link, { switching = null } = {}) {
 	state.linkWait = false;
 	state.controlBusyUntil = 0;
 	heldBy = "";
+	unheard = null;
 	// A helper's stand-in for the user's Cato (helper.js) is not this browser's to remember.
 	if (!link.remote) {
 		rememberControl(link.device.id);
@@ -1109,6 +1110,9 @@ let behindRun = null; // lookBehind() under way
 let choosing = null; // selectCato() under way
 let switchingTo = null; // the Cato whose tab shows it is being connected to, by selectCato() or connect()
 let chosenDevice = null; // { id } of the one chosen in the browser's list, until connect() is done with it
+// The Cato whose tab was pressed and that did not answer (sayUnheard()): its tab, pressed
+// again, opens the browser's list. Until it is heard, or another tab, + or its mark is pressed.
+let unheard = null;
 
 /** A Cato's name, as its tab has it, or other. */
 function called(id, other = "the Cato") {
@@ -1354,8 +1358,9 @@ function giveUpLooks() {
 }
 
 /**
- * The tab of a Cato pressed that this page can't find by itself: the browser's
- * list opens, to choose it there, while the press still counts.
+ * The tab of a Cato pressed that this page can't find by itself, or that did
+ * not answer (unheard): the browser's list opens, to choose it there, while the
+ * press still counts.
  */
 function chooseAgain(id) {
 	giveUpLooks();
@@ -1367,33 +1372,44 @@ function chooseAgain(id) {
 	runConnect({ wanted: id });
 }
 
-/**
- * A Cato's tab chosen: it is shown, at once if it is connected behind, or
- * once it connects; the one shown before stays connected, behind. Pressed
- * while another Cato is being connected to or reconnected, that is given up
- * at once (giveUpLooks()) and this one is taken.
- */
-function selectCato(id) {
-	// Not while the browser's list is open, nor for the one shown or being connected to.
-	if ((connectRun && !attempts.chosen) || state.disconnecting || (state.cc && state.cc.device.id === id) ||
-	    switchingTo === id) {
-		return;
-	}
+/** Whether no other Cato can be shown now, which is then said, and why. */
+function cannotShow() {
 	if (state.busy || state.upgradingAll) {
 		sayCato("Wait until the upgrade is done to show another Cato.", "warn",
 			{ during: () => state.busy || state.upgradingAll });
-		return;
+		return true;
 	}
 	if (helper?.hosting || helper?.guest) {
 		sayCato("Not during a helper session: end it first to show another Cato.", "warn",
 			{ during: () => helper?.hosting || helper?.guest });
+		return true;
+	}
+	return false;
+}
+
+/**
+ * A Cato's tab chosen: it is shown, at once if it is connected behind, or
+ * once it connects; the one shown before stays connected, behind. Pressed
+ * while another Cato is being connected to or reconnected, that is given up
+ * at once (giveUpLooks()) and this one is taken. Pressed again once it did not
+ * answer, it is looked for in the browser's list instead.
+ */
+function selectCato(id) {
+	// Not while the browser's list is open, nor for the one shown or being
+	// connected to, unless it did not answer and the page is only still trying.
+	if ((connectRun && !attempts.chosen) || state.disconnecting || (state.cc && state.cc.device.id === id) ||
+	    (switchingTo === id && (connectRun || unheard !== id))) {
+		return;
+	}
+	if (cannotShow()) {
 		return;
 	}
 	quietCato();
-	if (!reachable(id)) {
+	if (unheard === id || !reachable(id)) {
 		chooseAgain(id);
 		return;
 	}
+	unheard = null;
 	const previous = [choosing, connectRun];
 
 	giveUpLooks();
@@ -1438,9 +1454,7 @@ function selectCato(id) {
 				// The user has said no, or was told why it can't be: its tab asks again.
 				stopReconnecting();
 			} else if (knownDevices.has(id) || await listedDevice(id)) {
-				state.linkWait = true;
-				setStatus("connecting", "Reconnecting…");
-				waitForLinks();
+				keepLooking();
 			} else if (navigator.userActivation?.isActive ?? true) {
 				chooseAgain(id);
 			} else {
@@ -1462,6 +1476,26 @@ function selectCato(id) {
 
 	choosing = run;
 	showCatos();
+}
+
+/** The Cato shown is waited for, until it is heard. */
+function keepLooking() {
+	state.autoLink = true;
+	state.linkWait = true;
+	setStatus("connecting", "Reconnecting…");
+	waitForLinks();
+}
+
+/**
+ * The Cato whose tab was pressed does not answer. It is off, asleep or away
+ * and connects by itself later; or it was reset, and has another Bluetooth
+ * address since: only the browser's list finds it then, which its tab opens next.
+ */
+function sayUnheard(id) {
+	unheard = id;
+	sayCato(`${called(id, "The Cato")} isn't answering. Press its white button once to wake it, and keep it close. ` +
+		`If that doesn't help, or it was reset, press its tab again and choose it in ${browserName()}'s list.`, "warn",
+	{ about: id, during: () => unheard === id && !linked() });
 }
 
 /** The Cato shown can't be found again by this page: no more waiting for it, and what to do is said. */
@@ -1628,11 +1662,11 @@ function controlLabel() {
 }
 
 /** Asks the user whether to take a Cato over from another MyCato, unless that one goes (gone) first. */
-function confirmTakeover(name, other, gone) {
+function confirmTakeover(name, other, gone, still) {
 	return ask(`Take over ${name} from ${other}?\n\n` +
 		`${other} is connected to ${name}, and only one MyCato can be. Taking over ` +
 		"disconnects it there, and tells it who took over, so that it does not take the Cato back by itself.",
-	{ action: "Take over", until: gone }).then((answer) => answer === true);
+	{ action: "Take over", until: gone, still }).then((answer) => answer === true);
 }
 
 /**
@@ -1640,13 +1674,13 @@ function confirmTakeover(name, other, gone) {
  * says to let go of it there. Goes on by itself once it is free (a promise);
  * false if the user gives up. known: the Cato no longer knows this browser.
  */
-function waitForOther(name, other, free, known) {
+function waitForOther(name, other, free, known, still) {
 	return ask(`First, disconnect ${name} from ${other}\n\n` +
 		`Only one MyCato can be connected to a Cato. ${known ? `${name} no longer knows this browser`
 			: `This browser is new to ${name}`}, so it can't take over from here.\n\n` +
 		`On the other one, press the Bluetooth mark on ${name}'s tab, then Disconnect. Or close MyCato there. ` +
 		"This page then goes on by itself.",
-	{ action: null, until: free }).then((answer) => answer === true);
+	{ action: null, until: free, still }).then((answer) => answer === true);
 }
 
 /** What the browser is called, in what is said of it; the iOS app has none. */
@@ -1821,12 +1855,40 @@ function moveCato(from, to) {
 	}
 }
 
+// What a Cato is called until it is given a name, and again once it was reset: the digits are its own.
+const FIRST_NAME = /^Cato_[0-9A-F]{4}$/;
+
+/**
+ * Whether a Cato chosen in the browser's list, after a tab was pressed (wanted), is the one of that
+ * tab, though its key is another: it was reset, and has a new id. It has the same name, and this
+ * browser had no key for it (isNew) or the one wanted did not answer. Or it is back to its first
+ * name: known to be that one's if its key was set up under it, and otherwise taken for it if the
+ * one wanted did not answer and this one has no tab of its own.
+ */
+async function wasReset({ id, name, isNew }, wanted) {
+	if (!wanted || wanted === id || !catoList.get(wanted)) {
+		return false;
+	}
+	const before = called(wanted, "");
+	const missing = unheard === wanted;
+
+	if (name === before) {
+		return isNew || missing;
+	}
+	if (!isNew || !FIRST_NAME.test(name)) {
+		return false;
+	}
+	const first = [before, (await keystore.get(wanted))?.name].find((one) => FIRST_NAME.test(one));
+
+	return first ? first === name : missing && !catoList.get(id);
+}
+
 /**
  * A link just opened to a Cato that this browser may know under another id: the
  * same key is kept under both (links.js, open()), or its tab was pressed
- * (wanted) and a Cato of that name chosen that had lost the key, having been
- * reset. Its tab and the rest go on under the id of now, and the key under the
- * old one goes last, so that what is cut short is done at the next connection.
+ * (wanted) and it had lost the key, having been reset (wasReset()). Its tab and
+ * the rest go on under the id of now, and the key under the old one goes last,
+ * so that what is cut short is done at the next connection.
  */
 async function sameCato(link, wanted) {
 	const { id } = link.device;
@@ -1838,7 +1900,7 @@ async function sameCato(link, wanted) {
 			await keystore.remove(deviceId);
 		}
 	}
-	if (link.isNew && wanted && wanted !== id && catoList.get(wanted) && called(wanted, "") === link.name) {
+	if (await wasReset({ id, name: link.name, isNew: link.isNew }, wanted)) {
 		moveCato(wanted, id);
 	}
 }
@@ -1856,16 +1918,18 @@ function connectTrouble(err, name) {
  *
  * @param look    it is a look for the Cato shown, not a Cato chosen in the browser's list
  * @param wanted  the id of the tab pressed, if the browser may have another for the Cato now
+ * @param reached  called once the radio connection is up
  */
 async function openControl(device, enrol = true, {
-	behind: quiet = false, why = "", heardMs = null, look = false, wanted = null,
+	behind: quiet = false, why = "", heardMs = null, look = false, wanted = null, reached = null,
 } = {}) {
 	const name = () => called(device.id, links.boardNameOf(device) || "the Cato");
+	const still = () => !link.closed; // given up meanwhile: nothing to ask about it any more
 	const link = new links.ControlLink(device, {
-		keys: keystore, confirm: confirmSetup, label: controlLabel(), enrol,
-		takeover: (other, gone) => confirmTakeover(name(), other, gone),
-		wait: (other, free, known) => waitForOther(name(), other, free, known),
-		recall: () => keysToTry(device, wanted), turn: connectTurn,
+		keys: keystore, confirm: (setup) => confirmSetup({ ...setup, still }), label: controlLabel(), enrol,
+		takeover: (other, gone) => confirmTakeover(name(), other, gone, still),
+		wait: (other, free, known) => waitForOther(name(), other, free, known, still),
+		recall: () => keysToTry(device, wanted), turn: connectTurn, reached,
 	});
 	const part = quiet ? "behind" : look ? "shown" : "chosen";
 	const reason = why || (quiet ? "behind" : enrol ? "pressed" : "reconnecting");
@@ -2025,6 +2089,9 @@ async function findLinks(any) {
 const BUSY_BACKOFF_MS = 60000;
 // How long a look listens for the Cato before it connects (findControl()).
 const HEAR_MS = 5000;
+// Where the browser can't listen: how long without a radio connection until the Cato
+// whose tab was pressed is said not to answer. Connecting may take half a minute to fail.
+const ANSWER_MS = 10000;
 let hearingWorks = false; // an advertisement has been heard in this page
 let hearingSaid = false; // whether listening works, said once in the log
 
@@ -2062,6 +2129,19 @@ async function findControl(asked = false) {
 			: listing ? "the browser no longer lists the Cato"
 			: "the browser cannot list its Bluetooth devices: press the Cato's tab, or + (Add a Cato)");
 	}
+	let answers = false; // it was heard, or connected to
+	const there = () => {
+		answers = true;
+		unheard = null;
+	};
+	// Its tab was pressed, and there is no answer: said at once, though this may go on trying.
+	// Not if it is known why: Chrome is stuck on it, and its list would not help.
+	const missed = () => {
+		if (asked && !answers && !signal.aborted && unheard !== id && (stuck.get(id)?.times ?? 0) < STUCK_TIMES) {
+			sayUnheard(id);
+		}
+	};
+
 	// Not connected: heard first, so that Chrome on a Mac finds it again
 	// (links.hearDevice()). Unable to listen, it is tried all the same; and
 	// quiet too, until listening has once been seen to work in this page,
@@ -2084,16 +2164,26 @@ async function findControl(asked = false) {
 				: "This browser cannot listen for the Cato: it connects without.");
 		}
 		hearingWorks ||= heard === "heard";
-		if (heard === "quiet" && hearingWorks) {
-			return foundNothing("not heard: the Cato is off, away or still installing");
+		if (heard === "heard") {
+			there();
+		} else if (heard === "quiet") {
+			missed();
+			if (hearingWorks) {
+				return foundNothing("not heard: the Cato is off, away or still installing");
+			}
 		}
 	}
+	const late = setTimeout(missed, ANSWER_MS);
+
 	try {
-		return await openControl(device, asked, { why: asked ? "asked" : "reconnecting", heardMs, look: true, wanted: id });
+		return await openControl(device, asked, {
+			why: asked ? "asked" : "reconnecting", heardMs, look: true, wanted: id, reached: there,
+		});
 	} catch (err) {
 		const refused = err instanceof links.Refused ? err.reason : "";
 
 		lookRefused = asked && Boolean(refused);
+		missed();
 		if (!listing && links.GONE_FROM_LIST.test(err.message)) {
 			// The browser has dropped it from those it has seen nearby, and a
 			// page that can't list or listen never gets it back by itself.
@@ -2115,6 +2205,8 @@ async function findControl(asked = false) {
 			sayHeld(id);
 		}
 		return null;
+	} finally {
+		clearTimeout(late);
 	}
 }
 
@@ -2149,15 +2241,26 @@ async function forgetCato(done, target = null) {
 		done("In a helper session the Cato is someone else's: leave the session first.", true);
 		return;
 	}
-	if (state.busy || choosing || connectRun) {
-		return;
-	}
-	const shownId = state.cc?.device.id ?? rememberedControl();
-	const id = target ?? shownId;
+	const shown = () => state.cc?.device.id ?? rememberedControl();
+	const id = target ?? shown();
+	// Not while its link, or the way to it, is in use. One that is not connected
+	// has no part in what is under way with another.
+	const inUse = () => {
+		const used = state.busy || ((choosing || connectRun || state.disconnecting) &&
+			(behind.has(id) || switchingTo === id || shown() === id));
+
+		if (used) {
+			done("Nothing was forgotten: MyCato was busy. Try again in a moment.", true);
+		}
+		return used;
+	};
 	const name = catoList.get(id)?.name || (state.cc && state.cc.device.id === id ? state.boardName : "") || "the Cato";
 
 	if (!id) {
 		done("No Cato is shown: press its tab first.", true);
+		return;
+	}
+	if (inUse()) {
 		return;
 	}
 	if (!await ask(`Forget ${name} in this browser?\n\nMyCato throws away its key for the Cato, and, if the ` +
@@ -2165,11 +2268,10 @@ async function forgetCato(done, target = null) {
 		"entering the colours on the Cato's light or shaking it.", { action: "Forget", danger: true })) {
 		return;
 	}
-	if (state.busy || choosing || connectRun || state.disconnecting) {
-		done("Nothing was forgotten: MyCato was busy. Try again in a moment.", true);
+	if (inUse()) {
 		return;
 	}
-	quietCato();
+	quietCato(id);
 	// Decided now, not when asked: another Cato may have been shown meanwhile.
 	const before = state.cc && !state.cc.remote ? state.cc.device.id : null;
 
@@ -2267,6 +2369,11 @@ async function connectChosen(device, { wanted, before }) {
 		giveUpLooks();
 		while (linking) {
 			await linking.catch(() => {});
+		}
+		// Reset, and added with + since: one Cato, one tab.
+		if (await wasReset({ id: device.id, name: called(device.id, "") }, wanted)) {
+			moveCato(wanted, device.id);
+			wanted = device.id;
 		}
 		const ready = behind.get(device.id);
 
@@ -2411,6 +2518,7 @@ function showReconnect() {
  */
 function stopReconnecting() {
 	giveUpLooks();
+	unheard = null;
 	state.autoLink = false;
 	rememberControl(null);
 	setStatus("disconnected", "Disconnected");
@@ -3393,30 +3501,34 @@ ui.connect.addEventListener("click", async () => {
 });
 
 /**
- * A Cato's Bluetooth mark pressed, on its tab: not connected, it is connected
- * and shown, as its tab would; connected, or being connected to, the user is
- * asked whether to disconnect (or stop) or to forget it.
+ * A Cato's Bluetooth mark pressed, on its tab: the user is asked whether to
+ * disconnect it, or, not connected, to connect and show it, as its tab would;
+ * or to forget it. Being connected to, that is stopped at once, nothing asked.
  */
 async function catoLight(id, status) {
-	if (status === "off") {
-		selectCato(id);
-		return;
-	}
-	// Being connected to: stopped at once, nothing asked.
 	if (status === "connecting") {
 		disconnectCato(id);
 		return;
 	}
-	if (connectRun || choosing || state.disconnecting || state.busy) {
+	const off = status === "off";
+
+	// The browser's list is open, or something is under way that this would cut short.
+	if (off ? (connectRun && !attempts.chosen) || cannotShow()
+		: connectRun || choosing || state.disconnecting || state.busy) {
 		return;
 	}
-	const name = catoList.get(id)?.name || "the Cato";
-	const answer = await ask(`Disconnect or forget ${name}?\n\nDisconnect: MyCato lets go of the Cato until you press its tab. ` +
+	const answer = await ask((off
+		? `Connect or forget ${called(id)}?\n\nConnect: MyCato looks for the Cato and shows it, as its tab does. `
+		: `Disconnect or forget ${called(id)}?\n\nDisconnect: MyCato lets go of the Cato until you press its tab. `) +
 			"Forget: MyCato throws away its key for the Cato and takes it off the list; connecting again sets up a new key.",
-		{ action: "Disconnect", alternative: "Forget" });
+		{ action: off ? "Connect" : "Disconnect", alternative: "Forget" });
 
 	if (answer === true) {
-		disconnectCato(id);
+		// One just let go of is let go first: until then no tab is taken.
+		while (off && state.disconnecting) {
+			await sleep(100);
+		}
+		(off ? selectCato : disconnectCato)(id);
 	} else if (answer === "alternative") {
 		forgetCato((text, failed) => {
 			if (failed) {
@@ -3498,6 +3610,9 @@ async function runConnect({ wanted = null, fresh = false } = {}) {
 	if (again) {
 		stopReconnecting();
 	}
+	if (unheard !== wanted) {
+		unheard = null;
+	}
 	const run = connect({ fresh: fresh || again || Boolean(wanted), wanted, before: connectRun });
 
 	connectRun = run;
@@ -3512,6 +3627,12 @@ async function runConnect({ wanted = null, fresh = false } = {}) {
 		}
 		if (linked()) {
 			showLinked();
+		} else if (unheard) {
+			// Opened by the tab of one that does not answer: waited for as before, and what to do is said again.
+			keepLooking();
+			if (!trouble) {
+				sayUnheard(unheard);
+			}
 		} else {
 			setStatus("disconnected", "Disconnected");
 		}

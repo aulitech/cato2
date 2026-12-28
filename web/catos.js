@@ -7,7 +7,7 @@
 // it can reach (app.js keeps the connections); this keeps the list.
 //
 // They replace the Bluetooth button: Add a Cato connects one, and each tab's
-// own Bluetooth mark disconnects or forgets its Cato (app.js asks which).
+// own Bluetooth mark connects, disconnects or forgets its Cato (app.js asks which).
 //
 // Kept in localStorage: [{ id, name, pattern, paused }], in the order they
 // were added. id is the browser's id for the Cato's Admin Link, which it may
@@ -54,8 +54,8 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 
 	/**
 	 * A Cato's tab: its Bluetooth mark, coloured by how it is connected (a
-	 * button: onLight(id, status), which asks whether to disconnect or forget
-	 * it), and its name and colours (the tab itself: onSelect(id)).
+	 * button: onLight(id, status), which asks whether to disconnect, or to
+	 * connect, or to forget it), and its name and colours (the tab itself: onSelect(id)).
 	 */
 	function tab(cato, selected, status) {
 		const row = document.createElement("div");
@@ -74,7 +74,7 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 		light.type = "button";
 		light.className = "cato-tab-bt";
 		light.innerHTML = BT;
-		light.title = status === "off" ? `${called}: not connected. Press to connect`
+		light.title = status === "off" ? `${called}: not connected. Press to connect or forget`
 			: status === "connecting" ? `${called}: connecting. Press to stop`
 			: `${called}: connected. Press to disconnect or forget`;
 		light.setAttribute("aria-label", light.title);
