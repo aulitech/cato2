@@ -40,7 +40,7 @@ const CHROME = process.env.CHROME || [
 // What collect reads on the Cato, beside what a report holds: all in helper.js's READS.
 const READS = [
 	"version", "name", "battery", "control", "control keys", "bonds", "bonds broken", "hid", "blink",
-	"button", "tap", "start", "crash", "mic", "tv", "imu", "link info", "link stats", "link buffers",
+	"button", "tap", "start", "uptime", "crash", "mic", "tv", "imu", "link info", "link stats", "link buffers",
 ];
 
 function usage(message) {

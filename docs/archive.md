@@ -63,11 +63,11 @@ nowhere with it:
 
 | Part | From | Restored |
 | --- | --- | --- |
-| Settings: name, light, wearer, helper, Start steps, taps, gestures, game controller, motion sensor, microphone, TV | the Cato | yes |
+| Settings: name, light, wearer, helper, Start steps, taps, gestures and movement, game controller, motion sensor, microphone, TV | the Cato | yes |
 | Pointer and report settings of each paired device | the Cato | yes, by the device's address |
 | Pairings: each device's address, name and keys, and the Cato's own Bluetooth address and identity key | the Cato, sealed | yes: [tried](#pairings-can-be-restored) |
 | Firmware version and build | the Cato | that version or newer |
-| TV app buttons, with their pictures, and brand | the Cato, by way of MyCato | yes |
+| TV app buttons, with their pictures | the Cato, by way of MyCato | yes |
 | Other files, at most 1148 KB | the Cato | if turned on |
 
 Not kept: MyCato's keys and the Admin Link's own address (a restore that

@@ -35,6 +35,14 @@
  * before it is written. "crash" shows it, "crash clear" clears it, and
  * MyCato's General tab shows it in Developer mode.
  *
+ * Beside the record, in the same RAM, the firmware notes each second how long
+ * it has run, what time it is and which version it is, and, just before it
+ * powers down, that it was told to sleep (struct last_run, firmware 0.28.1).
+ * So a restart by the watchdog that left no record still says when, and one
+ * that came instead of sleep says that. "uptime" tells why and when the Cato
+ * last started, whatever the reason: the reset button, a wake-up, a restart
+ * that was asked for, or a crash.
+ *
  * The watchdog cannot be stopped once started, not even by a software reset:
  * MCUboot (CONFIG_BOOT_WATCHDOG_FEED) and the UF2 bootloader (0.6.1 and
  * later) feed it while they run, and it pauses while a debugger halts the
@@ -71,6 +79,10 @@ LOG_MODULE_REGISTER(crash, LOG_LEVEL_INF);
  */
 extern struct crash_record crash_record_ram;
 #define CRASH_RECORD (&crash_record_ram)
+/* And, straight after the room kept for it (crash_record.ld), how the firmware is doing. */
+#define CRASH_RECORD_ROOM 0x100
+extern struct last_run last_run_ram;
+#define LAST_RUN (&last_run_ram)
 
 #define WDT_TIMEOUT_MS 4000
 #define FEED_MS        1000
@@ -86,6 +98,7 @@ enum {
 	REASON_WATCHDOG_LOW,          /* the lowest-priority thread did not run */
 	REASON_WATCHDOG,              /* the watchdog, nothing more known */
 	REASON_LOCKUP,                /* the CPU locked up */
+	REASON_NOT_ASLEEP,            /* told to sleep, the chip did not power down */
 };
 
 struct crash_record {
@@ -119,6 +132,23 @@ struct crash_log {
 	uint32_t holder_pcs[STACK_PCS];
 	uint32_t time; /* firmware 0.24.1: a log from before ends here, and reads as 0 */
 } __packed;
+
+#define LAST_RUN_MAGIC 0xc4a57a0e
+
+/* How the firmware was doing, noted each FEED_MS: in RAM that survives a reset, as the record is. */
+struct last_run {
+	uint32_t magic;
+	uint32_t uptime_s;
+	uint32_t time;     /* as clock_now() */
+	uint32_t sleeping; /* 1: told to sleep, and about to power down */
+	char version[24];
+};
+BUILD_ASSERT(sizeof(struct crash_record) <= CRASH_RECORD_ROOM);
+
+/* The run before this one, its magic 0 if not known; and why this one started (RESET_*). */
+static struct last_run before;
+static uint32_t start_cause;
+static bool after_crash;
 
 /* in_isr: it happened in an interrupt, not in the current thread. */
 static void record(uint32_t reason, uint32_t pc, uint32_t lr, uint32_t cfsr, bool in_isr)
@@ -257,6 +287,8 @@ static void feed_timer_fn(struct k_timer *timer)
 {
 	uint32_t now = k_uptime_get_32();
 
+	LAST_RUN->uptime_s = (uint32_t)(k_uptime_get() / 1000);
+	LAST_RUN->time = clock_now();
 	if (!feeding) {
 		return;
 	}
@@ -297,8 +329,28 @@ static void low_thread(void *p1, void *p2, void *p3)
 K_THREAD_DEFINE(watchdog_low_tid, 512, low_thread, NULL, NULL, NULL,
 		K_LOWEST_APPLICATION_THREAD_PRIO, 0, 0);
 
+void crash_sleeping(void)
+{
+	LAST_RUN->uptime_s = (uint32_t)(k_uptime_get() / 1000);
+	LAST_RUN->time = clock_now();
+	LAST_RUN->sleeping = 1;
+}
+
+/* Takes what the run before this one noted, and starts this one's notes. */
+static void last_run_begin(void)
+{
+	if (LAST_RUN->magic == LAST_RUN_MAGIC) {
+		before = *LAST_RUN;
+		before.version[sizeof(before.version) - 1] = '\0';
+	}
+	memset(LAST_RUN, 0, sizeof(*LAST_RUN));
+	strncpy(LAST_RUN->version, APP_VERSION_STRING, sizeof(LAST_RUN->version) - 1);
+	LAST_RUN->magic = LAST_RUN_MAGIC;
+}
+
 static int watchdog_init(void)
 {
+	last_run_begin();
 	/* Started already, before a software reset: its settings cannot change, and are these. */
 	if (!nrf_wdt_started_check(NRF_WDT)) {
 		/* Running while the CPU sleeps; paused while a debugger halts it. */
@@ -347,6 +399,8 @@ static const char *reason_text(uint32_t reason)
 		return "watchdog, reason not known (interrupts locked out?)";
 	case REASON_LOCKUP:
 		return "CPU lockup (a fault while handling a fault)";
+	case REASON_NOT_ASLEEP:
+		return "watchdog: told to sleep, the Cato did not power down";
 	/* What the Cortex-M4 can fault with, as Zephyr tells them apart. */
 	case K_ERR_ARM_MEM_DATA_ACCESS:
 		return "CPU fault: memory management fault (data at a protected address)";
@@ -560,6 +614,7 @@ void crash_report(void)
 	int err;
 
 	(void)hwinfo_get_reset_cause(&cause);
+	start_cause = cause;
 	if (rec->magic == CRASH_MAGIC) {
 		log.reason = rec->reason;
 		log.pc = rec->pc;
@@ -572,15 +627,20 @@ void crash_report(void)
 		memcpy(log.holder, rec->holder, sizeof(log.holder));
 		memcpy(log.work_pcs, rec->work_pcs, sizeof(log.work_pcs));
 		memcpy(log.holder_pcs, rec->holder_pcs, sizeof(log.holder_pcs));
-	} else if (cause & RESET_WATCHDOG) {
-		log.reason = REASON_WATCHDOG;
-	} else if (cause & RESET_CPU_LOCKUP) {
-		log.reason = REASON_LOCKUP;
+	} else if (cause & (RESET_WATCHDOG | RESET_CPU_LOCKUP)) {
+		/* No record: what the firmware noted of itself, a second before at most. */
+		log.reason = !(cause & RESET_WATCHDOG) ? REASON_LOCKUP
+			     : before.magic && before.sleeping ? REASON_NOT_ASLEEP : REASON_WATCHDOG;
+		log.uptime_s = before.uptime_s;
+		log.time = before.time;
 	} else {
 		return;
 	}
+	after_crash = true;
 	log.thread[sizeof(log.thread) - 1] = '\0';
-	snprintf(log.version, sizeof(log.version), "%s", APP_VERSION_STRING);
+	/* The firmware that crashed: after an upgrade, not this one. */
+	snprintf(log.version, sizeof(log.version), "%s",
+		 before.magic ? before.version : APP_VERSION_STRING);
 
 	LOG_ERR("Restarted after a crash: %s, in %s, %u s after starting, pc 0x%08x lr 0x%08x",
 		reason_text(log.reason), log.thread[0] ? log.thread : "?", log.uptime_s, log.pc,
@@ -594,3 +654,62 @@ void crash_report(void)
 	}
 	rec->magic = 0;
 }
+
+/* ------------------------------------------------ why and when it started --- */
+
+static const char *start_text(void)
+{
+	/* In this order: a restart can leave more than one of them. */
+	if (after_crash) {
+		return "a crash (\"crash\" says which)";
+	}
+	if (start_cause & RESET_PIN) {
+		return "the reset button";
+	}
+	if (start_cause & RESET_LOW_POWER_WAKE) {
+		return "woken from sleep, by motion or button 1";
+	}
+	if (start_cause & RESET_POR) { /* the chip's VBUS: hwinfo calls it that */
+		return "woken from sleep, by USB power";
+	}
+	if (start_cause & RESET_SOFTWARE) {
+		return before.magic && strcmp(before.version, APP_VERSION_STRING) != 0
+			       ? "an upgrade"
+			       : "a restart that was asked for";
+	}
+	if (start_cause & RESET_DEBUG) {
+		return "a debugger";
+	}
+	return "power on (a battery connected, or one that had run empty)";
+}
+
+/*
+ * "uptime":
+ *   up 4871 s
+ *   time: 2026-12-28 15:22:05 UTC   (when it started, if MyCato has set the clock)
+ *   started by: the reset button
+ *   before: 0.28.1 ran 97 s, until 2026-12-28 15:22:03 UTC   (if the RAM kept it: not after a sleep)
+ */
+static int cmd_uptime(const struct shell *sh, size_t argc, char **argv)
+{
+	const uint32_t up = (uint32_t)(k_uptime_get() / 1000);
+	const uint32_t now = clock_now();
+	char when[CLOCK_TEXT_SIZE];
+
+	shell_print(sh, "up %u s", up);
+	if (now != 0) {
+		clock_text(now - up, when, sizeof(when));
+		shell_print(sh, "time: %s UTC", when);
+	}
+	shell_print(sh, "started by: %s", start_text());
+	if (before.magic && before.time != 0) {
+		clock_text(before.time, when, sizeof(when));
+		shell_print(sh, "before: %s ran %u s, until %s UTC", before.version, before.uptime_s, when);
+	} else if (before.magic) {
+		shell_print(sh, "before: %s ran %u s", before.version, before.uptime_s);
+	}
+	return 0;
+}
+
+SHELL_CMD_REGISTER(uptime, NULL, "How long the Cato has run, since when, and what started it",
+		   cmd_uptime);

@@ -26,6 +26,8 @@ const RENAMED = { builds: "device", history: "device", firmware: "device" };
 // Tabs taken away, and the tab shown instead of one: Calibrate opens from the
 // Pointer tab (web app 0.25.1); LED's blink pattern is on General (0.31.2).
 const REMOVED = { start: "pointer", blink: "device" };
+// Tabs made from a part of another: just after it, in an order remembered from before.
+const SPLIT = { movement: "gestures" };
 
 function load() {
 	let layout;
@@ -37,6 +39,11 @@ function load() {
 	}
 	if (Array.isArray(layout.order)) {
 		layout.order = [...new Set(layout.order.filter((name) => !(name in REMOVED)).map((name) => RENAMED[name] || name))];
+		for (const [name, from] of Object.entries(SPLIT)) {
+			if (layout.order.includes(from) && !layout.order.includes(name)) {
+				layout.order.splice(layout.order.indexOf(from) + 1, 0, name);
+			}
+		}
 	}
 	if (RENAMED[layout.tab] || REMOVED[layout.tab]) {
 		layout.tab = RENAMED[layout.tab] || REMOVED[layout.tab];

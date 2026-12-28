@@ -240,6 +240,9 @@
 
 	// --------------------------------------------------------- the screen ---
 
+	/** An invitation's link was opened (helper.js reads it once MyCato runs): a helper needs no Bluetooth. */
+	const invited = () => /(?:^#|&)helper=/.test(location.hash);
+
 	/** What the sheet says, for whom: data-asks, which index.html's styles go by. */
 	function whom(noBluetooth) {
 		const list = [];
@@ -250,14 +253,14 @@
 		} catch {
 			// None known, then.
 		}
-		if (noBluetooth) {
+		if (noBluetooth && !invited()) {
 			list.push("nobt"); // known before anyone agrees to anything
 		}
 		if (read() && !agreed()) {
 			list.push("again"); // it was an earlier policy they agreed to
 		}
-		if (/(?:^#|&)helper=/.test(location.hash)) {
-			list.push("helper"); // an invitation's link (helper.js, which reads it once MyCato runs)
+		if (invited()) {
+			list.push("helper");
 		} else if (catos.length) {
 			list.push("known");
 		}
@@ -330,7 +333,7 @@
 		if (history.state?.mycato) {
 			import("./back.js").catch(() => {}); // the browser's Back goes past what MyCato showed before
 		}
-		if (noBluetooth) {
+		if (noBluetooth && !invited()) {
 			// The page behind it as it will be (app.js).
 			document.body.classList.add("no-bluetooth");
 			$("unsupported").hidden = false;

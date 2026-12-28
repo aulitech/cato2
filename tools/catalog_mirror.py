@@ -15,7 +15,7 @@ catalog.json the firmware workflow wrote, in an HTML comment. The folder gets:
                                      looks for "the latest firmware"
 
 Every prerelease is kept, and the newest --keep stable releases; older ones
-stay on GitHub, listed in MyCato with a link to download them there. Files
+are obsolete: they stay on GitHub, and MyCato does not offer them. Files
 already on the branch are taken from it rather than downloaded again.
 
 Public repository only: release files are fetched without a token.
@@ -93,7 +93,7 @@ def fetch(url, dest, size):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", required=True)
-    parser.add_argument("--keep", type=int, default=8, help="stable releases to mirror")
+    parser.add_argument("--keep", type=int, default=2, help="stable releases to mirror")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     token = os.environ["GH_TOKEN"]

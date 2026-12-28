@@ -25,6 +25,7 @@
 
 import { ICONS as ARCHIVE_ICONS } from "./archiveparts.js";
 import { BT } from "./catos.js";
+import { GESTURE_ICONS } from "./gestures.js";
 import { createModelView, parseStl } from "./model.js";
 import { drawController } from "./padview.js";
 
@@ -571,7 +572,6 @@ const twice = (x = 92, y = 24) => say(x, y, "2 ×");
 const stay = (x, y) => `${dot(x, y, 9, "gp-box")}${line(`M${x} ${y - 5}v5h4`)}`;
 
 const THUMBS = {
-	"double-tap": () => small(`${cato(55, 56, 0.24)}${line("M22 22l9 9M88 22l-9 9M55 6v10", "gp-go")}${twice(98, 92)}`),
 	"free-fall": () => small(`${line("M37 6v14M55 2v14M73 6v14")}${cato(55, 48, 0.19)}${line("M14 90q10-10 20 0t20 0t20 0t20 0", "gp-go")}`),
 	"tilt": () => small(`<g class="gp-faint">${line(CASE, "gp-line").replace("<path", '<path transform="translate(50 54) scale(0.22)"')}</g>${cato(50, 54, 0.22, { turn: 35 })}${arrow("M52 10Q80 12 92 36", 92, 36, 68)}`),
 	"significant-motion": () => small(`${cato(36, 64, 0.17)}${arrow("M58 40Q74 16 98 30", 98, 30, 28)}${line("M10 90h52")}`),
@@ -605,6 +605,11 @@ const ICONS = {
 	"delete": () => ARCHIVE_ICONS.delete,
 	"open": () => ARCHIVE_ICONS.open,
 	"take-off": () => ARCHIVE_ICONS.takeOff,
+	"gesture-does": () => GESTURE_ICONS.does,
+	"gesture-tune": () => GESTURE_ICONS.tune,
+	"gesture-pause": () => GESTURE_ICONS.pause,
+	"gesture-start": () => GESTURE_ICONS.start,
+	"gesture-reset": () => GESTURE_ICONS.reset,
 };
 const MARKS = { "connected": "gp-bt-on", "connecting": "gp-bt-wait", "away": "gp-bt-off" };
 const LIGHTS = { "full": "led-full", "setup": "led-setup", "green": "led-green", "snooze": "led-snooze", "sleep": "led-sleep",

@@ -44,6 +44,7 @@ const FILES = [
 	"start.js",
 	"namefield.js",
 	"helper.js",
+	"invitation.js",
 	"history.js",
 	"report.js",
 	"account.js",

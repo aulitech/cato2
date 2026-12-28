@@ -3,6 +3,8 @@
  * from there, and its variables end below 0x20010000, as MCUboot's do.
  */
 crash_record_ram = 0x2003c000;
+/* After the room kept for it (CRASH_RECORD_ROOM), how the firmware is doing, each second (struct last_run). */
+last_run_ram = crash_record_ram + 0x100;
 
 /*
  * The firmware's own memory must stay clear of it. So must the start of the heap, which comes straight after that

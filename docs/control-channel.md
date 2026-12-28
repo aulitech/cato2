@@ -200,8 +200,8 @@ pairing or connecting, a broken link appearing), the module calls
 links, MyCato keys, the name, Blink, IMU, HID and pointer, TV, Mic, and
 (firmware 0.10.1) Tapper, which also covers taps and the Pointer tab's mouse
 buttons (`tap panel`, firmware 0.11.1) as they wait and act, and (firmware
-0.12.2, bit 11) a gesture seen while the Gestures tab watches. The frame
-says only which topics changed, never what to: four bytes, one radio packet.
+0.12.2, bit 11) a gesture seen while the Gestures or Movement tab watches. The
+frame says only which topics changed, never what to: four bytes, one radio packet.
 Changes within 250 ms go as one frame, frames at most one a second, and none
 while an upgrade or file transfer runs (`link_transfer_active()`), so it never
 competes with them; it is also the last thing the sender sends. A device

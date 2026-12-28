@@ -492,7 +492,7 @@ initTopMessages({ bar: document.querySelector("body > header"), messages: docume
 const controls = initControls({
 	shell,
 	onForward: (axis) => orientation.showForward(axis),
-	onSnooze: (snoozing) => sleepMenu.setSnoozing(snoozing),
+	onSnooze: (snoozing, takesSteps) => sleepMenu.setSnoozing(snoozing, takesSteps),
 	onFactoryReset: forgetDevice,
 	confirmReset: (message, forget) => archive.confirmReset(message, forget),
 	// The IMU card's live readings use the console's line to the board.
@@ -554,7 +554,7 @@ const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 const tv = initTv({
 	shell,
 	onTv: (address) => controls.setTv(address),
-	// The brand and the app buttons are kept on the Cato (tvstore.js).
+	// The app buttons are kept in a file on the Cato (tvstore.js).
 	onKept: () => helper?.tvChanged(),
 	onSent: (link) => archive.tvChanged(link),
 	cato: () => state.cc,
@@ -564,7 +564,7 @@ const tv = initTv({
 	pipeline,
 	busy: () => state.busy || state.upgradingAll,
 });
-const gestures = initGestures({ shell, actionControls: controls.actionControls, describeAction: controls.describeAction });
+const gestures = initGestures({ shell, cato: () => state.cc, actionControls: controls.actionControls, describeAction: controls.describeAction });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    tvKept: tv.kept, version: self.MYCATO_VERSION });
 const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name, "user"),
@@ -602,7 +602,7 @@ function consoleText() {
 }
 
 // Board commands whose answers describe its configuration.
-const DIAGNOSTIC_COMMANDS = ["version", "name", "bonds", "hid", "imu", "blink", "mic", "tv", "link buffers"];
+const DIAGNOSTIC_COMMANDS = ["version", "name", "uptime", "bonds", "hid", "imu", "blink", "mic", "tv", "link buffers"];
 
 /** What MyCato, this browser and the connected board are and say, for a report. */
 async function gatherDiagnostics() {

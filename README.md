@@ -94,7 +94,7 @@ for one reading), read the battery (`battery`), list and manage files
 consumer control input and move the pointer by turning the Cato (`hid`), set what
 taps do and the Pointer tab's mouse buttons (`tap`), work a paired TV (`tv`),
 see MyCato's Admin Link and its keys (`control`) and the Bluetooth links
-(`link`), show why it last restarted by itself (`crash`), show the date and time (`clock`), make an online backup (`backup`), show how much of its memory is free (`free`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
+(`link`), show why it last restarted by itself (`crash`), show when and why it last started (`uptime`), show the date and time (`clock`), make an online backup (`backup`), show how much of its memory is free (`free`), sleep until reset or motion (`sleep`), restart (`reboot`), show the
 firmware version and build (`version`), return to factory defaults
 (`factory_reset`), and restart into the USB bootloader (`bootloader`).
 
@@ -270,6 +270,26 @@ restart's cause still says "watchdog". `crash` shows it ("no crash logged"
 when there is none), `crash clear` clears it, and `crash test
 <fault|hang|work>` crashes on purpose, to try it. MyCato's General tab shows
 it in Developer mode.
+
+**When and why it started** is what `uptime` says (firmware 0.28.1), whatever the
+reason: a crash, the reset button, waking from sleep, an upgrade, a restart
+that was asked for, or power. A press of the reset button so no longer looks
+like a crash that left no trace:
+
+```
+Cato_1A2B:~$ uptime
+up 4871 s
+time: 2026-12-28 15:22:05 UTC
+started by: the reset button
+before: 0.28.1 ran 97 s, until 2026-12-28 15:22:03 UTC
+```
+
+`time` is when it started, if MyCato has told it the time since. `before` is
+the run before this one, kept in RAM each second; it is gone after a sleep or
+without power. That note also dates a watchdog's restart that could not be
+recorded, and tells one that came as the Cato was going to sleep (`watchdog:
+told to sleep, the Cato did not power down`). MyCato shows it above the crash
+log, in Developer mode.
 
 The time is there if the Cato knew it (firmware 0.24.1 and later). The Cato has
 no clock that runs without power: MyCato tells it the time each time it
@@ -947,9 +967,10 @@ One to four taps on the Cato click, press a key or send a consumer
 control, for each paired device as chosen (`src/tap.c`, firmware 0.10.1).
 The IMU detects single taps itself, on INT1 with the 6D position, and gives
 each one's direction: the axis the knock came along and its sign. Taps are
-counted: each restarts a wait of `gap`; when it runs out, or at the fourth,
-the count is one gesture, logged with each tap's direction and kept as the
-last ("tap"), and MyCato's Tapper tab is told (the change notices). Each
+counted (once each: what the chip tells within 50 ms of the last is the same
+one, from firmware 0.28.1): each restarts a wait of `gap`; when it runs out,
+or at the fourth, the count is one gesture, logged with each tap's direction
+and kept as the last ("tap"), and MyCato's Tapper tab is told (the change notices). Each
 connected, paired device with Tapper on then gets its action for that count,
 pressed for 30 ms, whatever the HID tab has switched on for it.
 
@@ -1032,9 +1053,11 @@ taps only). Settings are kept under `tap/` and a device's go with its bond.
 
 ### Gestures
 
-`gesture.c` recognises gestures while MyCato's Gestures tab tries them out,
-and while a connected device has them act for it (below). `gesture watch <s>` (0 stops, up to 600) looks for
-them that long; `gesture` shows the watch, the pointer's forward axis the
+`gesture.c` recognises gestures while MyCato's Gestures and Movement tabs try
+them out, and while a connected device has them act for it (below). To the
+Cato, the movements on the Movement tab (`free-fall`, `tilt`,
+`significant-motion` and `step`) are gestures like the rest. `gesture watch <s>` (0 stops,
+up to 600) looks for them that long; `gesture` shows the watch, the pointer's forward axis the
 gestures go by, the steps counted, and the last 16 seen, oldest first, each
 as `<number> <ms ago> <name> <detail>`; `gesture clear` forgets them. Each
 one seen is logged and MyCato told (changed topic bit 11).
@@ -1045,14 +1068,16 @@ The thresholds can be tuned, and are kept under `gesture/tune`: `gesture set
 swing; `flick` (deg/s, 60 to 500, 150); `pause` (ms, 150 to 1500, 400) ends a
 burst; `hold` (ms, 200 to 3000, 700) for look-hold; `circle` (deg/s, 15 to
 200, 40); `tilt` (deg, 5 to 60, 15) and `roll` (ms, 300 to 5000, 1000);
-and the chip's `doubletap` (ms, 80 to 1100, 460), `fall` (mg, 156 to 500,
-the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
+and the chip's `fall` (mg, 156 to 500, the chip's nearest level, 312),
+`falltime` (ms, 20 to 150, 120) and `steps` (1 to 9, 6; firmware 0.28.1), for
+which the sensors stop for a quarter of a second.
 
-- Detected by the IMU chip (`imu.c`, `imu_gestures_set()`): `double-tap` (a second
-  tap within `doubletap`), `free-fall` (below `fall` for `falltime`), `tilt` (35
-  degrees from where it was), `significant-motion`, and `step` (the chip's
-  step counter, from when the watch began). Taps are on meanwhile, at 416 Hz,
-  and `imu save` is refused, as these settings sit in the registers it keeps.
+- Detected by the IMU chip (`imu.c`, `imu_gestures_set()`): `free-fall` (below
+  `fall` for `falltime`), `tilt` (35 degrees from where it was),
+  `significant-motion` (`steps` in a row), and `step` (the chip's step counter,
+  from when the watch began; it begins to count at the `steps`-th in a row, or
+  the seventh at the latest). The accelerometer runs at 416 Hz meanwhile, and
+  `imu save` is refused, as these settings sit in the registers it keeps.
 - From the motion stream, in the pointer's frame (up from gravity, forward
   from `hid pointer forward` of the selected device): swings in yaw or pitch
   (faster than `speed`, at least `size`) are gathered into bursts and named
@@ -1069,12 +1094,14 @@ the chip's nearest level, 312) and `falltime` (ms, 20 to 150, 120).
 act for it, each with an action of the same kinds as Tapper's, carried out
 the same way, on Tapper's thread (`tap_gesture()` in `tap.c`): every
 connected device that has an action for a gesture carries out its own at once.
-A trigger is a gesture and, where it has one, its way: `double-tap`,
-`free-fall`, `tilt`, `significant-motion`, `step`, `nod`, `double-nod`,
-`shake`, `head-tilt-left|right`, `flick-up|down|left|right`,
+A trigger is a gesture and, where it has one, its way: `free-fall`, `tilt`,
+`significant-motion`, `step`, `nod`, `double-nod`, `shake`,
+`head-tilt-left|right`, `flick-up|down|left|right`,
 `double-flick-up|down|left|right`, `look-hold-up|down|left|right`,
 `roll-hold-left|right` (as it starts) and `circle-clockwise|anticlockwise`
-(`gesture triggers` lists them).
+(`gesture triggers` lists them). Until firmware 0.28.1 `double-tap` was one
+too: Tapper has two taps, so it went, and with it any action or game controller
+button it had. Its place in the saved settings stays empty.
 
 - `gesture acts` – each paired device and its actions, as `tap` lists them,
   those set only, `-` before those switched off:
@@ -1263,6 +1290,7 @@ Cato_1A2B:~$ tv pair
 Pairing open for 120 s: pair from the TV's Bluetooth menu now
 Cato_1A2B:~$ tv
 tv 3  E4:5F:01:AA:BB:CC (public)  "[TV] Samsung"  connected, listening
+brand samsung
 pairing closed
 held none
 Cato_1A2B:~$ tv tap volup
@@ -1278,6 +1306,11 @@ Cato_1A2B:~$ tv tap key f5
 - `tv peer <number|none>` – choose the TV among the bonds (`bonds`) instead;
   this switches the consumer control and keyboard reports on for it, which is
   all a TV is sent
+- `tv brand [<name|none> [number|next]]` (firmware 0.28.1) – the brand of TV that
+  each paired device is, one word (`samsung`), kept with its pairing for MyCato's
+  remote ([decision 139](docs/decisions/0139-each-tv-keeps-its-own-brand.md)).
+  Without a number it is for the TV. `next` is for the TV that pairs next: while
+  pairing is open, or there is no TV, `tv` says `next brand` too
 - `tv tap <usage> [ms]`, `tv tap key <key> [ms]` – press and release a consumer
   control (the names and numbers of `hid consumer`) or a key (as `hid key`
   takes it), held 60 ms or as given, up to 2000
@@ -1285,7 +1318,7 @@ Cato_1A2B:~$ tv tap key f5
   go. A key held lets go by itself 3 s after the last `tv press`, so that a
   page that goes away mid-press cannot leave it stuck: press again to hold on
 
-TVs differ in what they act on. MyCato's TV tab sends, by the brand chosen:
+TVs differ in what they act on. MyCato's TV tab sends, by the TV's brand:
 
 | Brand | Moving about (arrows, OK) | Back, Home | The rest |
 | --- | --- | --- | --- |
@@ -1305,6 +1338,9 @@ them) hide their on-screen keyboard.
 
 `sleep` powers the Cato down to its lowest-power state, or snoozes it.
 Powered down, Bluetooth and USB stop, and waking restarts the firmware.
+Bluetooth's controller is shut down first (firmware 0.28.1): told to power down
+in the middle of a radio event, the chip hangs until the watchdog restarts it
+([decision 135](docs/decisions/0135-bluetooth-is-shut-down-before-the-cato-sleeps.md)).
 
 - `sleep off` – sleep until the reset button is pressed. The IMU is powered
   down as well.
@@ -1314,11 +1350,16 @@ Powered down, Bluetooth and USB stop, and waking restarts the firmware.
   the acceleration changes by more than the threshold between two samples:
   32 to 1968 mg, 125 mg by default. Smaller values are more sensitive.
 - `sleep button` – sleep until button 1 is pressed, or reset.
-- `sleep nap` (firmware 0.15.2) – sleep until the IMU's significant motion
-  (its own detector: the Cato carried several steps), or reset. The
+- `sleep nap [steps]` (firmware 0.15.2; the number, 0.28.1) – sleep until
+  the Cato is carried that many steps (1 to 9, 6 by default), or reset: the
+  IMU's own significant motion, its threshold in the register `SM_THS`. The
   accelerometer stays on at 26 Hz in low-power mode with the pedometer and
-  significant motion on, routed to INT1, and nothing else. Head movement
-  alone does not wake it.
+  significant motion on, latched on INT1, and nothing else. The IMU counts
+  whatever feels like a step, so at 1 or 2 a nod or a bump may be enough. With
+  fewer than 7, the steps it leaves uncounted at first (`PEDO_DEB_REG`) are
+  lowered too, or they would decide; and the step counter starts at none. The
+  restart that ends the nap takes the IMU's power for a moment, and with it both
+  numbers: the gestures' own (`gesture set steps`) are set again.
 - `sleep snooze [deg/s | off]` (firmware 0.15.2) – stay on and connected,
   but send no pointer movement, sensor reports or Tapper presses (letting
   go still goes, so nothing stays held) until the Cato is turned faster than
@@ -1328,7 +1369,8 @@ Powered down, Bluetooth and USB stop, and waking restarts the firmware.
   shows at a tenth of full brightness at most meanwhile (firmware
   0.18.3; `src/blink.c`). `sleep`
   alone (firmware 0.18.2) says `snooze on` or `snooze off`, whatever is
-  paired; `hid` says it too, once a paired device is chosen. The change is
+  paired, and how many steps a nap takes (0.28.1); `hid` says the first too,
+  once a paired device is chosen. The change is
   announced like any other HID change (`src/hid.c`).
 
 **In MyCato** the sleep button (the moon) in the top row has these as
@@ -1339,7 +1381,10 @@ shows to roles with write access to the General tab (`web/sleepmenu.js`).
 It replaced the Sleep tab (web app 0.18.2). Under Snooze, the **Wake effort**
 slider (web app 0.19.1) sets how fast the Cato must turn to end a snooze, from
 2 to 100 deg/s, 10 by default, sent as `sleep snooze <deg/s>`. It is kept in
-the browser, and moving it while snoozing changes the snooze under way.
+the browser, and moving it while snoozing changes the snooze under way. Under
+Nap, **Steps to wake** (web app 0.36.8) sets how many steps end a nap, from 1 to
+9, kept in the browser too; with firmware before 0.28.1 it is off. Both sliders
+are as wide as the menu, so that their places are easy to hit.
 
 After a wake-up by motion or button 1 the log shows `Woken from
 sleep by motion or button 1`.
@@ -1519,8 +1564,8 @@ write, and whether it is active only when a Cato is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
-write but Gestures, IMU, HID, Mic and Roles, which are hidden; General, Archive and Help
-also with no Cato; no console); and "Limited" (General, Pointer, TV and
+write but Gestures, Movement, IMU, HID, Mic and Roles, which are hidden; General,
+Archive and Help also with no Cato; no console); and "Limited" (General, Pointer, TV and
 Help read and write, Help also with no Cato; every other tab hidden, and no
 console). On a read-only tab everything still shows and refreshes, and
 nothing can be changed. Roles are kept in the browser and shape the page
@@ -1902,8 +1947,15 @@ invitations in Netlify Blobs):
 | `diagnose` | a diagnostics account | the diagnostics invitations waiting, newest first: code, Cato's name, user's name |
 | `ice` | either, signed in | ICE servers: Cloudflare's TURN relay, with credentials good for 6 hours, where `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_API_TOKEN` are set; otherwise STUN only |
 
-The link is `<page>#helper=<code>`. Each side gathers its candidates before
-its half is sent. Without the relay (signed out, or none set up) the two
+The link is `<page>#helper=<code>`. MyCato writes the whole invitation around
+it (`web/invitation.js`, web app 0.36.8): what a Cato is, the three things to
+do, which browsers will do, and until when it works, with the time zone. The
+user copies it, opens it in their email program or shares it. The page that the
+link opens says the same again and marks the step to do now, so a helper needs
+nothing explained by the user. It needs no Bluetooth, so Safari will do for
+them.
+
+Each side gathers its candidates before its half is sent. Without the relay (signed out, or none set up) the two
 connect directly or not at all; when they cannot, each side's note and the
 page's log say which ways were tried.
 
@@ -2113,14 +2165,15 @@ It runs after every build and whenever a release is published, edited or
 deleted on GitHub: **the releases are what to change**. Delete a release to
 take it out of the catalog; edit its notes (outside the comment) at will. For an
 old release, edit them by hand: the script counts the changes from the newest
-release. The branch keeps every prerelease and the eight newest stable releases;
-MyCato lists older ones, which cannot be chosen.
+release. The branch keeps every prerelease and the two newest stable releases
+(`--keep` in the workflow, `KEPT` in `web/history.js`). Every older one is obsolete:
+MyCato does not offer it, and it stays only on GitHub's page of releases.
 
 **Select different version**, beside the latest version on MyCato's **Upgrade** tab, opens the
-catalog: every release, newest first (previews when asked for), and its
+catalog: the two newest releases, newest first (previews when asked for), and their
 builds, marking the one the Cato runs. It is read each time the list is
 opened. Choosing one makes it what the tab installs, over Bluetooth or
-USB, instead of the latest firmware, also an earlier version. MCUboot accepts
+USB, instead of the latest firmware, also the release before it. MCUboot accepts
 any build signed with the project key; settings and paired devices are kept.
 
 A Cato accepts a published build only if its bootloader has the project's
