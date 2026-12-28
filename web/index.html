@@ -120,8 +120,9 @@ try {
 :root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
-/* Hidden means hidden, whatever display a class gives the element. */
-[hidden] { display: none !important; }
+/* Hidden means hidden, whatever display a class gives the element. (Hidden "until-found" is the
+   browser's own: its search still finds the text. The user guide's sections are, guide.js.) */
+[hidden]:not([hidden="until-found"]) { display: none !important; }
 
 body {
 	display: flex;
@@ -1858,21 +1859,23 @@ select.device-select option:checked { font-weight: 600; }
 .keycap.mod:has(.mod-half:disabled) { opacity: 0.55; }
 .mod-half:disabled { cursor: default; }
 
-/* The user guide: the contents in a drawer on the left, the guide beside it. */
+/* The user guide (guide.js): the contents in a drawer on the left, the guide beside it. */
 dialog.page.guide-page { width: min(1100px, calc(100vw - 32px)); height: calc(100dvh - 48px); }
 dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: hidden; }
-.guide-page .page-head { justify-content: flex-start; gap: 8px; }
-.guide-page .page-head h2 { flex: 1; }
+.guide-page .page-head { justify-content: flex-start; gap: 8px; min-height: 60px; } /* the same with and without "Open all" */
+.guide-page .page-head h2 { flex: 1; max-inline-size: none; }
 #guide-toc-toggle { padding: 3px; border-color: transparent; background: none; color: var(--muted); }
 #guide-toc-toggle[aria-pressed="true"] { color: var(--accent); }
 #guide-toc-toggle[data-tip]:hover::after, #guide-toc-toggle[data-tip]:focus-visible::after { left: 0; right: auto; }
+/* As wide with either label, so that it stays under the pointer; well away from the ×. */
+#guide-open-all { min-width: 84px; margin-inline-end: 24px; padding: 6px 10px; }
 .guide-layout { flex: 1; min-height: 0; display: flex; }
 .guide-toc {
 	flex: none;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	width: var(--guide-toc-width, clamp(180px, 24vw, 300px));
+	width: var(--guide-toc-width, clamp(200px, 26vw, 290px));
 	min-width: 150px;
 	max-width: 50%;
 	padding: 12px;
@@ -1880,41 +1883,247 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 }
 .guide-toc input[type="search"] {
 	width: 100%;
-	padding: 5px 8px;
+	padding: 8px 10px;
 	border: 1px solid var(--border);
 	border-radius: 6px;
 	background: var(--inset);
 	color: var(--text);
 	font: inherit;
-	font-size: 13px;
+	font-size: 14px;
 }
-.guide-contents { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
-.guide-contents a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
+.guide-contents, .guide-contents ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.guide-contents a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--text); font-size: 14px; text-decoration: none; }
 .guide-contents a:hover, .guide-contents a:focus-visible { background: var(--inset); outline: none; }
 .guide-contents a[aria-current="true"] { background: var(--inset); box-shadow: inset 3px 0 var(--accent); font-weight: 600; }
+.guide-group { color: var(--muted); font-size: 12px; font-weight: 600; }
+.guide-contents .guide-group { padding: 14px 10px 4px; }
+.guide-contents .guide-group:first-child { padding-top: 4px; }
+/* The parts found, while searching. */
+.guide-contents ol a { padding-inline-start: 24px; color: var(--muted); font-size: 13px; }
+.guide-contents ol a:hover, .guide-contents ol a:focus-visible { color: var(--text); }
 .guide-resizer { flex: none; width: 5px; background: var(--border); cursor: col-resize; touch-action: none; }
 .guide-resizer:hover, .guide-resizer:focus-visible { background: var(--accent); outline: none; }
 .guide-page[data-toc="closed"] .guide-toc, .guide-page[data-toc="closed"] .guide-resizer { display: none; }
-.guide-main { flex: 1; min-width: 0; overflow: auto; padding: 16px 20px; }
-.guide-text { font-size: 14px; line-height: 1.55; }
-.guide-section + .guide-section { margin-top: 24px; }
-.page-body .guide-text h4 { margin: 0; font-size: 16px; scroll-margin-top: 8px; }
-.guide-section { scroll-margin-top: 8px; }
-.guide-section-body { margin-top: 10px; }
-.page-body .guide-section-body > * + *, .page-body .guide-text > p + p { margin-top: 10px; }
+/* What it is and where to ask more, behind the (i) beside its title. */
+.guide-about { max-inline-size: none; margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.5; }
+.guide-about a, .guide-text a { padding-block: 4px; color: var(--accent); text-underline-offset: 2px; }
+/* The text: large, at most 80 characters a line, with room around each part. */
+.guide-main { flex: 1; min-width: 0; overflow: auto; overflow-anchor: none; padding: 20px 28px 32px; }
+.guide-text, .guide-turn { width: 100%; max-width: 560px; margin: 0 auto; }
+.guide-text { font-size: 16px; line-height: 1.6; }
+.guide-text :is(p, ul, ol, li, h3, h4, summary, figcaption, table) { max-inline-size: none; margin: 0; }
+.guide-text > .guide-group { display: none; }
+.guide-text h3 { font-size: 26px; line-height: 1.25; letter-spacing: -0.01em; }
+.guide-text h4 { font-size: 18px; line-height: 1.35; }
+/* The section shown starts there: not a control, so it has no ring. A part further down has one, for the keyboard. */
+.guide-text h3:focus, .guide-text h4:focus:not(:focus-visible) { outline: none; }
+.guide-section-body { margin-top: 14px; }
+.guide-section-body[hidden] { margin: 0; }
+.guide-text :is(.guide-section-body, .guide-part-body) > * + * { margin-top: 14px; }
+.guide-part { scroll-margin-top: 16px; }
+.guide-text .guide-section-body > .guide-part { margin-top: 34px; }
+.guide-text .guide-section-body > details.guide-part { margin-top: 20px; }
+.guide-text .guide-section-body > details.guide-part + details.guide-part { margin-top: 10px; }
+.guide-part > h4 + .guide-part-body { margin-top: 10px; }
+/* A part that folds: its whole row opens and closes it. */
+.guide-part > summary {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 48px;
+	padding: 9px 14px;
+	border: 1px solid var(--button-border);
+	border-radius: 10px;
+	background: var(--button);
+	color: var(--text);
+	list-style: none;
+	cursor: pointer;
+}
+.guide-part > summary::-webkit-details-marker { display: none; }
+.guide-part > summary::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin: 0 1px;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(-45deg);
+}
+.guide-part > summary:hover { border-color: var(--accent); }
+.guide-part > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide-part[open] > summary { border-radius: 10px 10px 0 0; }
+.guide-part[open] > summary::before { transform: rotate(45deg); }
+.guide-text summary > h4 { font-size: 16px; }
+details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px solid var(--button-border); border-top: none; border-radius: 0 0 10px 10px; }
 ::highlight(guide-search) { background: #fde68a; color: #111111; }
+.guide-text :is(ul, ol) { padding-inline-start: 22px; }
+.guide-text li + li, .guide-text li > :is(ul, ol) { margin-top: 10px; }
+.guide-text code { padding: 1px 5px; border-radius: 4px; background: var(--inset); font-size: 0.9em; }
+.guide-text table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+.guide-text :is(th, td) { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.guide-text th { color: var(--muted); font-size: 14px; font-weight: 600; }
+.guide-text tr:last-child > td { border-bottom: none; }
+/* A table of links: each row works as a whole (guide.js). */
+.guide-text table:has(a) :is(th, td) { padding-inline: 10px; }
+.guide-text tr:has(a) { cursor: pointer; }
+.guide-text tr:has(a):hover > td { background: var(--inset); }
+/* Numbered lists: the numbers as on the pictures. */
+.guide-text ol { padding: 0; list-style: none; }
+.guide-text ol > li { position: relative; min-height: 28px; padding: 1px 0 0 42px; }
+.guide-text ol > li::before {
+	content: counter(list-item);
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 27px;
+	border-radius: 50%;
+	background: var(--accent);
+	color: var(--accent-text);
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 27px;
+	text-align: center;
+}
+/* Lists whose lines begin with the light, or with a small picture. */
+.guide-text ul:has(> li > .led), .guide-text ul:has(> li > .guide-thumb) { padding: 0; list-style: none; }
+.guide-text li:has(> .led) { position: relative; padding-inline-start: 34px; }
+.guide-text li > .led { position: absolute; left: 8px; top: 4px; font-size: 19px; }
+.guide-text ul:has(> li > .guide-thumb) { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.guide-text li:has(> .guide-thumb) { position: relative; min-height: 98px; margin: 0; padding: 12px 12px 10px 116px; border: 1px solid var(--border); border-radius: 10px; background: var(--inset); font-size: 15px; line-height: 1.45; }
+.guide-thumb { position: absolute; left: 8px; top: 4px; width: 98px; }
+.guide-thumb svg { display: block; width: 100%; height: auto; }
+/* One of MyCato's buttons, named in a sentence. */
+.guide-icon { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; margin: -2px 3px -2px 0; border: 1px solid var(--button-border); border-radius: 7px; background: var(--button); vertical-align: middle; }
+.guide-icon svg { width: 17px; height: 17px; }
+.guide-icon.gp-bt-on, .guide-icon.gp-bt-wait, .guide-icon.gp-bt-off { border-color: transparent; background: none; }
+.gp-bt-on { color: var(--info); }
+.gp-bt-wait { color: var(--warn); }
+.gp-bt-off { color: var(--muted); }
+/* To the section before and the next: always at the same sides. */
+.guide-turn { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 40px; }
+.guide-turn button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border-radius: 10px; color: var(--muted); font-size: 13px; text-align: start; }
+.guide-turn strong { display: block; color: var(--text); font-size: 15px; }
+.guide-turn svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#guide-next { grid-column: 2; justify-content: flex-end; text-align: end; }
+/* The pictures (guidepics.js). */
+.guide-picture { margin: 0; padding: 18px 16px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--inset); }
+.guide-text * + .guide-picture, .guide-text .guide-picture + :not(.guide-part) { margin-top: 18px !important; }
+.guide-picture[data-picture="model"] { min-height: 372px; }
+.guide-text figcaption { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.45; text-align: center; }
+.guide-picture svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
+.guide-picture svg.gp-tall { max-width: 330px; }
+.guide-text .guide-picture p { margin: 8px 0 0; font-size: 14px; line-height: 1.4; text-align: center; }
+.guide-picture .pad-view { margin: 0 auto; }
+.guide-picture .mouse, .guide-picture .pad-view { pointer-events: none; }
+.guide-picture .mouse { margin-bottom: 26px; }
+.guide-picture .pad-view svg { overflow: visible; }
+.guide-picture .mouse-key svg { width: 26px; margin: 0; }
+.gp-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 14px; }
+.gp-steps:has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.gp-steps svg { max-width: 200px; }
+.gp-side { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 18px; }
+.gp-wide-one { flex: 1 1 280px; max-width: 390px; }
+.gp-narrow-one { flex: 0 1 158px; }
+.gp-line, .gp-thin, .gp-go, .gp-lead, .gp-ring, .gp-cable, .gp-cross, .gp-rule, .gp-sign, .gp-prompt, .gp-bt, .gp-band { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gp-thin { stroke-width: 1.5; }
+.gp-thick { stroke-width: 4; }
+.gp-dash { stroke-dasharray: 4 5; }
+.gp-go { stroke: var(--accent); stroke-width: 3; }
+.gp-ring { stroke: var(--accent); stroke-width: 2.5; }
+.gp-fine { stroke-width: 2; }
+.gp-faint { opacity: 0.4; }
+.gp-lead { stroke: var(--accent); }
+.gp-rule { stroke: var(--button-border); stroke-width: 1.5; }
+.gp-cross { stroke: var(--error); stroke-width: 3; }
+.gp-box { fill: var(--panel); stroke: var(--button-border); stroke-width: 1.5; }
+.gp-soft { fill: var(--button); stroke: var(--button-border); stroke-width: 1; }
+/* (Each mix after a plain colour: without one, an older browser fills black.) */
+.gp-chosen { fill: var(--panel); fill: color-mix(in srgb, var(--accent) 18%, var(--panel)); stroke: var(--accent); stroke-width: 1.5; }
+.gp-shade { fill: none; fill: color-mix(in srgb, var(--accent) 20%, transparent); }
+.gp-edge { stroke: var(--accent); stroke-width: 1.5; }
+.gp-on, .gp-lit { fill: var(--accent); }
+.gp-words { fill: var(--muted); opacity: 0.6; }
+.gp-words.gp-lit { fill: var(--accent); opacity: 1; }
+.gp-brand { fill: var(--brand-muted); }
+.gp-pointer { fill: var(--text); stroke: var(--panel); stroke-width: 1.5; stroke-linejoin: round; }
+.gp-mark circle { fill: var(--accent); }
+.guide-picture text, .guide-thumb text { fill: var(--text); font: 600 14px system-ui, -apple-system, "Segoe UI", sans-serif; text-anchor: middle; }
+.guide-picture .gp-mark text { fill: var(--accent-text); font-weight: 700; }
+.guide-picture .gp-note { fill: var(--muted); font-weight: 400; }
+.guide-picture .gp-start { text-anchor: start; }
+.guide-picture .gp-end { text-anchor: end; }
+.guide-picture .gp-print-on { fill: var(--accent-text); font-size: 13px; }
+.guide-picture .gp-print-dark { font-size: 13px; }
+/* The Cato, and things as they are in either theme. */
+.gp-case { fill: #c6c4be; stroke: #85837d; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.gp-face { fill: #dddbd5; stroke: #a9a7a1; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gp-name { fill: #fbf9f1; fill-rule: evenodd; stroke: #97958e; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gp-hole { fill: #8b8983; }
+.gp-blue { fill: #3f9fe4; }
+.gp-white { fill: #ffffff; }
+.gp-light { fill: #2563eb; }
+.gp-off { fill: #3a3a3a; }
+.gp-unlit { fill: none; stroke: var(--button-border); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.gp-glow { stroke: #93c5fd; stroke-width: 10; stroke-opacity: 0.7; }
+.gp-metal { fill: #b9bdc4; stroke: #7d828b; stroke-width: 1.5; }
+.gp-dark { fill: #2b2f36; stroke: #6b7280; stroke-width: 1.5; }
+.gp-cable { stroke: #6b7280; stroke-width: 13; stroke-linecap: butt; }
+.gp-slim { stroke-width: 4; stroke-linecap: round; }
+.gp-console { fill: var(--terminal); stroke: var(--button-border); }
+.gp-prompt { stroke: #22c55e; }
+.gp-bt { stroke: var(--info); stroke-width: 1.6; }
+.gp-away { stroke: var(--muted); }
+.gp-figure { fill: var(--button); fill: color-mix(in srgb, var(--muted) 28%, var(--panel)); stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.gp-band { stroke: var(--muted); stroke-width: 5; stroke-linecap: butt; }
+.gp-worn { fill: #dddbd5; stroke: #55534e; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.gp-eye { fill: var(--text); }
+.gp-smile { fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; }
+.gp-foot { fill: var(--muted); }
+.gp-r, .gp-bar1 { fill: #e5484d; } .gp-g { fill: #30a46c; } .gp-b, .gp-bar3 { fill: #3e82f7; } .gp-y, .gp-bar2 { fill: #f5d90a; }
+.gp-c { fill: #22c3d6; } .gp-m { fill: #d24bd0; } .gp-w { fill: #ffffff; }
+.gp-swatch { stroke: var(--button-border); stroke-width: 1; }
+/* The TV tab's remote, in its colours (#tv-pad). */
+.gp-remote { fill: #262a31; stroke: #0d0f12; stroke-width: 2; }
+.gp-key { fill: #434a55; stroke: #0d0f12; stroke-width: 1; }
+.gp-pad { fill: #30353d; }
+.gp-under { fill: #0d0f12; }
+.gp-power { fill: #c03c34; }
+.gp-sign { stroke: #eceef1; stroke-width: 1.6; }
+.guide-picture .gp-print { fill: #eceef1; font-size: 11.5px; }
+.guide-picture .gp-small { font-size: 10px; }
+.guide-picture .gp-wide { fill: rgb(255 255 255 / 0.5); letter-spacing: 0.3em; }
+.gp-tall .gp-rule { stroke: rgb(255 255 255 / 0.15); }
+.gp-app { stroke: rgb(255 255 255 / 0.15); fill: #14171b; }
+.gp-app1 { fill: #f4f4f4; } .gp-app3 { fill: #1f3a8a; } .gp-app4 { fill: #1d4ed8; } .gp-app6 { fill: #0b67d0; }
+/* The Cato's 3D model: its buttons and light are discs over the drawing. */
+.gp-model { display: flex; flex-direction: column; align-items: center; gap: 12px; opacity: 0; }
+.gp-model.ready { opacity: 1; }
+.gp-scene { position: relative; width: 100%; height: 260px; perspective: 900px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.gp-scene:active { cursor: grabbing; }
+.gp-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gp-parts { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; pointer-events: none; }
+.gp-disc, .gp-disc-name { position: absolute; border-radius: 50%; backface-visibility: hidden; }
+.gp-disc-blue, .gp-disc-white { box-shadow: 0 0 0 4px #8b8983; }
+.gp-disc-blue { background: #3f9fe4; }
+.gp-disc-white { background: #ffffff; }
+.gp-disc-light { border-radius: 3px; background: #2563eb; }
+.gp-disc-usb { border: 3px solid #9aa0a8; border-radius: 999px; background: #1f2227; }
+.gp-views { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.gp-views button { min-height: 40px; padding: 6px 14px; }
 /* Narrow: no drawer; each section folds under its heading. */
 @media (max-width: 700px) {
-	.guide-toc, .guide-resizer, #guide-toc-toggle { display: none !important; }
-	.guide-main { padding: 0 16px 16px; }
-	.guide-section + .guide-section { margin-top: 0; }
+	.guide-toc, .guide-resizer, #guide-toc-toggle, .guide-turn { display: none !important; }
+	.guide-main { padding: 0 16px 24px; }
+	.guide-text > .guide-group { display: block; margin: 26px 0 4px; font-size: 14px; }
 	.guide-section { border-bottom: 1px solid var(--border); }
+	.guide-text h3 { font-size: 19px; }
 	.guide-fold {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		width: 100%;
-		min-height: 48px;
+		min-height: 54px;
 		padding: 10px 0;
 		border: none;
 		border-radius: 0;
@@ -1936,11 +2145,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	}
 	.guide-section.open .guide-fold::after { margin-bottom: 0; margin-top: 4px; transform: rotate(-135deg); }
 	.guide-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-	.guide-section:not(.open) .guide-section-body { display: none; }
-	.guide-section-body { margin: 0 0 16px; }
+	.guide-section-body:not([hidden]) { margin: 2px 0 26px; }
+	.guide-picture { padding: 14px 10px 12px; }
 }
-.guide-text ul, .guide-text ol { padding-left: 20px; }
-.guide-text li + li { margin-top: 4px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .setting > div { min-width: 0; }
 .setting button, .setting select { flex: none; }
@@ -3554,13 +3761,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </dialog>
 
-<!-- The user guide (guide.js): a drawer of its sections on a wide window, folding sections on a narrow one. -->
+<!-- The user guide (guide.js): a drawer of its sections on a wide window, folding sections on a narrow one; the parts that fold do on both. -->
 <dialog id="page-guide" class="page guide-page" aria-labelledby="guide-title" data-toc="open">
 	<div class="page-head">
 		<button id="guide-toc-toggle" class="icon-button" type="button" aria-controls="guide-toc" aria-pressed="true" aria-label="Contents" data-tip="Hide the contents"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="M6.5 3v12M3.8 6.5h1M3.8 9h1M3.8 11.5h1"/></svg></button>
 		<h2 id="guide-title">User guide</h2>
+		<button id="guide-open-all" type="button" aria-controls="guide-text" hidden>Open all</button>
 		<button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
 	</div>
+	<p class="note guide-about">Something not working, or an idea? Tell the team on the <strong>Help</strong> tab. More for developers in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
 	<div class="guide-layout">
 		<nav id="guide-toc" class="guide-toc" aria-label="Contents">
 			<input id="guide-search" type="search" placeholder="Search the guide" aria-label="Search the guide" aria-controls="guide-contents" autocomplete="off" spellcheck="false">
@@ -3568,9 +3777,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<p id="guide-no-match" class="note" role="status" hidden>No section has those words.</p>
 		</nav>
 		<div id="guide-resizer" class="guide-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="guide-toc" aria-valuemin="150" aria-label="Resize the contents (double-click for the usual width)"></div>
-		<div id="guide-main" class="page-body guide-main">
+		<div id="guide-main" class="guide-main">
 			<div id="guide-text" class="guide-text">Loading…</div>
-			<p class="note">Something not working, or an idea? Tell the team on the <strong>Help</strong> tab. More for developers in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
+			<nav class="guide-turn" aria-label="Sections">
+				<button id="guide-back" type="button" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4 6 9l5 5"/></svg><span>Back <strong></strong></span></button>
+				<button id="guide-next" type="button" hidden><span>Next <strong></strong></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m7 4 5 5-5 5"/></svg></button>
+			</nav>
 		</div>
 	</div>
 </dialog>

@@ -248,8 +248,29 @@ repository's `package.json`; Netlify installs it before bundling them.
   settings and logs: keep it private) and `run <cato> <command>...`. Add
   `--preview` for the preview site. See the README's
   [Helper sessions](README.md#helper-sessions).
-- **User guide:** `web/guide.md` is the user guide. The Help tab's Claude
-  reads it from the site, so keep it accurate when behaviour changes.
+- **User guide:** `web/guide.md` is the user guide. MyCato shows it, GitHub
+  shows it, and the Help tab's Claude reads all of it from the site, so change
+  it in the same pull request as what it describes.
+  - `##` begins a section and `###` a part of one. The app links to both, so
+    every heading is different from the others. Keep them short. A link to one
+    is `[Connecting](#connecting)`: don't link to a heading with an
+    apostrophe, whose link is not the same in MyCato and on GitHub.
+  - One idea to a paragraph, steps as a numbered list, and the app's own words
+    in **bold**. What most people need comes first. A part that only some need
+    folds: `<!-- fold -->` on the line under its heading.
+  - `<!-- group: The tabs -->` puts the sections after it under that name in
+    the list of sections.
+  - `<!-- picture: cato | What it shows. -->`, on a line of its own, shows a
+    picture with a caption. `<!-- icon: menu -->` shows one of the app's own
+    buttons, `<!-- light: setup -->` the Cato's light, blinking as it does, and
+    `<!-- thumb: nod -->` a small picture: write these at the end of a line, and
+    they show at its start. (GitHub takes a line that begins with a comment for
+    HTML, and shows its `**` and links as they are.) `web/guidepics.js` has them
+    all.
+  - Say in the text whatever a picture shows: a screen reader, GitHub and
+    Claude don't see it. Draw pictures in the page's own colours, or take them
+    from the app, rather than adding screenshots
+    ([why](docs/decisions/0130-the-user-guide-a-section-at-a-time.md)).
 
 ## Netlify
 

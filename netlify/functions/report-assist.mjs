@@ -10,9 +10,9 @@
 // Before anything is sent, Claude also checks the report against the user
 // guide (web/guide.md, read from this same site) and against the issues
 // already in REPORT_REPO: whether the guide answers it, and which issues are
-// about the same thing. Only sections and issues that exist go back to the
-// page, with their titles and links taken from the guide and GitHub, not from
-// Claude.
+// about the same thing. Only parts of the guide and issues that exist go back
+// to the page, with their titles and links taken from the guide and GitHub,
+// not from Claude.
 
 import { createHash } from "node:crypto";
 
@@ -23,13 +23,14 @@ const MAX_BODY = 5_500_000; // screenshots included; Netlify takes 6 MB
 const MAX_TEXT = 20_000;
 const MAX_IMAGES = 3;
 const MAX_ISSUES = 100; // the most recently updated, open or closed
+const MAX_GUIDE = 200_000; // characters: about twice the guide, so that none of it is left out
 const CACHE_MS = 5 * 60 * 1000;
 
 const SYSTEM = `You help people who use MyCato and Cato report problems and ideas to the team that makes them.
 
-Cato is a small wearable Bluetooth device (a Seeed XIAO nRF52840 Sense board with Zephyr firmware): a Bluetooth mouse, keyboard, TV remote and motion sensor (IMU), with a microphone, an LED, a battery and files on flash. MyCato is the web app (Chrome or Edge, Web Bluetooth) that sets it up, controls it and upgrades its firmware. MyCato's tabs: Calibrate (setting the Cato up for its wearer), General (the wearer's and helper's names, the Cato's name, restart, Upgrade: firmware over Bluetooth or USB, other versions and release notes), LED (blink pattern, what the light means), IMU, Connections (paired devices), HID (mouse/keyboard/sensor reports), Pointer (turning the Cato moves the mouse pointer), Tapper, Gestures, Files, Mic (recording), TV (remote), Help (this report), Roles; a console shows the board's shell; Settings, the User guide and About are in the menu.
+Cato is a small wearable Bluetooth device (a Seeed XIAO nRF52840 Sense board with Zephyr firmware): a Bluetooth mouse, keyboard, TV remote and motion sensor (IMU), with a microphone, an LED, a battery and files on flash. MyCato is the web app (Chrome or Edge, Web Bluetooth) that sets it up, controls it and upgrades its firmware. MyCato's tabs: General (the wearer's and helper's names, the Cato's name and blink pattern, restart, Upgrade: firmware over Bluetooth or USB, other versions and release notes), Connections (paired devices), Pointer (turning the Cato moves the mouse pointer; its mouse buttons; Calibrate, which sets the Cato up for its wearer), Tapper, Gestures, Game controller, TV (remote), Archive (online backups), Cato settings (all of them, to read), Help (this report), and with Developer mode on IMU, HID (mouse/keyboard/sensor reports), Files, Mic (recording) and Roles; a console shows the Cato's shell; Settings, Helper, the User guide and About are in the menu.
 
-You are given the user guide (below, in <guide>, each section headed "## <title> {#<id>}"), the issues already reported (in the message, if any), the user's description, spoken and/or typed (spoken words come from speech recognition, so expect misheard words), their answers to earlier questions, the draft as they last edited it, a summary of their setup, the end of the console log, and possibly screenshots.
+You are given the user guide (below, in <guide>, each section headed "## <title> {#<id>}" and each part of a section "### <title> {#<id>}"), the issues already reported (in the message, if any), the user's description, spoken and/or typed (spoken words come from speech recognition, so expect misheard words), their answers to earlier questions, the draft as they last edited it, a summary of their setup, the end of the console log, and possibly screenshots.
 
 Always answer by calling the issue_draft tool, exactly once, and with nothing else. Draft the report with it:
 - Keep to what the user said and what the setup, log and screenshots show. Never invent steps, versions or symptoms. Where something is unknown, ask rather than guess.
@@ -40,7 +41,7 @@ Always answer by calling the issue_draft tool, exactly once, and with nothing el
 - Plain, warm, concise English. No markdown headings inside the fields.
 
 Before the user sends it, check the report:
-- Against the user guide. If the guide answers it (it is how MyCato is meant to work, or something the guide says how to do, or a fix the guide gives), put a short, friendly answer in guide_answer, in plain words, saying what to do, and the ids of the sections that help in guide_sections. If the guide says one thing and the user saw another, that is worth reporting: say so in guide_answer and still draft it. If the guide does not cover it, leave guide_answer empty. Never claim the guide says what it does not.
+- Against the user guide. If the guide answers it (it is how MyCato is meant to work, or something the guide says how to do, or a fix the guide gives), put a short, friendly answer in guide_answer, in plain words, saying what to do, and in guide_sections the ids of the parts that help, or of a section where all of it does. If the guide says one thing and the user saw another, that is worth reporting: say so in guide_answer and still draft it. If the guide does not cover it, leave guide_answer empty. Never claim the guide says what it does not.
 - Against the issues already reported. In similar, list only issues about the same problem or the same wish (not merely the same tab), at most three, best first, each with one short sentence on why it is the same. Leave it empty when none is.
 - Draft the report either way: the user decides whether to send it.`;
 
@@ -61,7 +62,7 @@ const TOOL = {
 			questions: { type: "array", items: { type: "string" }, maxItems: 3, description: "What to ask the user; empty when ready" },
 			ready: { type: "boolean", description: "Clear enough to send as it is" },
 			guide_answer: { type: "string", description: "What the user guide says about this, in plain words; empty if it does not cover it" },
-			guide_sections: { type: "array", items: { type: "string" }, maxItems: 3, description: "Ids of the guide's sections that help" },
+			guide_sections: { type: "array", items: { type: "string" }, maxItems: 3, description: "Ids of the guide's parts or sections that help, the best first" },
 			similar: {
 				type: "array",
 				maxItems: 3,
@@ -99,9 +100,9 @@ function draftFromText(content) {
 /** A section's id from its heading, as the page makes it (web/notes.js). */
 const slug = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
-let guideCache = null; // { at, origin, text, sections: Map(id -> title) }
+let guideCache = null; // { at, origin, text, sections: Map(id -> title), the parts of sections too }
 
-/** The user guide of this site, with its sections; null if it cannot be read. */
+/** The user guide of this site, with its sections and their parts; null if it cannot be read. */
 async function readGuide(origin) {
 	if (guideCache && guideCache.origin === origin && Date.now() - guideCache.at < CACHE_MS) {
 		return guideCache;
@@ -112,12 +113,17 @@ async function readGuide(origin) {
 		if (!response.ok) {
 			throw new Error(String(response.status));
 		}
-		const markdown = (await response.text()).replace(/<!--[\s\S]*?-->/g, "").slice(0, 60_000);
+		// Without its comments: they are for the page (web/guide.js), and nothing is said only there.
+		const markdown = (await response.text()).replace(/<!--[\s\S]*?-->/g, "").replace(/\n{3,}/g, "\n\n");
 		const sections = new Map();
-		// Each section marked with its id, so that Claude names it exactly.
-		const marked = markdown.replace(/^## +(.+)$/gm, (_, title) => {
+
+		if (markdown.length > MAX_GUIDE) {
+			console.log(`User guide cut to ${MAX_GUIDE} of its ${markdown.length} characters`);
+		}
+		// Each section, and each part of one, marked with its id, so that Claude names it exactly.
+		const marked = markdown.slice(0, MAX_GUIDE).replace(/^(##|###) +(.+)$/gm, (_, level, title) => {
 			sections.set(slug(title), title.trim());
-			return `## ${title.trim()} {#${slug(title)}}`;
+			return `${level} ${title.trim()} {#${slug(title)}}`;
 		});
 
 		guideCache = { at: Date.now(), origin, text: marked, sections };

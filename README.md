@@ -1491,7 +1491,7 @@ write, and whether it is active only when a Cato is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
-write but Blink, IMU, HID, Mic and Roles, which are hidden; General, Archive and Help
+write but Gestures, IMU, HID, Mic and Roles, which are hidden; General, Archive and Help
 also with no Cato; no console); and "Limited" (General, Pointer, TV and
 Help read and write, Help also with no Cato; every other tab hidden, and no
 console). On a read-only tab everything still shows and refreshes, and
@@ -1514,15 +1514,19 @@ the Cato's firmware version and the latest published one, and **Privacy**,
 the privacy policy (`web/privacy.html`). That is a link in the page's own
 HTML, as Google's sign-in asks the home page to link its privacy policy.
 
-The **User guide** is `web/guide.md`: plain English, an overview and a section
-for each tab, for the people who use a Cato rather than for developers. The
-page shows it with its sections in a drawer on the left (`web/guide.js`),
-searchable, resizable and hidden with a button, its width remembered; on a
-window narrower than 700 px there is no drawer and each section folds
-instead, all folded when the guide opens, one opened scrolled to the top.
-The Help tab opens it at the section Claude points to. Keep it true to the app when the app changes; each
-`##` heading is a section that can be linked to, so keep those short and
-unique.
+The **User guide** is `web/guide.md`: plain English, for the people who use a
+Cato rather than for developers. It starts with what a new user needs, then
+has a section for each tab, for helper sessions and for the technical tabs,
+and ends with common questions. Each section has short parts under headings of
+their own, and the details fold. The page (`web/guide.js`) shows one section at
+a time, with **Back** and **Next** under it, beside a drawer of them all:
+searchable, resizable and hidden with a button, its width remembered. In a
+window narrower than 700 px there is no drawer, and each section folds
+instead, all folded when the guide opens. **Open all** opens everything that
+folds. The pictures (`web/guidepics.js`) are drawn in the page's own colours or
+taken from the app itself, with a 3D model of the Cato to turn. The Help tab
+opens the guide at the part Claude points to. Keep it true to the app when the
+app changes: [CONTRIBUTING.md](CONTRIBUTING.md) says how to write it.
 
 To run it locally instead:
 
@@ -1948,11 +1952,11 @@ idea or a question into a GitHub issue:
    user's own account, and asks up to three questions. The user answers,
    edits, and asks again; fields they changed keep their words.
    Claude also checks the report before it is sent: against the
-   [User guide](web/guide.md), which the function reads from the site
-   itself, saying in plain words what the guide answers and which sections
+   [User guide](web/guide.md), all of which the function reads from the site
+   itself, saying in plain words what the guide answers and which parts of it
    help (the tab links straight to them); and against the 100 issues most
    recently active in the issues repository, open or closed, naming up to
-   three about the same problem or wish. Only sections and issues that exist
+   three about the same problem or wish. Only parts and issues that exist
    are shown, with their titles and links from the guide and GitHub. A site
    without Claude offers **Write the report** instead: the same fields, for
    the user to fill in.

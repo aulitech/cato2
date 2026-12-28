@@ -47,6 +47,7 @@ const FILES = [
 	"account.js",
 	"notes.js",
 	"guide.js",
+	"guidepics.js",
 	"guide.md",
 	"model.js",
 	"cato.stl",

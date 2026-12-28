@@ -17,7 +17,7 @@
 import { showPattern } from "./colours.js";
 
 // The Bluetooth mark, small: its colour (index.html) says how the Cato is connected.
-const BT = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
+export const BT = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
 	'stroke-linejoin="round" aria-hidden="true"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg>';
 
 const KEY = "cato-catos";

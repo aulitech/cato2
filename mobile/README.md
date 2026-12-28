@@ -39,7 +39,13 @@ address only this app can claim) can replace `mycato:` and the tap.
 
 **Not in the app:**
 - upgrading over USB (iOS apps can't write to the Cato's drive);
-- the console in a window of its own.
+- the console in a window of its own;
+- **Share screen** in a helper session, and **Take a screenshot** on the Help
+  tab: iOS gives a web view no `getDisplayMedia()`.
+
+The [user guide](../web/guide.md) says the same to users, and that the app
+isn't in the App Store yet: once it is, change that under **The mobile app** and
+**MyCato on iPhone and iPad**.
 
 **Not tried yet:** saving the battery log or a microphone recording, and
 speech-to-text on the Help tab. These may need native help.
