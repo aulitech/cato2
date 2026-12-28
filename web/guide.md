@@ -1536,7 +1536,7 @@ It throws away this browser's key for the Cato, and the Cato's key for this brow
 <!-- fold -->
 
 - more advanced controls on the IMU and Connections tabs and in Upgrade;
-- the upgrade's transfer details, and the crash log;
+- the upgrade's transfer details, and the crash log. While you are signed in, MyCato also puts crash logs on GitHub by itself, where anyone can read them. They don't name you or your Cato;
 - in Settings, forgetting the USB drives and **Forget this Cato**;
 - the Link buffers panel, and the **Console** button also while the console is hidden, both in the top row;
 - the IMU, HID, Files, Mic and Roles tabs.
