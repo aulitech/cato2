@@ -141,6 +141,7 @@ are when each decision was first made.
 | [129](0129-a-welcome-message-with-no-cato-known.md) | With no Cato known, a welcome message says how to connect the first one | 2026-12-28 | MyCato | Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md); added to by 131 |
 | [130](0130-the-user-guide-a-section-at-a-time.md) | The user guide shows a section at a time, with drawn pictures, and stays one Markdown file | 2026-12-28 | MyCato, Netlify Functions | Accepted |
 | [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) | MyCato is off until its privacy box is ticked | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md) |
+| [132](0132-the-consoles-button-is-for-developers.md) | The console's button shows in Developer mode, or while the console does | 2026-12-28 | MyCato | Accepted |
 
 ## Adding a record
 

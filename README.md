@@ -1512,8 +1512,10 @@ type any command, and the Cato itself knows nothing of them.
 
 The console is a drawer: the buttons in its heading dock it left, at the
 bottom or right, open it in a window of its own, or hide it. The **Console**
-button at the top of the page (a small screen with a prompt) brings it back, and the bar between drawer and tabs
-resizes it. In a narrow window the drawer is always at the bottom. The order
+button at the top of the page (a small screen with a prompt) hides it and brings
+it back. That button is there with Developer mode on, or while the console shows
+([decision 132](docs/decisions/0132-the-consoles-button-is-for-developers.md)).
+The bar between drawer and tabs resizes the drawer. In a narrow window it is always at the bottom. The order
 of the tabs, the tab showing and the place and size of the drawer are
 remembered in the browser.
 

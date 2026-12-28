@@ -203,8 +203,9 @@ published builds. The README's [First flash](README.md#first-flash-usb) and
 
 - **Over USB:** a serial terminal on the Cato's USB port (for example
   `screen /dev/cu.usbmodem* 115200`).
-- **Over Bluetooth:** MyCato's console drawer (the **Console** button in the
-  top row), over the Control channel.
+- **Over Bluetooth:** MyCato's console drawer, over the Control channel. If it
+  is hidden, the **Console** button in the top row brings it back, with
+  Developer mode on (Settings).
 - `tools/console.py` works only with firmware before the Control channel.
 
 ## Web app: running and changing it

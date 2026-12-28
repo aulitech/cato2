@@ -382,6 +382,7 @@ export function initLayout({ term, sendInput, showFree }) {
 	const drawer = $("console");
 	const resizer = $("console-resizer");
 	const toggle = $("console-toggle");
+	const closer = $("console-close");
 	const encoder = new TextEncoder();
 	let history = [];
 	let historyBytes = 0;
@@ -402,6 +403,9 @@ export function initLayout({ term, sendInput, showFree }) {
 
 	function show() {
 		const out = poppedOut();
+		// Without Developer mode its button goes with it (index.html, decision 132).
+		const hide = body.classList.contains("developer") ? "Hide the console"
+			: "Hide the console. To bring it back, turn on Developer mode in Settings.";
 
 		body.dataset.dock = layout.dock;
 		body.dataset.console = out ? "popout" : layout.open ? "open" : "closed";
@@ -410,8 +414,9 @@ export function initLayout({ term, sendInput, showFree }) {
 		toggle.setAttribute("aria-pressed", String(out || layout.open));
 		// An icon: what it does is in its label, shown on mouseover.
 		toggle.dataset.tip = out ? "The console is in its own window: bring it to the front"
-			: layout.open ? "Hide the console" : "Show the console";
+			: layout.open ? hide : "Show the console";
 		toggle.setAttribute("aria-label", out ? "Console, in its own window" : "Console");
+		closer.title = hide;
 		for (const button of drawer.querySelectorAll("[data-dock]")) {
 			button.setAttribute("aria-pressed", String(button.dataset.dock === layout.dock));
 		}
@@ -458,7 +463,10 @@ export function initLayout({ term, sendInput, showFree }) {
 		});
 	}
 
-	$("console-close").addEventListener("click", () => {
+	closer.addEventListener("click", () => {
+		if (closer.matches(":focus-visible")) {
+			toggle.focus(); // the keyboard's place, as this button goes; there for as long as it is on it
+		}
 		layout.open = false;
 		persist();
 		show();
@@ -476,6 +484,7 @@ export function initLayout({ term, sendInput, showFree }) {
 			term.focus();
 		}
 	});
+	window.addEventListener("developer-mode", show);
 
 	// The popped-out console is a page of its own, fed over messages.
 	window.addEventListener("message", (event) => {

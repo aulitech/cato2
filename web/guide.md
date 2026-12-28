@@ -123,7 +123,7 @@ While MyCato knows no Cato, a welcome message shows instead of all the tabs and 
 - **Sleep** (a moon, the first in the row) snoozes the Cato or powers it down. See [Sleep](#sleep). It is there while a Cato is connected. <!-- icon: sleep -->
 - **Orientation** (a cube) shows the Cato turning in 3D. It is there while a Cato is connected. <!-- icon: orientation -->
 - **The battery gauge** shows how full the Cato's battery is.
-- **Console** (a small screen with a `>` in it) shows or hides the Cato's command line. <!-- icon: console -->
+- **Console** (a small screen with a `>` in it) shows or hides the Cato's command line. It is there with **Developer mode** on (under [Settings](#settings-and-about)), or while the command line shows. <!-- icon: console -->
 - **Menu** (three lines, at the end) opens **Settings**, **Helper**, this **User guide**, **About** and **Privacy**. <!-- icon: menu -->
 
 Rest the pointer on a button to see what it does.
@@ -1480,7 +1480,7 @@ It throws away this browser's key for the Cato, and the Cato's key for this brow
 - more advanced controls on the IMU and Connections tabs and in Upgrade;
 - the upgrade's transfer details, and the crash log;
 - in Settings, forgetting the USB drives and **Forget this Cato**;
-- the Link buffers panel;
+- the Link buffers panel, and the **Console** button also while the console is hidden, both in the top row;
 - the IMU, HID, Files, Mic and Roles tabs.
 
 <!-- group: Developer mode -->
@@ -1591,7 +1591,19 @@ The buttons in the console's heading put it:
 - in a window of its own, <!-- icon: dock-window -->
 - or hide it. <!-- icon: console-hide -->
 
-The **console** button in the top row (a small screen with a `>` in it) brings it back. Drag the bar between the console and the tabs to change its size. <!-- icon: console -->
+Drag the bar between the console and the tabs to change its size.
+
+### Bring the console back
+<!-- fold -->
+
+With **Developer mode** on (under Settings), the **Console** button (a small screen with a `>` in it) is always in the top row: press it. <!-- icon: console -->
+
+Without Developer mode, that button is there only while the console shows. When you hide the console with it, it stays until you move the pointer away: press it again if you did not mean to. After that, there are two ways:
+
+- Turn on **Developer mode** in Settings.
+- Press **Reset** in Settings, beside **Tab and console arrangement**. That also puts the tabs back where they started.
+
+The roles Standard and Limited have no console. See [Roles tab](#roles-tab).
 
 ### How much memory is free
 <!-- fold -->

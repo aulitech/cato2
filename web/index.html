@@ -1128,6 +1128,15 @@ body:not(.developer) .developer-hidden { display: none; }
 /* No board connected (app.js): the console and its button are dimmed. */
 body.no-board #console, body.no-board #console-toggle { opacity: 0.5; }
 body.no-console #console, body.no-console #console-resizer, body.no-console #console-toggle { display: none; }
+/* The console's button: only in Developer mode, or while the console is there,
+   in the page or in a window of its own (layout.js, decision 132). One just
+   pressed goes once the pointer or the keyboard has left it: the buttons beside
+   it don't slide under a pointer at rest, and a wrong press is undone there. */
+body:not(.developer, [data-console="open"], [data-console="popout"]) #console-toggle:not(:hover, :focus-visible) { display: none; }
+@media (hover: none) {
+	/* Nothing rests on it after a tap, which would keep it until the next one. */
+	body:not(.developer, [data-console="open"], [data-console="popout"]) #console-toggle:not(:focus-visible) { display: none; }
+}
 body.no-tabs #panels::before { content: "The role in use has no tabs. Choose another under Settings."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 .card-body-group { display: flex; flex-direction: column; gap: 12px; }
 .card-body-group[hidden] { display: none; }
@@ -1397,6 +1406,8 @@ header { position: relative; }
 	white-space: nowrap;
 	pointer-events: none;
 }
+/* Longer than the others: in two lines. */
+#console-toggle::after { width: max-content; max-width: min(270px, 70vw); white-space: normal; }
 /* No label over the open menu. */
 #menu-button[aria-expanded="true"]::after { display: none; }
 #menu {
@@ -3776,7 +3787,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade and the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics here, and adds the IMU, HID, Files, Mic and Roles tabs.</p>
+				<p class="note">Adds the IMU, HID, Files, Mic and Roles tabs. In the top row, keeps the Console button there while the console is hidden, and adds Link buffers after it. Shows the Bluetooth addresses of paired devices on the Connections tab; the crash log, the transfer details of an upgrade and Revert over USB on the General tab; and here, Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>
