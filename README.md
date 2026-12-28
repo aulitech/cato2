@@ -1375,7 +1375,7 @@ It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
 no Web Bluetooth. For iPhone and iPad there's an app in the making, the same
 pages with native Bluetooth: see [`mobile/README.md`](mobile/README.md).
 
-Open <https://cng.auli.tech>, click the Bluetooth button and pick the Cato.
+Open <https://cng.auli.tech>, press **Add a Cato** and pick the Cato.
 
 It reaches the Cato one way: the Cato's Admin Link over Bluetooth
 (`web/links.js`, firmware 0.7.3 and later), which carries the console and the
@@ -1420,7 +1420,8 @@ not take the Cato back by itself. Taking over needs a key the Cato knows. A
 browser new to the Cato says where to disconnect it, stays connected as the
 second one until the first has gone, and then sets up its key (web app 0.34.2,
 [decision 117](docs/decisions/0117-a-new-browser-waits-and-is-told-why.md)).
-What is said about connecting shows under the Catos' tabs (`sayCato()` in
+What is said about connecting shows under the Catos' tabs, or under the welcome
+message's **Add a Cato** if that was pressed (`sayCato()` in
 `web/app.js`). The Connections tab lists the Cato's
 MyCato keys, this browser's marked, with **Remove**; Settings has **Forget
 this Cato**, which throws away both halves of this browser's key.
@@ -1465,6 +1466,18 @@ online backups), Help and Roles. In a role
 that keeps Upgrade for a connected Cato, it can still be opened while it has
 its dot: a Cato in update mode, or a legacy Cato's own drive, was noticed. If
 the dot goes while the tab is showing, it stays open until another is chosen.
+
+While MyCato knows no Cato, a welcome message shows in the place of the tabs and
+of **+**: how to connect the first Cato, with an **Add a Cato** of its own, the
+user guide, and Upgrade for an older Cato, if the browser and the role in use
+allow that. The tabs that work without a Cato (Help, Archive, and Roles in
+Developer mode) are in the menu meanwhile. One opened there takes the message's
+place, and the tabs and **+** are back with it. The message shows again once the
+last Cato is forgotten or reset to factory defaults (`showWelcome()` in
+`web/app.js`, web app 0.36.2,
+[decision 129](docs/decisions/0129-a-welcome-message-with-no-cato-known.md)). In
+a narrow window the console, empty then, makes room for it.
+
 The Orientation
 view is not a tab: the **Orientation** button in the top row (a cube), there
 while a Cato is connected, shows it in a translucent

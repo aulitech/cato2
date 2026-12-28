@@ -29,6 +29,7 @@ import * as keystore from "./keystore.js";
 import { initLayout } from "./layout.js";
 import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
+import { showGuide } from "./guide.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
 import { initGestures } from "./gestures.js";
@@ -157,6 +158,9 @@ const catoList = initCatos({
 	onLight: (id, status) => catoLight(id, status),
 	onAdd: () => addCato(),
 });
+
+// The welcome message, with no Cato known: showWelcome().
+const welcome = $("welcome");
 
 let softwareOpen = false; // Upgrade (General tab) was showing at the last look, see checkUsbMode()
 
@@ -418,7 +422,7 @@ initMenu({
 
 		return [
 			["MyCato", `version ${self.MYCATO_VERSION}`],
-			["Board", linked()
+			["Cato", linked()
 				? `${state.boardName || "Unnamed"}, firmware ${running ? running.version
 					: state.firmwareVersion ? state.firmwareVersion.join(".") : "unknown"}`
 				: "Not connected"],
@@ -433,6 +437,8 @@ initMenu({
 			["Upgrade over USB", can(usb.DRIVE_SUPPORTED)],
 		];
 	},
+	away: () => layout.tabsAway(),
+	open: (name) => layout.openTab(name),
 });
 
 // Which tabs the role chosen in Settings shows, and which it may change.
@@ -1120,10 +1126,11 @@ function called(id, other = "the Cato") {
 }
 
 /**
- * Said under the Catos' tabs and +, where whoever pressed one is looking: why
- * a Cato did not connect, and what to do. It stays until the next press there
- * or until that Cato connects (quietCato()). A report has it too, and an
- * upgrade's log, as its dialog covers the page.
+ * Said under the Catos' tabs and +, where whoever pressed one is looking (or
+ * under the welcome message's Add a Cato, while that shows in their place:
+ * placeNote()): why a Cato did not connect, and what to do. It stays until the
+ * next press there or until that Cato connects (quietCato()). A report has it
+ * too, and an upgrade's log, as its dialog covers the page.
  *
  * @param about  the browser's id for the Cato, if it is about one
  * @param during  () => whether it still holds, if it passes by itself
@@ -1131,10 +1138,14 @@ function called(id, other = "the Cato") {
 function sayCato(text, kind = "", { about = null, during = null } = {}) {
 	const note = $("cato-message");
 
+	placeNote();
 	said = { about, during };
 	note.textContent = text;
 	note.className = `message ${kind}`.trim();
 	note.hidden = false;
+	if (welcome.contains(note)) {
+		note.scrollIntoView({ block: "nearest" }); // under the button, a low window may not show it
+	}
 	noteLine(`Said: ${text}`);
 	if (state.busy || state.expectDisconnect) {
 		log(text, kind);
@@ -1308,8 +1319,48 @@ function showCatos() {
 		states.set(shown, state.cc ? "connected" : trying ? "connecting" : "off");
 	}
 	catoList.render(shown, states, !BLUETOOTH || Boolean(helper?.guest));
+	showWelcome();
 	showStuck(); // one stopped or forgotten is not named any more
 }
+
+/**
+ * With no Cato's tab to press, a welcome message says how to connect the first
+ * one, in the place of the page's tabs and of + (index.html): until a Cato is
+ * connected, or one of those tabs is opened from the menu, which has them
+ * meanwhile. Not in a helper's page, where the Cato is someone else's. Without
+ * Bluetooth it can only say what helps.
+ */
+function showWelcome() {
+	const none = !helper?.guest && (!BLUETOOTH || !catoList.all().length);
+	const focused = welcome.contains(document.activeElement);
+	const general = $("tab-device");
+
+	document.body.classList.toggle("no-catos", none);
+	layout.setBare(none);
+	placeNote();
+	// Upgrade is General's: only if the role in use lets it be used with no Cato.
+	$("welcome-upgrade").hidden = $("welcome-older").hidden = !usbOffered() || general.hidden ||
+		general.dataset.offline !== "on" || $("panel-device").dataset.access !== "write";
+	if (focused && !none) {
+		$("cato-add").focus(); // the keyboard's place: its button has gone, and + does the same
+	}
+}
+
+/** What is said of connecting shows by the button for it: the welcome message's, or + and the Catos' tabs. */
+function placeNote() {
+	const note = $("cato-message");
+	const place = welcome.offsetParent ? $("welcome-said") : $("catos");
+
+	if (note.parentElement !== place) {
+		place.append(note);
+	}
+}
+
+$("welcome-add").addEventListener("click", () => addCato());
+$("welcome-upgrade").addEventListener("click", () => showUpgrade(true));
+$("welcome-guide").addEventListener("click", () => showGuide(BLUETOOTH ? "connecting" : undefined));
+window.addEventListener("roles-applied", showWelcome);
+window.addEventListener("tab-shown", placeNote);
 
 /** Whether the browser tells the page which devices it may use: Chrome only with a flag set, on any system. */
 function canList() {
@@ -3579,13 +3630,23 @@ function disconnectCato(id) {
 }
 
 /**
- * Add a Cato (the Catos' tabs): the browser's list, the Cato shown staying
- * connected, behind. One being connected to is given up at once.
+ * Add a Cato (the Catos' tabs, or the welcome message): the browser's list,
+ * the Cato shown staying connected, behind. One being connected to is given up
+ * at once.
  */
-function addCato() {
-	// The list open already, say.
-	if ((connectRun && !attempts.chosen) || state.disconnecting || helper?.guest) {
+async function addCato() {
+	const taken = () => (connectRun && !attempts.chosen) || helper?.guest; // the list open already, say
+
+	if (taken()) {
 		return;
+	}
+	// One just let go of (the last one forgotten, say) is let go first. It takes
+	// a second or so: the browser still opens its list for the press.
+	while (state.disconnecting) {
+		await sleep(100);
+		if (taken()) {
+			return;
+		}
 	}
 	if (state.busy) {
 		sayCato("Wait until the upgrade is done to add a Cato.", "warn", { during: () => state.busy });

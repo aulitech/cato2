@@ -126,7 +126,7 @@ are when each decision was first made.
 | [114](0114-finding-a-cato-needs-only-a-sign-in.md) | Finding a Cato needs only a sign-in, and shows only one's own | 2026-12-26 | The site and MyCato | Accepted |
 | [115](0115-without-the-cato-a-deletion-can-be-undone.md) | Without the Cato, a deletion can be undone for 30 days | 2026-12-26 | The site and MyCato | Accepted; changes [107](0107-one-encrypted-record-for-each-cato.md) |
 | [116](0116-a-cato-is-recognised-by-its-key.md) | A Cato is recognised by its key when the browser's id for it changes | 2026-12-26 | MyCato | Accepted; changed by 128 |
-| [117](0117-a-new-browser-waits-and-is-told-why.md) | A new browser waits for the other MyCato, and what is said of connecting shows under the tabs | 2026-12-26 | MyCato | Accepted; changed by 128 |
+| [117](0117-a-new-browser-waits-and-is-told-why.md) | A new browser waits for the other MyCato, and what is said of connecting shows under the tabs | 2026-12-26 | MyCato | Accepted; changed by 128, 129 |
 | [118](0118-a-stray-tap-ends-no-question-that-waits.md) | A stray tap ends no question that waits | 2026-12-26 | MyCato | Accepted |
 | [119](0119-setup-colours-always-bright.md) | A key setup's colours are always at full brightness, and nothing starts them over | 2026-12-27 | firmware | Accepted; changes [41](0041-a-dimmer-light-while-connected-or-snoozing.md) |
 | [120](0120-the-colour-question-in-a-line.md) | The question for a Cato's colours says what to do in a line, and the rest is behind an (i) | 2026-12-27 | MyCato | Accepted; extends [77](0077-long-explanations-behind-info.md) |
@@ -138,6 +138,7 @@ are when each decision was first made.
 | [126](0126-more-room-on-three-stacks.md) | More room on three stacks, and the crash record near the end of the RAM | 2026-12-27 | firmware | Accepted |
 | [127](0127-the-pointer-has-one-name.md) | The pointer has one name, and no other is taken | 2026-12-27 | firmware, MyCato, docs | Accepted; changes [63](0063-pointer-calibration-from-recorded-turns.md) |
 | [128](0128-a-cato-that-does-not-answer.md) | A Cato that does not answer is chosen again from its own tab, and a grey mark offers Forget | 2026-12-27 | MyCato | Accepted; changes [58](0058-several-catos.md), [79](0079-stop-and-switch-at-once.md), [116](0116-a-cato-is-recognised-by-its-key.md) and [117](0117-a-new-browser-waits-and-is-told-why.md) |
+| [129](0129-a-welcome-message-with-no-cato-known.md) | With no Cato known, a welcome message says how to connect the first one | 2026-12-28 | MyCato | Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md) |
 
 ## Adding a record
 

@@ -408,7 +408,26 @@ body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
    (layout.js), but for those the role in use keeps active then (roles.js)
    and one with a dot on it. */
 #tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { display: none; }
-#tabbed.offline #panels:not(:has(> .open))::before { content: "Press + (Add a Cato) to scan for Cato devices, or select General, then Upgrade, if your device isn\2019t found."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+:where(body.has-catos:not(.no-catos)) #tabbed.offline #panels:not(:has(> .open))::before { content: "Press a Cato\2019s tab to connect to it, or + (Add a Cato) to add another."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+/* With no Cato known (app.js, showWelcome()): a welcome, and how to connect the
+   first one, until a tab is opened. Large, as Calibrate's steps are. It shows
+   by itself: + would be there twice, and the tabs have little to do without a
+   Cato. The menu has those that can be opened (menu.js). */
+body.no-catos:not(:has(#panels > .open)) #catos,
+body.no-catos:not(:has(#panels > .open)) #tabbed.offline > #tabs { display: none; }
+.welcome { display: none; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px 16px 16px; max-width: 620px; font-size: 16px; line-height: 1.45; }
+body.no-catos #tabbed.offline #panels:not(:has(> .open)) > .welcome { display: flex; }
+.welcome h2 { font-size: 24px; line-height: 1.25; }
+.welcome p, .welcome ol { margin: 0; max-width: 54ch; }
+.welcome ol { padding-left: 1.5em; display: flex; flex-direction: column; gap: 8px; }
+.welcome ol li::marker { color: var(--muted); font-weight: 600; }
+.welcome button { min-height: 44px; padding: 8px 18px; }
+.welcome .welcome-add { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+.welcome-add svg { width: 20px; height: 20px; }
+#welcome-said:not(:has(> :not([hidden]))) { display: none; }
+.welcome #cato-message { font-size: 16px; scroll-margin-bottom: 12px; }
+.welcome-more { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.welcome-more .row { gap: 16px; }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
@@ -1945,6 +1964,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	}
 	#console-resizer, body[data-dock] #console-resizer { width: auto; height: 5px; cursor: row-resize; }
 	.dock-buttons button:not([data-dock="popout"]) { display: none; }
+	/* The welcome message needs the room; with no Cato the console is empty. */
+	body.no-catos.no-board #console, body.no-catos.no-board #console-resizer, body.no-catos.no-board #console-toggle { display: none; }
 }
 
 /* The Game controller tab's picture (padview.js), drawn as the TV remote is
@@ -2155,6 +2176,25 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<p id="cato-message" class="message" role="status" hidden></p>
 	</nav>
 	<main id="controls">
+		<!-- With no Cato known (app.js, showWelcome()), in the place of the tabs and +, until a tab is opened (layout.js). -->
+		<section id="welcome" class="welcome" aria-labelledby="welcome-title">
+			<h2 id="welcome-title">Welcome to MyCato</h2>
+			<p>MyCato sets up what your Cato does on your computer, phone and TV.</p>
+			<ol class="ble-only">
+				<li>Wake your Cato: press its white button once, and keep it close.</li>
+				<li>Press <b>Add a Cato</b>, then choose yours in the list that opens.</li>
+			</ol>
+			<button id="welcome-add" class="primary welcome-add ble-only" type="button"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11"/></svg>Add a Cato</button>
+			<!-- What is said of connecting, when that was pressed (app.js, sayCato()). -->
+			<div id="welcome-said"></div>
+			<div class="welcome-more">
+				<p class="ble-only">Not in the list? The user guide says what helps.<span id="welcome-older"> An older Cato needs an upgrade over USB first.</span></p>
+				<div class="row">
+					<button id="welcome-guide" type="button" aria-haspopup="dialog" aria-controls="page-guide">User guide</button>
+					<button id="welcome-upgrade" class="ble-only" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog">Upgrade an older Cato</button>
+				</div>
+			</div>
+		</section>
 		<section class="card" data-card="device">
 			<div class="card-head">
 				<h2>General</h2>

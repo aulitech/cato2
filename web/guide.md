@@ -16,12 +16,12 @@ MyCato can be installed like an app: use the install button in the browser's add
 
 **What is where on the page:**
 
-- **The Catos' tabs.** At the side of the page (along the top on a narrow screen), a tab for each Cato MyCato knows: its name, its colours, and a small Bluetooth mark, blue when connected, pulsing amber while connecting, grey when not. Press a tab to show that Cato; MyCato stays connected to the others. Press a Cato's Bluetooth mark to disconnect or forget it, or, when grey, to connect or forget it. **+** (Add a Cato), under the tabs, adds another. When MyCato starts, it reconnects by itself to the Catos it knows. See Connecting.
+- **The Catos' tabs.** At the side of the page (along the top on a narrow screen), a tab for each Cato MyCato knows: its name, its colours, and a small Bluetooth mark, blue when connected, pulsing amber while connecting, grey when not. Press a tab to show that Cato; MyCato stays connected to the others. Press a Cato's Bluetooth mark to disconnect or forget it, or, when grey, to connect or forget it. **+** (Add a Cato), under the tabs, adds another. While MyCato knows no Cato, a welcome message shows instead of all the tabs and **+**: it says how to connect one, and has an **Add a Cato** button of its own. When MyCato starts, it reconnects by itself to the Catos it knows. See Connecting.
 - **The top row.** The **console** button (a small screen with a `>` in it) shows or hides the Cato's command line. The **orientation** button (a cube, there while a Cato is connected) shows the Cato turning in 3D. The battery gauge shows how full the Cato's battery is. The **sleep** button (a moon, the first in the row, there while a Cato is connected) snoozes the Cato or powers it down: see Battery, orientation and sleep. The menu button (three lines, at the end) opens **Settings**, this **User guide**, **About** and **Privacy**. Rest the pointer on a button to see what it does.
 - **The page's tabs.** Each tab looks after one part of the Cato shown. One shows at a time: press a tab's name to show it. You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab. If the tabs do not all fit, the row scrolls sideways.
-- **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there.
+- **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there. On a narrow screen it stays hidden while MyCato knows no Cato.
 
-While no Cato is connected, most tabs are hidden. General (for Upgrade), Archive (to find a Cato's online backups) and Help still work, and so does Roles when Developer mode is on. The technical tabs, IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under Settings).
+While no Cato is connected, most tabs are hidden. General (for Upgrade), Archive (to find a Cato's online backups) and Help still work, and so does Roles when Developer mode is on. While the welcome message shows, open them from the menu (Upgrade has a button in the message). The technical tabs, IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under Settings).
 
 **Longer explanations** are behind an **(i)** beside a tab's heading, a part's heading or a setting's name: press it to show the explanation in its place, and again to hide it. The (i) shows in colour while its explanation is open.
 
@@ -30,13 +30,13 @@ Every change you make on a tab goes to the Cato straight away and the Cato keeps
 ## Connecting
 
 1. Make sure the Cato is switched on and charged. If you are not sure it is awake, press its white button once.
-2. Press **+** (Add a Cato), under the Catos' tabs at the side of the page (beside them, at the top, on a narrow screen).
+2. Press **+** (Add a Cato), under the Catos' tabs at the side of the page (beside them, at the top, on a narrow screen). If the welcome message is showing, its **Add a Cato** button does the same.
 3. Pick the Cato from the browser's list, by its name (for example **Cato_F9A4**). The list shows only Catos MyCato can connect to. A Cato that had older firmware may still show with **CC** at the end of its name.
 4. The first time with a Cato, MyCato sets up a key with it. On a new Cato, or one reset to factory defaults, the first browser is let in straight away. Any other browser asks you to enter the colours on the Cato's light. For each setup it picks 4 colours at random, not its usual blink pattern, and shows them brightly: each for a second, then 2 seconds dark, over and over. Press the same colours in the same order, then **Check**. If one is wrong, MyCato says so and you can try again; after three wrong tries in a row you have to wait a little before the next. Or shake the Cato instead: turn it quickly one way and back, twice, as if shaking your head; if you wear it, shake or nod your head. The light turns green and MyCato connects. This shows that whoever is setting up can see the Cato or has it with them. Press **Cancel** to stop; nothing is kept then, or if 3 minutes go by. The (i) beside the question says how to read the light, and how to shake the Cato.
 
 When it is connected, its tab shows its name and a small blue Bluetooth mark. Press the mark to disconnect or forget the Cato: MyCato asks which.
 
-**If a Cato does not connect,** MyCato says why, and what to do, right under the Catos' tabs and **+**. If it says that the Cato **isn't answering**, the Cato is off, asleep or too far away, or it was reset:
+**If a Cato does not connect,** MyCato says why, and what to do, right under the Catos' tabs and **+**, or in the welcome message, right under its **Add a Cato**, if you pressed that. If it says that the Cato **isn't answering**, the Cato is off, asleep or too far away, or it was reset:
 
 1. Press its white button once, to wake it, and keep it close. MyCato goes on listening for it, and connects by itself.
 2. If that doesn't help, press its tab again. The browser's list opens: choose the Cato there. It keeps its tab. If you close the list, MyCato goes on listening.
@@ -45,7 +45,7 @@ A Cato that was reset to factory defaults is found only the second way, because 
 
 **How MyCato reaches the Cato.** By Bluetooth, through the Cato's Admin Link (firmware 0.7.3 or later): MyCato's own connection, to a second Bluetooth identity of the Cato's, which shows under the Cato's own name. Nothing pairs with it, so it works on Windows without restarting Chrome, and it takes none of the Cato's pairings or of the connections for your computers, phones and TV. Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (Upgrade, on the General tab).
 
-**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB (General tab, Upgrade), then press **+** (Add a Cato).
+**A Cato that is not in the list** may have firmware from before the Control channel. MyCato cannot connect to it: upgrade it over USB (General tab, Upgrade, or **Upgrade an older Cato** in the welcome message), then press **+** (Add a Cato).
 
 **One MyCato at a time.** Only one MyCato can be connected to a Cato: the one on your computer, say, or the one on your phone. If another one has the Cato when you connect here, there are two cases:
 
@@ -517,7 +517,7 @@ The menu button at the end of the top row opens:
 
 **The Upgrade over USB button does not show.** Use Chrome or Edge on a computer: other browsers cannot write to drives.
 
-**My Cato won't connect over Bluetooth.** Look right under the Catos' tabs: MyCato says there why, and what to do. If MyCato is open on another computer or phone and connected to the Cato, disconnect it there first (see Connecting). If the Cato is not in the browser's list, wake it with its white button, and check that Bluetooth is on and that the browser is allowed to use it. If it is still not there, its firmware is older than the Control channel: upgrade it over USB (General tab, Upgrade).
+**My Cato won't connect over Bluetooth.** Look right under the Catos' tabs, or under **Add a Cato** in the welcome message: MyCato says there why, and what to do. If MyCato is open on another computer or phone and connected to the Cato, disconnect it there first (see Connecting). If the Cato is not in the browser's list, wake it with its white button, and check that Bluetooth is on and that the browser is allowed to use it. If it is still not there, its firmware is older than the Control channel: upgrade it over USB (General tab, Upgrade).
 
 **It connects on my computer, but not on my phone.** Your computer's MyCato probably has the Cato, and only one can. On the computer, press the Bluetooth mark on the Cato's tab, then **Disconnect**. On the phone, press **+**, choose the Cato, and enter the colours its light shows. After that first time, either of them can take the Cato over from the other: press its tab there, then **Take over**.
 

@@ -70,12 +70,14 @@ function initTabs(layout, persist) {
 	const panels = document.createElement("div");
 	const tabs = new Map(); // section name -> its tab
 	let live = true; // a board is connected: see setLive()
+	let bare = false; // this browser knows no Cato: see setBare()
 
 	tabbed.id = "tabbed";
 	tablist.id = "tabs";
 	tablist.setAttribute("role", "tablist");
 	tablist.setAttribute("aria-label", "Sections");
 	panels.id = "panels";
+	panels.append($("welcome")); // shows there with no Cato known and no tab open (index.html)
 	tabbed.append(tablist, panels);
 	container.append(tabbed);
 
@@ -116,10 +118,10 @@ function initTabs(layout, persist) {
 	// (the "offline" class), but for those the role in use keeps active then.
 	// The tab that was showing comes back with the board.
 
-	/** With no board: shuts the tab showing, unless it is one that stays active. */
-	function settle() {
+	/** With no board: shuts the tab showing, unless it is one that stays active (all: that one too). */
+	function settle(all = false) {
 		for (const [name, tab] of tabs) {
-			if (tab.getAttribute("aria-selected") === "true" && !(activeOffline(tab) && !tab.hidden)) {
+			if (tab.getAttribute("aria-selected") === "true" && (all || !(activeOffline(tab) && !tab.hidden))) {
 				tab.setAttribute("aria-selected", "false");
 				$(`panel-${name}`).classList.remove("open");
 			}
@@ -164,7 +166,21 @@ function initTabs(layout, persist) {
 			}
 			return;
 		}
-		settle();
+		settle(bare);
+	}
+
+	/**
+	 * Whether this browser knows no Cato. As the last one goes, the tab showing
+	 * is shut, so that the welcome message is seen; one opened after that stays.
+	 */
+	function setBare(value) {
+		if (value === bare) {
+			return;
+		}
+		bare = value;
+		if (bare && !live) {
+			settle(true);
+		}
 	}
 
 	/**
@@ -336,7 +352,18 @@ function initTabs(layout, persist) {
 		}
 	}).observe(badge, { childList: true, characterData: true, subtree: true });
 
-	return { setLive, home, show };
+	/**
+	 * The tabs that can be opened with no Cato, while the welcome message shows
+	 * in the tabs' place (index.html): { name, label } each, for the menu. Not
+	 * the first, General, which has only Upgrade then: the message has it too.
+	 */
+	function away() {
+		return !bare || live || panels.querySelector(":scope > .open") ? [] : [...tablist.children]
+			.filter((tab) => tab.dataset.tab !== FIRST && !tab.hidden && activeOffline(tab))
+			.map((tab) => ({ name: tab.dataset.tab, label: tab.textContent }));
+	}
+
+	return { setLive, setBare, away, open: (name) => select(name, true), home, show };
 }
 
 // ---------------------------------------------------------------- Console ---
@@ -565,6 +592,11 @@ export function initLayout({ term, sendInput, showFree }) {
 		clear,
 		/** Whether a board is connected: without one no tab is chosen. */
 		setConnected: tabs.setLive,
+		/** Whether no Cato is known: the welcome message then shows, until a tab is opened. */
+		setBare: tabs.setBare,
+		/** The tabs the welcome message shows in place of, that can be opened all the same; and to open one. */
+		tabsAway: tabs.away,
+		openTab: tabs.open,
 		/** Back to the first tab: a different Cato has connected. */
 		home: tabs.home,
 		/** Shows a tab by its name (its card's data-card), if the role in use has it. */
