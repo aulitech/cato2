@@ -1496,6 +1496,12 @@ panel that floats over the page and stays on top of it. Drag the panel by its
 heading and size it by its corner; both are remembered. The Cato streams its
 orientation only while the panel is showing.
 
+The content of every tab is in one container, `#panels` in `web/index.html`:
+centered, at most 800 pixels wide, with the row of tabs in line with it. What is
+in it goes by the container's width (`@container tab`), not by the window's, of
+which the Catos' tabs and the console can take more than half (web app 0.36.6,
+[decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md)).
+
 **Roles** decide how much of the app a person gets. A role says for each tab
 (the Roles tab among them) whether it is hidden, read only, or read and
 write, and whether it is active only when a Cato is connected, which is how

@@ -234,6 +234,11 @@ repository's `package.json`; Netlify installs it before bundling them.
   use of it, someone else who gets it), raise `POLICY` in `web/firstscreen.js`, and
   everyone is asked again. What MyCato can do without is never added to the box:
   it asks for itself, where it is used.
+- **A tab's layout** goes by the width of the tabs' container, not of the
+  window: `@container tab (max-width: …)` in `web/index.html`, not `@media`
+  ([decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md)).
+  Look at a changed tab with the window 1000 pixels wide and the console at its
+  side, which leaves the tab 278, as well as in a wide window.
 - **Server functions** (sign-in, Claude, sending reports, helper
   invitations) need the site's secrets and OAuth callbacks registered for the
   site's own host, so they don't run locally. Test them on the preview site once merged. Without them,

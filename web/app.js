@@ -1454,6 +1454,30 @@ function cannotShow() {
 	return false;
 }
 
+let nextCato = null; // the tab pressed while another Cato is being let go of
+
+/**
+ * A tab pressed while another Cato is being let go of: shown once that is done,
+ * in a second or so, as for + (addCato()). Of several, the last one pressed.
+ */
+async function selectOnceLetGo(id) {
+	const waiting = nextCato !== null;
+
+	nextCato = id;
+	if (waiting) {
+		return;
+	}
+	while (state.disconnecting) {
+		await sleep(100);
+	}
+	const next = nextCato;
+
+	nextCato = null;
+	if (catoList.get(next)) {
+		selectCato(next); // not one forgotten meanwhile
+	}
+}
+
 /**
  * A Cato's tab chosen: it is shown, at once if it is connected behind, or
  * once it connects; the one shown before stays connected, behind. Pressed
@@ -1462,9 +1486,13 @@ function cannotShow() {
  * answer, it is looked for in the browser's list instead.
  */
 function selectCato(id) {
+	if (state.disconnecting) {
+		selectOnceLetGo(id);
+		return;
+	}
 	// Not while the browser's list is open, nor for the one shown or being
 	// connected to, unless it did not answer and the page is only still trying.
-	if ((connectRun && !attempts.chosen) || state.disconnecting || (state.cc && state.cc.device.id === id) ||
+	if ((connectRun && !attempts.chosen) || (state.cc && state.cc.device.id === id) ||
 	    (switchingTo === id && (connectRun || unheard !== id))) {
 		return;
 	}

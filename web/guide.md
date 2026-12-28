@@ -87,7 +87,7 @@ How to use each, and what is different there, is under [On a phone or tablet](#o
 
 - **The first time, there is a box to tick.** MyCato starts once you agree to its use of your data: see [The box to tick first](#the-box-to-tick-first).
 - **Your changes are kept.** Every change you make on a tab goes to the Cato straight away. The Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
-- **Longer explanations** are behind an **(i)** beside a tab's heading, a part's heading or a setting's name. Press it to show the explanation in its place, and again to hide it. The (i) shows in colour while its explanation is open. <!-- icon: info -->
+- **Longer explanations** are behind an **(i)**: the one for a whole tab is in the tab's top right corner, and others are beside a part's heading or a setting's name. Press it to show the explanation right below, and again to hide it. The (i) shows in colour while its explanation is open. <!-- icon: info -->
 
 ### How to use this guide
 <!-- fold -->
@@ -820,7 +820,7 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 ### The tab's own explanation
 <!-- fold -->
 
-**How the pointer and its buttons work**, at the top of the tab, explains it all. Select it to close or open it; MyCato remembers which. When the window is wide enough, the buttons sit to the right of the settings.
+**How the pointer and its buttons work**, at the top of the tab, explains it all. Press it to open it, and again to close it; MyCato remembers which. When there is room, the buttons sit to the right of the settings.
 
 ## Mouse buttons
 

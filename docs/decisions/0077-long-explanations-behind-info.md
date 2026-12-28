@@ -1,6 +1,6 @@
 # 77. Long explanations are behind an (i)
 
-- **Status:** Accepted; extended by [120](0120-the-colour-question-in-a-line.md)
+- **Status:** Accepted; extended by [120](0120-the-colour-question-in-a-line.md); added to by [133](0133-a-tabs-content-is-a-centered-block.md)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web app 0.28.3

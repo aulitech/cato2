@@ -234,7 +234,7 @@ function initTabs(layout, persist) {
 		tabs.set(name, tab);
 
 		tab.addEventListener("keydown", (event) => {
-			const all = [...tablist.children];
+			const all = [...tablist.children].filter((one) => !one.hidden);
 			const at = all.indexOf(tab);
 			const to = {
 				ArrowLeft: at - 1,

@@ -2148,7 +2148,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	}));
 
-	// How it works: open to begin with, then as this browser last left it.
+	// How it works: closed to begin with, as every long explanation is (infotips.js),
+	// then as this browser last left it.
 	const POINTER_HELP_KEY = "cato-pointer-help";
 
 	try {
@@ -2158,7 +2159,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			$("pointer-help").open = kept === "true";
 		}
 	} catch {
-		// Storage refused: open.
+		// Storage refused: closed.
 	}
 	$("pointer-help").addEventListener("toggle", () => {
 		try {

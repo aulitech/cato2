@@ -29,6 +29,7 @@
 	const KEY = "cato-consent"; // { policy, at }
 	const POLICY = 1;
 	const CATOS_KEY = "cato-catos"; // catos.js: the Catos this browser knows
+	const LAYOUT_KEY = "cato-layout"; // layout.js: whether the console shows, among it
 	const SLOW_MS = 1500; // said, if the app takes longer than this to start
 	const DEAD_MS = 10000; // and if it has not started this long after it was loaded
 	const LOOK_MS = 1000; // whether an upgrade is done, looked at this often
@@ -259,6 +260,13 @@
 			list.push("helper"); // an invitation's link (helper.js, which reads it once MyCato runs)
 		} else if (catos.length) {
 			list.push("known");
+		}
+		try {
+			if (JSON.parse(localStorage.getItem(LAYOUT_KEY))?.open === false) {
+				list.push("noconsole"); // no room is kept for it then
+			}
+		} catch {
+			// It shows, as in a new browser.
 		}
 		return list.join(" ");
 	}
