@@ -4,6 +4,8 @@
 // lives in a drawer that docks to the left, right or bottom of the window, or
 // pops out into a window of its own. Everything chosen is remembered.
 
+import { backTo, nowAt } from "./back.js";
+
 const STORE_KEY = "cato-layout";
 const DOCKS = ["left", "bottom", "right"];
 const POPOUT = "popout";
@@ -24,6 +26,8 @@ const RENAMED = { builds: "device", history: "device", firmware: "device" };
 // Tabs taken away, and the tab shown instead of one: Calibrate opens from the
 // Pointer tab (web app 0.25.1); LED's blink pattern is on General (0.31.2).
 const REMOVED = { start: "pointer", blink: "device" };
+// Tabs made from a part of another: just after it, in an order remembered from before.
+const SPLIT = { movement: "gestures" };
 
 function load() {
 	let layout;
@@ -35,6 +39,11 @@ function load() {
 	}
 	if (Array.isArray(layout.order)) {
 		layout.order = [...new Set(layout.order.filter((name) => !(name in REMOVED)).map((name) => RENAMED[name] || name))];
+		for (const [name, from] of Object.entries(SPLIT)) {
+			if (layout.order.includes(from) && !layout.order.includes(name)) {
+				layout.order.splice(layout.order.indexOf(from) + 1, 0, name);
+			}
+		}
 	}
 	if (RENAMED[layout.tab] || REMOVED[layout.tab]) {
 		layout.tab = RENAMED[layout.tab] || REMOVED[layout.tab];
@@ -70,12 +79,14 @@ function initTabs(layout, persist) {
 	const panels = document.createElement("div");
 	const tabs = new Map(); // section name -> its tab
 	let live = true; // a board is connected: see setLive()
+	let bare = false; // this browser knows no Cato: see setBare()
 
 	tabbed.id = "tabbed";
 	tablist.id = "tabs";
 	tablist.setAttribute("role", "tablist");
 	tablist.setAttribute("aria-label", "Sections");
 	panels.id = "panels";
+	panels.append($("welcome")); // shows there with no Cato known and no tab open (index.html)
 	tabbed.append(tablist, panels);
 	container.append(tabbed);
 
@@ -89,7 +100,8 @@ function initTabs(layout, persist) {
 	// news on it (its dot, "flagged", below).
 	const activeOffline = (tab) => tab.dataset.offline === "on" || tab.classList.contains("flagged");
 
-	function select(name, focus = false) {
+	/** by: "user" or "keys" if someone chose it (back.js), nothing if it shows by itself. */
+	function select(name, { focus = false, by = "" } = {}) {
 		if (!live && !activeOffline(tabs.get(name))) {
 			return;
 		}
@@ -108,6 +120,7 @@ function initTabs(layout, persist) {
 		}
 		layout.tab = name;
 		persist();
+		nowAt({ tab: name }, by);
 		// For the tabs that read again what changed while they were not showing.
 		window.dispatchEvent(new CustomEvent("tab-shown", { detail: name }));
 	}
@@ -116,12 +129,13 @@ function initTabs(layout, persist) {
 	// (the "offline" class), but for those the role in use keeps active then.
 	// The tab that was showing comes back with the board.
 
-	/** With no board: shuts the tab showing, unless it is one that stays active. */
-	function settle() {
+	/** With no board: shuts the tab showing, unless it is one that stays active (all: that one too). */
+	function settle(all = false) {
 		for (const [name, tab] of tabs) {
-			if (tab.getAttribute("aria-selected") === "true" && !(activeOffline(tab) && !tab.hidden)) {
+			if (tab.getAttribute("aria-selected") === "true" && (all || !(activeOffline(tab) && !tab.hidden))) {
 				tab.setAttribute("aria-selected", "false");
 				$(`panel-${name}`).classList.remove("open");
+				nowAt({ tab: null });
 			}
 		}
 		// One tab stays reachable from the keyboard: the one showing, or the
@@ -164,7 +178,21 @@ function initTabs(layout, persist) {
 			}
 			return;
 		}
-		settle();
+		settle(bare);
+	}
+
+	/**
+	 * Whether this browser knows no Cato. As the last one goes, the tab showing
+	 * is shut, so that the welcome message is seen; one opened after that stays.
+	 */
+	function setBare(value) {
+		if (value === bare) {
+			return;
+		}
+		bare = value;
+		if (bare && !live) {
+			settle(true);
+		}
 	}
 
 	/**
@@ -179,18 +207,37 @@ function initTabs(layout, persist) {
 		}
 	}
 
-	/** A tab the role in use shows: chosen now if a Cato is connected, else the one that comes back with it. */
-	function show(name) {
+	/** A tab the role in use shows: chosen now if a Cato is connected, else the one that comes back with it. by: see select(). */
+	function show(name, by) {
 		if (!tabs.has(name) || tabs.get(name).hidden) {
 			return;
 		}
 		if (live) {
-			select(name);
+			select(name, { by });
 		} else {
 			layout.tab = name;
 			persist();
 		}
 	}
+
+	backTo({
+		/** The browser's Back: a tab as it was open, or none (with no Cato connected). */
+		tab(name) {
+			if (name === null) {
+				if (!live) {
+					settle(true);
+				}
+				return !live;
+			}
+			const tab = tabs.get(name);
+
+			if (!tab || tab.hidden || (!live && !activeOffline(tab))) {
+				return false;
+			}
+			select(name, { focus: tablist.contains(document.activeElement) }); // the keyboard's place goes with it
+			return true;
+		},
+	});
 
 	// A wheel that only turns up and down moves the row sideways.
 	tablist.addEventListener("wheel", (event) => {
@@ -218,7 +265,7 @@ function initTabs(layout, persist) {
 		tabs.set(name, tab);
 
 		tab.addEventListener("keydown", (event) => {
-			const all = [...tablist.children];
+			const all = [...tablist.children].filter((one) => !one.hidden);
 			const at = all.indexOf(tab);
 			const to = {
 				ArrowLeft: at - 1,
@@ -231,7 +278,7 @@ function initTabs(layout, persist) {
 				return;
 			}
 			event.preventDefault();
-			select(all[(to + all.length) % all.length].dataset.tab, true);
+			select(all[(to + all.length) % all.length].dataset.tab, { focus: true, by: "keys" });
 		});
 
 		// A press that moves is a drag: the tab trades places with whichever
@@ -276,7 +323,7 @@ function initTabs(layout, persist) {
 			if (dragging) {
 				remember();
 			} else {
-				select(name);
+				select(name, { by: "user" });
 			}
 			dragging = false;
 		};
@@ -287,7 +334,7 @@ function initTabs(layout, persist) {
 			}
 			if (name === FIRST) {
 				// Not dragged: a press is a click.
-				tab.addEventListener("pointerup", () => select(name), { once: true });
+				tab.addEventListener("pointerup", () => select(name, { by: "user" }), { once: true });
 				return;
 			}
 			start = { x: event.clientX, y: event.clientY };
@@ -296,10 +343,11 @@ function initTabs(layout, persist) {
 			window.addEventListener("pointerup", onUp);
 			window.addEventListener("pointercancel", onUp);
 		});
-		// From the keyboard, and from anything else that clicks without a pointer.
+		// From the keyboard, and from anything else that clicks without a pointer:
+		// roles.js too, which does as the tab showing is hidden.
 		tab.addEventListener("click", (event) => {
 			if (event.detail === 0) {
-				select(name);
+				select(name, { by: event.isTrusted ? "user" : "" });
 			}
 		});
 	}
@@ -336,7 +384,18 @@ function initTabs(layout, persist) {
 		}
 	}).observe(badge, { childList: true, characterData: true, subtree: true });
 
-	return { setLive, home, show };
+	/**
+	 * The tabs that can be opened with no Cato, while the welcome message shows
+	 * in the tabs' place (index.html): { name, label } each, for the menu. Not
+	 * the first, General, which has only Upgrade then: the message has it too.
+	 */
+	function away() {
+		return !bare || live || panels.querySelector(":scope > .open") ? [] : [...tablist.children]
+			.filter((tab) => tab.dataset.tab !== FIRST && !tab.hidden && activeOffline(tab))
+			.map((tab) => ({ name: tab.dataset.tab, label: tab.textContent }));
+	}
+
+	return { setLive, setBare, away, open: (name) => select(name, { focus: true, by: "user" }), home, show };
 }
 
 // ---------------------------------------------------------------- Console ---
@@ -355,6 +414,7 @@ export function initLayout({ term, sendInput, showFree }) {
 	const drawer = $("console");
 	const resizer = $("console-resizer");
 	const toggle = $("console-toggle");
+	const closer = $("console-close");
 	const encoder = new TextEncoder();
 	let history = [];
 	let historyBytes = 0;
@@ -375,6 +435,9 @@ export function initLayout({ term, sendInput, showFree }) {
 
 	function show() {
 		const out = poppedOut();
+		// Without Developer mode its button goes with it (index.html, decision 132).
+		const hide = body.classList.contains("developer") ? "Hide the console"
+			: "Hide the console. To bring it back, turn on Developer mode in Settings.";
 
 		body.dataset.dock = layout.dock;
 		body.dataset.console = out ? "popout" : layout.open ? "open" : "closed";
@@ -383,8 +446,9 @@ export function initLayout({ term, sendInput, showFree }) {
 		toggle.setAttribute("aria-pressed", String(out || layout.open));
 		// An icon: what it does is in its label, shown on mouseover.
 		toggle.dataset.tip = out ? "The console is in its own window: bring it to the front"
-			: layout.open ? "Hide the console" : "Show the console";
+			: layout.open ? hide : "Show the console";
 		toggle.setAttribute("aria-label", out ? "Console, in its own window" : "Console");
+		closer.title = hide;
 		for (const button of drawer.querySelectorAll("[data-dock]")) {
 			button.setAttribute("aria-pressed", String(button.dataset.dock === layout.dock));
 		}
@@ -431,7 +495,10 @@ export function initLayout({ term, sendInput, showFree }) {
 		});
 	}
 
-	$("console-close").addEventListener("click", () => {
+	closer.addEventListener("click", () => {
+		if (closer.matches(":focus-visible")) {
+			toggle.focus(); // the keyboard's place, as this button goes; there for as long as it is on it
+		}
 		layout.open = false;
 		persist();
 		show();
@@ -449,6 +516,7 @@ export function initLayout({ term, sendInput, showFree }) {
 			term.focus();
 		}
 	});
+	window.addEventListener("developer-mode", show);
 
 	// The popped-out console is a page of its own, fed over messages.
 	window.addEventListener("message", (event) => {
@@ -565,9 +633,14 @@ export function initLayout({ term, sendInput, showFree }) {
 		clear,
 		/** Whether a board is connected: without one no tab is chosen. */
 		setConnected: tabs.setLive,
+		/** Whether no Cato is known: the welcome message then shows, until a tab is opened. */
+		setBare: tabs.setBare,
+		/** The tabs the welcome message shows in place of, that can be opened all the same; and to open one. */
+		tabsAway: tabs.away,
+		openTab: tabs.open,
 		/** Back to the first tab: a different Cato has connected. */
 		home: tabs.home,
-		/** Shows a tab by its name (its card's data-card), if the role in use has it. */
+		/** Shows a tab by its name (its card's data-card), if the role in use has it; by "user" if someone chose it (back.js). */
 		show: tabs.show,
 	};
 }

@@ -1,6 +1,6 @@
 # 11. Build variants, and a catalog of releases
 
-- **Status:** Accepted (changed by [106](0106-only-the-standard-build-by-itself.md))
+- **Status:** Accepted (changed by [106](0106-only-the-standard-build-by-itself.md) and [143](0143-only-the-two-newest-releases-are-offered.md))
 - **Date:** 2026-12-01
 - **Part:** firmware, CI, MyCato
 - **Source:** commits 1eefa7f, 5e55f09, c885fcd, 0cfefb5

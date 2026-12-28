@@ -1,6 +1,6 @@
 # 66. Readable line length, and no sideways scrolling, at any width
 
-- **Status:** Accepted
+- **Status:** Accepted; added to by [133](0133-a-tabs-content-is-a-centered-block.md)
 - **Date:** 2026-12-22
 - **Part:** MyCato
 - **Source:** web app 0.25.2

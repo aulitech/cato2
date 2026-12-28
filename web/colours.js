@@ -156,7 +156,7 @@ function colourEntry(check, count) {
  * cancels or time runs out. What to do is said in a line, above the colours;
  * how, and why, is behind the (i) (decision 120).
  */
-export function confirmSetup({ done, check, count = 0, replaces = false }) {
+export function confirmSetup({ done, check, count = 0, replaces = false, still }) {
 	// In view with either way of confirming: a key goes.
 	const full = replaces
 		? "\n\nThe Cato has no room for another MyCato key: the one used least recently will be removed."
@@ -178,6 +178,6 @@ export function confirmSetup({ done, check, count = 0, replaces = false }) {
 			`is setting up has the Cato with them. ${kept}`,
 	];
 
-	return ask(message, { action: null, nodes: check ? [colourEntry(check, count)] : [], until: done, more })
+	return ask(message, { action: null, nodes: check ? [colourEntry(check, count)] : [], until: done, more, still })
 		.then((answer) => answer === true);
 }

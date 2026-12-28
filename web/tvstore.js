@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //
-// The TV buttons of a Cato: the app buttons of the TV tab (tvshortcuts.js) and
-// the TV's brand (tv.js). They are kept on the Cato, so that every browser shows
-// the same ones (decision 122), in files (src/files.c, transfer.js):
+// The TV buttons of a Cato: the app buttons of the TV tab (tvshortcuts.js). They
+// are kept on the Cato, so that every browser shows the same ones (decision 122),
+// in files (src/files.c, transfer.js):
 //
 //   tv-buttons.json  { v, brand, buttons: [{ id, name, steps, logo, picture }] }
 //   tv-<crc32>.jpg   a button's picture, named by its own CRC-32: what is under
@@ -10,6 +10,10 @@
 //   tv-undo.json     { v, tag, list }: the first file as it was before an online
 //                    backup was restored (tag: which one, onto what), or null if
 //                    there was none
+//
+// brand: that of a TV for which none was chosen. Since firmware 0.28.1 each paired
+// device has its own, a setting of the Cato's (decision 139, tv.js); before that
+// this was the only one, and the TV tab changes it on such a Cato still.
 //
 // This browser keeps a copy of what each Cato has (COPIES_KEY, PICTURES_KEY). So
 // they show at once, and when the Cato connects only the list's checksum is asked.

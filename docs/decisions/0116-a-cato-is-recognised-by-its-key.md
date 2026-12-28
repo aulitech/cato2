@@ -1,6 +1,6 @@
 # 116. A Cato is recognised by its key when the browser's id for it changes
 
-- **Status:** Accepted; changes [58](0058-several-catos.md)
+- **Status:** Accepted; changes [58](0058-several-catos.md); after a reset the first name counts too: [128](0128-a-cato-that-does-not-answer.md)
 - **Date:** 2026-12-26
 - **Part:** MyCato
 - **Source:** web app 0.34.2: web/links.js (`greet()`), web/app.js (`keysToTry()`, `sameCato()`), [docs/control-channel.md](../control-channel.md#2-security)

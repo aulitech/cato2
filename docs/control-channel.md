@@ -200,8 +200,8 @@ pairing or connecting, a broken link appearing), the module calls
 links, MyCato keys, the name, Blink, IMU, HID and pointer, TV, Mic, and
 (firmware 0.10.1) Tapper, which also covers taps and the Pointer tab's mouse
 buttons (`tap panel`, firmware 0.11.1) as they wait and act, and (firmware
-0.12.2, bit 11) a gesture seen while the Gestures tab watches. The frame
-says only which topics changed, never what to: four bytes, one radio packet.
+0.12.2, bit 11) a gesture seen while the Gestures or Movement tab watches. The
+frame says only which topics changed, never what to: four bytes, one radio packet.
 Changes within 250 ms go as one frame, frames at most one a second, and none
 while an upgrade or file transfer runs (`link_transfer_active()`), so it never
 competes with them; it is also the last thing the sender sends. A device
@@ -225,7 +225,7 @@ be measured alongside orientation.
 - **The order of ways:** **USB**, then **Control**, then (only for firmware without the Control service) the old paired Bluetooth way. `linksChanged()` keeps choosing as now. HID goes from the list.
 - **Code:** a `ControlLink` in `links.js`, modelled on `HidControl`. The orientation, battery, 6D and mic tabs get small adapters, like the existing `OrientationSource`, so they don't need to change.
 - **Connect:** "USB cable" or "Bluetooth" stays. "Bluetooth" opens the chooser filtered on the Control service (plus the old filters during the migration). The first time with a Cato, the key setup runs. If pairing is off, MyCato says how to turn it on.
-- **Reconnecting:** by itself, through `getDevices()`, without asking. Where the browser has no `getDevices()` (Chrome on any system without the flag), through the Catos the page connected to, until it is reloaded. After that, pressing a Cato's tab opens the browser's list. A connection that drops at once is tried again after a few seconds, for Windows' lingering link.
+- **Reconnecting:** by itself, through `getDevices()`, without asking. Where the browser has no `getDevices()` (Chrome on any system without the flag), through the Catos the page connected to, until it is reloaded. After that, pressing a Cato's tab opens the browser's list. So does the tab of a Cato that did not answer, pressed again: after a factory reset it has another address ([decision 128](decisions/0128-a-cato-that-does-not-answer.md)). A connection that drops at once is tried again after a few seconds, for Windows' lingering link.
 
 ## What gets removed
 

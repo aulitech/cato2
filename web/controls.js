@@ -413,8 +413,48 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		return local[0].toUpperCase() + local.slice(1);
 	}
 
+	const lasted = (s) => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min`
+		: s < 86400 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`
+		: `${Math.floor(s / 86400)} d ${Math.floor(s % 86400 / 3600)} h`;
+
+	/** When and why the Cato last started, from "uptime" (firmware 0.28.1); "" if it doesn't say. */
+	function startShown(lines) {
+		const get = (pattern) => lines.map((line) => pattern.exec(line)?.slice(1)).find(Boolean) ?? [];
+		const [up] = get(/^up (\d+) s$/);
+		const [day, time] = get(/^time: (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) UTC$/);
+		const [why] = get(/^started by: (.+)$/);
+		const [version, ran] = get(/^before: (\S+) ran (\d+) s\b/);
+
+		if (!up || !why) {
+			return "";
+		}
+		const when = new Date(`${day}T${time}Z`);
+
+		return [
+			Number.isNaN(when.getTime()) ? `Last start: ${lasted(Number(up))} ago.`
+				: `Last start: ${when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })}, ` +
+					`${lasted(Number(up))} ago.`,
+			`Reason: ${why.replace(/^a crash \(.*\)$/, "the crash below")}.`,
+			ran ? `Before that, it had run for ${lasted(Number(ran))}, on firmware ${version}.` : "",
+		].filter(Boolean).join(" ");
+	}
+
+	async function loadStart() {
+		// Firmware before 0.28.1 does not know the command.
+		const said = startShown(await shell.run("uptime", { quiet: true }).catch((err) => {
+			if (!isMissing(err)) {
+				throw err;
+			}
+			return [];
+		}));
+
+		$("last-start").textContent = said;
+		$("last-start").hidden = !said;
+	}
+
 	// The crash log (firmware 0.12.1, "crash"): shown in Developer mode.
 	async function loadCrash() {
+		await loadStart();
 		try {
 			const text = (await shell.run("crash", { quiet: true })).join("\n").trim();
 
@@ -1326,7 +1366,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		const said = sleep.map((line) => /^snooze (on|off)$/.exec(line)).find(Boolean);
 
 		if (said) {
-			onSnooze(said[1] === "on");
+			// From firmware 0.28.1 it says how many steps end a nap, and that it takes a number.
+			onSnooze(said[1] === "on", sleep.some((line) => /^nap until carried \d+ steps \(/.test(line)));
 			return;
 		}
 		try {
@@ -2147,26 +2188,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			await loadPanel().catch(() => {});
 		}
 	}));
-
-	// How it works: open to begin with, then as this browser last left it.
-	const POINTER_HELP_KEY = "cato-pointer-help";
-
-	try {
-		const kept = localStorage.getItem(POINTER_HELP_KEY);
-
-		if (kept !== null) {
-			$("pointer-help").open = kept === "true";
-		}
-	} catch {
-		// Storage refused: open.
-	}
-	$("pointer-help").addEventListener("toggle", () => {
-		try {
-			localStorage.setItem(POINTER_HELP_KEY, String($("pointer-help").open));
-		} catch {
-			// Remembered until reload only.
-		}
-	});
 
 	$("panel-focus").addEventListener("change", () => act("pointer", async () => {
 		try {

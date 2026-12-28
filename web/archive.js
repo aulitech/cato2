@@ -82,8 +82,8 @@ const KINDS = [
 	["bt/name", ""], ["start/user", ""], ["start/helper", ""], ["bt/keys/", ""], // told by name
 	["bt/", null], ["start/", null],
 	["app/bond/", "names of paired devices"], ["blink/", "the light"], ["hid/", "pointer and connection settings"],
-	["tap/", "taps"], ["gesture/", "gestures"], ["pad/", "the game controller"], ["imu/", "the motion sensor"],
-	["mic/", "the microphone"], ["tv/", "the TV remote"], ["", "other settings"],
+	["tap/", "taps"], ["gesture/", "gestures and movement"], ["pad/", "the game controller"], ["imu/", "the motion sensor"],
+	["mic/", "the microphone"], ["tv/", "the TV and its brand"], ["", "other settings"],
 ];
 const kindOf = (name) => KINDS.find(([start]) => name.startsWith(start))[1];
 const listed = (texts) => new Intl.ListFormat("en", { type: "conjunction" }).format(texts);
@@ -117,7 +117,7 @@ export function changesText({ changes, names, devices, tv = false }, another = f
 	if (pairingChanged(changes, "changed")) {
 		text.push("The pairing of a device goes back to an earlier one.");
 	}
-	const kinds = [...new Set(changes.map(({ name }) => kindOf(name)).filter(Boolean)), ...(tv ? ["the TV's brand and app buttons"] : [])];
+	const kinds = [...new Set(changes.map(({ name }) => kindOf(name)).filter(Boolean)), ...(tv ? ["the TV's app buttons"] : [])];
 
 	if (kinds.length) {
 		text.push(`Settings that ${another ? "change" : "go back"}: ${listed(kinds)}.`);

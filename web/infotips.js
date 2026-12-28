@@ -8,21 +8,31 @@
 //
 // The heading is the nearest one before the explanation in the same part: a
 // heading among the elements before it, else its container's, out to the
-// card's or page's own. In Settings, the (i) follows the setting's name. A
-// heading with more than one explanation gets one (i) for them all.
+// page's own. In Settings, the (i) follows the setting's name. A heading with
+// more than one explanation gets one (i) for them all.
+//
+// What explains a whole tab has its (i) in the tab's top right corner, always
+// at the same place, and shows right under it, at the top, wherever it is
+// written: the tab's own heading does not show (its tab names it), and further
+// down it could open out of sight (the TV tab's is under the remote).
 //
 // An explanation of more than one paragraph is a part of its own, hidden in the
 // page, with its (i) where an element says so: data-info, the part's id, and
 // data-about, what it is about (General's blink pattern). A question's is
 // dialog.js's (ask(), more).
 //
-// Explanations already in a <details> (Pointer's "How it works") are left
-// there. The (i) is never made inert on a read-only tab (roles.js): it only
+// Each stays as this browser last left it, also when the page is loaded again.
+// Until then the whole tab's is open on the tabs in OPEN, and the rest shut.
+//
+// Explanations already in a <details> are left there. The (i) is never made inert on a read-only tab (roles.js): it only
 // shows text.
 
 const LONG = 110; // characters: shorter notes stay in view
 const HEADINGS = "h2, h3, h4";
 const CONTAINERS = ".card, dialog";
+const TAB = "#panels > .card";
+const OPEN = ["pointer", "tapper", "gestures", "movement"]; // by data-card
+const STORE_KEY = "cato-info"; // { <which one>: open }, those once pressed
 
 let made = 0;
 
@@ -37,7 +47,8 @@ function explanations(root) {
 
 /**
  * Where the (i) for an explanation goes: { heading } to put it at the end of
- * a heading, or { before } to put it just before an element.
+ * a heading, { heading, tab } to put it in the corner of the tab with that
+ * heading, or { before } to put it just before an element.
  */
 function placeFor(p) {
 	if (p.parentElement.matches(".setting > div")) {
@@ -54,7 +65,7 @@ function placeFor(p) {
 			: null;
 
 		if (head) {
-			return { heading: head };
+			return node.parentElement.matches(TAB) ? { heading: head, tab: node.parentElement } : { heading: head };
 		}
 	}
 	return { before: p };
@@ -85,8 +96,36 @@ function nameBefore(p) {
 	return text.slice(0, 60);
 }
 
-/** An (i): shows and hides the parts whose ids its aria-controls has. */
-export function infoButton(about) {
+/** Which were left open or shut in this browser. */
+function kept() {
+	try {
+		const all = JSON.parse(localStorage.getItem(STORE_KEY));
+
+		return all && typeof all === "object" ? all : {};
+	} catch {
+		return {};
+	}
+}
+
+function keep(key, open) {
+	try {
+		// Read again: another window may have kept one since.
+		localStorage.setItem(STORE_KEY, JSON.stringify({ ...kept(), [key]: open }));
+	} catch {
+		// Remembered until reload only.
+	}
+}
+
+/** Shows or hides what an (i) is for. */
+function setOpen(button, open) {
+	button.setAttribute("aria-expanded", String(open));
+	for (const id of button.getAttribute("aria-controls").split(" ")) {
+		document.getElementById(id).hidden = !open;
+	}
+}
+
+/** An (i): shows and hides the parts whose ids its aria-controls has. pressed(open): told of it. */
+export function infoButton(about, pressed = () => {}) {
 	const button = document.createElement("button");
 
 	button.type = "button";
@@ -101,20 +140,31 @@ export function infoButton(about) {
 	button.addEventListener("click", () => {
 		const open = button.getAttribute("aria-expanded") !== "true";
 
-		button.setAttribute("aria-expanded", String(open));
-		for (const id of button.getAttribute("aria-controls").split(" ")) {
-			document.getElementById(id).hidden = !open;
-		}
+		setOpen(button, open);
+		pressed(open);
 	});
 	return button;
 }
 
-/** Hides the long explanations under root, each behind an (i). */
+/** Puts the long explanations under root behind an (i) each, open or shut as they were left. */
 export function initInfoTips(root = document) {
 	const byHeading = new Map();
+	const atTop = new Map(); // by tab: the last of its explanations, at its top
+	const all = new Map(); // which one -> its (i)
+	/** An (i) that is remembered: by its tab or page, and what it is about there. */
+	const add = (place, about, tab) => {
+		const part = place.closest(CONTAINERS);
+		let key = tab ? tab.dataset.card : `${part?.dataset.card || part?.id || ""}/${about}`;
+
+		while (all.has(key)) {
+			key += "+";
+		}
+		all.set(key, infoButton(about, (open) => keep(key, open)));
+		return all.get(key);
+	};
 
 	for (const place of root.querySelectorAll("[data-info]")) {
-		const button = infoButton(place.dataset.about);
+		const button = add(place, place.dataset.about);
 
 		button.setAttribute("aria-controls", place.dataset.info);
 		place.append(button);
@@ -123,20 +173,38 @@ export function initInfoTips(root = document) {
 		p.id = `info-${++made}`;
 		p.hidden = true;
 		p.classList.add("info-text");
-		const place = placeFor(p);
-		let button = place.heading ? byHeading.get(place.heading) : null;
+		const { heading, tab, before } = placeFor(p);
+
+		if (tab) {
+			if (atTop.has(tab)) {
+				atTop.get(tab).after(p);
+			} else {
+				tab.querySelector(":scope > .card-body").prepend(p);
+			}
+			atTop.set(tab, p);
+		}
+		let button = byHeading.get(heading);
 
 		if (button) {
 			button.setAttribute("aria-controls", `${button.getAttribute("aria-controls")} ${p.id}`);
 			continue;
 		}
-		button = infoButton(place.heading ? words(place.heading) : nameBefore(p));
+		button = add(p, heading ? words(heading) : nameBefore(p), tab);
 		button.setAttribute("aria-controls", p.id);
-		if (place.heading) {
-			place.heading.append(button);
-			byHeading.set(place.heading, button);
+		if (tab) {
+			tab.querySelector(":scope > .card-head").append(button);
+		} else if (heading) {
+			heading.append(button);
 		} else {
-			place.before.before(button);
+			before.before(button);
 		}
+		if (heading) {
+			byHeading.set(heading, button);
+		}
+	}
+	const left = kept();
+
+	for (const [key, button] of all) {
+		setOpen(button, typeof left[key] === "boolean" ? left[key] : OPEN.includes(key));
 	}
 }

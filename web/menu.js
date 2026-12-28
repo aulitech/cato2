@@ -34,20 +34,46 @@ function saveSettings(settings) {
  * @param refit  () => void, fits the terminal to its box again
  * @param about  () => [[label, value], ...], the facts About shows, read
  *               each time the page is opened
+ * @param away   () => [{ name, label }, ...], the tabs the page does not show
+ *               though they can be opened (layout.js, tabsAway()): the menu
+ *               has them then
+ * @param open   (name) => void, opens one of them
  */
-export function initMenu({ term, refit, about }) {
+export function initMenu({ term, refit, about, away, open }) {
 	const settings = loadSettings();
 	const button = $("menu-button");
 	const menu = $("menu");
 
 	// ------------------------------------------------------------ Menu ---
 
-	const setOpen = (open) => {
-		menu.hidden = !open;
-		button.setAttribute("aria-expanded", String(open));
+	const setOpen = (value) => {
+		menu.hidden = !value;
+		button.setAttribute("aria-expanded", String(value));
 	};
 
+	/** The tabs that are away, after the User guide: made afresh each time the menu opens. */
+	function listAway() {
+		for (const item of menu.querySelectorAll("[data-tab]")) {
+			item.remove();
+		}
+		menu.querySelector('[data-page="guide"]').after(...away().map(({ name, label }) => {
+			const item = document.createElement("button");
+
+			item.setAttribute("role", "menuitem");
+			item.dataset.tab = name;
+			item.textContent = label;
+			item.addEventListener("click", () => {
+				setOpen(false);
+				open(name);
+			});
+			return item;
+		}));
+	}
+
 	button.addEventListener("click", () => {
+		if (menu.hidden) {
+			listAway();
+		}
 		setOpen(menu.hidden);
 		if (!menu.hidden) {
 			menu.querySelector("button, a").focus();
@@ -58,6 +84,7 @@ export function initMenu({ term, refit, about }) {
 			setOpen(false);
 		}
 	});
+	window.addEventListener("popstate", () => setOpen(false)); // the browser's Back: see back.js
 	menu.addEventListener("keydown", (event) => {
 		const items = [...menu.querySelectorAll("button, a")];
 		const at = items.indexOf(document.activeElement);
@@ -92,7 +119,8 @@ export function initMenu({ term, refit, about }) {
 		});
 	}
 
-	for (const page of document.querySelectorAll("dialog.page")) {
+	// The user guide closes itself: it opens before this runs, too (guide.js).
+	for (const page of document.querySelectorAll("dialog.page:not(#page-guide)")) {
 		page.querySelector(".page-close").addEventListener("click", () => page.close());
 		// A click on the backdrop, outside the page, closes it.
 		page.addEventListener("click", (event) => {

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 //
-// Gestures tab: try out the gestures the Cato can recognise (src/gesture.c),
-// and choose what they do. While the tab shows, the Cato watches for them
-// ("gesture watch", renewed); each one it sees is logged there, and it says
-// so (CHANGED.GESTURE), when the tab reads the log again ("gesture"). Each
-// box's Does… sets what its gesture does for each paired device, the same
+// Gestures and Movement tabs: try out what the Cato can recognise
+// (src/gesture.c), and choose what it does. The head's gestures are on the
+// one, movements of the whole Cato on the other; to the Cato they are all
+// gestures. While either tab shows, the Cato watches for them ("gesture
+// watch", renewed); each one it sees is logged there, and it says so
+// (CHANGED.GESTURE), when the log is read again ("gesture"). After the name in
+// each box are two icons: what it does for each paired device, the same
 // actions as Tapper's ("gesture acts", "gesture act", "gesture on|off";
-// firmware 0.19.1).
+// firmware 0.19.1), and how easily it is set off ("gesture set").
 
 import { CHANGED } from "./links.js";
 import { isMissing, parseBonds } from "./shell.js";
@@ -16,62 +18,84 @@ const $ = (id) => document.getElementById(id);
 const WATCH_S = 30;
 const RENEW_MS = 20000;
 const FLASH_MS = 1500;
+const SEEN_MAX = 16; // in each tab's Seen list; the Cato logs as many of both tabs' together
+
+const icon = (width, inside) => `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="${width}" ` +
+	`stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inside}</svg>`;
+
+/** The icons in a box, by what they open, and those at the top of a tab; the guide shows them too (guidepics.js). */
+export const GESTURE_ICONS = {
+	// A pointer that clicks: what it does. Not a bolt, which is the battery's as it charges.
+	does: icon(1.5, '<path d="M7 7l8.8 3.3-3.9 1.6-1.6 3.9zM7 1.9v2.2M1.9 7h2.2M3.4 3.4 5 5M10.6 3.4 9 5M3.4 10.6 5 9"/>'),
+	// A gear: how easily it is set off.
+	tune: icon(1.4, '<path d="M7.8 3.7 8 1.7h2l.2 2 1.7.7 1.6-1.3 1.4 1.4-1.3 1.6.7 1.7 2 .2v2l-2 .2-.7 1.7 1.3 1.6-1.4 1.4-1.6-1.3-1.7.7' +
+		'-.2 2H8l-.2-2-1.7-.7-1.6 1.3-1.4-1.4 1.3-1.6-.7-1.7-2-.2V8l2-.2.7-1.7-1.3-1.6 1.4-1.4 1.6 1.3z"/><circle cx="9" cy="9" r="2.4"/>'),
+	// At the top of each tab: whether it looks for gestures, and its counts and list from the beginning.
+	pause: icon(2.2, '<path d="M6 3.8v10.4M12 3.8v10.4"/>'),
+	start: icon(1.6, '<path d="M5.2 3.2 14.4 9l-9.2 5.8z"/>'),
+	reset: icon(1.6, '<path d="M3.6 6.2A6.2 6.2 0 1 1 2.8 9.6M3.4 2.6v3.8h3.8"/>'),
+};
 
 /**
- * The gestures, as the firmware names them, in the order of the tiles. ways:
- * the ways one can go, each its own trigger ("flick-left"), for Does….
+ * What the Cato recognises, as the firmware names it, in the order of the
+ * boxes. tab: the one its box is on, by its data-card. ways: the ways one can go, each its own
+ * trigger ("flick-left"), for its action.
  */
 export const GESTURES = [
-	{ id: "double-tap", name: "Double tap", how: "Two quick taps on the Cato.", tunes: ["doubletap"] },
-	{ id: "free-fall", name: "Free fall", how: "Drop it a short way onto something soft.",
-		tunes: ["fall", "falltime"] },
-	{ id: "tilt", name: "Tilt", how: "Lean it about 35° and keep it there for a moment.", tunes: [] },
-	{ id: "significant-motion", name: "Significant motion", how: "Pick it up and carry it about.", tunes: [] },
-	{ id: "step", name: "Steps", how: "Walk while wearing or carrying it.", tunes: [] },
-	{ id: "nod", name: "Nod", how: "Down and back up, like yes.", tunes: ["speed", "size", "pause"] },
-	{ id: "shake", name: "Shake", how: "Side to side, past the middle, like no.", tunes: ["speed", "size", "pause"] },
-	{ id: "head-tilt", ways: ["left", "right"], name: "Head tilt", how: "Ear towards a shoulder, then back.", tunes: ["tilt", "roll"] },
-	{ id: "flick", ways: ["up", "down", "left", "right"], name: "Flick", how: "A quick turn and straight back: up, down, left or right.",
-		tunes: ["flick", "speed", "size", "pause"] },
-	{ id: "look-hold", ways: ["up", "down", "left", "right"], name: "Look and hold", how: "A turn, then stay still. Pointing and stopping looks the same.",
-		tunes: ["hold", "speed", "size"] },
-	{ id: "double-nod", name: "Double nod", how: "Nod twice.", tunes: ["speed", "size", "pause"] },
-	{ id: "double-flick", ways: ["up", "down", "left", "right"], name: "Double flick", how: "Two flicks the same way, close together.",
-		tunes: ["flick", "speed", "size", "pause"] },
-	{ id: "circle", ways: ["clockwise", "anticlockwise"], name: "Circle", how: "Draw a circle with your nose (or the Cato's front).", tunes: ["circle"] },
-	{ id: "roll-hold", ways: ["left", "right"], name: "Roll and hold", how: "Ear towards a shoulder, and stay there a second or more.",
-		tunes: ["roll", "tilt"] },
+	{ id: "nod", tab: "gestures", name: "Nod", how: "Down and back up, like yes.", tunes: ["speed", "size", "pause"] },
+	{ id: "shake", tab: "gestures", name: "Shake", how: "Side to side, past the middle, like no.", tunes: ["speed", "size", "pause"] },
+	{ id: "head-tilt", tab: "gestures", ways: ["left", "right"], name: "Head tilt", how: "Ear towards a shoulder, then back.", tunes: ["tilt", "roll"] },
+	{ id: "flick", tab: "gestures", ways: ["up", "down", "left", "right"], name: "Flick",
+		how: "A quick turn and straight back: up, down, left or right.", tunes: ["flick", "speed", "size", "pause"] },
+	{ id: "look-hold", tab: "gestures", ways: ["up", "down", "left", "right"], name: "Look and hold",
+		how: "A turn, then stay still. Pointing and stopping looks the same.", tunes: ["hold", "speed", "size"] },
+	{ id: "double-nod", tab: "gestures", name: "Double nod", how: "Nod twice.", tunes: ["speed", "size", "pause"] },
+	{ id: "double-flick", tab: "gestures", ways: ["up", "down", "left", "right"], name: "Double flick",
+		how: "Two flicks the same way, close together.", tunes: ["flick", "speed", "size", "pause"] },
+	{ id: "circle", tab: "gestures", ways: ["clockwise", "anticlockwise"], name: "Circle",
+		how: "Draw a circle with your nose (or the Cato's front).", tunes: ["circle"] },
+	{ id: "roll-hold", tab: "gestures", ways: ["left", "right"], name: "Roll and hold",
+		how: "Ear towards a shoulder, and stay there a second or more.", tunes: ["roll", "tilt"] },
+	{ id: "free-fall", tab: "movement", name: "Free fall", how: "Drop it a short way onto something soft.", tunes: ["fall", "falltime"] },
+	{ id: "tilt", tab: "movement", name: "Tilt", how: "Lean it about 35° and keep it there for a moment.", tunes: [] },
+	{ id: "significant-motion", tab: "movement", name: "Significant motion", how: "Pick it up and carry it about.", tunes: ["steps"] },
+	{ id: "step", tab: "movement", name: "Steps", how: "Walk while wearing or carrying it.", tunes: ["steps"] },
 ];
+
+// Seen by firmware before 0.28.1 only, and shown nowhere: two taps are the Tapper tab's.
+const GONE = "double-tap";
 
 /**
  * What can be tuned ("gesture set <name> <value>"), with the firmware's
- * limits. fall takes the chip's own levels only. Each gesture's box has the
- * ones that change it (GESTURES[].tunes); one that several share shows in
- * each of their boxes, and is the same value in all.
+ * limits, and its default (def). fall takes the chip's own levels only. Each
+ * gesture's box has the ones that change it (GESTURES[].tunes); one that
+ * several share shows in each of their boxes, and is the same value in all. A
+ * box whose values the Cato's firmware does not have has no gear, and its slider is off.
  */
 export const TUNES = {
-	speed: { label: "Turn speed to count", unit: "°/s", min: 20, max: 200, step: 5,
+	speed: { label: "Turn speed to count", unit: "°/s", min: 20, max: 200, step: 5, def: 50,
 		hint: "Lower catches gentler movements; higher ignores more of your pointing." },
-	size: { label: "Smallest turn", unit: "°", min: 3, max: 45, step: 1,
+	size: { label: "Smallest turn", unit: "°", min: 3, max: 45, step: 1, def: 8,
 		hint: "A turn shorter than this is not counted." },
-	flick: { label: "Flick speed", unit: "°/s", min: 60, max: 500, step: 10,
+	flick: { label: "Flick speed", unit: "°/s", min: 60, max: 500, step: 10, def: 150,
 		hint: "How fast a flick's turn must be. Slower ones count as a nod or not at all." },
-	pause: { label: "Pause that ends it", unit: "ms", min: 150, max: 1500, step: 50,
+	pause: { label: "Pause that ends it", unit: "ms", min: 150, max: 1500, step: 50, def: 400,
 		hint: "Turns closer together than this make one gesture. Longer gives more time between them." },
-	hold: { label: "Hold still for", unit: "ms", min: 200, max: 3000, step: 100,
+	hold: { label: "Hold still for", unit: "ms", min: 200, max: 3000, step: 100, def: 700,
 		hint: "How long to stay still after the turn." },
-	circle: { label: "Circle speed", unit: "°/s", min: 15, max: 200, step: 5,
+	circle: { label: "Circle speed", unit: "°/s", min: 15, max: 200, step: 5, def: 40,
 		hint: "A circle drawn slower than this is not counted." },
-	tilt: { label: "Tilt angle", unit: "°", min: 5, max: 60, step: 1,
+	tilt: { label: "Tilt angle", unit: "°", min: 5, max: 60, step: 1, def: 15,
 		hint: "How far towards a shoulder counts as a tilt." },
-	roll: { label: "Roll and hold after", unit: "ms", min: 300, max: 5000, step: 100,
+	roll: { label: "Roll and hold after", unit: "ms", min: 300, max: 5000, step: 100, def: 1000,
 		hint: "A tilt kept longer than this is Roll and hold; shorter, a Head tilt." },
-	doubletap: { label: "Second tap within", unit: "ms", min: 80, max: 1100, step: 10,
-		hint: "How soon after the first a second tap must come. How hard a tap must be is set on the Tapper tab." },
-	fall: { label: "Free fall below", unit: "mg", levels: [156, 219, 250, 312, 344, 406, 469, 500],
+	fall: { label: "Free fall below", unit: "mg", levels: [156, 219, 250, 312, 344, 406, 469, 500], def: 312,
 		hint: "Lower needs a cleaner drop." },
-	falltime: { label: "Free fall for", unit: "ms", min: 20, max: 150, step: 5,
+	falltime: { label: "Free fall for", unit: "ms", min: 20, max: 150, step: 5, def: 120,
 		hint: "Longer needs a longer drop." },
+	// Firmware 0.28.1. A slider in the box itself, as a nap's Steps to wake is in the Sleep menu. says: a value in words.
+	steps: { label: "Steps in a row", unit: "", min: 1, max: 9, step: 1, def: 6, says: (n) => `${n} step${n === 1 ? "" : "s"}`,
+		hint: "How many it takes. Fewer is quicker, but at 1 or 2 a nod or a bump may be enough." },
 };
 
 /** A gesture's triggers, as "gesture act" takes them, with a label for each. */
@@ -110,18 +134,28 @@ export function parseActs(lines) {
 	});
 }
 
-/** The gestures a tuned value changes, by name, for its "also" note. */
-function sharedBy(id) {
-	return GESTURES.filter((gesture) => gesture.tunes.includes(id)).map((gesture) => gesture.name);
+/** The tab of a gesture or one of its triggers, as the firmware names them: Gestures for one not known here. */
+export function tabOf(name) {
+	return GESTURES.find((gesture) => name === gesture.id || triggersOf(gesture).some(({ id }) => id === name))?.tab ?? "gestures";
+}
+
+/** The tab a tuned value is told of on the Cato settings tab: Movement, if anything there has it. */
+export function tuneTab(id) {
+	return GESTURES.some((gesture) => gesture.tab === "movement" && gesture.tunes.includes(id)) ? "movement" : "gestures";
+}
+
+/** What else a gesture's tuned value changes, by name, for its "also" note. */
+function sharedBy(id, gesture) {
+	return GESTURES.filter((other) => other !== gesture && other.tunes.includes(id)).map((other) => other.name);
 }
 
 /**
- * "gesture": the watch, the forward axis, the step count, the tuned values
+ * "gesture": the watch, the forward axis, the tuned values
  * ("tune speed 50 size 8 ..."), then the events oldest first:
  * "<number> <ms ago> <name>[ <detail>]".
  */
 export function parseGesture(lines) {
-	const head = /^gesture watch (off|(\d+) s), forward ([^,\s]+)(?:, steps (-?\d+))?/.exec(lines[0] || "");
+	const head = /^gesture watch (off|(\d+) s), forward ([^,\s]+)/.exec(lines[0] || "");
 
 	if (!head) {
 		throw new Error("The Cato's gesture answer was not understood");
@@ -144,7 +178,6 @@ export function parseGesture(lines) {
 		watching: head[1] !== "off",
 		left: head[2] ? Number(head[2]) : 0,
 		forward: head[3],
-		steps: head[4] === undefined ? null : Number(head[4]),
 		tune,
 		events,
 	};
@@ -163,74 +196,159 @@ export function parseTune(line) {
 
 /**
  * @param shell           the ShellRunner
+ * @param cato            () => the link of the Cato shown, or null
  * @param actionControls  Tapper's action row (controls.js)
  * @param describeAction  an action in a few words (controls.js)
  * @returns { setAvailable(connected, busy), changed(mask) }
  */
-export function initGestures({ shell, actionControls, describeAction }) {
-	const ui = {
-		card: document.querySelector('[data-card="gestures"]'),
-		state: $("gesture-state"),
-		none: $("gesture-none"),
-		body: $("gesture-body"),
-		tiles: $("gesture-tiles"),
-		log: $("gesture-log"),
-		clear: $("gesture-clear"),
-		message: $("gesture-message"),
-		defaults: $("gesture-defaults"),
-		tuneMessage: $("gesture-tune-message"),
-	};
+export function initGestures({ shell, cato, actionControls, describeAction }) {
+	/** One tab: its parts on the page, and what was seen of its own. */
+	const makeTab = (name, id) => ({
+		name,
+		card: document.querySelector(`[data-card="${name}"]`),
+		none: $(`${id}-none`),
+		body: $(`${id}-body`),
+		tiles: $(`${id}-tiles`),
+		log: $(`${id}-log`),
+		pause: $(`${id}-pause`),
+		reset: $(`${id}-reset`),
+		message: $(`${id}-message`),
+		defaults: $(`${id}-defaults`),
+		tuneMessage: $(`${id}-tune-message`),
+		gestures: GESTURES.filter((gesture) => gesture.tab === name),
+		seen: [], // the last SEEN_MAX, oldest first, each with when (at)
+		read: 0, // the newest event's number looked at for it
+		paused: false,
+		fresh: false, // started again, and nothing read since
+	});
+	const tabs = [makeTab("gestures", "gesture"), makeTab("movement", "movement")];
 	const inputs = new Map(); // tune id -> [input or select, in each box that has it]
+	const sliders = []; // those in the boxes: { id, input, value, note, sending }
 	let lastTune = {}; // as the Cato last said
-	const tiles = new Map(); // id -> { el, count, last }
+	const tiles = new Map(); // id -> { el, tab, count, last... }
 	let available = false;
 	let supported = true;
 	let renewTimer = null;
 	let loading = null;
 	let again = false;
 	let seen = null; // the newest event number already counted; null: none read yet
-	let counts = new Map();
+	const counts = new Map();
+	let counted = null; // the Cato they were counted of
+	let showing = null; // the tab the Cato watches for
 
-	for (const gesture of GESTURES) {
-		const el = document.createElement("div");
-		const title = document.createElement("div");
-		const count = document.createElement("span");
-		const last = document.createElement("p");
-		const buttons = document.createElement("div");
+	/** A command for the Cato shown now (link): not sent if another is by its turn. */
+	const run = (command, link = cato()) => shell.run(command, { quiet: true, when: () => cato() === link });
 
-		el.className = "gesture-tile";
-		el.dataset.gesture = gesture.id;
-		el.title = gesture.how;
-		title.className = "gesture-name";
-		title.textContent = gesture.name;
-		count.className = "gesture-count";
-		count.textContent = ""; // none seen: no count
-		title.append(count);
-		last.className = "gesture-last";
-		buttons.className = "gesture-buttons";
-		const does = Object.assign(document.createElement("p"), { className: "gesture-does" });
-		const doesOpen = Object.assign(document.createElement("button"), {
-			className: "small", textContent: "Does…",
-			title: `Choose what ${gesture.name} does`, disabled: true,
-		});
+	/** The one of the two tabs in view, or null. */
+	const inView = () => (document.hidden ? null : tabs.find((tab) => tab.card?.offsetParent) ?? null);
 
-		doesOpen.addEventListener("click", () => openActs(gesture));
-		buttons.append(doesOpen);
-		if (gesture.tunes.length) {
-			const open = Object.assign(document.createElement("button"), {
-				className: "small", textContent: "Tune…",
-				title: `Make ${gesture.name} easier or harder to set off`,
-			});
+	/** An icon after a gesture's name. label: what it is for, shown on mouseover. */
+	function tool(kind, label, onClick) {
+		const made = document.createElement("button");
 
-			open.addEventListener("click", () => openTune(gesture));
-			buttons.append(open);
-		}
-		el.append(title, last, does, buttons);
-		ui.tiles.append(el);
-		tiles.set(gesture.id, { el, count, last, does, doesOpen });
+		made.type = "button";
+		made.className = "icon-button";
+		made.innerHTML = GESTURE_ICONS[kind];
+		made.title = ""; // not the box's as well
+		made.dataset.tool = kind;
+		made.dataset.tip = label;
+		made.setAttribute("aria-label", label);
+		made.addEventListener("click", onClick);
+		return made;
 	}
 
-	// The Does… dialog: what one gesture does, for each paired device.
+	/** A slider in a gesture's box, always in sight: its name and value, the slider under them, and what went wrong. */
+	function makeSlider(id, gesture) {
+		const tune = TUNES[id];
+		const row = Object.assign(document.createElement("label"), { className: "gesture-slider" });
+		const name = Object.assign(document.createElement("span"), { className: "note", textContent: tune.label });
+		const value = Object.assign(document.createElement("span"), { className: "note" });
+		const input = Object.assign(document.createElement("input"), {
+			type: "range", min: tune.min, max: tune.max, step: tune.step, value: tune.def, disabled: true,
+		});
+		const note = Object.assign(document.createElement("p"), { className: "message error", hidden: true });
+		const slider = { id, input, value, note, sending: 0 };
+		const others = sharedBy(id, gesture);
+
+		note.setAttribute("role", "status");
+		row.title = tune.hint + (others.length ? ` Also changes ${others.join(", ")}.` : "");
+		row.append(name, value, input);
+		input.addEventListener("input", () => sayValue(slider));
+		input.addEventListener("change", async () => {
+			const link = cato();
+
+			note.hidden = true;
+			slider.sending++;
+			try {
+				await setTune(id, Number(input.value), link);
+			} catch (err) {
+				if (cato() === link) {
+					note.textContent = err.message;
+					note.hidden = false;
+				}
+			} finally {
+				slider.sending--;
+				showSliders(); // as the Cato has it, refused or not
+			}
+		});
+		sliders.push(slider);
+		return [row, note];
+	}
+
+	function sayValue({ id, input, value }) {
+		const known = Object.keys(lastTune).length > 0;
+
+		value.textContent = lastTune[id] !== undefined ? TUNES[id].says(Number(input.value))
+			: known ? "Needs firmware 0.28.1" : "";
+		input.setAttribute("aria-valuetext", value.textContent);
+	}
+
+	/** The sliders in the boxes, as the Cato last said; not one that is being moved, or whose value is on its way. */
+	function showSliders() {
+		for (const slider of sliders) {
+			const { id, input, sending } = slider;
+
+			input.disabled = !available || lastTune[id] === undefined;
+			if (lastTune[id] !== undefined && !sending && !input.matches(":active")) {
+				input.value = String(lastTune[id]);
+			}
+			sayValue(slider);
+		}
+	}
+
+	for (const tab of tabs) {
+		for (const gesture of tab.gestures) {
+			const el = document.createElement("div");
+			const title = document.createElement("div");
+			const name = document.createElement("span");
+			const count = document.createElement("span");
+			const last = document.createElement("p");
+			const does = Object.assign(document.createElement("p"), { className: "gesture-does" });
+			const doesOpen = tool("does", `Choose what ${gesture.name} does`, () => openActs(gesture));
+			const inBox = gesture.tunes.filter((id) => TUNES[id].says);
+			const tuneOpen = gesture.tunes.length > inBox.length
+				? tool("tune", `Make ${gesture.name} easier or harder to set off`, () => openTune(gesture)) : null;
+
+			el.className = "gesture-tile";
+			el.dataset.gesture = gesture.id;
+			el.title = gesture.how;
+			title.className = "gesture-name";
+			name.className = "gesture-label";
+			name.textContent = gesture.name;
+			count.className = "gesture-count"; // none seen: empty
+			last.className = "gesture-last";
+			doesOpen.disabled = true;
+			title.append(name, doesOpen, ...(tuneOpen ? [tuneOpen] : []), count);
+			el.append(title, does, last, ...inBox.flatMap((id) => makeSlider(id, gesture)));
+			tab.tiles.append(el);
+			tiles.set(gesture.id, { el, tab, count, last, does, doesOpen, tuneOpen });
+		}
+	}
+	for (const place of document.querySelectorAll("[data-gesture-icon]")) {
+		place.innerHTML = GESTURE_ICONS[place.dataset.gestureIcon]; // in the tabs' own text
+	}
+
+	// The dialog of a box's first icon: what one gesture does, for each paired device.
 	const actsDialog = {
 		el: $("gesture-act-dialog"),
 		title: $("gesture-act-title"),
@@ -286,7 +404,7 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		}
 		if (!acts.length) {
 			actsDialog.devices.replaceChildren(Object.assign(document.createElement("p"), {
-				className: "note", textContent: "No paired devices yet: pair one (Connections tab) to give gestures something to do.",
+				className: "note", textContent: "No paired devices yet: pair one (Connections tab), and choose here what it does there.",
 			}));
 			return;
 		}
@@ -338,21 +456,26 @@ export function initGestures({ shell, actionControls, describeAction }) {
 			return actsLoading;
 		}
 		actsLoading = (async () => {
+			const link = cato();
+			let list = null;
+
 			try {
-				const list = parseActs(await shell.run("gesture acts", { quiet: true }));
-				const names = new Map(parseBonds(await shell.run("bonds", { quiet: true })).bonds
+				const found = parseActs(await run("gesture acts", link));
+				const names = new Map(parseBonds(await run("bonds", link)).bonds
 					.map((bond) => [bond.address, bond.name]));
 
-				acts = list.map((device) => ({ ...device, name: names.get(device.address) || device.address }));
-				actsSupported = true;
+				list = found.map((device) => ({ ...device, name: names.get(device.address) || device.address }));
 			} catch (err) {
-				if (!isMissing(err)) {
+				// Firmware before 0.19.1: gestures do nothing.
+				if (cato() === link && !isMissing(err)) {
 					throw err;
 				}
-				// Firmware before 0.19.1: gestures do nothing.
-				actsSupported = false;
-				acts = null;
 			}
+			if (cato() !== link) {
+				return; // another Cato is shown by now, and its own are read
+			}
+			acts = list;
+			actsSupported = Boolean(list);
 			showDoes();
 			if (showingActs) {
 				renderActs(showingActs);
@@ -372,7 +495,7 @@ export function initGestures({ shell, actionControls, describeAction }) {
 	async function sendAct(command) {
 		actsSay("");
 		try {
-			await shell.run(command, { quiet: true });
+			await run(command);
 		} catch (err) {
 			actsSay(err.message, true);
 		} finally {
@@ -406,7 +529,7 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		actsDialog.devices.replaceChildren();
 	});
 
-	// The Tune dialog: one gesture's values, large, with what is seen of it meanwhile.
+	// The dialog of the gear: one gesture's values, large, with what is seen of it meanwhile.
 	const dialog = {
 		el: $("gesture-tune-dialog"),
 		title: $("gesture-tune-title"),
@@ -423,6 +546,15 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		dialog.note.classList.toggle("error", isError);
 	}
 
+	/** Sets one value, and shows them all as the Cato then says them. */
+	async function setTune(id, value, link = cato()) {
+		const lines = await run(`gesture set ${id} ${value}`, link);
+
+		if (cato() === link) {
+			showTune(parseTune(lines.find((text) => text.startsWith("tune ")) || ""));
+		}
+	}
+
 	/** The fields for a gesture's values. */
 	function tuneFields(gesture) {
 		const fields = [];
@@ -433,7 +565,7 @@ export function initGestures({ shell, actionControls, describeAction }) {
 			const label = document.createElement("label");
 			const line = document.createElement("div");
 			const unit = Object.assign(document.createElement("span"), { className: "note", textContent: tune.unit });
-			const others = sharedBy(id).filter((name) => name !== gesture.name);
+			const others = sharedBy(id, gesture);
 			const hint = Object.assign(document.createElement("p"), {
 				className: "note gesture-hint",
 				textContent: tune.hint + (others.length ? ` Also changes ${others.join(", ")}.` : ""),
@@ -479,12 +611,14 @@ export function initGestures({ shell, actionControls, describeAction }) {
 					return;
 				}
 				try {
-					const lines = await shell.run(`gesture set ${id} ${value}`, { quiet: true });
-
-					showTune(parseTune(lines.find((text) => text.startsWith("tune ")) || ""));
+					await setTune(id, value);
 					say(others.length ? `Also set for ${others.join(", ")}.` : "");
 				} catch (err) {
 					say(err.message, true);
+					// Unless it has been moved on since: that is sent in its turn.
+					if (lastTune[id] !== undefined && Number(input.value) === value) {
+						input.value = String(lastTune[id]);
+					}
 					load();
 				}
 			});
@@ -500,9 +634,9 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		const times = counts.get(tuning.id) || 0;
 		const last = tile?.last.textContent;
 
-		dialog.seen.textContent = times
-			? `Seen ${times} time${times === 1 ? "" : "s"}${last ? `. Last: ${last}` : ""}.`
-			: `Not seen yet. Try a ${tuning.name.toLowerCase()} while this is open.`;
+		dialog.seen.textContent = tile?.tab.paused ? "Paused. To try it, press Start at the top of the tab."
+			: times ? `Seen ${times} time${times === 1 ? "" : "s"}${last ? `. Last: ${last}` : ""}.`
+				: "Not seen yet. Try it while this is open.";
 		if (flashIt) {
 			dialog.seen.classList.remove("seen");
 			void dialog.seen.offsetWidth;
@@ -542,11 +676,30 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		dialog.fields.replaceChildren();
 	});
 
+	/** The gear only where this Cato has something to tune; everywhere until it has said what. */
+	function offerTune() {
+		const known = Object.keys(lastTune).length > 0;
+
+		for (const gesture of GESTURES) {
+			const { tuneOpen } = tiles.get(gesture.id);
+
+			if (tuneOpen) {
+				tuneOpen.hidden = known && !gesture.tunes.some((id) => lastTune[id] !== undefined);
+				if (tuneOpen.hidden && tuning === gesture) {
+					dialog.el.close(); // another Cato is shown now
+				}
+			}
+		}
+	}
+
+	/** The values as the Cato says them, all of them. */
 	function showTune(tune) {
-		if (!tune) {
+		if (!tune || !Object.keys(tune).length) {
 			return;
 		}
-		lastTune = { ...lastTune, ...tune };
+		lastTune = tune;
+		offerTune();
+		showSliders();
 		for (const [id, list] of inputs) {
 			for (const input of list) {
 				// Not while it is being typed in.
@@ -557,32 +710,42 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		}
 	}
 
-	function tuneMessage(text = "", isError = false) {
-		ui.tuneMessage.textContent = text;
-		ui.tuneMessage.classList.toggle("error", isError);
+	function tuneMessage(tab, text = "", isError = false) {
+		tab.tuneMessage.textContent = text;
+		tab.tuneMessage.classList.toggle("error", isError);
 	}
 
-	ui.defaults.addEventListener("click", async () => {
-		tuneMessage();
+	/**
+	 * Defaults: one tab's values, not the other's ("gesture defaults" would be
+	 * both's). As the Cato has them now, whoever set them: those that are not at
+	 * their defaults are set to them, one after the other.
+	 */
+	async function defaultsOf(tab) {
+		const link = cato();
+		const ids = [...new Set(tab.gestures.flatMap((gesture) => gesture.tunes))];
+
+		tuneMessage(tab);
 		try {
-			const lines = await shell.run("gesture defaults", { quiet: true });
+			const { tune } = parseGesture(await run("gesture", link));
+			const changed = ids.filter((id) => tune && tune[id] !== undefined && tune[id] !== TUNES[id].def);
 
-			for (const input of [...inputs.values()].flat()) {
-				input.blur();
+			for (const id of changed) {
+				await setTune(id, TUNES[id].def, link);
 			}
-			showTune(parseTune(lines.find((line) => line.startsWith("tune ")) || ""));
-			tuneMessage("Back to the defaults.");
+			if (cato() === link) {
+				tuneMessage(tab, "Back to the defaults.");
+			}
 		} catch (err) {
-			tuneMessage(err.message, true);
+			if (cato() === link) {
+				tuneMessage(tab, err.message, true);
+			}
 		}
-	});
-
-	function message(text = "", isError = false) {
-		ui.message.textContent = text;
-		ui.message.classList.toggle("error", isError);
 	}
 
-	const visible = () => !document.hidden && Boolean(ui.card?.offsetParent);
+	function message(text = "", isError = false, tab = inView() ?? tabs[0]) {
+		tab.message.textContent = text;
+		tab.message.classList.toggle("error", isError);
+	}
 
 	function flash(tile) {
 		tile.el.classList.remove("seen");
@@ -593,52 +756,69 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		tile.timer = setTimeout(() => tile.el.classList.remove("seen"), FLASH_MS);
 	}
 
-	function show(status) {
-		showTune(status.tune);
-		ui.state.textContent = status.watching
-			? `Watching, forward ${status.forward}${status.steps === null ? "" : `, ${status.steps} steps`}`
-			: "Not watching";
-		const newest = status.events.reduce((n, e) => Math.max(n, e.seq), 0);
+	/** Each tab's Seen list: what it has of its own, newest first. */
+	function showLog(tab) {
+		if (!tab.seen.length) {
+			tab.log.replaceChildren(Object.assign(document.createElement("li"), {
+				className: "note", textContent: "Nothing seen yet.",
+			}));
+			return;
+		}
+		tab.log.replaceChildren(...[...tab.seen].reverse().map((event) => {
+			const known = GESTURES.find((g) => g.id === event.name);
+			const agoMs = performance.now() - event.at;
+			const ago = agoMs < 60000 ? `${(agoMs / 1000).toFixed(1)} s ago` : `${Math.round(agoMs / 60000)} min ago`;
 
+			return Object.assign(document.createElement("li"), {
+				textContent: `${known ? known.name : event.name}${event.detail ? `: ${event.detail}` : ""} (${ago})`,
+			});
+		}));
+	}
+
+	/**
+	 * What the Cato has logged since the last read joins each tab's own. Its log
+	 * holds the last few of both: nodding would push a movement out of it.
+	 * What came while a tab was paused is passed over.
+	 */
+	function keepSeen(events) {
+		const now = performance.now();
+
+		for (const tab of tabs) {
+			for (const event of tab.paused || tab.fresh ? [] : events) {
+				if (event.seq > tab.read && event.name !== GONE && tabOf(event.name) === tab.name) {
+					tab.seen.push({ name: event.name, detail: event.detail, at: now - event.agoMs });
+				}
+			}
+			tab.read = events.reduce((n, event) => Math.max(n, event.seq), tab.read);
+			tab.fresh = false;
+			tab.seen = tab.seen.slice(-SEEN_MAX);
+			showLog(tab);
+		}
+	}
+
+	function show(status) {
+		const tab = inView();
+
+		showTune(status.tune);
 		if (seen !== null) {
 			for (const event of status.events) {
-				if (event.seq <= seen) {
-					continue;
-				}
 				const tile = tiles.get(event.name);
 
-				counts.set(event.name, (counts.get(event.name) || 0) + 1);
-				if (tile) {
-					tile.count.textContent = String(counts.get(event.name));
-					tile.last.textContent = event.detail;
-					flash(tile);
+				// Counted while its tab shows, and is not paused.
+				if (event.seq <= seen || !tile || tile.tab !== tab || tab.paused) {
+					continue;
 				}
+				counts.set(event.name, (counts.get(event.name) || 0) + 1);
+				tile.count.textContent = String(counts.get(event.name));
+				tile.last.textContent = event.detail;
+				flash(tile);
 				if (tuning?.id === event.name) {
 					showSeen(true);
 				}
 			}
 		}
-		seen = Math.max(seen ?? 0, newest);
-		const steps = tiles.get("step");
-
-		if (steps && status.steps !== null) {
-			steps.last.textContent = `${status.steps} since watching began`;
-		}
-
-		ui.log.replaceChildren(...status.events.slice().reverse().map((event) => {
-			const item = document.createElement("li");
-			const known = GESTURES.find((g) => g.id === event.name);
-			const ago = event.agoMs < 60000 ? `${(event.agoMs / 1000).toFixed(1)} s ago`
-				: `${Math.round(event.agoMs / 60000)} min ago`;
-
-			item.textContent = `${known ? known.name : event.name}${event.detail ? `: ${event.detail}` : ""} (${ago})`;
-			return item;
-		}));
-		if (!status.events.length) {
-			ui.log.replaceChildren(Object.assign(document.createElement("li"), {
-				className: "note", textContent: "Nothing seen yet.",
-			}));
-		}
+		seen = status.events.reduce((n, event) => Math.max(n, event.seq), seen ?? 0);
+		keepSeen(status.events);
 	}
 
 	async function load() {
@@ -647,20 +827,31 @@ export function initGestures({ shell, actionControls, describeAction }) {
 			return loading;
 		}
 		loading = (async () => {
-			try {
-				const status = parseGesture(await shell.run("gesture", { quiet: true }));
+			const link = cato();
+			const support = (is) => {
+				supported = is;
+				for (const tab of tabs) {
+					tab.none.hidden = is;
+					tab.body.hidden = !is;
+				}
+			};
 
-				supported = true;
-				ui.none.hidden = true;
-				ui.body.hidden = false;
-				show(status);
+			try {
+				const status = parseGesture(await run("gesture", link));
+
+				if (cato() === link) {
+					support(true);
+					show(status);
+				}
 			} catch (err) {
+				if (cato() !== link) {
+					return; // another Cato is shown by now, and is read itself
+				}
 				if (isMissing(err)) {
-					supported = false;
-					ui.none.hidden = false;
-					ui.body.hidden = true;
-					ui.none.textContent = "This Cato's firmware has no gestures. Upgrade it (General tab, Upgrade) to use this tab.";
-					ui.state.textContent = "";
+					support(false);
+					for (const tab of tabs) {
+						tab.none.textContent = "This Cato's firmware has no gestures. Upgrade it (General tab, Upgrade) to use this tab.";
+					}
 				} else if (available) {
 					message(err.message, true);
 				}
@@ -669,7 +860,7 @@ export function initGestures({ shell, actionControls, describeAction }) {
 			loading = null;
 			if (again) {
 				again = false;
-				if (available && visible()) {
+				if (available && inView()) {
 					load();
 				}
 			}
@@ -677,56 +868,101 @@ export function initGestures({ shell, actionControls, describeAction }) {
 		return loading;
 	}
 
-	// While the tab shows, the Cato watches; it stops by itself if the renewals stop.
+	// While either tab shows, the Cato watches, unless that tab is paused; it
+	// stops by itself if the renewals stop.
 	function watching() {
-		const showing = available && visible();
+		const tab = available ? inView() : null;
+		const on = Boolean(tab) && !tab.paused;
+		let first = null;
 
-		if (showing && !renewTimer) {
-			const renew = () => {
-				if (!supported) {
-					return;
-				}
-				shell.run(`gesture watch ${WATCH_S}`, { quiet: true }).then(() => load()).catch(() => {});
-			};
-
+		if (tab && (tab !== showing || (on && !renewTimer))) {
+			// Come into view, or started again. What was logged before is not
+			// counted: it was the other tab's to count, or no one's.
 			message();
-			// What was logged before this look is not counted again.
 			seen = null;
-			load().then(renew);
-			loadActs().catch((err) => message(err.message, true));
-			renewTimer = setInterval(renew, RENEW_MS);
-		} else if (!showing && renewTimer) {
+			first = load();
+			if (!showing) {
+				loadActs().catch((err) => message(err.message, true));
+			}
+		}
+		if (on && !renewTimer) {
+			const link = cato();
+			// Not after a pause, or on a tab left meanwhile: it would set the Cato watching again.
+			const current = () => renewTimer === timer && cato() === link;
+			const renew = () => {
+				if (supported && current()) {
+					shell.run(`gesture watch ${WATCH_S}`, { quiet: true, when: current }).then(() => load()).catch(() => {});
+				}
+			};
+			const timer = setInterval(renew, RENEW_MS);
+
+			renewTimer = timer;
+			first.then(renew);
+		} else if (!on && renewTimer) {
 			clearInterval(renewTimer);
 			renewTimer = null;
 			if (available && supported) {
-				shell.run("gesture watch 0", { quiet: true }).catch(() => {});
+				run("gesture watch 0").catch(() => {});
 			}
 		}
+		showing = tab;
+	}
+
+	/** A tab's first icon: what a press of it does now. */
+	function showPause(tab) {
+		const [kind, label] = tab.paused ? ["start", "Start"] : ["pause", "Pause"];
+
+		tab.pause.innerHTML = GESTURE_ICONS[kind];
+		tab.pause.dataset.tip = label;
+		tab.pause.setAttribute("aria-label", label);
+		tab.pause.classList.toggle("paused", tab.paused);
 	}
 
 	window.addEventListener("tab-shown", watching);
 	document.addEventListener("visibilitychange", watching);
 
-	ui.clear.addEventListener("click", async () => {
-		counts = new Map();
-		for (const tile of tiles.values()) {
+	/** Forgets what was seen of a tab's own, on the page. */
+	function forget(tab) {
+		for (const { id } of tab.gestures) {
+			const tile = tiles.get(id);
+
+			counts.delete(id);
 			tile.count.textContent = "";
 			tile.last.textContent = "";
 			tile.el.classList.remove("seen");
 		}
-		try {
-			await shell.run("gesture clear", { quiet: true });
-			seen = null;
-			await load();
-		} catch (err) {
-			message(err.message, true);
-		}
-	});
+		tab.seen = [];
+		showLog(tab);
+	}
+
+	for (const tab of tabs) {
+		tab.defaults.addEventListener("click", () => defaultsOf(tab));
+		tab.reset.innerHTML = GESTURE_ICONS.reset;
+		showPause(tab);
+		tab.pause.addEventListener("click", () => {
+			tab.paused = !tab.paused;
+			tab.fresh = !tab.paused;
+			showPause(tab);
+			watching();
+		});
+		tab.reset.addEventListener("click", async () => {
+			const link = cato();
+
+			forget(tab);
+			try {
+				// The Cato's log too, which is both tabs': the other keeps its own on the page.
+				await run("gesture clear", link);
+				await load();
+			} catch (err) {
+				message(err.message, true, tab);
+			}
+		});
+	}
 
 	return {
 		/** The Cato says these topics changed (a mask of links.CHANGED). */
 		changed(mask) {
-			if ((mask & CHANGED.GESTURE) && available && visible()) {
+			if ((mask & CHANGED.GESTURE) && available && inView()) {
 				load();
 			}
 		},
@@ -735,8 +971,11 @@ export function initGestures({ shell, actionControls, describeAction }) {
 			const was = available;
 
 			available = connected && !busy;
-			ui.clear.disabled = !available;
-			ui.defaults.disabled = !available;
+			for (const tab of tabs) {
+				tab.pause.disabled = !available;
+				tab.reset.disabled = !available;
+				tab.defaults.disabled = !available;
+			}
 			for (const tile of tiles.values()) {
 				tile.doesOpen.disabled = !available;
 			}
@@ -751,14 +990,28 @@ export function initGestures({ shell, actionControls, describeAction }) {
 			if (!connected) {
 				supported = true;
 				seen = null;
-				ui.state.textContent = "";
 				acts = null;
 				actsSupported = true;
+				lastTune = {};
+				sliders.forEach(({ note }) => { note.hidden = true; });
+				for (const tab of tabs) {
+					// Read again from the Cato's log, whose numbers begin anew if it restarted.
+					tab.seen = [];
+					tab.read = 0;
+					showLog(tab);
+					tuneMessage(tab);
+				}
+				offerTune();
 				showDoes();
 				if (actsDialog.el.open) {
 					actsDialog.el.close();
 				}
+			} else if ((cato()?.device?.id ?? "") !== counted) {
+				// Another Cato: what the one before did goes. A helper's page has no id for its own.
+				counted = cato()?.device?.id ?? "";
+				tabs.forEach(forget);
 			}
+			showSliders();
 			if (available !== was) {
 				if (!available && renewTimer) {
 					clearInterval(renewTimer);

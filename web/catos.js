@@ -7,7 +7,7 @@
 // it can reach (app.js keeps the connections); this keeps the list.
 //
 // They replace the Bluetooth button: Add a Cato connects one, and each tab's
-// own Bluetooth mark disconnects or forgets its Cato (app.js asks which).
+// own Bluetooth mark connects, disconnects or forgets its Cato (app.js asks which).
 //
 // Kept in localStorage: [{ id, name, pattern, paused }], in the order they
 // were added. id is the browser's id for the Cato's Admin Link, which it may
@@ -17,7 +17,7 @@
 import { showPattern } from "./colours.js";
 
 // The Bluetooth mark, small: its colour (index.html) says how the Cato is connected.
-const BT = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
+export const BT = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
 	'stroke-linejoin="round" aria-hidden="true"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg>';
 
 const KEY = "cato-catos";
@@ -54,8 +54,8 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 
 	/**
 	 * A Cato's tab: its Bluetooth mark, coloured by how it is connected (a
-	 * button: onLight(id, status), which asks whether to disconnect or forget
-	 * it), and its name and colours (the tab itself: onSelect(id)).
+	 * button: onLight(id, status), which asks whether to disconnect, or to
+	 * connect, or to forget it), and its name and colours (the tab itself: onSelect(id)).
 	 */
 	function tab(cato, selected, status) {
 		const row = document.createElement("div");
@@ -74,7 +74,7 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 		light.type = "button";
 		light.className = "cato-tab-bt";
 		light.innerHTML = BT;
-		light.title = status === "off" ? `${called}: not connected. Press to connect`
+		light.title = status === "off" ? `${called}: not connected. Press to connect or forget`
 			: status === "connecting" ? `${called}: connecting. Press to stop`
 			: `${called}: connected. Press to disconnect or forget`;
 		light.setAttribute("aria-label", light.title);
@@ -112,7 +112,15 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 			return;
 		}
 		lastDrawn = drawn;
+		// The keyboard's place, if it is on one of them: kept as they are drawn again.
+		const held = list.contains(document.activeElement) ? document.activeElement : null;
+		const heldId = held?.closest(".cato-tab").dataset.id;
+
 		list.replaceChildren(...catos.map((cato) => tab(cato, cato.id === selected, states.get(cato.id) || "off")));
+		if (held) {
+			[...list.children].find((row) => row.dataset.id === heldId)
+				?.querySelector(`.${held.className}`)?.focus({ preventScroll: true });
+		}
 		// Shown with no Catos too: Add a Cato is the way to connect one.
 		nav.hidden = hidden;
 		document.body.classList.toggle("has-catos", !nav.hidden);

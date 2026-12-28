@@ -20,7 +20,7 @@ are when each decision was first made.
 | [8](0008-flash-layout-2-no-softdevice.md) | Flash layout 2: no SoftDevice | 2026-11-28 | firmware | Superseded by [26](0026-flash-layout-3-upgrade-slot-on-qspi.md) |
 | [9](0009-files-on-the-qspi-flash.md) | Files on the QSPI flash, stored only when checked | 2026-11-28 | firmware, MyCato | Accepted (area reduced by layout 3) |
 | [10](0010-roles-shape-the-page.md) | Roles shape the page; they do not lock the Cato | 2026-11-29 | MyCato | Accepted (changed by [92](0092-blink-pattern-on-the-general-tab.md)) |
-| [11](0011-build-variants-and-the-release-catalog.md) | Build variants, and a catalog of releases | 2026-12-01 | firmware, CI, MyCato | Accepted (changed by [106](0106-only-the-standard-build-by-itself.md)) |
+| [11](0011-build-variants-and-the-release-catalog.md) | Build variants, and a catalog of releases | 2026-12-01 | firmware, CI, MyCato | Accepted (changed by [106](0106-only-the-standard-build-by-itself.md) and [143](0143-only-the-two-newest-releases-are-offered.md)) |
 | [12](0012-sign-in-with-site-signed-tokens.md) | Sign-in with GitHub or Google, and tokens the site signs | 2026-12-01 | MyCato, Netlify Functions | Accepted |
 | [13](0013-problem-reports.md) | Problem reports: public issues, private files and email | 2026-12-01 | MyCato, Netlify Functions | Accepted |
 | [14](0014-the-admin-link.md) | The Admin Link: MyCato's own unpaired way to the Cato | 2026-12-02 | firmware, MyCato | Accepted |
@@ -52,7 +52,7 @@ are when each decision was first made.
 | [40](0040-remember-device-names-for-broken-links.md) | Remember device names for broken links, across a factory reset | 2026-12-20 | firmware, MyCato | Accepted; changed by [124](0124-a-factory-reset-erases-everything.md) |
 | [41](0041-a-dimmer-light-while-connected-or-snoozing.md) | A dimmer light while connected or snoozing | 2026-12-20 | firmware, MyCato | Accepted; changed by 119 |
 | [42](0042-say-mouse-keyboard-only-for-tvs.md) | Say mouse; keyboard only while a TV pairs | 2026-12-20 | firmware | Accepted |
-| [43](0043-gestures-act-like-taps.md) | Gestures carry out the same actions as taps | 2026-12-20 | firmware, MyCato | Accepted |
+| [43](0043-gestures-act-like-taps.md) | Gestures carry out the same actions as taps | 2026-12-20 | firmware, MyCato | Accepted; changed by [140](0140-icons-follow-a-gestures-name.md), [141](0141-movements-have-a-tab-of-their-own.md), [142](0142-tapper-alone-counts-taps.md) |
 | [44](0044-hid-joins-and-leaves-off-the-lock.md) | HID joins and leaves wait their turn, not on the work queue | 2026-12-20 | Firmware | Accepted |
 | [45](0045-crash-logs-filed-as-issues.md) | Crash logs are filed as GitHub issues by MyCato | 2026-12-20 | MyCato, site | Accepted |
 | [46](0046-tv-app-buttons.md) | The TV tab's app buttons are editable shortcuts | 2026-12-20 | MyCato | Accepted; extended by 47, changed by 48, 52 and [122](0122-tv-buttons-are-kept-on-the-cato.md) |
@@ -67,7 +67,7 @@ are when each decision was first made.
 | [55](0055-tv-web-logos-tv-shows.md) | Find on the web finds TV shows' pictures too, from TVmaze | 2026-12-21 | MyCato, site | Accepted; changed by 56 |
 | [56](0056-tv-web-logos-films.md) | Find on the web finds films' posters too, from Apple's store for now | 2026-12-21 | MyCato, site | Accepted |
 | [57](0057-firmware-newer-than-release.md) | A Cato running firmware newer than the latest release is not offered the release | 2026-12-21 | MyCato | Accepted |
-| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted; changed by 79, 85, 116, 117 |
+| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted; changed by 79, 85, 116, 117, 128 |
 | [59](0059-upgrade-modal.md) | Upgrade in a modal dialog, not closed while an upgrade runs | 2026-12-22 | MyCato | Accepted |
 | [60](0060-one-to-six-colours.md) | A blink pattern of 1 to 6 colours | 2026-12-22 | Firmware and MyCato | Accepted |
 | [61](0061-cato-settings-tab.md) | A Cato settings tab: every setting, read only, to copy or save | 2026-12-22 | MyCato | Accepted |
@@ -75,7 +75,7 @@ are when each decision was first made.
 | [63](0063-pointer-calibration-from-recorded-turns.md) | Pointer calibration from the Cato's recorded turns | 2026-12-22 | Firmware and MyCato | Accepted (changed by [127](0127-the-pointer-has-one-name.md)) |
 | [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md), [99](0099-names-can-be-blank.md) |
 | [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted |
-| [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted |
+| [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted; added to by 133 |
 | [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
 | [68](0068-joystick-pointer.md) | A joystick pointer: tilt from rest sets the speed | 2026-12-22 | Firmware and MyCato | Accepted |
 | [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted, changed by [70](0070-game-controller-tab.md), [71](0071-pointer-or-game-controller.md) and [73](0073-game-controller-button-layouts.md) |
@@ -86,9 +86,9 @@ are when each decision was first made.
 | [74](0074-tv-remote-drawn-as-a-remote.md) | The TV tab's remote is drawn as a remote | 2026-12-23 | MyCato | Accepted |
 | [75](0075-game-controller-picture-in-remote-style.md) | The game controller's picture is drawn in the TV remote's style | 2026-12-23 | MyCato | Accepted |
 | [76](0076-same-version-is-up-to-date.md) | A Cato running the latest version is up to date, whichever build of it | 2026-12-23 | MyCato | Accepted |
-| [77](0077-long-explanations-behind-info.md) | Long explanations are behind an (i) | 2026-12-23 | MyCato | Accepted; extended by 120 |
+| [77](0077-long-explanations-behind-info.md) | Long explanations are behind an (i) | 2026-12-23 | MyCato | Accepted; extended by 120; added to by 133; changed by [145](0145-an-explanation-stays-as-it-was-left.md) |
 | [78](0078-reconnect-countdown-in-top-bar.md) | A countdown in the top bar while MyCato reconnects | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
-| [79](0079-stop-and-switch-at-once.md) | Stopping and switching Catos happen at once, and reconnecting listens all the time | 2026-12-23 | MyCato | Accepted; changed by 117 |
+| [79](0079-stop-and-switch-at-once.md) | Stopping and switching Catos happen at once, and reconnecting listens all the time | 2026-12-23 | MyCato | Accepted; changed by 117, 128 |
 | [80](0080-warn-when-mycato-is-open-twice.md) | The top bar says when MyCato is open twice in one browser | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
 | [81](0081-ios-app-changes-skip-firmware-builds.md) | Changes to the iOS app don't build the firmware | 2026-12-23 | Build | Accepted |
 | [82](0082-upgrade-all-connected-catos-at-once.md) | Upgrade all connected Catos at once, beside the current upgrade | 2026-12-23 | MyCato | Accepted (changed by [83](0083-upgrade-all-installs-the-chosen-build.md), [84](0084-upgrade-all-uploads-one-at-a-time.md), [101](0101-upgrade-all-over-usb.md)) |
@@ -125,18 +125,36 @@ are when each decision was first made.
 | [113](0113-the-release-notes-go-by-the-workflows-list.md) | The release notes go by the workflow's list of what is not firmware | 2026-12-26 | CI | Accepted |
 | [114](0114-finding-a-cato-needs-only-a-sign-in.md) | Finding a Cato needs only a sign-in, and shows only one's own | 2026-12-26 | The site and MyCato | Accepted |
 | [115](0115-without-the-cato-a-deletion-can-be-undone.md) | Without the Cato, a deletion can be undone for 30 days | 2026-12-26 | The site and MyCato | Accepted; changes [107](0107-one-encrypted-record-for-each-cato.md) |
-| [116](0116-a-cato-is-recognised-by-its-key.md) | A Cato is recognised by its key when the browser's id for it changes | 2026-12-26 | MyCato | Accepted |
-| [117](0117-a-new-browser-waits-and-is-told-why.md) | A new browser waits for the other MyCato, and what is said of connecting shows under the tabs | 2026-12-26 | MyCato | Accepted |
+| [116](0116-a-cato-is-recognised-by-its-key.md) | A Cato is recognised by its key when the browser's id for it changes | 2026-12-26 | MyCato | Accepted; changed by 128 |
+| [117](0117-a-new-browser-waits-and-is-told-why.md) | A new browser waits for the other MyCato, and what is said of connecting shows under the tabs | 2026-12-26 | MyCato | Accepted; changed by 128, 129 |
 | [118](0118-a-stray-tap-ends-no-question-that-waits.md) | A stray tap ends no question that waits | 2026-12-26 | MyCato | Accepted |
 | [119](0119-setup-colours-always-bright.md) | A key setup's colours are always at full brightness, and nothing starts them over | 2026-12-27 | firmware | Accepted; changes [41](0041-a-dimmer-light-while-connected-or-snoozing.md) |
 | [120](0120-the-colour-question-in-a-line.md) | The question for a Cato's colours says what to do in a line, and the rest is behind an (i) | 2026-12-27 | MyCato | Accepted; extends [77](0077-long-explanations-behind-info.md) |
 | [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) | A factory reset asks what is to become of the online backups | 2026-12-27 | MyCato | Accepted; changes [109](0109-a-factory-reset-is-asked-with-its-backups.md), changed by [124](0124-a-factory-reset-erases-everything.md) |
-| [122](0122-tv-buttons-are-kept-on-the-cato.md) | The TV tab's app buttons and brand are kept on the Cato | 2026-12-27 | MyCato | Accepted; changes [46](0046-tv-app-buttons.md) |
+| [122](0122-tv-buttons-are-kept-on-the-cato.md) | The TV tab's app buttons and brand are kept on the Cato | 2026-12-27 | MyCato | Accepted; changes [46](0046-tv-app-buttons.md); the brand changed by [139](0139-each-tv-keeps-its-own-brand.md) |
 | [123](0123-tv-buttons-go-beside-the-backup.md) | TV buttons go into an online backup beside the Cato's message | 2026-12-27 | The site and MyCato | Accepted; extends [104](0104-a-backup-is-one-message-for-the-site.md), [107](0107-one-encrypted-record-for-each-cato.md) and [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) |
 | [124](0124-a-factory-reset-erases-everything.md) | A factory reset erases everything, first thing at the next start | 2026-12-27 | firmware, MyCato | Accepted; changes [40](0040-remember-device-names-for-broken-links.md) and [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) |
 | [125](0125-the-console-shows-how-much-memory-is-free.md) | The console shows how much of each memory is free | 2026-12-27 | firmware, MyCato | Accepted |
 | [126](0126-more-room-on-three-stacks.md) | More room on three stacks, and the crash record near the end of the RAM | 2026-12-27 | firmware | Accepted |
 | [127](0127-the-pointer-has-one-name.md) | The pointer has one name, and no other is taken | 2026-12-27 | firmware, MyCato, docs | Accepted; changes [63](0063-pointer-calibration-from-recorded-turns.md) |
+| [128](0128-a-cato-that-does-not-answer.md) | A Cato that does not answer is chosen again from its own tab, and a grey mark offers Forget | 2026-12-27 | MyCato | Accepted; changes [58](0058-several-catos.md), [79](0079-stop-and-switch-at-once.md), [116](0116-a-cato-is-recognised-by-its-key.md) and [117](0117-a-new-browser-waits-and-is-told-why.md) |
+| [129](0129-a-welcome-message-with-no-cato-known.md) | With no Cato known, a welcome message says how to connect the first one | 2026-12-28 | MyCato | Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md); added to by 131 and 134 |
+| [130](0130-the-user-guide-a-section-at-a-time.md) | The user guide shows a section at a time, with drawn pictures, and stays one Markdown file | 2026-12-28 | MyCato, Netlify Functions | Accepted |
+| [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) | MyCato is off until its privacy box is ticked | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md) |
+| [132](0132-the-consoles-button-is-for-developers.md) | The console's button shows in Developer mode, or while the console does | 2026-12-28 | MyCato | Accepted |
+| [133](0133-a-tabs-content-is-a-centered-block.md) | A tab's content is a centered block, laid out by its own width | 2026-12-28 | MyCato | Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md) |
+| [134](0134-the-browsers-back-goes-through-what-was-shown.md) | The browser's Back goes through what was shown | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md) |
+| [135](0135-bluetooth-is-shut-down-before-the-cato-sleeps.md) | Bluetooth is shut down before the Cato sleeps | 2026-12-28 | Firmware | Accepted |
+| [136](0136-the-cato-says-when-and-why-it-started.md) | The Cato says when and why it last started | 2026-12-28 | Firmware, MyCato | Accepted; adds to [20](0020-watchdog-and-crash-log.md) |
+| [137](0137-how-many-steps-make-a-significant-motion-is-set-in-mycato.md) | How many steps make a significant motion is set in MyCato | 2026-12-28 | Firmware, MyCato | Accepted |
+| [138](0138-a-helpers-invitation-explains-itself.md) | A helper's invitation explains itself | 2026-12-28 | MyCato | Accepted; adds to [28](0028-helper-sessions.md) |
+| [139](0139-each-tv-keeps-its-own-brand.md) | Each TV keeps its own brand | 2026-12-28 | Firmware, MyCato | Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md) |
+| [140](0140-icons-follow-a-gestures-name.md) | A gesture's action and settings open from icons after its name | 2026-12-28 | MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
+| [141](0141-movements-have-a-tab-of-their-own.md) | Movements of the Cato have a tab of their own | 2026-12-28 | MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
+| [142](0142-tapper-alone-counts-taps.md) | The double tap gesture is gone: Tapper alone counts taps | 2026-12-28 | Firmware, MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
+| [143](0143-only-the-two-newest-releases-are-offered.md) | Only the two newest releases are offered | 2026-12-28 | MyCato, Tools | Accepted; changes [11](0011-build-variants-and-the-release-catalog.md) |
+| [144](0144-looking-for-gestures-can-be-paused.md) | Looking for gestures can be paused, and its counts reset | 2026-12-28 | MyCato | Accepted |
+| [145](0145-an-explanation-stays-as-it-was-left.md) | An explanation stays as it was left | 2026-12-28 | MyCato | Accepted; changes [77](0077-long-explanations-behind-info.md) |
 
 ## Adding a record
 

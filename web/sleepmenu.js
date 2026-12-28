@@ -18,7 +18,10 @@
 //
 // Under Snooze, a slider sets the wake effort: how fast the Cato must turn to
 // end a snooze ("sleep snooze <deg/s>"), kept in this browser. Moving it
-// while snoozing changes the snooze under way (web app 0.19.1).
+// while snoozing changes the snooze under way (web app 0.19.1). Under Nap,
+// another sets how many steps end a nap ("sleep nap <steps>": the motion
+// chip's own threshold, SM_THS; web app 0.36.8), kept here too. "sleep" says
+// from firmware 0.28.1 how many the Cato takes.
 
 import { ask } from "./dialog.js";
 
@@ -31,15 +34,35 @@ const EFFORT_DPS = [2, 4, 7, 10, 15, 22, 32, 45, 65, 100];
 const EFFORT_DEFAULT = 3;
 const EFFORT_KEY = "cato-snooze-effort";
 
-function storedEffort() {
-	try {
-		const index = EFFORT_DPS.indexOf(Number(localStorage.getItem(EFFORT_KEY)));
+// The steps that end a nap, as many as the firmware takes; 6 is its default.
+const NAP_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const NAP_DEFAULT = 5;
+const NAP_KEY = "cato-nap-steps";
+const NAP_NEEDS = "Needs firmware 0.28.1";
+const NAP_TIP = "How many steps the Cato must be carried to end a nap";
 
-		return index >= 0 ? index : EFFORT_DEFAULT;
+/** Where a slider was left in this browser: the place of the value kept under key. */
+function kept(key, values, otherwise) {
+	try {
+		const index = values.indexOf(Number(localStorage.getItem(key)));
+
+		return index >= 0 ? index : otherwise;
 	} catch {
-		return EFFORT_DEFAULT; // storage closed to this page
+		return otherwise; // storage closed to this page
 	}
 }
+
+function keep(key, value) {
+	try {
+		localStorage.setItem(key, String(value));
+	} catch {
+		// storage closed to this page: it lasts until the page closes
+	}
+}
+
+const EDGE = 8; // px between the choices and the page's edge, at least
+
+const counted = (steps) => `${steps} ${steps === 1 ? "step" : "steps"}`;
 
 /**
  * @param shell  ShellRunner: the sleep commands go through it
@@ -56,14 +79,20 @@ export function initSleepMenu({ shell, cato = () => null }) {
 		effort: $("sleep-effort"),
 		effortValue: $("sleep-effort-value"),
 		nap: $("sleep-nap"),
+		steps: $("sleep-steps"),
+		stepsRow: $("sleep-steps-row"),
+		stepsValue: $("sleep-steps-value"),
 		deep: $("sleep-deep"),
 		state: $("sleep-state"),
 	};
 	let connected = false;
 	let snoozing = false;
 	let supported = false; // Snooze and Nap: not known until "hid" is read
+	let stepsTaken = false; // whether this Cato takes a nap's number of steps
 	let busy = false;
 	const effortDps = () => EFFORT_DPS[Number(ui.effort.value)] ?? EFFORT_DPS[EFFORT_DEFAULT];
+	// Without a number, a nap is the chip's own: what older firmware does.
+	const napSteps = () => (stepsTaken && NAP_STEPS[Number(ui.steps.value)]) || NAP_STEPS[NAP_DEFAULT];
 
 	// Write access to the General tab lets a role use it (the Sleep tab's was its own).
 	const allowed = () => document.querySelector('[data-card="device"]')?.dataset.access === "write";
@@ -87,16 +116,28 @@ export function initSleepMenu({ shell, cato = () => null }) {
 		ui.effortValue.textContent = `${effortDps()} °/s`;
 		ui.nap.disabled = busy || !supported;
 		ui.nap.querySelector(".note").textContent = supported
-			? "Powers down until carried a few steps" : NEEDS;
+			? "Powers down until it is carried" : NEEDS;
+		ui.steps.disabled = !supported || !stepsTaken;
+		ui.stepsValue.textContent = counted(napSteps());
+		ui.steps.setAttribute("aria-valuetext", counted(napSteps()));
+		ui.stepsRow.dataset.tip = supported && !stepsTaken ? NAP_NEEDS : NAP_TIP;
 		ui.deep.disabled = busy;
 		if (ui.menu.hidden) {
 			close();
 		}
 	}
 
+	/** On a phone the button is nearer the page's left edge than the choices are wide: they go no further than that. */
+	function place() {
+		const left = ui.menu.getBoundingClientRect().right - ui.options.offsetWidth;
+
+		ui.options.style.right = `${Math.min(0, left - EDGE)}px`;
+	}
+
 	function open() {
 		ui.menu.classList.add("open");
 		ui.toggle.setAttribute("aria-expanded", "true");
+		place();
 	}
 
 	function close() {
@@ -110,7 +151,10 @@ export function initSleepMenu({ shell, cato = () => null }) {
 		if (event.pointerType === "mouse") {
 			ui.toggle.setAttribute("aria-expanded", "true");
 		}
+		place();
 	});
+	ui.menu.addEventListener("focusin", place);
+	window.addEventListener("resize", place);
 	ui.menu.addEventListener("pointerleave", (event) => {
 		if (event.pointerType === "mouse" && !ui.menu.classList.contains("open")) {
 			ui.toggle.setAttribute("aria-expanded", "false");
@@ -154,18 +198,21 @@ export function initSleepMenu({ shell, cato = () => null }) {
 		}
 	}
 
-	ui.effort.value = String(storedEffort());
+	ui.effort.value = String(kept(EFFORT_KEY, EFFORT_DPS, EFFORT_DEFAULT));
 	ui.effort.addEventListener("input", show);
 	ui.effort.addEventListener("change", () => {
-		try {
-			localStorage.setItem(EFFORT_KEY, String(effortDps()));
-		} catch {
-			// storage closed to this page: it lasts until the page closes
-		}
+		keep(EFFORT_KEY, effortDps());
 		show();
 		if (snoozing && !busy) {
 			run(() => shell.run(`sleep snooze ${effortDps()}`));
 		}
+	});
+
+	ui.steps.value = String(kept(NAP_KEY, NAP_STEPS, NAP_DEFAULT));
+	ui.steps.addEventListener("input", show);
+	ui.steps.addEventListener("change", () => {
+		keep(NAP_KEY, napSteps());
+		show();
 	});
 
 	ui.snooze.addEventListener("click", () => run(async () => {
@@ -178,12 +225,14 @@ export function initSleepMenu({ shell, cato = () => null }) {
 
 	ui.nap.addEventListener("click", async () => {
 		const link = cato();
+		const steps = napSteps(); // as they are now: what is asked is what is sent
+		const command = stepsTaken ? `sleep nap ${steps}` : "sleep nap";
 
 		close();
 		if (await ask("Let the Cato nap?\n\nIt powers down and disconnects, and wakes when it is " +
-			      "carried a few steps, or when its reset button is pressed. Moving your head " +
-			      "alone won't wake it.", { action: "Nap" })) {
-			run(() => shell.fire("sleep nap", { when: () => cato() === link }));
+			      `carried about ${counted(steps)}, or when its reset button is pressed.`,
+			      { action: "Nap" })) {
+			run(() => shell.fire(command, { when: () => cato() === link }));
 		}
 	});
 
@@ -206,14 +255,19 @@ export function initSleepMenu({ shell, cato = () => null }) {
 			if (!value) {
 				snoozing = false;
 				supported = false;
+				stepsTaken = false;
 				say("");
 			}
 			show();
 		},
-		/** From "hid": true or false, or undefined on firmware without Snooze. */
-		setSnoozing(value) {
+		/**
+		 * From "sleep" or "hid": true or false, or undefined on firmware without
+		 * Snooze; and whether a nap takes a number of steps.
+		 */
+		setSnoozing(value, takesSteps = false) {
 			supported = value !== undefined;
 			snoozing = Boolean(value);
+			stepsTaken = supported && takesSteps;
 			show();
 		},
 	};

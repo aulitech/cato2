@@ -1,11 +1,16 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MIT -->
-<html lang="en">
+<html lang="en" class="asking">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyCato</title>
-<meta name="description" content="MyCato: set up, control and upgrade a Cato over Bluetooth or USB">
+<meta name="description" content="Where a Cato is set up: a small motion sensor that someone uses in place of a mouse, a keyboard or a remote control.">
+<!-- What a messenger shows under a link to this page, a helper's invitation for one. No og:url: it would lose what follows the #. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="MyCato">
+<meta property="og:description" content="Where a Cato is set up: a small motion sensor that someone uses in place of a mouse, a keyboard or a remote control.">
+<meta property="og:image" content="https://cng.auli.tech/icons/icon-512.png">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -25,6 +30,10 @@ try {
 	// The system's theme, then.
 }
 </script>
+<!-- Whether to ask for someone's agreement first: until they give it, app.js does not run.
+     Without this file nothing does, so that is said on the first screen. -->
+<script src="firstscreen.js" onerror="document.addEventListener('DOMContentLoaded', () => { for (const id of ['agree-trouble', 'agree-again']) document.getElementById(id).hidden = false; document.getElementById('agree-below').className = 'told'; })"></script>
+<link rel="modulepreload" href="app.js">
 <style>
 :root {
 	color-scheme: light dark;
@@ -120,8 +129,9 @@ try {
 :root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
-/* Hidden means hidden, whatever display a class gives the element. */
-[hidden] { display: none !important; }
+/* Hidden means hidden, whatever display a class gives the element. (Hidden "until-found" is the
+   browser's own: its search still finds the text. The user guide's sections are, guide.js.) */
+[hidden]:not([hidden="until-found"]) { display: none !important; }
 
 body {
 	display: flex;
@@ -275,6 +285,7 @@ button.danger { color: var(--error); }
 	#connect { animation: none !important; }
 }
 button.small { padding: 2px 8px; font-size: 12px; }
+#panels button.small { min-height: 28px; padding-inline: 10px; } /* as large to aim at, with a head mouse, as an (i) */
 button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: default; }
 
 input[type="text"], input[type="number"], select {
@@ -360,17 +371,31 @@ body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
 	flex: 1;
 	min-width: 0;
 	min-height: 0;
-	padding: 16px;
+	padding: 16px clamp(8px, 2.5vw, 16px);
 	overflow-y: auto;
+	/* A scroll bar that takes room keeps it, also where there is nothing to
+	   scroll: a long tab would otherwise move what is centered. */
+	scrollbar-gutter: stable;
 }
-#tabbed { flex: 1 1 380px; min-width: 0; }
-/* One row, however many tabs: it scrolls sideways when they do not fit. */
+/* Every tab's content is in one container, centered: --tab-width at most, and
+   as wide as there is room for below that (decision 133). What is in it goes by
+   its width (@container tab), not by the window's, of which the Catos' tabs and
+   the console can take more than half. */
+#tabbed { --tab-width: 800px; flex: 1 1 380px; min-width: 0; }
+#panels { container: tab / inline-size; max-width: var(--tab-width); margin-inline: auto; }
+/* One row, however many tabs: it scrolls sideways when they do not fit. It
+   lines up with the container, and one that is longer is centered over it. */
 #tabs {
 	display: flex;
 	flex-wrap: nowrap;
 	gap: 2px;
+	width: fit-content;
+	min-width: min(100%, var(--tab-width));
+	max-width: 100%;
+	margin-inline: auto;
 	overflow-x: auto;
 	overflow-y: hidden;
+	scroll-padding-inline: 44px; /* the chosen tab's neighbours show */
 	scrollbar-width: thin;
 	border-bottom: 1px solid var(--border);
 }
@@ -408,7 +433,89 @@ body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
    (layout.js), but for those the role in use keeps active then (roles.js)
    and one with a dot on it. */
 #tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { display: none; }
-#tabbed.offline #panels:not(:has(> .open))::before { content: "Press + (Add a Cato) to scan for Cato devices, or select General, then Upgrade, if your device isn\2019t found."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+:where(body.has-catos:not(.no-catos)) #tabbed.offline #panels:not(:has(> .open))::before { content: "Press a Cato\2019s tab to connect to it, or + (Add a Cato) to add another."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+/* With no Cato known (app.js, showWelcome()): a welcome, and how to connect the
+   first one, until a tab is opened. Large, as Calibrate's steps are. It shows
+   by itself: + would be there twice, and the tabs have little to do without a
+   Cato. The menu has those that can be opened (menu.js). */
+body.no-catos:not(:has(#panels > .open)) #catos,
+body.no-catos:not(:has(#panels > .open)) #tabbed.offline > #tabs { display: none; }
+.welcome { display: none; flex-direction: column; align-items: flex-start; gap: 16px; width: 100%; max-width: 620px; margin-inline: auto; padding: 24px 16px 16px; font-size: 16px; line-height: 1.45; }
+body.no-catos #tabbed.offline #panels:not(:has(> .open)) > .welcome { display: flex; }
+.welcome h2 { font-size: 24px; line-height: 1.25; }
+.welcome p, .welcome ol { margin: 0; max-width: 54ch; }
+.welcome ol { padding-left: 1.5em; display: flex; flex-direction: column; gap: 8px; }
+.welcome ol li::marker { color: var(--muted); font-weight: 600; }
+.welcome button { min-height: 44px; padding: 8px 18px; }
+.welcome .welcome-add { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+.welcome-add svg { width: 20px; height: 20px; }
+#welcome-said:not(:has(> :not([hidden]))) { display: none; }
+.welcome #cato-message { font-size: 16px; scroll-margin-bottom: 12px; }
+.welcome-more { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.welcome-more .row { gap: 16px; }
+/* MyCato's privacy box (firstscreen.js). While MyCato is "asking", only the first
+   screen shows, behind it: what will stand beside that keeps its room, so that
+   nothing there moves as MyCato starts. */
+html.asking body > header > :not(h1) { visibility: hidden; }
+html.asking body #console-resizer, html.asking body #console { display: block; visibility: hidden; }
+html.asking body #console { width: 480px; } /* as layout.js has it */
+html.asking[data-asks~="noconsole"] body :is(#console, #console-resizer) { display: none; }
+html.asking #controls > :not(.welcome) { display: none; }
+html.asking .welcome { display: flex; }
+/* How to add a Cato: not for someone who has one, or helps with someone else's. */
+html.asking:is([data-asks~="known"], [data-asks~="helper"]) .welcome .ble-only { display: none; }
+/* The sheet it is on slides up from the window's foot, over all else. "shutting",
+   it slides down again, and takes the presses meanwhile: none reaches the page
+   behind it. In a low window its text scrolls, and the box stays in sight. */
+#agree-ask { display: none; position: fixed; inset: 0; z-index: 1100; flex-direction: column; align-items: center; justify-content: flex-end; font-size: 16px; line-height: 1.45; }
+html.asking #agree-ask, #agree-ask.shutting { display: flex; }
+#agree-ask::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / 0.5); animation: agree-dim 0.5s ease-out; transition: opacity 0.5s ease-in; }
+#agree-ask.shutting::before { opacity: 0; animation: none; }
+.agree {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	width: 100%;
+	max-width: 600px;
+	max-height: calc(100vh - 16px);
+	max-height: calc(100dvh - 16px);
+	padding: 18px 24px max(20px, env(safe-area-inset-bottom));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border: 1px solid var(--border);
+	border-bottom: none;
+	border-radius: 16px 16px 0 0;
+	outline: none;
+	background: var(--panel);
+	box-shadow: 0 -8px 32px rgb(0 0 0 / 0.3);
+	animation: agree-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+	transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.6);
+}
+#agree-ask.shutting .agree { transform: translateY(100%); animation: none; }
+@keyframes agree-up { from { transform: translateY(100%); } }
+@keyframes agree-dim { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .agree, #agree-ask::before { animation: none; transition: none; } }
+.agree > * { flex: none; }
+.agree p { margin: 0; }
+.agree-head, .agree-read { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.agree h2 { margin-right: auto; font-size: 20px; line-height: 1.3; }
+.agree button, .agree .button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; }
+.agree .button { border: 1px solid var(--button-border); border-radius: 6px; background: var(--button); color: var(--text); text-decoration: none; }
+.agree .button:hover { background: color-mix(in srgb, var(--button), var(--text) 12%); }
+#agree-what { display: flex; flex-direction: column; gap: 6px; }
+/* All of its row ticks it: easy to hit with a head mouse. */
+.agree-box { position: sticky; top: 12px; bottom: 12px; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 14px; border: 2px solid var(--accent); border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 12px var(--panel); font-weight: 600; cursor: pointer; }
+.agree-box:hover { background: var(--button); }
+.agree-box:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agree-box input { flex: none; width: 30px; height: 30px; margin: 0; accent-color: var(--accent); cursor: inherit; outline: none; }
+#agree-below { display: grid; }
+#agree-below > * { grid-area: 1 / 1; }
+#agree-below.told > #agree-how { visibility: hidden; }
+#agree-trouble { align-content: start; gap: 12px; font-weight: 600; }
+/* What is only for some: whom() in firstscreen.js. */
+.agree-for { display: none; }
+html[data-asks~="nobt"] .agree-for.nobt, html[data-asks~="again"] .agree-for.again, html[data-asks~="known"] .agree-for.known, html[data-asks~="helper"] .agree-for.helper { display: block; }
 body.no-tabs #tabbed.offline #panels::before { content: "The role in use has no tabs. Choose another under Settings."; }
 #panels > .card { border-top: none; border-radius: 0 0 8px 8px; }
 #panels > .card:not(.open) { display: none; }
@@ -475,7 +582,7 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	z-index: 31;
 	flex-direction: column;
 	gap: 4px;
-	width: 260px;
+	width: min(260px, 100vw - 16px);
 	margin-top: 0;
 	padding: 6px;
 	border: 1px solid var(--border);
@@ -489,9 +596,11 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .sleep-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left; }
 .sleep-options button .note { font-size: 12px; }
 .sleep-options #sleep-deep strong { color: var(--error); }
-.sleep-effort { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px; }
-.sleep-effort input { flex: 1; min-width: 0; }
-.sleep-effort #sleep-effort-value { min-width: 4.5em; text-align: right; }
+/* A slider has the menu's whole width, or its gesture's box's, under its name and value, so that its places are far enough apart for a head mouse. */
+.sleep-effort, .gesture-slider { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; }
+.sleep-effort { padding: 0 10px 6px; }
+.gesture-slider { padding-top: 6px; }
+.sleep-effort input, .gesture-slider input { order: 1; flex: 1 0 100%; min-width: 0; height: 28px; margin: 0; }
 #sleep-state { padding: 2px 4px; }
 #sleep-state.error { color: var(--error); }
 
@@ -754,7 +863,7 @@ p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-lab
 .help-draft { display: flex; flex-direction: column; gap: 6px; }
 .help-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .help-pair[hidden] { display: none; }
-@media (max-width: 600px) { .help-pair { grid-template-columns: 1fr; } }
+@container tab (max-width: 600px) { .help-pair { grid-template-columns: 1fr; } }
 .help-questions { display: flex; flex-direction: column; gap: 8px; }
 .help-checks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--inset); font-size: 13px; }
 .help-checks p { margin: 0; }
@@ -782,7 +891,6 @@ p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-lab
 #page-helper .page-body > div { display: flex; flex-direction: column; gap: 12px; }
 #page-helper .page-body p { margin: 0; }
 #page-helper .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-#page-helper button.big { padding: 10px 18px; font-size: 15px; }
 .helper-box { display: flex; flex-direction: column; gap: 10px; }
 .helper-bar-media { display: inline-flex; gap: 8px; }
 .helper-bar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
@@ -796,7 +904,24 @@ p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-lab
 #helper-video-small { top: 12px; }
 #helper-video-self { bottom: 44px; transform: scaleX(-1); }
 .helper-media-foot { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; }
-#helper-link { width: 100%; padding: 8px; font: 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+/* The invitation as it is sent, whole where the browser can fit the box to it. */
+#helper-message { width: 100%; box-sizing: border-box; max-height: 45vh; padding: 10px 12px; font: inherit; line-height: 1.45; field-sizing: content; resize: vertical; }
+#helper-sent:empty, #helper-guest-note:empty { display: none; }
+#page-helper a.button { display: inline-flex; align-items: center; border: 1px solid var(--button-border); border-radius: 6px; background: var(--button); color: var(--text); text-decoration: none; }
+#page-helper a.button:hover { background: color-mix(in srgb, var(--button), var(--text) 12%); }
+#page-helper .big { padding: 10px 18px; font-size: 15px; }
+.helper-steps { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 8px; }
+.helper-steps li::marker { color: var(--muted); font-weight: 600; }
+/* The one to do now, and those behind the helper. */
+.helper-steps li[aria-current] { font-weight: 600; }
+.helper-steps li[aria-current]::marker { color: var(--accent); }
+.helper-steps li.done { color: var(--muted); }
+.helper-steps li.done::marker { content: "\2713\00a0"; }
+.helper-lead { font-size: 16px; font-weight: 600; }
+#helper-about, #helper-guest-about { display: flex; flex-direction: column; gap: 12px; }
+#helper-about[hidden], #helper-guest-about[hidden] { display: none; }
+/* A helper's page: the Cato is elsewhere, so this browser needs no Bluetooth, and nothing is said of adding a Cato. */
+html.helping :is(#unsupported, .welcome .ble-only) { display: none; }
 
 /* Other versions, in Upgrade on the General tab (history.js): the catalog, a release to a group. */
 #history > summary { display: none; }
@@ -812,8 +937,7 @@ p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-lab
 .build-summary { cursor: pointer; list-style: none; padding: 4px 0; scroll-margin-top: 8px; }
 .build-summary::-webkit-details-marker { display: none; }
 .build-summary > .row::before { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform 0.12s; margin-right: 2px; }
-.build-release[open] > .build-summary > .row::before, .build-previous[open] > .build-summary > .row::before { transform: rotate(45deg); }
-.build-previous-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 0 12px; }
+.build-release[open] > .build-summary > .row::before { transform: rotate(45deg); }
 .build-release:not([open]) { padding-bottom: 4px; }
 .build-notes { margin: 4px 0 8px 12px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .build-notes-head { padding: 3px 6px 3px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
@@ -842,22 +966,41 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .build-here { color: var(--ok); }
 #history-chosen { padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; font-size: 13px; }
 
-/* Gestures tab (gestures.js): a box per gesture, lit for a moment when it is seen. */
-.gesture-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 12px 0; align-items: start; }
-.gesture-tile { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; transition: background-color 0.6s, border-color 0.6s; }
+/* Gestures and Movement tabs (gestures.js): a box per gesture, lit for a moment when it is seen.
+   As wide as the longest name, two icons and a count of three digits need. */
+.gesture-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; margin: 0 0 12px; }
+.gesture-tile { position: relative; border: 1px solid var(--border); border-radius: 8px; padding: 8px; transition: background-color 0.6s, border-color 0.6s; }
 .gesture-tile .note { margin: 4px 0 0; font-size: 12px; }
-.gesture-name { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
-.gesture-count { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
-.gesture-last { margin: 4px 0 0; font-size: 12px; color: var(--text); }
-.gesture-last:empty { display: none; }
+.gesture-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.gesture-label { min-width: 0; overflow-wrap: anywhere; }
+.gesture-name .icon-button { position: static; flex: none; padding: 8px; }
+/* The icons' labels in the box, under the name: beside the window's edge they would be cut off. */
+.gesture-name .icon-button[data-tip]:hover::after, .gesture-name .icon-button[data-tip]:focus-visible::after { top: 50px; left: 8px; right: auto; width: max-content; max-width: calc(100% - 34px); white-space: normal; }
+/* Its room is kept, and so is that of what was seen last: as they come, no button moves. */
+.gesture-count { min-width: 3ch; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
+.gesture-last { min-height: 1.4em; margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--text); }
+.gesture-tiles { container-type: inline-size; }
+@container (max-width: 260px) { .gesture-last { min-height: 2.8em; } } /* what was seen may take two lines there */
+[data-card="movement"] .gesture-last { display: none; } /* there is no more to say of these than that they were seen */
+.gesture-icon svg { width: 16px; height: 16px; margin-bottom: -3px; }
 .gesture-tile.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
 .gesture-log { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .gesture-log li { margin: 2px 0; }
-.gesture-buttons { display: flex; gap: 6px; margin-top: 6px; }
 .gesture-does { margin: 4px 0 0; font-size: 12px; }
+/* At the top of either tab: pause or start, and reset; Defaults, which changes settings, a little apart. */
+.icon-button.gesture-tool { padding: 8px; }
+.card-head:has(> .gesture-tool) { padding-block: 4px; } /* as high as other tabs', with the (i) in the same place */
+.icon-button.gesture-tool.paused { color: var(--accent); border-color: var(--accent); }
+.icon-button.gesture-tool[data-tip]:hover::after, .icon-button.gesture-tool[data-tip]:focus-visible::after { left: 0; right: auto; }
+.icon-button.gesture-tool + .small { margin-left: 16px; }
 .gesture-seen { margin-top: 4px; }
 .gesture-seen summary { cursor: pointer; font-weight: 600; }
 
+/* TV and HID: fields in line with each other, no longer than they need to be. */
+.card:is([data-card="tv"], [data-card="hid"]) .card-body > .row > .grow { max-width: 26em; }
+.row > label:is([for="tv-peer"], [for="tv-brand"], [for="hid-dx"], [for="hid-key"], [for="hid-text"]) { min-width: 3.4em; }
+.row > label:is([for="tv-usage"], [for="tv-key"]) { min-width: 8.4em; }
+@container tab (max-width: 480px) { .row > label:is([for="tv-usage"], [for="tv-key"]) { width: 100%; } }
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
 /* Drawn as a remote in the hand: a dark body, rubber keys that press in, a
    ring for the directions round a raised OK, rockers for volume and channel. */
@@ -917,6 +1060,11 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 /* Media keys: round. */
 .tv-media { gap: 7px; }
 #tv-pad .tv-media button { min-width: 40px; inline-size: 40px; min-height: 40px; padding: 0; border-radius: 50%; font-size: 15px; }
+/* A narrow remote: its rows of six and four in two halves. */
+@container tab (max-width: 340px) {
+	.tv-media { max-inline-size: 150px; }
+	.tv-row:has(> [data-tv="search"]) { max-inline-size: 150px; }
+}
 /* Shortcuts (tvshortcuts.js): a big button each, its Edit beside it; the editor's steps. */
 .tv-shortcuts { display: flex; flex-direction: column; gap: 8px; }
 .tv-shortcuts .note { margin: 0; }
@@ -1035,6 +1183,11 @@ body:not(.developer) .developer-hidden { display: none; }
    (layout.js reads it for the tab). The head stays for what else it holds (a
    state), and goes when that is nothing. */
 #panels > .card > .card-head > h2 { display: none; }
+/* Its state at the left; its buttons, and last the (i) for all of it
+   (infotips.js), at the right. */
+#panels > .card:not([data-access="read"]) > .card-head > .note { margin-inline-end: auto; }
+#panels > .card > .card-head > .info-button { margin-inline-start: 8px; }
+#panels > .card:not([data-access="read"]) > .card-head:not(:has(> .note)) > .info-button { margin-inline-start: auto; }
 #panels > .card > .card-head:not(:has(> :not(h2, [hidden], :empty))) { display: none; }
 .card[data-access="read"] > .card-head::before { content: "Read only"; margin-right: auto; font-size: 12px; color: var(--muted); }
 #panels > .card[data-access="read"] > .card-head { display: flex; }
@@ -1042,18 +1195,34 @@ body:not(.developer) .developer-hidden { display: none; }
 /* No board connected (app.js): the console and its button are dimmed. */
 body.no-board #console, body.no-board #console-toggle { opacity: 0.5; }
 body.no-console #console, body.no-console #console-resizer, body.no-console #console-toggle { display: none; }
+/* The console's button: only in Developer mode, or while the console is there,
+   in the page or in a window of its own (layout.js, decision 132). One just
+   pressed goes once the pointer or the keyboard has left it: the buttons beside
+   it don't slide under a pointer at rest, and a wrong press is undone there. */
+body:not(.developer, [data-console="open"], [data-console="popout"]) #console-toggle:not(:hover, :focus-visible) { display: none; }
+@media (hover: none) {
+	/* Nothing rests on it after a tap, which would keep it until the next one. */
+	body:not(.developer, [data-console="open"], [data-console="popout"]) #console-toggle:not(:focus-visible) { display: none; }
+}
 body.no-tabs #panels::before { content: "The role in use has no tabs. Choose another under Settings."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 .card-body-group { display: flex; flex-direction: column; gap: 12px; }
 .card-body-group[hidden] { display: none; }
 #role-form { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
-#role-form h3 { margin: 6px 0 0; font-size: 13px; }
+#role-form h3 { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; }
 #role-tabs { display: flex; flex-direction: column; gap: 8px; }
-.role-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 110px; align-items: center; gap: 12px; font-size: 13px; }
+.role-row { display: grid; grid-template-columns: minmax(6.5em, 1fr) minmax(0, 150px) 110px; align-items: center; gap: 12px; font-size: 13px; }
+@container tab (max-width: 480px) { .role-row { grid-template-columns: minmax(6.5em, 1fr) minmax(0, 150px) 5.5em; gap: 10px; } }
+/* No room for all three: the tab's name above its two settings. */
+@container tab (max-width: 340px) {
+	.role-row { grid-template-columns: minmax(0, 150px) 5.5em; gap: 4px 10px; }
+	.role-row > :first-child { grid-column: 1 / -1; }
+	.role-row:not(.role-head) { margin-top: 6px; }
+}
 .role-row > input[type="checkbox"] { justify-self: center; }
 .role-row > input[type="checkbox"]:nth-child(2) { justify-self: start; }
 .role-head { align-items: end; font-size: 12px; color: var(--muted); }
 .role-head > span:last-child { text-align: center; }
-.role-row input[type="text"] { grid-column: 2 / 4; }
+.role-row input[type="text"] { grid-column: -3 / -1; }
 
 /*
  * What the light means (General tab): each dot blinks as the Cato's LED does
@@ -1153,12 +1322,12 @@ dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-bet
 .colour-entered { min-height: 22px; gap: 6px; }
 .colour-entered .swatch { width: 22px; height: 22px; }
 
-/* Cato settings (settings.js): a box for each part, side by side where
+/* Cato settings (settings.js): a box for each part, in two columns where
    there is room, each a list of labels and values. */
 .card-actions { display: inline-flex; gap: 4px; margin-left: auto; }
 #cato-settings-message:empty { display: none; }
-.settings-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; align-items: start; }
-.settings-group { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); }
+.settings-groups { columns: 320px 2; column-gap: 12px; }
+.settings-group { break-inside: avoid; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); }
 .settings-group h3 { margin: 0 0 6px; font-size: 13px; }
 .settings-group h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--accent); }
 .settings-group dl { display: grid; grid-template-columns: minmax(7em, max-content) 1fr; gap: 3px 12px; margin: 0; }
@@ -1169,7 +1338,7 @@ dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-bet
 /* IMU */
 .sensor-grid {
 	display: grid;
-	grid-template-columns: auto 1fr 1fr 1fr;
+	grid-template-columns: 3.5em repeat(3, minmax(0, 130px));
 	gap: 6px 8px;
 	align-items: center;
 	font-size: 12px;
@@ -1179,7 +1348,8 @@ dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-bet
 
 .readout {
 	display: grid;
-	grid-template-columns: auto repeat(3, 1fr) auto;
+	grid-template-columns: 3em repeat(3, minmax(0, 110px)) auto;
+	justify-content: start;
 	gap: 2px 10px;
 	padding: 8px 10px;
 	border-radius: 6px;
@@ -1208,7 +1378,10 @@ table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th, td { padding: 4px 6px 4px 0; text-align: left; vertical-align: middle; }
 th { color: var(--muted); font-weight: 500; }
 td:last-child, th:last-child { padding-right: 0; }
-#bonds-list td:last-child { text-align: right; }
+/* What can be done with a line of a tab's list is at its end, in one column. */
+#panels td:last-child:has(button) { text-align: right; }
+#panels td:last-child > .row { justify-content: flex-end; }
+#files-list td:nth-child(2) { white-space: nowrap; }
 #bonds-list input { width: 100%; }
 #bonds-list td { vertical-align: top; padding: 3px 4px; }
 
@@ -1311,6 +1484,8 @@ header { position: relative; }
 	white-space: nowrap;
 	pointer-events: none;
 }
+/* Longer than the others: in two lines. */
+#console-toggle::after { width: max-content; max-width: min(270px, 70vw); white-space: normal; }
 /* No label over the open menu. */
 #menu-button[aria-expanded="true"]::after { display: none; }
 #menu {
@@ -1342,7 +1517,7 @@ dialog.page, dialog.ask, dialog.upgrade-dialog {
 	color: var(--text);
 }
 dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop, dialog.upgrade-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
-/* A gesture's Tune (gestures.js): large, in the middle of the window. */
+/* The dialogs of a gesture's two icons (gestures.js): large, in the middle of the window. */
 dialog.tune {
 	width: min(720px, calc(100vw - 32px));
 	max-height: calc(100dvh - 48px);
@@ -1361,7 +1536,7 @@ dialog.tune .gesture-tune-field label { display: block; font-size: 16px; font-we
 dialog.tune .gesture-tune-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 dialog.tune .gesture-tune-line input, dialog.tune .gesture-tune-line select { width: 8em; height: 44px; font-size: 20px; padding: 4px 10px; }
 dialog.tune .gesture-tune-line .note { font-size: 16px; }
-/* Does… (gestures.js): a switch just left of each device's name; actions flush left, in line. */
+/* What a gesture does (gestures.js): a switch just left of each device's name; actions flush left, in line. */
 input.switch { appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: var(--border); cursor: pointer; transition: background-color 0.15s; }
 input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
 input.switch:checked { background: var(--accent); }
@@ -1399,6 +1574,7 @@ dialog.ask .info-text > :last-child { margin-bottom: 0; }
 .ask-choices input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .ask-choices strong { display: block; color: var(--text); font-size: 14px; }
 .card-subhead { font-size: 13px; margin: 14px 0 4px; display: flex; gap: 8px; align-items: baseline; }
+.card-subhead:has(> .info-button) { align-items: center; }
 /* Calibrate (start.js; the names on the General tab): big buttons, one step at a time, what to do next in large type. */
 .start-big { min-height: 44px; padding: 8px 18px; font-size: 15px; }
 .start-step { margin: 6px 0 0; min-height: 1.4em; font-size: 18px; font-weight: 600; }
@@ -1444,7 +1620,6 @@ dialog.calibrate-dialog[open] { display: flex; flex-direction: column; }
 .field-message { min-height: 0; margin-top: -8px; padding-inline-start: calc(6.8em + 8px); }
 .field-message:empty { margin-top: -12px; }
 .field-message[data-message="device"] { padding-inline-start: 0; }
-@media (max-width: 480px) { .field-message { padding-inline-start: 0; } }
 /* The name fields (namefield.js): as wide as --chars characters, the smaller of what the Cato takes and 32. */
 .row > :is(label, .row-label):has(+ .name-field, + .name-box, + .pattern-box) { flex: none; width: 6.8em; } /* the names and the blink pattern start in line */
 .name-field { flex: 0 1 auto; width: calc(var(--chars) * 1ch + 18px); max-width: 100%; }
@@ -1457,7 +1632,13 @@ dialog.calibrate-dialog[open] { display: flex; flex-direction: column; }
 .name-box:has(input:focus) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .name-box:has(input:disabled) { cursor: default; }
 @supports not (field-sizing: content) { .name-box input { flex: 1 1 0; } }
-.field-reset { display: inline-flex; padding: 5px; border: none; background: none; color: var(--muted); cursor: pointer; }
+/* No room for both: its label is above a field, which takes the row, and what puts it back stays beside it. */
+@container tab (max-width: 480px) {
+	.row > :is(label, .row-label):has(+ .name-field, + .name-box, + .pattern-box) { width: 100%; }
+	.row > .name-field, .row > .name-box { flex: 1 1 0; width: auto; min-width: 0; max-width: calc(var(--chars) * 1ch + 18px); }
+	.field-message { padding-inline-start: 0; }
+}
+.field-reset { display: inline-flex; padding: 6px; border: none; background: none; color: var(--muted); cursor: pointer; }
 .field-reset:disabled { visibility: hidden; } /* nothing to put back; its room stays, so nothing moves */
 .field-reset:hover:not(:disabled) { color: var(--text); }
 .field-reset svg { width: 16px; height: 16px; }
@@ -1530,6 +1711,17 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 /* Tapper: each paired device's actions, one row per number of taps. */
 .tap-device + .tap-device { margin-top: 14px; }
 .tap-action label { min-width: 4.5em; }
+#tap-settings, #tap-devices .tap-device { display: flex; flex-direction: column; gap: 8px; }
+#tap-settings[hidden] { display: none; }
+#tap-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 4px 24px; align-items: start; }
+#tap-devices .tap-device + .tap-device { margin-top: 0; }
+/* No room for both lists of a row: the second under the first, not under the label. */
+@container tab (max-width: 370px) {
+	#tap-devices .tap-action { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); }
+	#tap-devices .tap-action > span { grid-column: 2; }
+	#tap-devices .tap-action > span:empty { display: none; }
+	#tap-devices .tap-action > select { justify-self: start; }
+}
 /* A key combination, as keycaps; the box takes one as it is pressed. */
 .keycaps {
 	display: inline-flex;
@@ -1545,7 +1737,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	cursor: pointer;
 }
 .crash-log {
-	margin: 0;
+	margin: 0 0 8px;
 	padding: 8px 10px;
 	border: 1px solid var(--border);
 	border-radius: 6px;
@@ -1554,6 +1746,8 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
+#crash-section > .row, #broken > .row { margin-top: 8px; }
+#last-start { margin-bottom: 8px; }
 .keycaps.capturing { outline: 2px solid var(--accent); outline-offset: 1px; }
 .keycap {
 	padding: 1px 7px;
@@ -1581,9 +1775,6 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 }
 
 /* Pointer: how it works, at the top; the settings, and the buttons beside them when they fit. */
-.pointer-help > summary { padding: 2px 0; font-size: 13px; }
-.pointer-help[open] > summary { margin-bottom: 6px; }
-.pointer-help .note { margin: 0 0 8px; }
 .pointer-layout { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 24px; }
 .pointer-layout > #hid-pointer { flex: 0 1 264px; min-width: 240px; }
 .pointer-layout > #mouse-panel { flex: 0 1 264px; gap: 10px; }
@@ -1592,6 +1783,8 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .panel-timing input[type="checkbox"] { margin: 0 0 0 4px; }
 input[type="number"].digits4 { width: calc(4ch + 28px); padding: 5px 4px 5px 6px; }
 input[type="number"].digits5 { width: calc(5ch + 28px); padding: 5px 4px 5px 6px; }
+/* A narrow tab: the pointer's speeds side by side, or Y is parted from its field. */
+@container tab (max-width: 340px) { #pointer-speed-x, #pointer-speed-y { width: calc(4ch + 28px); padding: 5px 4px 5px 6px; } }
 /* A label that explains itself on mouseover or keyboard focus of its control. */
 label.tip { position: relative; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 label.tip:hover::after, :focus-visible + label.tip::after {
@@ -1626,6 +1819,7 @@ label.tip.tip-end:hover::after, :focus-visible + label.tip.tip-end::after { left
 h2 > .info-button, h3 > .info-button, h4 > .info-button { margin-inline-start: 0; }
 [data-info] > .info-button { margin-inline-start: 0; }
 .info-text { padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); }
+.card-subhead ~ .info-text { margin-bottom: 8px; }
 #blink-info > :first-child { margin-top: 0; }
 
 /* Lists of paired devices: the one MyCato runs on marked with an icon. */
@@ -1839,21 +2033,23 @@ select.device-select option:checked { font-weight: 600; }
 .keycap.mod:has(.mod-half:disabled) { opacity: 0.55; }
 .mod-half:disabled { cursor: default; }
 
-/* The user guide: the contents in a drawer on the left, the guide beside it. */
+/* The user guide (guide.js): the contents in a drawer on the left, the guide beside it. */
 dialog.page.guide-page { width: min(1100px, calc(100vw - 32px)); height: calc(100dvh - 48px); }
 dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: hidden; }
-.guide-page .page-head { justify-content: flex-start; gap: 8px; }
-.guide-page .page-head h2 { flex: 1; }
+.guide-page .page-head { justify-content: flex-start; gap: 8px; min-height: 60px; } /* the same with and without "Open all" */
+.guide-page .page-head h2 { flex: 1; max-inline-size: none; }
 #guide-toc-toggle { padding: 3px; border-color: transparent; background: none; color: var(--muted); }
 #guide-toc-toggle[aria-pressed="true"] { color: var(--accent); }
 #guide-toc-toggle[data-tip]:hover::after, #guide-toc-toggle[data-tip]:focus-visible::after { left: 0; right: auto; }
+/* As wide with either label, so that it stays under the pointer; well away from the ×. */
+#guide-open-all { min-width: 84px; margin-inline-end: 24px; padding: 6px 10px; }
 .guide-layout { flex: 1; min-height: 0; display: flex; }
 .guide-toc {
 	flex: none;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	width: var(--guide-toc-width, clamp(180px, 24vw, 300px));
+	width: var(--guide-toc-width, clamp(200px, 26vw, 290px));
 	min-width: 150px;
 	max-width: 50%;
 	padding: 12px;
@@ -1861,41 +2057,247 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 }
 .guide-toc input[type="search"] {
 	width: 100%;
-	padding: 5px 8px;
+	padding: 8px 10px;
 	border: 1px solid var(--border);
 	border-radius: 6px;
 	background: var(--inset);
 	color: var(--text);
 	font: inherit;
-	font-size: 13px;
+	font-size: 14px;
 }
-.guide-contents { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
-.guide-contents a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--text); font-size: 13px; text-decoration: none; }
+.guide-contents, .guide-contents ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.guide-contents a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--text); font-size: 14px; text-decoration: none; }
 .guide-contents a:hover, .guide-contents a:focus-visible { background: var(--inset); outline: none; }
 .guide-contents a[aria-current="true"] { background: var(--inset); box-shadow: inset 3px 0 var(--accent); font-weight: 600; }
+.guide-group { color: var(--muted); font-size: 12px; font-weight: 600; }
+.guide-contents .guide-group { padding: 14px 10px 4px; }
+.guide-contents .guide-group:first-child { padding-top: 4px; }
+/* The parts found, while searching. */
+.guide-contents ol a { padding-inline-start: 24px; color: var(--muted); font-size: 13px; }
+.guide-contents ol a:hover, .guide-contents ol a:focus-visible { color: var(--text); }
 .guide-resizer { flex: none; width: 5px; background: var(--border); cursor: col-resize; touch-action: none; }
 .guide-resizer:hover, .guide-resizer:focus-visible { background: var(--accent); outline: none; }
 .guide-page[data-toc="closed"] .guide-toc, .guide-page[data-toc="closed"] .guide-resizer { display: none; }
-.guide-main { flex: 1; min-width: 0; overflow: auto; padding: 16px 20px; }
-.guide-text { font-size: 14px; line-height: 1.55; }
-.guide-section + .guide-section { margin-top: 24px; }
-.page-body .guide-text h4 { margin: 0; font-size: 16px; scroll-margin-top: 8px; }
-.guide-section { scroll-margin-top: 8px; }
-.guide-section-body { margin-top: 10px; }
-.page-body .guide-section-body > * + *, .page-body .guide-text > p + p { margin-top: 10px; }
+/* What it is and where to ask more, behind the (i) beside its title. */
+.guide-about { max-inline-size: none; margin: 0; padding: 12px 18px; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.5; }
+.guide-about a, .guide-text a { padding-block: 4px; color: var(--accent); text-underline-offset: 2px; }
+/* The text: large, at most 80 characters a line, with room around each part. */
+.guide-main { flex: 1; min-width: 0; overflow: auto; overflow-anchor: none; padding: 20px 28px 32px; }
+.guide-text, .guide-turn { width: 100%; max-width: 524px; margin: 0 auto; }
+.guide-text { font-size: 16px; line-height: 1.6; }
+.guide-text :is(p, ul, ol, li, h3, h4, summary, figcaption, table) { max-inline-size: none; margin: 0; }
+.guide-text > .guide-group { display: none; }
+.guide-text h3 { font-size: 26px; line-height: 1.25; letter-spacing: -0.01em; }
+.guide-text h4 { font-size: 18px; line-height: 1.35; }
+/* The section shown starts there: not a control, so it has no ring. A part further down has one, for the keyboard. */
+.guide-text h3:focus, .guide-text h4:focus:not(:focus-visible) { outline: none; }
+.guide-section-body { margin-top: 14px; }
+.guide-section-body[hidden] { margin: 0; }
+.guide-text :is(.guide-section-body, .guide-part-body) > * + * { margin-top: 14px; }
+.guide-part { scroll-margin-top: 16px; }
+.guide-text .guide-section-body > .guide-part { margin-top: 34px; }
+.guide-text .guide-section-body > details.guide-part { margin-top: 20px; }
+.guide-text .guide-section-body > details.guide-part + details.guide-part { margin-top: 10px; }
+.guide-part > h4 + .guide-part-body { margin-top: 10px; }
+/* A part that folds: its whole row opens and closes it. */
+.guide-part > summary {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 48px;
+	padding: 9px 14px;
+	border: 1px solid var(--button-border);
+	border-radius: 10px;
+	background: var(--button);
+	color: var(--text);
+	list-style: none;
+	cursor: pointer;
+}
+.guide-part > summary::-webkit-details-marker { display: none; }
+.guide-part > summary::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin: 0 1px;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(-45deg);
+}
+.guide-part > summary:hover { border-color: var(--accent); }
+.guide-part > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.guide-part[open] > summary { border-radius: 10px 10px 0 0; }
+.guide-part[open] > summary::before { transform: rotate(45deg); }
+.guide-text summary > h4 { font-size: 16px; }
+details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px solid var(--button-border); border-top: none; border-radius: 0 0 10px 10px; }
 ::highlight(guide-search) { background: #fde68a; color: #111111; }
+.guide-text :is(ul, ol) { padding-inline-start: 22px; }
+.guide-text li + li, .guide-text li > :is(ul, ol) { margin-top: 10px; }
+.guide-text code { padding: 1px 5px; border-radius: 4px; background: var(--inset); font-size: 0.9em; }
+.guide-text table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.45; }
+.guide-text :is(th, td) { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.guide-text th { color: var(--muted); font-size: 14px; font-weight: 600; }
+.guide-text tr:last-child > td { border-bottom: none; }
+/* A table of links: each row works as a whole (guide.js). */
+.guide-text table:has(a) :is(th, td) { padding-inline: 10px; }
+.guide-text tr:has(a) { cursor: pointer; }
+.guide-text tr:has(a):hover > td { background: var(--inset); }
+/* Numbered lists: the numbers as on the pictures. */
+.guide-text ol { padding: 0; list-style: none; }
+.guide-text ol > li { position: relative; min-height: 28px; padding: 1px 0 0 42px; }
+.guide-text ol > li::before {
+	content: counter(list-item);
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 27px;
+	border-radius: 50%;
+	background: var(--accent);
+	color: var(--accent-text);
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 27px;
+	text-align: center;
+}
+/* Lists whose lines begin with the light, or with a small picture. */
+.guide-text ul:has(> li > .led), .guide-text ul:has(> li > .guide-thumb) { padding: 0; list-style: none; }
+.guide-text li:has(> .led) { position: relative; padding-inline-start: 34px; }
+.guide-text li > .led { position: absolute; left: 8px; top: 4px; font-size: 19px; }
+.guide-text ul:has(> li > .guide-thumb) { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.guide-text li:has(> .guide-thumb) { position: relative; min-height: 98px; margin: 0; padding: 12px 12px 10px 116px; border: 1px solid var(--border); border-radius: 10px; background: var(--inset); font-size: 15px; line-height: 1.45; }
+.guide-thumb { position: absolute; left: 8px; top: 4px; width: 98px; }
+.guide-thumb svg { display: block; width: 100%; height: auto; }
+/* One of MyCato's buttons, named in a sentence. */
+.guide-icon { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; margin: -2px 3px -2px 0; border: 1px solid var(--button-border); border-radius: 7px; background: var(--button); vertical-align: middle; }
+.guide-icon svg { width: 17px; height: 17px; }
+.guide-icon.gp-bt-on, .guide-icon.gp-bt-wait, .guide-icon.gp-bt-off { border-color: transparent; background: none; }
+.gp-bt-on { color: var(--info); }
+.gp-bt-wait { color: var(--warn); }
+.gp-bt-off { color: var(--muted); }
+/* To the section before and the next: always at the same sides. */
+.guide-turn { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 40px; }
+.guide-turn button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border-radius: 10px; color: var(--muted); font-size: 13px; text-align: start; }
+.guide-turn strong { display: block; color: var(--text); font-size: 15px; }
+.guide-turn svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#guide-next { grid-column: 2; justify-content: flex-end; text-align: end; }
+/* The pictures (guidepics.js). */
+.guide-picture { margin: 0; padding: 18px 16px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--inset); }
+.guide-text * + .guide-picture, .guide-text .guide-picture + :not(.guide-part) { margin-top: 18px !important; }
+.guide-picture[data-picture="model"] { min-height: 372px; }
+.guide-text figcaption { margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.45; text-align: center; }
+.guide-picture svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
+.guide-picture svg.gp-tall { max-width: 330px; }
+.guide-text .guide-picture p { margin: 8px 0 0; font-size: 14px; line-height: 1.4; text-align: center; }
+.guide-picture .pad-view { margin: 0 auto; }
+.guide-picture .mouse, .guide-picture .pad-view { pointer-events: none; }
+.guide-picture .mouse { margin-bottom: 26px; }
+.guide-picture .pad-view svg { overflow: visible; }
+.guide-picture .mouse-key svg { width: 26px; margin: 0; }
+.gp-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 14px; }
+.gp-steps:has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.gp-steps svg { max-width: 200px; }
+.gp-side { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 18px; }
+.gp-wide-one { flex: 1 1 280px; max-width: 390px; }
+.gp-narrow-one { flex: 0 1 158px; }
+.gp-line, .gp-thin, .gp-go, .gp-lead, .gp-ring, .gp-cable, .gp-cross, .gp-rule, .gp-sign, .gp-prompt, .gp-bt, .gp-band { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gp-thin { stroke-width: 1.5; }
+.gp-thick { stroke-width: 4; }
+.gp-dash { stroke-dasharray: 4 5; }
+.gp-go { stroke: var(--accent); stroke-width: 3; }
+.gp-ring { stroke: var(--accent); stroke-width: 2.5; }
+.gp-fine { stroke-width: 2; }
+.gp-faint { opacity: 0.4; }
+.gp-lead { stroke: var(--accent); }
+.gp-rule { stroke: var(--button-border); stroke-width: 1.5; }
+.gp-cross { stroke: var(--error); stroke-width: 3; }
+.gp-box { fill: var(--panel); stroke: var(--button-border); stroke-width: 1.5; }
+.gp-soft { fill: var(--button); stroke: var(--button-border); stroke-width: 1; }
+/* (Each mix after a plain colour: without one, an older browser fills black.) */
+.gp-chosen { fill: var(--panel); fill: color-mix(in srgb, var(--accent) 18%, var(--panel)); stroke: var(--accent); stroke-width: 1.5; }
+.gp-shade { fill: none; fill: color-mix(in srgb, var(--accent) 20%, transparent); }
+.gp-edge { stroke: var(--accent); stroke-width: 1.5; }
+.gp-on, .gp-lit { fill: var(--accent); }
+.gp-words { fill: var(--muted); opacity: 0.6; }
+.gp-words.gp-lit { fill: var(--accent); opacity: 1; }
+.gp-brand { fill: var(--brand-muted); }
+.gp-pointer { fill: var(--text); stroke: var(--panel); stroke-width: 1.5; stroke-linejoin: round; }
+.gp-mark circle { fill: var(--accent); }
+.guide-picture text, .guide-thumb text { fill: var(--text); font: 600 14px system-ui, -apple-system, "Segoe UI", sans-serif; text-anchor: middle; }
+.guide-picture .gp-mark text { fill: var(--accent-text); font-weight: 700; }
+.guide-picture .gp-note { fill: var(--muted); font-weight: 400; }
+.guide-picture .gp-start { text-anchor: start; }
+.guide-picture .gp-end { text-anchor: end; }
+.guide-picture .gp-print-on { fill: var(--accent-text); font-size: 13px; }
+.guide-picture .gp-print-dark { font-size: 13px; }
+/* The Cato, and things as they are in either theme. */
+.gp-case { fill: #c6c4be; stroke: #85837d; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.gp-face { fill: #dddbd5; stroke: #a9a7a1; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gp-name { fill: #fbf9f1; fill-rule: evenodd; stroke: #97958e; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gp-hole { fill: #8b8983; }
+.gp-blue { fill: #3f9fe4; }
+.gp-white { fill: #ffffff; }
+.gp-light { fill: #2563eb; }
+.gp-off { fill: #3a3a3a; }
+.gp-unlit { fill: none; stroke: var(--button-border); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.gp-glow { stroke: #93c5fd; stroke-width: 10; stroke-opacity: 0.7; }
+.gp-metal { fill: #b9bdc4; stroke: #7d828b; stroke-width: 1.5; }
+.gp-dark { fill: #2b2f36; stroke: #6b7280; stroke-width: 1.5; }
+.gp-cable { stroke: #6b7280; stroke-width: 13; stroke-linecap: butt; }
+.gp-slim { stroke-width: 4; stroke-linecap: round; }
+.gp-console { fill: var(--terminal); stroke: var(--button-border); }
+.gp-prompt { stroke: #22c55e; }
+.gp-bt { stroke: var(--info); stroke-width: 1.6; }
+.gp-away { stroke: var(--muted); }
+.gp-figure { fill: var(--button); fill: color-mix(in srgb, var(--muted) 28%, var(--panel)); stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.gp-band { stroke: var(--muted); stroke-width: 5; stroke-linecap: butt; }
+.gp-worn { fill: #dddbd5; stroke: #55534e; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.gp-eye { fill: var(--text); }
+.gp-smile { fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; }
+.gp-foot { fill: var(--muted); }
+.gp-r, .gp-bar1 { fill: #e5484d; } .gp-g { fill: #30a46c; } .gp-b, .gp-bar3 { fill: #3e82f7; } .gp-y, .gp-bar2 { fill: #f5d90a; }
+.gp-c { fill: #22c3d6; } .gp-m { fill: #d24bd0; } .gp-w { fill: #ffffff; }
+.gp-swatch { stroke: var(--button-border); stroke-width: 1; }
+/* The TV tab's remote, in its colours (#tv-pad). */
+.gp-remote { fill: #262a31; stroke: #0d0f12; stroke-width: 2; }
+.gp-key { fill: #434a55; stroke: #0d0f12; stroke-width: 1; }
+.gp-pad { fill: #30353d; }
+.gp-under { fill: #0d0f12; }
+.gp-power { fill: #c03c34; }
+.gp-sign { stroke: #eceef1; stroke-width: 1.6; }
+.guide-picture .gp-print { fill: #eceef1; font-size: 11.5px; }
+.guide-picture .gp-small { font-size: 10px; }
+.guide-picture .gp-wide { fill: rgb(255 255 255 / 0.5); letter-spacing: 0.3em; }
+.gp-tall .gp-rule { stroke: rgb(255 255 255 / 0.15); }
+.gp-app { stroke: rgb(255 255 255 / 0.15); fill: #14171b; }
+.gp-app1 { fill: #f4f4f4; } .gp-app3 { fill: #1f3a8a; } .gp-app4 { fill: #1d4ed8; } .gp-app6 { fill: #0b67d0; }
+/* The Cato's 3D model: its buttons and light are discs over the drawing. */
+.gp-model { display: flex; flex-direction: column; align-items: center; gap: 12px; opacity: 0; }
+.gp-model.ready { opacity: 1; }
+.gp-scene { position: relative; width: 100%; height: 260px; perspective: 900px; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.gp-scene:active { cursor: grabbing; }
+.gp-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gp-parts { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; pointer-events: none; }
+.gp-disc, .gp-disc-name { position: absolute; border-radius: 50%; backface-visibility: hidden; }
+.gp-disc-blue, .gp-disc-white { box-shadow: 0 0 0 4px #8b8983; }
+.gp-disc-blue { background: #3f9fe4; }
+.gp-disc-white { background: #ffffff; }
+.gp-disc-light { border-radius: 3px; background: #2563eb; }
+.gp-disc-usb { border: 3px solid #9aa0a8; border-radius: 999px; background: #1f2227; }
+.gp-views { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.gp-views button { min-height: 40px; padding: 6px 14px; }
 /* Narrow: no drawer; each section folds under its heading. */
 @media (max-width: 700px) {
-	.guide-toc, .guide-resizer, #guide-toc-toggle { display: none !important; }
-	.guide-main { padding: 0 16px 16px; }
-	.guide-section + .guide-section { margin-top: 0; }
+	.guide-toc, .guide-resizer, #guide-toc-toggle, .guide-turn { display: none !important; }
+	.guide-main { padding: 0 16px 24px; }
+	.guide-text > .guide-group { display: block; margin: 26px 0 4px; font-size: 14px; }
 	.guide-section { border-bottom: 1px solid var(--border); }
+	.guide-text h3 { font-size: 19px; }
 	.guide-fold {
 		display: flex;
 		align-items: center;
 		gap: 10px;
 		width: 100%;
-		min-height: 48px;
+		min-height: 54px;
 		padding: 10px 0;
 		border: none;
 		border-radius: 0;
@@ -1917,11 +2319,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	}
 	.guide-section.open .guide-fold::after { margin-bottom: 0; margin-top: 4px; transform: rotate(-135deg); }
 	.guide-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-	.guide-section:not(.open) .guide-section-body { display: none; }
-	.guide-section-body { margin: 0 0 16px; }
+	.guide-section-body:not([hidden]) { margin: 2px 0 26px; }
+	.guide-picture { padding: 14px 10px 12px; }
 }
-.guide-text ul, .guide-text ol { padding-left: 20px; }
-.guide-text li + li { margin-top: 4px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .setting > div { min-width: 0; }
 .setting button, .setting select { flex: none; }
@@ -1945,6 +2345,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	}
 	#console-resizer, body[data-dock] #console-resizer { width: auto; height: 5px; cursor: row-resize; }
 	.dock-buttons button:not([data-dock="popout"]) { display: none; }
+	/* The welcome message needs the room; with no Cato the console is empty. */
+	body.no-catos.no-board #console, body.no-catos.no-board #console-resizer, body.no-catos.no-board #console-toggle { display: none; }
+	html.asking body #console, html.asking body #console-resizer, html.asking body #console-toggle { display: none; }
 }
 
 /* The Game controller tab's picture (padview.js), drawn as the TV remote is
@@ -2045,8 +2448,21 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	stroke: var(--accent);
 	stroke-width: 3;
 }
+.pad-buttons { display: grid; gap: 8px 24px; margin-bottom: 12px; }
 .pad-buttons .row label {
-	min-inline-size: 11rem;
+	flex: 0 1 10.5rem;
+}
+/* 1 to 8 beside 9 to 16. */
+@container tab (min-width: 760px) {
+	.pad-buttons { grid-template: repeat(8, auto) / repeat(2, minmax(0, 1fr)); grid-auto-flow: column; }
+}
+@container tab (max-width: 480px) {
+	.pad-buttons .row { flex-wrap: nowrap; }
+	.pad-buttons .row label { flex: 1 1 0; }
+}
+@container tab (max-width: 340px) {
+	.pad-buttons .row { flex-direction: column; align-items: flex-start; gap: 4px; }
+	.pad-buttons .row label { flex: none; }
 }
 .pad-buttons .pad-num {
 	display: inline-block;
@@ -2068,6 +2484,38 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 </head>
 <body class="no-board">
 
+<!-- MyCato's privacy box (firstscreen.js), on a visit on which it asks: a sheet that slides up over
+     the first screen. MyCato is off until the box is ticked: the sheet then slides shut, and is gone. -->
+<div id="agree-ask">
+	<section id="agree-sheet" class="agree" role="dialog" aria-modal="true" aria-labelledby="agree-title" aria-describedby="agree-what" tabindex="-1">
+		<div class="agree-head">
+			<h2 id="agree-title">Your data</h2>
+			<div class="agree-read">
+				<a id="agree-policy" class="button" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+				<button id="agree-guide" type="button" aria-haspopup="dialog" aria-controls="page-guide" disabled>User guide</button>
+			</div>
+		</div>
+		<p class="agree-for nobt">This browser can't connect to a Cato: it has no Bluetooth for web pages. Use Chrome or Edge, on a computer or an Android phone or tablet.</p>
+		<p class="agree-for again">MyCato's privacy policy has changed since you agreed to it, so MyCato asks again.</p>
+		<p class="agree-for known">MyCato asks this before it starts. Your Catos go on working meanwhile, and everything you set up is kept: MyCato connects to them again once you tick the box.</p>
+		<p class="agree-for helper">Someone has asked you to help with their Cato, a small motion sensor that they use in place of a mouse, a keyboard or a remote control. The invitation opens once you tick the box.</p>
+		<div id="agree-what">
+			<p class="agree-for helper"><b>As a helper:</b> you sign in, and the person you help sees your name and email address. You see their Cato's settings.</p>
+			<p class="agree-for helper">The rest is about a Cato of your own, if you ever connect one here:</p>
+			<p><b>What:</b> your Cato's movement, battery, settings and names, and sound when you record with it. That can say something about your health.</p>
+			<p><b>Why:</b> to show it to you and set up your Cato.</p>
+			<p><b>Where:</b> on your Cato and on this device.</p>
+			<p><b>Who else gets it:</b> nobody, Auli.Tech included, unless you later invite a helper, send a report or turn on online backup.</p>
+		</div>
+		<label class="agree-box"><input id="agree" type="checkbox" autocomplete="off" required disabled aria-describedby="agree-what agree-how"><span>I agree to this use of my data, also where it is about my health</span></label>
+		<!-- What is said shows in the note's place, so that the box above it stays where it is. -->
+		<div id="agree-below">
+			<p id="agree-how">MyCato is off until you tick this. You can take it back at any time in Settings. For someone else's Cato, tick it only if they agree or you may decide for them.</p>
+			<div id="agree-trouble" class="row" role="status" hidden><span id="agree-trouble-text">MyCato could not be loaded. Check the internet connection, and anything that blocks parts of a page, such as an ad blocker. Then try again.</span><button id="agree-again" type="button" onclick="location.reload()" hidden>Try again</button></div>
+		</div>
+	</section>
+</div>
+
 <header>
 	<h1><span class="logo" aria-hidden="true"></span>MyCato</h1>
 	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span></span>
@@ -2082,7 +2530,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<input id="sleep-effort" type="range" min="0" max="9" step="1" value="3">
 				<span id="sleep-effort-value" class="note"></span>
 			</label>
-			<button id="sleep-nap"><strong>Nap</strong><span class="note">Powers down until carried a few steps</span></button>
+			<button id="sleep-nap"><strong>Nap</strong><span class="note">Powers down until it is carried</span></button>
+			<label class="sleep-effort" id="sleep-steps-row">
+				<span class="note">Steps to wake</span>
+				<input id="sleep-steps" type="range" min="0" max="8" step="1" value="5">
+				<span id="sleep-steps-value" class="note"></span>
+			</label>
 			<button id="sleep-deep"><strong>Sleep</strong><span class="note">Powers down fully, until the reset button</span></button>
 			<p id="sleep-state" class="note" role="status" hidden></p>
 		</div>
@@ -2155,6 +2608,25 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<p id="cato-message" class="message" role="status" hidden></p>
 	</nav>
 	<main id="controls">
+		<!-- With no Cato known (app.js, showWelcome()), in the place of the tabs and +, until a tab is opened (layout.js). -->
+		<section id="welcome" class="welcome" aria-labelledby="welcome-title" inert>
+			<h2 id="welcome-title">Welcome to MyCato</h2>
+			<p>MyCato sets up what your Cato does on your computer, phone and TV.</p>
+			<ol class="ble-only">
+				<li>Wake your Cato: press its white button once, and keep it close.</li>
+				<li>Press <b>Add a Cato</b>, then choose yours in the list that opens.</li>
+			</ol>
+			<button id="welcome-add" class="primary welcome-add ble-only" type="button" disabled><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11"/></svg>Add a Cato</button>
+			<!-- What is said of connecting, when that was pressed (app.js, sayCato()). -->
+			<div id="welcome-said"></div>
+			<div class="welcome-more">
+				<p class="ble-only">Not in the list? The user guide says what helps.<span id="welcome-older"> An older Cato needs an upgrade over USB first.</span></p>
+				<div class="row">
+					<button id="welcome-guide" type="button" aria-haspopup="dialog" aria-controls="page-guide">User guide</button>
+					<button id="welcome-upgrade" class="ble-only" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog" disabled>Upgrade an older Cato</button>
+				</div>
+			</div>
+		</section>
 		<section class="card" data-card="device">
 			<div class="card-head">
 				<h2>General</h2>
@@ -2228,6 +2700,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<p class="message field-message" role="status" data-message="device"></p>
 				<div id="crash-section" class="developer-hidden">
 					<h3 class="card-subhead">Crash log</h3>
+					<p id="last-start" class="note" hidden></p>
 					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
 					<p id="crash-issue" class="note" role="status" hidden></p>
 					<div class="row">
@@ -2394,8 +2867,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<div class="row">
 					<button id="hid-click-left" disabled>Left click</button>
 					<button id="hid-click-right" disabled>Right click</button>
-					<button id="hid-scroll-up" class="small" disabled>Scroll up</button>
-					<button id="hid-scroll-down" class="small" disabled>Scroll down</button>
+					<button id="hid-scroll-up" disabled>Scroll up</button>
+					<button id="hid-scroll-down" disabled>Scroll down</button>
 				</div>
 				<div class="row">
 					<label for="hid-key">Key</label>
@@ -2415,7 +2888,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				</div>
 				<p class="note">
 					Each paired device has its own settings, and the buttons here act
-					on the device chosen above, which may be this one.
+					on the one chosen under <b>Settings for</b>, which may be this one.
 				</p>
 				<p class="message"></p>
 			</div>
@@ -2426,66 +2899,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<h2>Pointer</h2>
 			</div>
 			<div class="card-body">
+				<p class="note">Turn your head to move the pointer of the device you choose here. <b>Calibrate</b> sets it up for how you move. To click, press one of the mouse's buttons, move to the place, and keep still. The user guide, on the Help tab, explains every setting.</p>
 				<div class="row pointer-calibrate">
 					<button id="pointer-calibrate" class="primary start-big" disabled>Calibrate</button>
 					<span class="note">Sets the Cato up for the person who wears it, step by step: about 3 minutes.</span>
 				</div>
-				<details id="pointer-help" class="pointer-help" data-read open>
-					<summary>How the pointer and its buttons work</summary>
-					<p class="note">
-						Choose the paired device first: the settings and buttons here are
-						its own, and each device keeps its own. Enabled, turning the Cato
-						moves that device's pointer.
-						Speed is pointer steps per degree, set separately for sideways (X) and
-						up-down (Y). With acceleration, slower turns than the rate given move
-						the pointer less than that and faster turns more. Automatic directions
-						work however the Cato is held, as long as it knows where the screen
-						is: show it in the Orientation panel.
-					</p>
-					<p class="note">
-						Moves by Joystick: instead of following your turns, the pointer keeps
-						moving while your head is tilted away from where it rests, faster
-						the further you tilt, and stops when you come back. Small tilts,
-						inside its dead zone, move nothing. Center takes where your head is
-						now as the middle. The Game controller tab uses the same tilt for
-						its stick.
-					</p>
-					<p class="note">
-						Sync keeps this device's settings the same as another's: speed,
-						acceleration, dead zone, directions and where the screen is, but not
-						whether the pointer is enabled. Choosing a device copies its settings
-						here; from then on, a change on either device changes both, and on
-						every other device synced with them. None ends it for this device.
-						The buttons and modifier keys are not synced; guard, idle and focus
-						are the same for every device.
-					</p>
-					<p class="note">
-						The mouse's buttons click, double-click or hold down the primary or
-						secondary button, and click, double-click or turn the wheel with the
-						middle one. Set Hand as the computer has it: right-handed, the
-						primary button is the left one; left-handed, the right one. With
-						Dwell, resting the pointer on any control here for the idle time works
-						it: a button or keycap is pressed, a box ticked, a list opens, and
-						resting on one of its items chooses it. Choosing a mouse button near
-						its bottom edge locks it: it stays lit, and its action happens again
-						each time the pointer rests outside this window, until you press it
-						again. Not at once: first the guard goes by, time to take the
-						pointer from here to where the action is wanted, and then it acts the
-						first time the Cato has been still for the idle time. Hold keeps the
-						button down, and the wheel scrolls as you move up and down, until the
-						Cato has been still for a second. Choose modifier keys first (Shift,
-						for example) to hold them through the action: each one you press stays lit,
-						and pressing it again turns it off. They are let go, and turned off,
-						when the action is done; a locked button holds them until you unlock it. With Focus there is no
-						guard: the action waits for the pointer to leave this window, then for
-						the idle. Before the guard is over, press the lit button
-						again to cancel, or another to change it. Once it is over the buttons
-						ignore clicks until the action is done, as its own click may land on
-						them. Still means the Cato is: with the pointer enabled, the pointer
-						not moving; disabled, the Cato not turning, so that the buttons also
-						work with another pointer while you wear the Cato.
-					</p>
-				</details>
 				<p id="pointer-none" class="note">Connect to a Cato to see its pointer settings.</p>
 				<div class="pointer-layout">
 					<div id="hid-pointer" class="card-body-group" hidden>
@@ -2632,12 +3050,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<p class="note">Tap the Cato one to four times. For each paired device, choose what each number of taps does. While this tab shows, the Cato listens for taps, and the last ones show above, with the direction of each.</p>
 					<div class="row">
 						<label for="tap-gap">Longest wait between taps</label>
-						<input id="tap-gap" type="number" min="100" max="1500" step="50" disabled>
+						<input id="tap-gap" class="digits4" type="number" min="100" max="1500" step="50" disabled>
 						<span class="note">ms</span>
 					</div>
 					<div class="row">
 						<label for="tap-threshold">How hard a tap must be</label>
-						<input id="tap-threshold" type="number" min="1" max="31" disabled>
+						<input id="tap-threshold" class="digits4" type="number" min="1" max="31" disabled>
 						<span class="note">1 (lightest) to 31 (hardest)</span>
 					</div>
 					<div id="tap-devices"></div>
@@ -2649,14 +3067,14 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<section class="card" data-card="gestures">
 			<div class="card-head">
 				<h2>Gestures</h2>
-				<span id="gesture-state" class="note" role="status"></span>
-				<button id="gesture-defaults" class="small" title="Every gesture's Tune settings back to their defaults" disabled>Defaults</button>
-				<button id="gesture-clear" class="small" title="Forget the gestures seen" disabled>Clear</button>
+				<button id="gesture-pause" class="icon-button gesture-tool" type="button" aria-label="Pause" data-tip="Pause" disabled></button>
+				<button id="gesture-reset" class="icon-button gesture-tool" type="button" aria-label="Reset the counts" data-tip="Reset the counts" disabled></button>
+				<button id="gesture-defaults" class="small" title="The settings of every gesture on this tab back to their defaults" disabled>Defaults</button>
 			</div>
 			<div class="card-body">
 				<p id="gesture-none" class="note" hidden></p>
 				<div id="gesture-body">
-					<p class="note">Make a gesture with the Cato on and its box lights up. <b>Does…</b> gives it an action; <b>Tune…</b> makes it easier or harder to set off.</p>
+					<p class="note">Make a gesture with the Cato on and its box lights up. <span class="gesture-icon" role="img" aria-label="The first icon" data-gesture-icon="does"></span> gives it an action; <span class="gesture-icon" role="img" aria-label="the gear" data-gesture-icon="tune"></span> makes it easier or harder to set off.</p>
 					<p id="gesture-tune-message" class="message" role="status"></p>
 					<div id="gesture-tiles" class="gesture-tiles"></div>
 					<details class="gesture-seen">
@@ -2665,6 +3083,28 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</details>
 				</div>
 				<p id="gesture-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="movement">
+			<div class="card-head">
+				<h2>Movement</h2>
+				<button id="movement-pause" class="icon-button gesture-tool" type="button" aria-label="Pause" data-tip="Pause" disabled></button>
+				<button id="movement-reset" class="icon-button gesture-tool" type="button" aria-label="Reset the counts" data-tip="Reset the counts" disabled></button>
+				<button id="movement-defaults" class="small" title="The settings of every movement on this tab back to their defaults" disabled>Defaults</button>
+			</div>
+			<div class="card-body">
+				<p id="movement-none" class="note" hidden></p>
+				<div id="movement-body">
+					<p class="note">Move the Cato itself, worn or in the hand, and the movement's box lights up. <span class="gesture-icon" role="img" aria-label="The first icon" data-gesture-icon="does"></span> gives it an action; <span class="gesture-icon" role="img" aria-label="the gear" data-gesture-icon="tune"></span> makes it easier or harder to set off. <b>Steps in a row</b> sets how many steps Significant motion and Steps take: one number for both, so the two sliders move together.</p>
+					<p id="movement-tune-message" class="message" role="status"></p>
+					<div id="movement-tiles" class="gesture-tiles"></div>
+					<details class="gesture-seen">
+						<summary>Seen</summary>
+						<ol id="movement-log" class="gesture-log" aria-live="polite"></ol>
+					</details>
+				</div>
+				<p id="movement-message" class="message"></p>
 			</div>
 		</section>
 
@@ -2711,8 +3151,8 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					</div>
 					<!-- What presses each button (firmware 0.21.1; controls.js, padbuttons.js). -->
 					<div id="pad-buttons-group" hidden>
-						<h3>Buttons</h3>
-						<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper and Gestures tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
+						<h3 class="card-subhead">Buttons</h3>
+						<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper, Gestures and Movement tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
 						<div id="pad-buttons" class="pad-buttons"></div>
 						<div class="row">
 							<button id="pad-standard" disabled>Standard buttons</button>
@@ -2890,9 +3330,10 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 					<button id="tv-pair" disabled>Pair a TV…</button>
 				</div>
 				<div class="row">
-					<label for="tv-brand">Brand</label>
+					<label for="tv-brand" id="tv-brand-label">Brand</label>
 					<select id="tv-brand" class="grow"></select>
 				</div>
+				<p id="tv-pair-message" class="message" role="status"></p>
 				<div id="tv-pad" role="group" aria-label="Remote">
 					<div class="tv-row">
 						<button data-tv="power" class="tv-power" aria-label="Power">⏻&#xFE0E;</button>
@@ -2981,10 +3422,11 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<p class="note">
 					The Cato is the TV's Bluetooth keyboard and remote, on a connection of its
 					own, and presses what you press here, for as long as you hold it. To pair,
-					press Pair a TV, then look for the Cato in the TV's Bluetooth menu: the first
-					device to pair becomes the TV. What each button sends depends on the brand;
-					any other consumer control (HID usage page 0x0C) or key can be sent below the
-					remote. With a keyboard paired, some TVs hide their on-screen keyboard.
+					press Pair a TV, choose its brand, then look for the Cato in the TV's Bluetooth
+					menu: the first device to pair becomes the TV. What each button sends depends on
+					the TV's brand, and each TV keeps its own. Any other consumer control (HID usage
+					page 0x0C) or key can be sent below the remote. With a keyboard paired, some TVs
+					hide their on-screen keyboard.
 				</p>
 				<p id="tv-message" class="message"></p>
 			</div>
@@ -3074,7 +3516,9 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 
 				<div class="help-step">
 					<h3><span class="help-num">3</span> What to send</h3>
-					<label><input id="help-inc-audio" type="checkbox" disabled> The recording</label>
+					<div class="row">
+						<label><input id="help-inc-audio" type="checkbox" disabled> The recording</label>
+					</div>
 					<div class="row">
 						<label><input id="help-inc-config" type="checkbox" checked> Configuration of MyCato and the Cato</label>
 						<button id="help-view-config" class="small" type="button">View</button>
@@ -3246,7 +3690,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<h2 id="gesture-act-title"></h2>
 	<p id="gesture-act-how" class="tune-how"></p>
 	<div id="gesture-act-devices"></div>
-	<p class="gesture-hint">Gestures do nothing while a hold or the wheel is under way, so dragging or scrolling with your head sets nothing off.</p>
+	<p class="gesture-hint">It does nothing while a hold or the wheel is under way, so dragging or scrolling with your head does not set it off.</p>
 	<p id="gesture-act-note" class="message tune-note" role="status"></p>
 	<div class="row">
 		<button id="gesture-act-done" class="primary">Done</button>
@@ -3431,7 +3875,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Lets the IMU tab change the sensor's configuration and registers, which it otherwise only shows, shows the Bluetooth addresses of paired devices on the Connections tab, shows Revert over USB and the transfer details of an upgrade and the crash log on the General tab, adds the Link buffers panel (the button before Bluetooth in the top row), shows Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics here, and adds the IMU, HID, Files, Mic and Roles tabs.</p>
+				<p class="note">Adds the IMU, HID, Files, Mic and Roles tabs. In the top row, keeps the Console button there while the console is hidden, and adds Link buffers after it. Shows the Bluetooth addresses of paired devices on the Connections tab; the crash log, the transfer details of an upgrade and Revert over USB on the General tab; and here, Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>
@@ -3443,6 +3887,16 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			</div>
 			<input id="setting-diagnose" type="checkbox">
 		</div>
+		<h3 class="settings-section">Privacy</h3>
+		<div class="setting">
+			<div>
+				<label for="setting-agree">I agree to MyCato's use of my data</label>
+				<p class="note"><span id="setting-agree-when"></span> Untick this to take it back. MyCato then lets go of your Catos and stays off until you agree again. Nothing you set up is deleted.</p>
+				<p id="setting-agree-note" class="message" role="status"></p>
+				<p class="note"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+			</div>
+			<input id="setting-agree" type="checkbox" autocomplete="off">
+		</div>
 		<p id="settings-note" class="note"></p>
 	</div>
 </dialog>
@@ -3451,18 +3905,34 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	<div class="page-head"><h2 id="helper-title">Helper</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
 		<div id="helper-host">
-			<p>A helper, somewhere else, can see your Cato's settings in their own MyCato, and change them when you give them control. Your Cato stays connected to this computer, and you can take control back, or end the session, at any time.</p>
-			<p class="note">You send them a link that works once, for 10 minutes. They sign in with Google or GitHub, and you see their name and email address before you let them in. The two browsers then talk directly; nothing about your Cato goes through MyCato's site.</p>
+			<div id="helper-about">
+				<p>A helper, somewhere else, can see your Cato's settings in their own browser, and change them when you give them control. Your Cato stays connected to this computer. You can take control back, or end the session, at any time.</p>
+				<ol class="helper-steps">
+					<li>Press <b>Invite a helper</b>. MyCato writes an invitation, which tells your helper what to do.</li>
+					<li>Send it to them, by email or in a message. It works once, for 10 minutes, so first make sure that they have the time.</li>
+					<li>They open it and sign in. You see their name and email address, and let them in or not.</li>
+				</ol>
+				<p class="note">Your two browsers then talk directly. Nothing about your Cato goes through MyCato's site.</p>
+			</div>
 			<button id="helper-invite" class="primary big">Invite a helper</button>
 			<div id="helper-invite-box" class="helper-box" hidden>
-				<input id="helper-link" type="text" readonly aria-label="Link for your helper">
+				<h3>Send this to your helper</h3>
 				<div class="row">
-					<button id="helper-cancel" class="big decline">Cancel</button>
+					<button id="helper-copy" class="primary big" type="button">Copy invitation</button>
+					<a id="helper-email" class="button big" target="_blank" rel="noopener">Email it</a>
+					<button id="helper-share" class="big" type="button" hidden>Share…</button>
+				</div>
+				<p id="helper-sent" role="status"></p>
+				<textarea id="helper-message" readonly rows="14" aria-label="The invitation, as your helper gets it"></textarea>
+				<p>Stay on this page. Once your helper has signed in, their name shows here, and you let them in or not.</p>
+				<div class="row">
+					<button id="helper-cancel" class="big decline" type="button">Cancel</button>
 					<span id="helper-expires" class="note"></span>
-					<button id="helper-copy" class="primary big">Copy link</button>
+					<button id="helper-copy-link" class="big" type="button">Copy only the link</button>
 				</div>
 			</div>
 			<div id="helper-let-in" class="helper-box" hidden>
+				<h3>Let them in?</h3>
 				<p id="helper-let-in-text"></p>
 				<label class="row">Their role <select id="helper-role"></select></label>
 				<p class="note">What they can change while they have control: the same as the role would give someone using this browser. Some things they can do only once you allow each.</p>
@@ -3480,7 +3950,16 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			</div>
 		</div>
 		<div id="helper-guest" hidden>
-			<p id="helper-guest-text"></p>
+			<p id="helper-guest-text" class="helper-lead"></p>
+			<div id="helper-guest-about">
+				<p>A Cato is a small motion sensor that someone uses in place of a mouse, a keyboard or a remote control. This is MyCato, where it is set up. There is nothing to install, and you don't need a Cato yourself.</p>
+				<ol id="helper-guest-steps" class="helper-steps">
+					<li><b>Sign in.</b> They see your name and email address, so that they know it is you.</li>
+					<li><b>Press Join.</b> They are asked whether to let you in.</li>
+					<li><b>Look at the tabs.</b> Each shows a part of their Cato's settings. To change something, press <b>Ask for control</b> at the top: they then give it to you, or keep it.</li>
+					<li><b>Press Leave</b> at the top when you are done. They can end it too, and take control back at any time.</li>
+				</ol>
+			</div>
 			<div id="helper-sign-in" class="row" hidden>
 				<button id="helper-sign-in-google" class="primary big">Sign in with Google</button>
 				<button id="helper-sign-in-github" class="primary big">Sign in with GitHub</button>
@@ -3489,7 +3968,7 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 				<button id="helper-not-now" class="big decline">Not now</button>
 				<button id="helper-join" class="primary big" hidden>Join</button>
 			</div>
-			<p id="helper-guest-note" class="note" role="status"></p>
+			<p id="helper-guest-note" role="status"></p>
 		</div>
 	</div>
 </dialog>
@@ -3514,13 +3993,15 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 	</div>
 </dialog>
 
-<!-- The user guide (guide.js): a drawer of its sections on a wide window, folding sections on a narrow one. -->
+<!-- The user guide (guide.js): a drawer of its sections on a wide window, folding sections on a narrow one; the parts that fold do on both. -->
 <dialog id="page-guide" class="page guide-page" aria-labelledby="guide-title" data-toc="open">
 	<div class="page-head">
 		<button id="guide-toc-toggle" class="icon-button" type="button" aria-controls="guide-toc" aria-pressed="true" aria-label="Contents" data-tip="Hide the contents"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3" width="14.4" height="12" rx="2"/><path d="M6.5 3v12M3.8 6.5h1M3.8 9h1M3.8 11.5h1"/></svg></button>
 		<h2 id="guide-title">User guide</h2>
+		<button id="guide-open-all" type="button" aria-controls="guide-text" hidden>Open all</button>
 		<button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
 	</div>
+	<p class="note guide-about">Something not working, or an idea? Tell the team on the <strong>Help</strong> tab. More for developers in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
 	<div class="guide-layout">
 		<nav id="guide-toc" class="guide-toc" aria-label="Contents">
 			<input id="guide-search" type="search" placeholder="Search the guide" aria-label="Search the guide" aria-controls="guide-contents" autocomplete="off" spellcheck="false">
@@ -3528,9 +4009,12 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 			<p id="guide-no-match" class="note" role="status" hidden>No section has those words.</p>
 		</nav>
 		<div id="guide-resizer" class="guide-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="guide-toc" aria-valuemin="150" aria-label="Resize the contents (double-click for the usual width)"></div>
-		<div id="guide-main" class="page-body guide-main">
+		<div id="guide-main" class="guide-main">
 			<div id="guide-text" class="guide-text">Loading…</div>
-			<p class="note">Something not working, or an idea? Tell the team on the <strong>Help</strong> tab. More for developers in the <a href="https://github.com/aulitech/cato2#readme" target="_blank" rel="noopener">project's documentation</a>. What the app collects, and where it goes: <a href="privacy.html" target="_blank" rel="noopener">privacy</a>.</p>
+			<nav class="guide-turn" aria-label="Sections">
+				<button id="guide-back" type="button" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4 6 9l5 5"/></svg><span>Back <strong></strong></span></button>
+				<button id="guide-next" type="button" hidden><span>Next <strong></strong></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="m7 4 5 5-5 5"/></svg></button>
+			</nav>
 		</div>
 	</div>
 </dialog>
@@ -3664,6 +4148,6 @@ dialog.page.guide-page[open] { display: flex; flex-direction: column; overflow: 
 <script src="version.js"></script>
 <script src="vendor/xterm.js"></script>
 <script src="vendor/addon-fit.js"></script>
-<script type="module" src="app.js"></script>
+<!-- app.js, which starts all the rest, is run by firstscreen.js. -->
 </body>
 </html>

@@ -31,7 +31,7 @@ const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, CHANGED: 6, 
 export const CHANGED = {
 	BONDS: 1 << 0, DEVICES: 1 << 1, BROKEN: 1 << 2, KEYS: 1 << 3, NAME: 1 << 4,
 	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9, TAP: 1 << 10,
-	GESTURE: 1 << 11, // firmware 0.12.2: a gesture seen while the Gestures tab watches
+	GESTURE: 1 << 11, // firmware 0.12.2: a gesture seen while the Gestures or Movement tab watches
 	START: 1 << 12, // firmware 0.16.9: Calibrate's names and steps
 };
 const CC_OP = {
@@ -355,10 +355,13 @@ export function standInServer(device, { battery, face, audio = null }) {
  * must let go there first, until the promise free settles, and resolves false
  * if the user gives up (known: this browser has a key, but not one the Cato
  * still knows).
+ *
+ * reached() is called once the radio connection is up: the Cato is there,
+ * whatever comes of the rest.
  */
 export class ControlLink {
 	constructor(device, {
-		keys, confirm, label, enrol = true, takeover = null, wait = null, recall = null, turn = null,
+		keys, confirm, label, enrol = true, takeover = null, wait = null, recall = null, turn = null, reached = null,
 	}) {
 		this.mayEnrol = enrol;
 		this.recall = recall;
@@ -368,6 +371,7 @@ export class ControlLink {
 		this.timing = {}; // open()'s steps, see mark()
 		this.takeover = takeover; // (name, gone) => Promise<boolean>: may this take over from that MyCato?
 		this.wait = wait; // (name, free, known) => Promise<boolean>: until that MyCato lets go
+		this.reached = reached;
 		this.takenBy = null; // who took the Admin Link from this page
 		this.device = device;
 		this.name = boardNameOf(device);
@@ -461,6 +465,7 @@ export class ControlLink {
 		if (this.closed) {
 			throw new Error("Given up while connecting");
 		}
+		this.reached?.();
 		this.step = "finding the channel";
 		const asked = server.getPrimaryService(CC_SERVICE);
 		const ended = () => {

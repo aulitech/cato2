@@ -203,8 +203,9 @@ published builds. The README's [First flash](README.md#first-flash-usb) and
 
 - **Over USB:** a serial terminal on the Cato's USB port (for example
   `screen /dev/cu.usbmodem* 115200`).
-- **Over Bluetooth:** MyCato's console drawer (the **Console** button in the
-  top row), over the Control channel.
+- **Over Bluetooth:** MyCato's console drawer, over the Control channel. If it
+  is hidden, the **Console** button in the top row brings it back, with
+  Developer mode on (Settings).
 - `tools/console.py` works only with firmware before the Control channel.
 
 ## Web app: running and changing it
@@ -223,6 +224,29 @@ repository's `package.json`; Netlify installs it before bundling them.
 - **Service worker:** `web/sw.js` caches the app under its version. While
   developing, tick DevTools › Application › Service workers › *Update on
   reload*, or you will see old files.
+- **The privacy box:** a browser that has not agreed to MyCato's use of its
+  user's data shows only the first screen, under a sheet with a box to tick, and
+  `web/app.js` does not run (`web/firstscreen.js`,
+  [decision 131](docs/decisions/0131-mycato-is-off-until-its-privacy-box-is-ticked.md)).
+  An automated browser with a new profile meets it too: have it press `#agree`.
+  When you change what MyCato reads, keeps or sends, update `web/privacy.html`
+  in the same pull request. If people must agree to it anew (other data, another
+  use of it, someone else who gets it), raise `POLICY` in `web/firstscreen.js`, and
+  everyone is asked again. What MyCato can do without is never added to the box:
+  it asks for itself, where it is used.
+- **A tab's layout** goes by the width of the tabs' container, not of the
+  window: `@container tab (max-width: …)` in `web/index.html`, not `@media`
+  ([decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md)).
+  Look at a changed tab with the window 1000 pixels wide and the console at its
+  side, which leaves the tab 278, as well as in a wide window.
+- **The browser's Back** closes a `<dialog>` of `web/index.html` as Escape does,
+  without anything being done for it: a new one needs only an `id`. One that must
+  not close yet cancels its `cancel` event. If a tab shows something further in,
+  as Archive does with one Cato's backups, have it say so with `nowAt()`, and
+  give `backTo()` the way to show it again (`web/back.js`,
+  [decision 134](docs/decisions/0134-the-browsers-back-goes-through-what-was-shown.md)).
+  Try a change with the browser's own button: pressed once, it must show what was
+  there before.
 - **Server functions** (sign-in, Claude, sending reports, helper
   invitations) need the site's secrets and OAuth callbacks registered for the
   site's own host, so they don't run locally. Test them on the preview site once merged. Without them,
@@ -248,8 +272,29 @@ repository's `package.json`; Netlify installs it before bundling them.
   settings and logs: keep it private) and `run <cato> <command>...`. Add
   `--preview` for the preview site. See the README's
   [Helper sessions](README.md#helper-sessions).
-- **User guide:** `web/guide.md` is the user guide. The Help tab's Claude
-  reads it from the site, so keep it accurate when behaviour changes.
+- **User guide:** `web/guide.md` is the user guide. MyCato shows it, GitHub
+  shows it, and the Help tab's Claude reads all of it from the site, so change
+  it in the same pull request as what it describes.
+  - `##` begins a section and `###` a part of one. The app links to both, so
+    every heading is different from the others. Keep them short. A link to one
+    is `[Connecting](#connecting)`: don't link to a heading with an
+    apostrophe, whose link is not the same in MyCato and on GitHub.
+  - One idea to a paragraph, steps as a numbered list, and the app's own words
+    in **bold**. What most people need comes first. A part that only some need
+    folds: `<!-- fold -->` on the line under its heading.
+  - `<!-- group: The tabs -->` puts the sections after it under that name in
+    the list of sections.
+  - `<!-- picture: cato | What it shows. -->`, on a line of its own, shows a
+    picture with a caption. `<!-- icon: menu -->` shows one of the app's own
+    buttons, `<!-- light: setup -->` the Cato's light, blinking as it does, and
+    `<!-- thumb: nod -->` a small picture: write these at the end of a line, and
+    they show at its start. (GitHub takes a line that begins with a comment for
+    HTML, and shows its `**` and links as they are.) `web/guidepics.js` has them
+    all.
+  - Say in the text whatever a picture shows: a screen reader, GitHub and
+    Claude don't see it. Draw pictures in the page's own colours, or take them
+    from the app, rather than adding screenshots
+    ([why](docs/decisions/0130-the-user-guide-a-section-at-a-time.md)).
 
 ## Netlify
 
@@ -408,6 +453,9 @@ tar -tvf cato-keys.zip && mkdir check && tar -xf cato-keys.zip -C check
 
 - Watch a run with `gh run list --workflow firmware.yml` and
   `gh run watch <id>`.
+- MyCato offers the two newest stable releases. A new one makes the third
+  obsolete by itself: its files leave the `firmware` branch, and it stays on
+  GitHub (`--keep` in `catalog.yml`, `KEPT` in `web/history.js`).
 - The releases are the catalog. Deleting a release removes it from MyCato,
   and editing its notes changes what MyCato shows. Keep the
   `<!-- cato-catalog … -->` comment in the notes.

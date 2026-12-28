@@ -1,6 +1,6 @@
 # 79. Stopping and switching Catos happen at once, and reconnecting listens all the time
 
-- **Status:** Accepted; the same for a Cato chosen in the browser's list, and for +: [117](0117-a-new-browser-waits-and-is-told-why.md)
+- **Status:** Accepted; the same for a Cato chosen in the browser's list, and for +: [117](0117-a-new-browser-waits-and-is-told-why.md); Forget is on a grey mark too: [128](0128-a-cato-that-does-not-answer.md)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web app 0.28.3

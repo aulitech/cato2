@@ -14,10 +14,12 @@
 // Races: one request at a time; an answer counts only for the account it was made
 // for; the site refuses what has gone meanwhile, and the list is then read again.
 
+import { backTo, nowAt } from "./back.js";
 import { ask } from "./dialog.js";
 import { dateOf, day, field, iconButton, lineOf, lineWith, personLine, post, stamp, whoIs } from "./archiveparts.js";
 
 const $ = (id) => document.getElementById(id);
+const STEP = "archive:one"; // one Cato's backups opened from the list: a step the browser's Back goes back from (back.js)
 const fold = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase(); // "jose" finds José
 
 /** The newest of these backups with every word looked for in its names, or null. */
@@ -55,6 +57,7 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 	};
 	let found = null; // what the site said last, and to whom: { catos, deleted, more, who }
 	let opened = null; // one of those catos, as the site calls it
+	let last = null; // the last one opened, for the browser's Forward
 	let busy = false;
 	let made = null; // what the lists were last made from
 
@@ -93,12 +96,7 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 		if (deleted) {
 			return lineWith(text, iconButton("back", "Bring back", `Bring back the backups of ${deleted}`, () => act(() => bringBack(of, deleted))));
 		}
-		const open = cato && iconButton("open", "Open", `Open ${cato}: its backups, and who can find it`, () => {
-			opened = of;
-			say("");
-			render();
-			ui.title.focus();
-		}, "at-end");
+		const open = cato && iconButton("open", "Open", `Open ${cato}: its backups, and who can find it`, () => go(of), "at-end");
 
 		if (open) {
 			open.dataset.read = ""; // looking changes nothing (roles.js)
@@ -128,6 +126,28 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 			person.you && iconButton("takeOff", "Take me off…", `Take yourself off those who can find ${called(one)}…`, () => act(() => leave(one)), "at-end"))));
 	}
 
+	/** Opens one of the Catos found, or goes back to them all (null). */
+	function go(of) {
+		opened = of;
+		last = of ?? last;
+		say("");
+		render();
+		ui.title.focus();
+		nowAt({}, "user");
+	}
+
+	backTo({
+		step(what) {
+			const of = what === STEP ? last : null;
+
+			if (of === opened || (of !== null && !found?.catos.some((one) => one.of === of))) {
+				return false;
+			}
+			go(of);
+			return true;
+		},
+	});
+
 	function render() {
 		const who = whoIs(account.get());
 
@@ -142,11 +162,13 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 		ui.open.disabled = busy;
 		ui.about.textContent = can === null ? "The Catos that were backed up while you were signed in: to see their backups, or delete them."
 			: "Another Cato's backups: to put one on this Cato, or delete them.";
+		const one = theOne();
+
+		nowAt({ step: one ? STEP : null });
 		if (!found) {
 			made = null;
 			return;
 		}
-		const one = theOne();
 		const here = connected();
 
 		if (!one) {
@@ -261,12 +283,7 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 		shut();
 		render();
 	});
-	ui.back.addEventListener("click", () => {
-		opened = null;
-		say("");
-		render();
-		ui.title.focus();
-	});
+	ui.back.addEventListener("click", () => go(null));
 	ui.remove.addEventListener("click", () => act(async () => {
 		const one = theOne();
 

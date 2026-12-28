@@ -66,7 +66,8 @@ function button(parent, number, shape, label = { x: 0, y: 0 }, { edge = true } =
 	return group;
 }
 
-function drawController(svg) {
+/** Draws the controller into an <svg>, at rest (the user guide draws one too: guidepics.js). */
+export function drawController(svg) {
 	svg.setAttribute("viewBox", "0 0 400 250");
 	svg.innerHTML = `
 <defs>

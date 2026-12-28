@@ -1,9 +1,10 @@
 /*
  * SPDX-License-Identifier: MIT
  *
- * Gestures, recognised while MyCato's Gestures tab tries them out ("gesture
- * watch"), and while a connected device has them act for it. Each is logged,
- * the last LOG_LEN kept ("gesture"), and MyCato is told (CHANGED_GESTURE).
+ * Gestures, recognised while MyCato's Gestures and Movement tabs try them out
+ * ("gesture watch"), and while a connected device has them act for it. Each is
+ * logged, the last LOG_LEN kept ("gesture"), and MyCato is told
+ * (CHANGED_GESTURE).
  *
  * Each paired device can have an action for each gesture, the same kinds as
  * taps ("gesture act"; tap.c): one for each trigger, a gesture and, where it
@@ -16,8 +17,8 @@
  *
  * Two kinds:
  *
- * - Detected by the IMU chip (imu.c, imu_gestures_set()): double tap, free fall,
- *   tilt, significant motion and steps, reported here by gesture_chip_event().
+ * - Detected by the IMU chip (imu.c, imu_gestures_set()): free fall, tilt,
+ *   significant motion and steps, reported here by gesture_chip_event().
  * - From the motion stream (hid.c's sensor thread, gesture_sample()), in the
  *   frame the pointer uses: up from gravity, forward as set for the pointer
  *   ("hid pointer forward"), right across them. Turning about up is yaw (left
@@ -34,8 +35,8 @@
  *   time) and roll hold (longer). A circle is the direction of turning going
  *   once round while it keeps going.
  *
- * The thresholds can be tuned ("gesture set", the Gestures tab's
- * Sensitivity), and are kept under "gesture/tune"; the chip's go to imu.c
+ * The thresholds can be tuned ("gesture set", the gears on MyCato's two tabs),
+ * and are kept under "gesture/tune"; the chip's go to imu.c
  * (imu_gestures_tune()).
  */
 
@@ -68,11 +69,14 @@ LOG_MODULE_REGISTER(gesture, LOG_LEVEL_INF);
 /*
  * What can be tuned: a swing's speed and size, a flick's speed, the pause
  * that ends a burst, the stillness of look and hold, a circle's speed, the
- * roll angle and time, and the chip's double tap, free fall level and time.
+ * roll angle and time, and the chip's free fall level and time, and steps.
+ * Saved in this order: new ones only ever go at the end, and one that goes
+ * leaves its place, with no name.
  */
 enum tune_id {
 	T_SPEED, T_SIZE, T_FLICK, T_PAUSE, T_HOLD, T_CIRCLE, T_TILT, T_ROLL,
-	T_DOUBLE_TAP, T_FALL, T_FALL_TIME, T_COUNT
+	T_GONE_DOUBLE_TAP, /* until firmware 0.28.1 */
+	T_FALL, T_FALL_TIME, T_STEPS, T_COUNT
 };
 
 static const struct {
@@ -87,9 +91,9 @@ static const struct {
 	[T_CIRCLE] = { "circle", 40, 15, 200 },      /* deg/s: a circle at least this fast */
 	[T_TILT] = { "tilt", 15, 5, 60 },            /* deg: a roll past this */
 	[T_ROLL] = { "roll", 1000, 300, 5000 },      /* ms: held this long, roll hold */
-	[T_DOUBLE_TAP] = { "doubletap", 460, 80, 1100 }, /* ms: the second tap within */
 	[T_FALL] = { "fall", 312, 156, 500 },        /* mg: free fall below this */
 	[T_FALL_TIME] = { "falltime", 120, 20, 150 }, /* ms: for this long */
+	[T_STEPS] = { "steps", 6, 1, 9 },            /* in a row: a significant motion, and steps count */
 };
 
 static struct k_spinlock tune_lock;
@@ -170,7 +174,7 @@ static void tune_chip(void)
 
 	memcpy(t, tuned, sizeof(t));
 	k_spin_unlock(&tune_lock, key);
-	(void)imu_gestures_tune(t[T_DOUBLE_TAP], t[T_FALL], t[T_FALL_TIME]);
+	(void)imu_gestures_tune(t[T_FALL], t[T_FALL_TIME], t[T_STEPS]);
 }
 
 static void tune_defaults(void)
@@ -208,12 +212,14 @@ static int tune_save(void)
  * What a gesture can set off for a device: the chip's first, CHIP_TRIGGERS of
  * them, then the motion stream's, one for each way where a gesture has one.
  * As "gesture act" takes them and "gesture acts" lists them. Saved by their
- * place: new ones only ever go at the end.
+ * place, here and in pad.c: new ones only ever go at the end, and one that
+ * goes leaves its place, with no name.
  */
-#define TRIGGERS      26
+#define TRIGGERS      GESTURE_TRIGGERS
 #define CHIP_TRIGGERS 5
 static const char *const triggers[TRIGGERS] = {
-	"double-tap", "free-fall", "tilt", "significant-motion", "step",
+	NULL, /* double-tap, until firmware 0.28.1: Tapper's two taps do as much */
+	"free-fall", "tilt", "significant-motion", "step",
 	"nod", "double-nod", "shake",
 	"head-tilt-left", "head-tilt-right",
 	"flick-up", "flick-down", "flick-left", "flick-right",
@@ -263,7 +269,10 @@ static int peer_store(const struct gesture_peer *peer)
 	return peer->used ? settings_save_one(key, peer, sizeof(*peer)) : settings_delete(key);
 }
 
-/* "gesture/peer/<slot>". One shorter, saved before triggers were added, leaves those none. */
+/*
+ * "gesture/peer/<slot>". One shorter, saved before triggers were added, leaves
+ * those none. What was set for a trigger that has gone goes too.
+ */
 static int peer_load(const char *slot, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
 	const size_t head = offsetof(struct gesture_peer, actions);
@@ -278,6 +287,12 @@ static int peer_load(const char *slot, size_t len, settings_read_cb read_cb, voi
 	rc = read_cb(cb_arg, &loaded, len);
 	if (rc < 0) {
 		return rc;
+	}
+	ARRAY_FOR_EACH(triggers, t) {
+		if (!triggers[t]) {
+			memset(&loaded.actions[t], 0, sizeof(loaded.actions[t]));
+			loaded.off &= ~BIT(t);
+		}
 	}
 	k_mutex_lock(&peers_lock, K_FOREVER);
 	peers[i] = loaded;
@@ -535,7 +550,7 @@ bool gesture_action(const bt_addr_le_t *addr, uint8_t trigger, struct tap_action
 static int trigger_index(const char *name)
 {
 	for (int i = 0; i < TRIGGERS; i++) {
-		if (strcmp(name, triggers[i]) == 0) {
+		if (triggers[i] && strcmp(name, triggers[i]) == 0) {
 			return i;
 		}
 	}
@@ -1011,7 +1026,9 @@ static void print_tune(const struct shell *sh)
 	k_spin_unlock(&tune_lock, key);
 	len = snprintf(line, sizeof(line), "tune");
 	for (int i = 0; i < T_COUNT && len < sizeof(line); i++) {
-		len += snprintf(&line[len], sizeof(line) - len, " %s %u", tunes[i].name, t[i]);
+		if (tunes[i].name) {
+			len += snprintf(&line[len], sizeof(line) - len, " %s %u", tunes[i].name, t[i]);
+		}
 	}
 	shell_print(sh, "%s", line);
 }
@@ -1083,7 +1100,7 @@ static int cmd_gesture_set(const struct shell *sh, size_t argc, char **argv)
 	unsigned long value = shell_strtoul(argv[2], 10, &err);
 
 	for (int i = 0; i < T_COUNT; i++) {
-		if (strcmp(argv[1], tunes[i].name) != 0) {
+		if (!tunes[i].name || strcmp(argv[1], tunes[i].name) != 0) {
 			continue;
 		}
 		if (err || value < tunes[i].min || value > tunes[i].max) {
@@ -1105,7 +1122,7 @@ static int cmd_gesture_set(const struct shell *sh, size_t argc, char **argv)
 		return 0;
 	}
 	shell_error(sh, "No such value: speed, size, flick, pause, hold, circle, tilt, roll, "
-			"doubletap, fall or falltime");
+			"fall, falltime or steps");
 	return -EINVAL;
 }
 
@@ -1168,7 +1185,7 @@ static void list_bond(const struct bt_bond_info *info, void *data)
  * "gesture acts": each paired device and the actions it has, as "tap" lists
  * them (none left out), "-" before those switched off:
  *   1  80:A9:97:09:B1:31 (public)  nod=click:left  -flick-left=keys:00:50
- * MyCato's Gestures tab reads it (gestures.js, parseActs()).
+ * MyCato's Gestures and Movement tabs read it (gestures.js, parseActs()).
  */
 static int cmd_gesture_acts(const struct shell *sh, size_t argc, char **argv)
 {
@@ -1208,8 +1225,13 @@ static struct gesture_peer *peer_for_bond(const struct shell *sh, const char *nu
 
 static void print_triggers(const struct shell *sh)
 {
+	const char *between = "";
+
 	for (int i = 0; i < TRIGGERS; i++) {
-		shell_fprintf(sh, SHELL_NORMAL, "%s%s", i ? " " : "", triggers[i]);
+		if (triggers[i]) {
+			shell_fprintf(sh, SHELL_NORMAL, "%s%s", between, triggers[i]);
+			between = " ";
+		}
 	}
 	shell_fprintf(sh, SHELL_NORMAL, "\n");
 }
@@ -1258,6 +1280,9 @@ static uint32_t trigger_bits(const char *name)
 	uint32_t bits = 0;
 
 	for (int i = 0; i < TRIGGERS; i++) {
+		if (!triggers[i]) {
+			continue;
+		}
 		if (strcmp(triggers[i], name) == 0) {
 			return BIT(i);
 		}
@@ -1320,7 +1345,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(gesture_cmds,
 		      cmd_gesture_watch, 2, 0),
 	SHELL_CMD(clear, NULL, "Forget the gestures seen", cmd_gesture_clear),
 	SHELL_CMD_ARG(set, NULL, "<name> <value>  Tune: speed, size, flick, pause, hold, circle, "
-		      "tilt, roll (deg/s, deg, ms), doubletap (ms), fall (mg), falltime (ms)",
+		      "tilt, roll (deg/s, deg, ms), fall (mg), falltime (ms), steps (1 to 9)",
 		      cmd_gesture_set, 3, 0),
 	SHELL_CMD(defaults, NULL, "Every tuned value back to its default", cmd_gesture_defaults),
 	SHELL_CMD(acts, NULL, "Each paired device's gesture actions; \"-\" before those off",
