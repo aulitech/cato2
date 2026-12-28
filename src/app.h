@@ -232,9 +232,9 @@ int imu_power_down(void);
 int imu_arm_wake(uint32_t *threshold_mg);
 /*
  * Sets the IMU to raise INT1 on significant motion (its own detector: the
- * Cato carried several steps), at 26 Hz and low power, for "sleep nap".
+ * Cato carried that many steps), at 26 Hz and low power, for "sleep nap".
  */
-int imu_arm_significant_motion(void);
+int imu_arm_significant_motion(uint8_t steps);
 
 /* bonds.c: register the pairing policy. Call before Bluetooth is enabled. */
 int bonds_init(void);
@@ -476,16 +476,21 @@ void pad_modes_changed(void);
 bool hid_pad_on(struct bt_conn *conn);
 
 /*
- * imu.c: the chip's own gestures, for the Gestures tab while it watches:
- * double tap, free fall, tilt, significant motion and the step counter,
- * each passed to gesture_chip_event(). Taps are on meanwhile too, and the
- * configuration cannot be saved ("imu save") while these are on.
+ * imu.c: the chip's own gestures, for MyCato's Movement and Gestures tabs
+ * while they watch, and while one acts for a device: free fall, tilt,
+ * significant motion and the step counter, each passed to
+ * gesture_chip_event(). The accelerometer runs at 416 Hz meanwhile, and the
+ * configuration cannot be saved ("imu save").
  * imu_step_count(): the steps counted since they were switched on.
  */
 int imu_gestures_set(bool on);
 int imu_step_count(uint16_t *steps);
-/* Their tuning: the second tap within double_tap ms; free fall below fall mg for fall_time ms. */
-int imu_gestures_tune(uint32_t double_tap, uint32_t fall, uint32_t fall_time);
+/*
+ * Their tuning: free fall below fall mg for fall_time ms; so many steps in a row
+ * for a significant motion, and before steps count. The sensors pause for a
+ * quarter of a second when the steps change.
+ */
+int imu_gestures_tune(uint32_t fall, uint32_t fall_time, uint32_t steps);
 
 /*
  * gesture.c: gestures recognised while watched ("gesture watch"), logged and
@@ -506,11 +511,13 @@ bool gesture_listening(void);
  */
 bool gesture_action(const bt_addr_le_t *addr, uint8_t trigger, struct tap_action *action);
 /*
- * gesture.c: the triggers by number, as "gesture act" names them (NULL past
- * the last); a name's number, or -1; whether the chip detects it (or the
- * motion stream). gesture_acting_update(): look again at what detection is
- * wanted (pad.c). Any thread.
+ * gesture.c: the triggers by number, 0 to GESTURE_TRIGGERS - 1, as "gesture
+ * act" names them (NULL if there is none, or no longer one, by that number); a
+ * name's number, or -1; whether the chip detects it (or the motion stream).
+ * gesture_acting_update(): look again at what detection is wanted (pad.c). Any
+ * thread.
  */
+#define GESTURE_TRIGGERS 26
 const char *gesture_trigger_name(int trigger);
 int gesture_trigger_index(const char *name);
 bool gesture_trigger_is_chip(int trigger);
@@ -527,6 +534,12 @@ const char *hid_gesture_forward_name(void);
  * it as the crash log ("crash"). The watchdog starts by itself (SYS_INIT).
  */
 void crash_report(void);
+/*
+ * crash.c: notes that the Cato is about to power down (sleep.c), for the start
+ * after it: should the chip not do so, the watchdog restarts it. With the
+ * interrupts off already, so that the note stays.
+ */
+void crash_sleeping(void);
 
 /*
  * clock.c: the time now, in seconds since 1970 (UTC), or 0 if MyCato has not

@@ -48,7 +48,7 @@ const BUILT_IN = [
 			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
 			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
 			archive: "write",
-			imu: "none", hid: "none", mic: "none", gestures: "none", roles: "none",
+			imu: "none", hid: "none", mic: "none", gestures: "none", movement: "none", roles: "none",
 		},
 		connectedOnly: { help: false, device: false, archive: false },
 		console: false,
@@ -68,6 +68,17 @@ const BUILT_IN_IDS = new Set([FULL, ...BUILT_IN.map((role) => role.id)]);
 // History went into Upgrade, as Other versions, and Upgrade into General
 // (web app 0.23.1): General's level stands, the old Upgrade one is dropped.
 const RENAMED = { builds: "device", history: "device", firmware: "device" };
+// Tabs made from a part of another: a role that says nothing of one has it as it has the other.
+const SPLIT = { movement: "gestures" };
+
+function split(byTab) {
+	for (const [name, from] of Object.entries(SPLIT)) {
+		if (from in byTab && !(name in byTab)) {
+			byTab[name] = byTab[from];
+		}
+	}
+	return byTab;
+}
 
 function renamed(byTab) {
 	for (const [old, name] of Object.entries(RENAMED)) {
@@ -77,7 +88,7 @@ function renamed(byTab) {
 		delete byTab[old];
 	}
 	delete byTab.blink; // the LED tab: its blink pattern goes with General (web app 0.31.2)
-	return byTab;
+	return split(byTab);
 }
 
 function load() {
@@ -409,6 +420,9 @@ export function initRoles({ withhold = [] } = {}) {
 		 */
 		setSession(narrowed) {
 			session = { readOnly: false, hide: [], console: true, levels: null, ...narrowed };
+			if (session.levels) {
+				session.levels = split({ ...session.levels }); // from a page of the user's that may be an earlier version
+			}
 			apply();
 		},
 		/** The roles there are, to give a helper: [{ id, name }], Full access first. */

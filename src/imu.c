@@ -93,7 +93,7 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 /* Taps (tap.c): on every axis, single taps only, on INT1 with the 6D position. */
 #define TAP_CFG_XYZ_EN       (BIT(3) | BIT(2) | BIT(1))
 #define TAP_THS_MASK         0x1f
-#define WAKE_UP_THS_DOUBLE   BIT(7) /* single and double tap; clear: single only */
+#define WAKE_UP_THS_DOUBLE   BIT(7) /* the chip's own double taps too: never (tap.c counts them) */
 #define TAP_SRC_SINGLE       BIT(5)
 #define TAP_SRC_NEGATIVE     BIT(3)
 #define TAP_SRC_X            BIT(2)
@@ -108,23 +108,18 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define MD1_CFG_INT1_6D   BIT(2)
 
 /*
- * The chip's own gestures, for the Gestures tab (imu_gestures_set()): double
- * taps (a second tap within the time tuned, in steps of 32/ODR, 77 ms at
- * 416 Hz), free fall (below the level tuned, for the time tuned, in steps of
- * 1/ODR), and the embedded functions: tilt (35 degrees from where it was),
- * significant motion, and the step counter. See imu_gestures_tune().
+ * The chip's own gestures (imu_gestures_set()): free fall (below the level
+ * tuned, for the time tuned, in steps of 1/ODR), and the embedded functions:
+ * tilt (35 degrees from where it was), significant motion (as many steps as
+ * tuned), and the step counter. See imu_gestures_tune().
  */
-#define TAP_SRC_DOUBLE        BIT(4)
-#define INT_DUR2_DUR_SHIFT    4
-#define INT_DUR2_DUR_MAX      15
 #define WAKE_UP_SRC_FF        BIT(5)
 #define FREE_FALL_DUR_SHIFT   3
 #define FREE_FALL_DUR_MAX     63
 #define WAKE_UP_DUR_FF_DUR5   BIT(7)
 #define MD1_CFG_INT1_TILT     BIT(1)
-#define MD1_CFG_INT1_DOUBLE_TAP BIT(3)
 #define MD1_CFG_INT1_FF       BIT(4)
-#define MD1_CFG_GESTURES      (MD1_CFG_INT1_TILT | MD1_CFG_INT1_DOUBLE_TAP | MD1_CFG_INT1_FF)
+#define MD1_CFG_GESTURES      (MD1_CFG_INT1_TILT | MD1_CFG_INT1_FF)
 #define INT1_CTRL_SIGN_MOT    BIT(6)
 #define INT1_CTRL_STEP        BIT(7)
 #define INT1_CTRL_GESTURES    (INT1_CTRL_SIGN_MOT | INT1_CTRL_STEP)
@@ -135,6 +130,17 @@ LOG_MODULE_REGISTER(imu, LOG_LEVEL_INF);
 #define CTRL10_PEDO_EN        BIT(4)
 #define CTRL10_GESTURES       (CTRL10_SIGN_MOTION_EN | CTRL10_FUNC_EN | CTRL10_TILT_EN | \
 			       CTRL10_PEDO_EN)
+/*
+ * How many steps make a significant motion (SM_THS), and how many in a row the
+ * chip leaves uncounted at first (PEDO_DEB_REG: the next brings them all), both
+ * 6 as it comes. In a bank of registers of their own, at the addresses of the
+ * usual ones, and which a software reset leaves as they are.
+ */
+#define REG_FUNC_CFG_ACCESS   0x01
+#define FUNC_CFG_BANK_A       BIT(7)
+#define BANK_A_SM_THS         0x13 /* PEDO_DEB_REG comes next */
+#define PEDO_DEB_STEP_MAX     6    /* as it comes */
+#define PEDO_DEB_TIME         (13 << 3) /* 1.04 s without a step, and it starts anew: as it comes */
 #define FUNC_SRC1_STEP        BIT(4)
 #define FUNC_SRC1_TILT        BIT(5)
 #define FUNC_SRC1_SIGN_MOTION BIT(6)
@@ -307,6 +313,36 @@ static int software_reset(void)
 	return err;
 }
 
+/*
+ * How many steps make a significant motion. A threshold below the number that the
+ * chip leaves uncounted at first does nothing by itself (ST's AN5040, 6.2), so that
+ * is lowered too: the last of the steps brings those before it, and the significant
+ * motion comes with that very step. The step counter begins as soon.
+ *
+ * With both sensors off, as ST asks (2.1). While the registers' bank is open, whatever
+ * any other thread reads or writes of the chip would land in it: so it is opened,
+ * written and closed in one transfer, for which the bus is this one's alone.
+ */
+static int motion_steps_set(uint8_t steps)
+{
+	uint8_t uncounted = CLAMP(steps - 1, 0, PEDO_DEB_STEP_MAX);
+	uint8_t open[] = { REG_FUNC_CFG_ACCESS, FUNC_CFG_BANK_A };
+	uint8_t set[] = { BANK_A_SM_THS, steps, PEDO_DEB_TIME | uncounted };
+	uint8_t close[] = { REG_FUNC_CFG_ACCESS, 0 };
+	struct i2c_msg msgs[] = {
+		{ .buf = open, .len = sizeof(open), .flags = I2C_MSG_WRITE | I2C_MSG_STOP },
+		{ .buf = set, .len = sizeof(set), .flags = I2C_MSG_WRITE | I2C_MSG_STOP },
+		{ .buf = close, .len = sizeof(close), .flags = I2C_MSG_WRITE | I2C_MSG_STOP },
+	};
+	int err = i2c_transfer_dt(&bus, msgs, ARRAY_SIZE(msgs));
+
+	/* Never left open. */
+	for (int i = 0; err && i < 3 && reg_write(REG_FUNC_CFG_ACCESS, 0) != 0; i++) {
+		k_msleep(1);
+	}
+	return err;
+}
+
 /* ------------------------------------------------------------------ 6D --- */
 /*
  * INT1 is latched (TAP_CFG LIR) and taken as a level, not an edge: an edge
@@ -323,11 +359,11 @@ static atomic_t d6d_running;
 
 /* Taps: wanted (tap.c), and the accelerometer rate they replaced, if they raised it. */
 static atomic_t tap_wanted;
-/* The chip's own gestures (imu_gestures_set()), which want taps too, and their tuning. */
+/* The chip's own gestures (imu_gestures_set()), which want that rate too, and their tuning. */
 static atomic_t chip_gestures;
-static atomic_t double_tap_ms = ATOMIC_INIT(460);
 static atomic_t fall_mg = ATOMIC_INIT(312);
 static atomic_t fall_ms = ATOMIC_INIT(120);
+static atomic_t motion_steps = ATOMIC_INIT(6);
 
 /* The free fall levels the chip has (FF_THS 0 to 7), in mg. */
 static const uint16_t fall_levels_mg[] = { 156, 219, 250, 312, 344, 406, 469, 500 };
@@ -346,12 +382,12 @@ static uint8_t fall_level(uint32_t mg)
 	return best;
 }
 
-/* ms in steps of unit_x1000 / hz ms, rounded, from 1 to max. */
-static uint32_t in_steps(uint32_t ms, uint32_t hz, uint32_t per_step, uint32_t max)
+/* ms as a number of readings at hz, rounded, from 1 to max. */
+static uint32_t in_readings(uint32_t ms, uint32_t hz, uint32_t max)
 {
-	uint32_t steps = hz ? (ms * hz + per_step * 500) / (per_step * 1000) : 1;
+	uint32_t readings = hz ? (ms * hz + 500) / 1000 : 1;
 
-	return CLAMP(steps, 1, max);
+	return CLAMP(readings, 1, max);
 }
 static atomic_t tap_threshold = ATOMIC_INIT(9);
 static int tap_raised_from = -1; /* d6d_lock */
@@ -362,9 +398,28 @@ static K_MUTEX_DEFINE(d6d_lock);
 
 static void d6d_read(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(d6d_work, d6d_read);
+static int motion_steps_apply_locked(void);
+
+/*
+ * The chip goes on telling of one tap for the stillness after it (QUIET), and may
+ * of one fall until it ends: read, it is latched again at once, and INT1 comes
+ * back every millisecond or so. Reports this close to the last are of the same one:
+ * no two taps by hand are. d6d_read()'s alone.
+ */
+#define SAME_EVENT_MS 50
+
+static bool another(int64_t *last_ms)
+{
+	int64_t now = k_uptime_get();
+	bool is = now - *last_ms >= SAME_EVENT_MS;
+
+	*last_ms = now;
+	return is;
+}
 
 static void d6d_read(struct k_work *work)
 {
+	static int64_t tap_ms = -SAME_EVENT_MS, fall_told_ms = -SAME_EVENT_MS;
 	bool changed = false;
 	uint8_t source;
 
@@ -377,7 +432,7 @@ static void d6d_read(struct k_work *work)
 	k_mutex_lock(&d6d_lock, K_FOREVER);
 	if (atomic_get(&d6d_running)) {
 		/* A tap's source first: reading it clears its part of the latch. */
-		if ((atomic_get(&tap_wanted) || gestures) && reg_read(REG_TAP_SRC, &tap) != 0) {
+		if (atomic_get(&tap_wanted) && reg_read(REG_TAP_SRC, &tap) != 0) {
 			tap = 0;
 		}
 		/* The chip's gestures' sources, which clear theirs. */
@@ -417,17 +472,13 @@ static void d6d_read(struct k_work *work)
 	char axis = (tap & TAP_SRC_X) ? 'x' : (tap & TAP_SRC_Y) ? 'y' : (tap & TAP_SRC_Z) ? 'z' : '?';
 	char detail[16];
 
-	if ((tap & TAP_SRC_SINGLE) && atomic_get(&tap_wanted)) {
+	if ((tap & TAP_SRC_SINGLE) && atomic_get(&tap_wanted) && another(&tap_ms)) {
 		tap_detected(axis, (tap & TAP_SRC_NEGATIVE) != 0);
 	}
 	if (!gestures) {
 		return;
 	}
-	if (tap & TAP_SRC_DOUBLE) {
-		snprintf(detail, sizeof(detail), "%c%c", (tap & TAP_SRC_NEGATIVE) ? '-' : '+', axis);
-		gesture_chip_event("double-tap", detail);
-	}
-	if (wake & WAKE_UP_SRC_FF) {
+	if ((wake & WAKE_UP_SRC_FF) && another(&fall_told_ms)) {
 		gesture_chip_event("free-fall", NULL);
 	}
 	if (func & FUNC_SRC1_TILT) {
@@ -443,9 +494,10 @@ static void d6d_read(struct k_work *work)
 }
 
 /*
- * With d6d_lock held: tap detection set as wanted, over whatever the
- * configuration is. The accelerometer is raised to 416 Hz while it is on, if
- * slower, and put back when it is off, if nothing has changed the rate since.
+ * With d6d_lock held: taps and the chip's gestures detected as wanted, over
+ * whatever the configuration is. The accelerometer is raised to 416 Hz while
+ * either is, if slower, and put back when neither is, if nothing has changed
+ * the rate since.
  */
 static int tap_apply_locked(void)
 {
@@ -453,11 +505,11 @@ static int tap_apply_locked(void)
 	int err = reg_read(REG_CTRL1_XL, &ctrl1);
 	int odr = ctrl1 >> CTRL_ODR_SHIFT;
 
+	bool taps = atomic_get(&tap_wanted);
 	bool gestures = atomic_get(&chip_gestures);
-	/* The rate taps run at: raised to TAP_ODR below if slower. */
+	/* The rate both run at: raised to TAP_ODR below if slower. */
 	uint32_t hz = odr_hz[MIN(MAX(odr, TAP_ODR), ARRAY_SIZE(odr_hz) - 1)];
-	uint32_t fall_dur = in_steps(atomic_get(&fall_ms), hz, 1, FREE_FALL_DUR_MAX);
-	uint32_t tap_dur = in_steps(atomic_get(&double_tap_ms), hz, 32, INT_DUR2_DUR_MAX);
+	uint32_t fall_dur = in_readings(atomic_get(&fall_ms), hz, FREE_FALL_DUR_MAX);
 
 	if (err) {
 		return err;
@@ -481,23 +533,22 @@ static int tap_apply_locked(void)
 	if (err) {
 		return err;
 	}
-	if (atomic_get(&tap_wanted) || gestures) {
-		if (odr < TAP_ODR) {
-			err = reg_update(REG_CTRL1_XL, 0xf0, TAP_ODR << CTRL_ODR_SHIFT);
-			if (!err && tap_raised_from < 0) {
-				tap_raised_from = odr;
-			}
+	if ((taps || gestures) && odr < TAP_ODR) {
+		err = reg_update(REG_CTRL1_XL, 0xf0, TAP_ODR << CTRL_ODR_SHIFT);
+		if (err) {
+			return err;
+		}
+		if (tap_raised_from < 0) {
+			tap_raised_from = odr;
+		}
+	}
+	if (taps) {
+		err = reg_update(REG_TAP_THS_6D, TAP_THS_MASK, atomic_get(&tap_threshold));
+		if (!err) {
+			err = reg_write(REG_INT_DUR2, TAP_INT_DUR2);
 		}
 		if (!err) {
-			err = reg_update(REG_TAP_THS_6D, TAP_THS_MASK, atomic_get(&tap_threshold));
-		}
-		if (!err) {
-			err = reg_write(REG_INT_DUR2,
-					TAP_INT_DUR2 | (gestures ? tap_dur << INT_DUR2_DUR_SHIFT : 0));
-		}
-		if (!err) {
-			err = reg_update(REG_WAKE_UP_THS, WAKE_UP_THS_DOUBLE,
-					 gestures ? WAKE_UP_THS_DOUBLE : 0);
+			err = reg_update(REG_WAKE_UP_THS, WAKE_UP_THS_DOUBLE, 0);
 		}
 		if (!err) {
 			err = reg_update(REG_TAP_CFG, TAP_CFG_XYZ_EN, TAP_CFG_XYZ_EN);
@@ -510,6 +561,9 @@ static int tap_apply_locked(void)
 	err = reg_update(REG_MD1_CFG, MD1_CFG_INT1_SINGLE_TAP, 0);
 	if (!err) {
 		err = reg_update(REG_TAP_CFG, TAP_CFG_XYZ_EN, 0);
+	}
+	if (gestures) {
+		return err;
 	}
 	if (!err && tap_raised_from >= 0 && odr == TAP_ODR) {
 		err = reg_update(REG_CTRL1_XL, 0xf0, tap_raised_from << CTRL_ODR_SHIFT);
@@ -564,16 +618,19 @@ int imu_gestures_set(bool on)
 	return err;
 }
 
-int imu_gestures_tune(uint32_t double_tap, uint32_t fall, uint32_t fall_time)
+int imu_gestures_tune(uint32_t fall, uint32_t fall_time, uint32_t steps)
 {
 	int err = 0;
 
-	atomic_set(&double_tap_ms, double_tap);
 	atomic_set(&fall_mg, fall);
 	atomic_set(&fall_ms, fall_time);
+	atomic_set(&motion_steps, steps);
 	k_mutex_lock(&d6d_lock, K_FOREVER);
-	if (ready && atomic_get(&d6d_running) && atomic_get(&chip_gestures)) {
-		err = tap_apply_locked();
+	if (ready && atomic_get(&d6d_running)) {
+		err = motion_steps_apply_locked();
+		if (!err && atomic_get(&chip_gestures)) {
+			err = tap_apply_locked();
+		}
 	}
 	k_mutex_unlock(&d6d_lock);
 	return err;
@@ -597,6 +654,9 @@ int imu_step_count(uint16_t *steps)
 /* Streaming from the FIFO (see "FIFO", below): set and cleared with d6d_lock held. */
 static atomic_t fifo_on;
 static K_SEM_DEFINE(fifo_ready, 0, 1);
+/* The sensors off, or starting again (motion_steps_apply_locked()): nothing to go by. */
+static atomic_t sensors_pause;
+static uint8_t motion_steps_now; /* d6d_lock: what the chip has; 0 if not known */
 static uint8_t fifo_odr; /* d6d_lock: the FIFO's ODR field */
 /* The FIFO's rates in Hz, by its ODR field. */
 static const float fifo_hz[] = { 0.0f, 12.5f, 26.0f, 52.0f, 104.0f };
@@ -662,6 +722,8 @@ static int d6d_start(void)
 
 	k_mutex_lock(&d6d_lock, K_FOREVER);
 	atomic_set(&d6d_running, 1);
+	/* Set as the IMU came up, unless that failed or they were tuned since. */
+	(void)motion_steps_apply_locked();
 	/* Taps too, if wanted: on INT1 with the position, over the configuration. */
 	if (tap_apply_locked() != 0) {
 		LOG_WRN("Tap detection not started");
@@ -743,6 +805,55 @@ static int fifo_configure_locked(void)
 	if (!err) {
 		fifo_odr = odr;
 	}
+	return err;
+}
+
+/*
+ * With d6d_lock held: as many steps for a significant motion as tuned, if the chip
+ * has another number. Both sensors pause for it (motion_steps_set()). What they give
+ * as they start again is no movement and no tap: until they have settled, nothing
+ * reads it, and what it set off is let go. So the pointer stands still meanwhile.
+ */
+static int motion_steps_apply_locked(void)
+{
+	static const uint8_t sources[] = { REG_TAP_SRC, REG_WAKE_UP_SRC, REG_FUNC_SRC1 };
+	uint8_t steps = atomic_get(&motion_steps);
+	uint8_t on[] = { REG_CTRL1_XL, 0, 0 }; /* and CTRL2_G: as they are */
+	uint8_t off[] = { REG_CTRL1_XL, 0, 0 };
+	uint8_t source;
+	int err;
+
+	if (steps == motion_steps_now) {
+		return 0;
+	}
+	err = i2c_burst_read_dt(&bus, REG_CTRL1_XL, &on[1], sizeof(on) - 1);
+	if (err) {
+		return err;
+	}
+	(void)gpio_pin_interrupt_configure_dt(&int1, GPIO_INT_DISABLE);
+	atomic_set(&sensors_pause, 1);
+	if (atomic_get(&fifo_on)) {
+		fifo_hw_off();
+	}
+	err = i2c_write_dt(&bus, off, sizeof(off));
+	if (!err) {
+		err = motion_steps_set(steps);
+	}
+	motion_steps_now = err ? 0 : steps;
+	/* On again, whatever came of that. */
+	for (int i = 0; i < 5 && i2c_write_dt(&bus, on, sizeof(on)) != 0; i++) {
+		k_msleep(1);
+	}
+	k_msleep(D6D_SETTLE_MS);
+	ARRAY_FOR_EACH(sources, i) {
+		(void)reg_read(sources[i], &source);
+	}
+	if (atomic_get(&fifo_on)) {
+		(void)fifo_configure_locked(); /* else the streaming thread starts it again */
+	}
+	atomic_set(&sensors_pause, 0);
+	/* The position as it is now, which turns INT1 on again. */
+	k_work_reschedule(&d6d_work, K_NO_WAIT);
 	return err;
 }
 
@@ -870,6 +981,9 @@ int imu_fifo_read(float accel_g[][3], float gyro_dps[][3], int max, float *perio
 		/* The address goes back from FIFO_DATA_OUT_H to _L by itself: one read for all. */
 		err = i2c_burst_read_dt(&bus, REG_FIFO_DATA_OUT_L, fifo_raw, sets * FIFO_SET_BYTES);
 	}
+	if (atomic_get(&sensors_pause)) {
+		sets = 0; /* the FIFO was emptied under it, perhaps */
+	}
 	fifo_rearm();
 	if (err) {
 		return err;
@@ -934,6 +1048,12 @@ int imu_init(void)
 		return -ENODEV;
 	}
 
+	/*
+	 * A restart takes the chip's power for a moment, its pin being let go, and with it
+	 * all that was set, a nap's steps too. Only in case it ever holds on: with its other
+	 * bank left open (motion_steps_set()), it would not be known by its id.
+	 */
+	(void)reg_write(REG_FUNC_CFG_ACCESS, 0);
 	err = reg_read(REG_WHO_AM_I, &id);
 	if (err || id != WHO_AM_I_VALUE) {
 		LOG_ERR("IMU not found (err %d, id 0x%02x)", err, id);
@@ -942,7 +1062,11 @@ int imu_init(void)
 
 	/* It may still hold a motion wake-up or other earlier configuration. */
 	err = software_reset();
+	/* Now, while the sensors are off. If it fails, d6d_start() sees to it. */
 	if (!err) {
+		uint8_t steps = atomic_get(&motion_steps);
+
+		motion_steps_now = motion_steps_set(steps) == 0 ? steps : 0;
 		err = have_saved_config ? apply_saved_config() : apply_default_config();
 	}
 	if (err) {
@@ -1021,7 +1145,7 @@ int imu_arm_wake(uint32_t *threshold_mg)
 	return reg_read(REG_WAKE_UP_SRC, &source);
 }
 
-int imu_arm_significant_motion(void)
+int imu_arm_significant_motion(uint8_t steps)
 {
 	uint8_t source;
 	int err;
@@ -1041,13 +1165,22 @@ int imu_arm_significant_motion(void)
 	if (!err) {
 		err = reg_write(REG_CTRL6_C, CTRL6_XL_LOW_POWER);
 	}
+	/* The nap's own number, not the gesture's, which comes back with the restart that ends it. */
+	if (!err) {
+		err = motion_steps_set(steps);
+	}
+	/* Kept on INT1 until it is read: else it is a pulse of 0.15 ms, lost before the chip is off. */
+	if (!err) {
+		err = reg_write(REG_TAP_CFG, TAP_CFG_LATCH);
+	}
 	/* 26 Hz, low power: what the embedded functions need, and no more. */
 	if (!err) {
 		err = reg_write(REG_CTRL1_XL, WAKE_CTRL1_XL);
 	}
+	/* The steps held at none meanwhile: those from before would count for this nap. */
 	if (!err) {
 		err = reg_write(REG_CTRL10_C, CTRL10_FUNC_EN | CTRL10_PEDO_EN |
-					      CTRL10_SIGN_MOTION_EN);
+					      CTRL10_SIGN_MOTION_EN | CTRL10_PEDO_RST_STEP);
 	}
 	if (!err) {
 		err = reg_write(REG_INT1_CTRL, INT1_CTRL_SIGN_MOT);
@@ -1058,7 +1191,8 @@ int imu_arm_significant_motion(void)
 
 	/* Let it start, then clear anything found while it did. */
 	k_msleep(300);
-	return reg_read(REG_FUNC_SRC1, &source);
+	err = reg_write(REG_CTRL10_C, CTRL10_FUNC_EN | CTRL10_PEDO_EN | CTRL10_SIGN_MOTION_EN);
+	return err ? err : reg_read(REG_FUNC_SRC1, &source);
 }
 
 int imu_sample(float accel_g[3], float gyro_dps[3])
@@ -1077,6 +1211,9 @@ int imu_sample(float accel_g[3], float gyro_dps[3])
 	err = i2c_burst_read_dt(&bus, REG_CTRL1_XL, ctrl, sizeof(ctrl));
 	if (!err) {
 		err = i2c_burst_read_dt(&bus, REG_OUTX_L_G, raw, sizeof(raw));
+	}
+	if (!err && atomic_get(&sensors_pause)) {
+		err = -EAGAIN;
 	}
 	if (err) {
 		return err;
@@ -1440,7 +1577,8 @@ static int cmd_save(const struct shell *sh, size_t argc, char **argv)
 	}
 	if (atomic_get(&chip_gestures)) {
 		/* Their settings are in the registers kept, and are not the configuration. */
-		shell_error(sh, "Not while the Gestures tab is watching: leave it first");
+		shell_error(sh, "Not while MyCato's Gestures or Movement tab is open, nor while "
+				"a movement acts for a connected device");
 		return -EBUSY;
 	}
 

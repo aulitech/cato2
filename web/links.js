@@ -31,7 +31,7 @@ const CC = { SHELL: 1, SMP: 2, ORIENTATION: 3, STATUS: 4, AUDIO: 5, CHANGED: 6, 
 export const CHANGED = {
 	BONDS: 1 << 0, DEVICES: 1 << 1, BROKEN: 1 << 2, KEYS: 1 << 3, NAME: 1 << 4,
 	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9, TAP: 1 << 10,
-	GESTURE: 1 << 11, // firmware 0.12.2: a gesture seen while the Gestures tab watches
+	GESTURE: 1 << 11, // firmware 0.12.2: a gesture seen while the Gestures or Movement tab watches
 	START: 1 << 12, // firmware 0.16.9: Calibrate's names and steps
 };
 const CC_OP = {

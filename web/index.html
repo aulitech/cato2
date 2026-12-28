@@ -5,7 +5,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyCato</title>
-<meta name="description" content="MyCato: set up, control and upgrade a Cato over Bluetooth or USB">
+<meta name="description" content="Where a Cato is set up: a small motion sensor that someone uses in place of a mouse, a keyboard or a remote control.">
+<!-- What a messenger shows under a link to this page, a helper's invitation for one. No og:url: it would lose what follows the #. -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="MyCato">
+<meta property="og:description" content="Where a Cato is set up: a small motion sensor that someone uses in place of a mouse, a keyboard or a remote control.">
+<meta property="og:image" content="https://cng.auli.tech/icons/icon-512.png">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -577,7 +582,7 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 	z-index: 31;
 	flex-direction: column;
 	gap: 4px;
-	width: 260px;
+	width: min(260px, 100vw - 16px);
 	margin-top: 0;
 	padding: 6px;
 	border: 1px solid var(--border);
@@ -591,9 +596,11 @@ body:not([data-console="open"]) #console-resizer { display: none; }
 .sleep-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left; }
 .sleep-options button .note { font-size: 12px; }
 .sleep-options #sleep-deep strong { color: var(--error); }
-.sleep-effort { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px; }
-.sleep-effort input { flex: 1; min-width: 0; }
-.sleep-effort #sleep-effort-value { min-width: 4.5em; text-align: right; }
+/* A slider has the menu's whole width, or its gesture's box's, under its name and value, so that its places are far enough apart for a head mouse. */
+.sleep-effort, .gesture-slider { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; }
+.sleep-effort { padding: 0 10px 6px; }
+.gesture-slider { padding-top: 6px; }
+.sleep-effort input, .gesture-slider input { order: 1; flex: 1 0 100%; min-width: 0; height: 28px; margin: 0; }
 #sleep-state { padding: 2px 4px; }
 #sleep-state.error { color: var(--error); }
 
@@ -884,7 +891,6 @@ p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-lab
 #page-helper .page-body > div { display: flex; flex-direction: column; gap: 12px; }
 #page-helper .page-body p { margin: 0; }
 #page-helper .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-#page-helper button.big { padding: 10px 18px; font-size: 15px; }
 .helper-box { display: flex; flex-direction: column; gap: 10px; }
 .helper-bar-media { display: inline-flex; gap: 8px; }
 .helper-bar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
@@ -898,7 +904,24 @@ p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-lab
 #helper-video-small { top: 12px; }
 #helper-video-self { bottom: 44px; transform: scaleX(-1); }
 .helper-media-foot { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; }
-#helper-link { width: 100%; padding: 8px; font: 13px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+/* The invitation as it is sent, whole where the browser can fit the box to it. */
+#helper-message { width: 100%; box-sizing: border-box; max-height: 45vh; padding: 10px 12px; font: inherit; line-height: 1.45; field-sizing: content; resize: vertical; }
+#helper-sent:empty, #helper-guest-note:empty { display: none; }
+#page-helper a.button { display: inline-flex; align-items: center; border: 1px solid var(--button-border); border-radius: 6px; background: var(--button); color: var(--text); text-decoration: none; }
+#page-helper a.button:hover { background: color-mix(in srgb, var(--button), var(--text) 12%); }
+#page-helper .big { padding: 10px 18px; font-size: 15px; }
+.helper-steps { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 8px; }
+.helper-steps li::marker { color: var(--muted); font-weight: 600; }
+/* The one to do now, and those behind the helper. */
+.helper-steps li[aria-current] { font-weight: 600; }
+.helper-steps li[aria-current]::marker { color: var(--accent); }
+.helper-steps li.done { color: var(--muted); }
+.helper-steps li.done::marker { content: "\2713\00a0"; }
+.helper-lead { font-size: 16px; font-weight: 600; }
+#helper-about, #helper-guest-about { display: flex; flex-direction: column; gap: 12px; }
+#helper-about[hidden], #helper-guest-about[hidden] { display: none; }
+/* A helper's page: the Cato is elsewhere, so this browser needs no Bluetooth, and nothing is said of adding a Cato. */
+html.helping :is(#unsupported, .welcome .ble-only) { display: none; }
 
 /* Other versions, in Upgrade on the General tab (history.js): the catalog, a release to a group. */
 #history > summary { display: none; }
@@ -914,8 +937,7 @@ p, li, dt, dd, summary, figcaption, blockquote, h1, h2, h3, h4, .note, .help-lab
 .build-summary { cursor: pointer; list-style: none; padding: 4px 0; scroll-margin-top: 8px; }
 .build-summary::-webkit-details-marker { display: none; }
 .build-summary > .row::before { content: ""; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform 0.12s; margin-right: 2px; }
-.build-release[open] > .build-summary > .row::before, .build-previous[open] > .build-summary > .row::before { transform: rotate(45deg); }
-.build-previous-list { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 0 12px; }
+.build-release[open] > .build-summary > .row::before { transform: rotate(45deg); }
 .build-release:not([open]) { padding-bottom: 4px; }
 .build-notes { margin: 4px 0 8px 12px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .build-notes-head { padding: 3px 6px 3px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
@@ -944,19 +966,33 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .build-here { color: var(--ok); }
 #history-chosen { padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; font-size: 13px; }
 
-/* Gestures tab (gestures.js): a box per gesture, lit for a moment when it is seen. */
-.gesture-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 10px; margin: 0 0 12px; align-items: start; }
-.gesture-tile { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; transition: background-color 0.6s, border-color 0.6s; }
+/* Gestures and Movement tabs (gestures.js): a box per gesture, lit for a moment when it is seen.
+   As wide as the longest name, two icons and a count of three digits need. */
+.gesture-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; margin: 0 0 12px; }
+.gesture-tile { position: relative; border: 1px solid var(--border); border-radius: 8px; padding: 8px; transition: background-color 0.6s, border-color 0.6s; }
 .gesture-tile .note { margin: 4px 0 0; font-size: 12px; }
-.gesture-name { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
-.gesture-count { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
-.gesture-last { margin: 4px 0 0; font-size: 12px; color: var(--text); }
-.gesture-last:empty { display: none; }
+.gesture-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.gesture-label { min-width: 0; overflow-wrap: anywhere; }
+.gesture-name .icon-button { position: static; flex: none; padding: 8px; }
+/* The icons' labels in the box, under the name: beside the window's edge they would be cut off. */
+.gesture-name .icon-button[data-tip]:hover::after, .gesture-name .icon-button[data-tip]:focus-visible::after { top: 50px; left: 8px; right: auto; width: max-content; max-width: calc(100% - 34px); white-space: normal; }
+/* Its room is kept, and so is that of what was seen last: as they come, no button moves. */
+.gesture-count { min-width: 3ch; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
+.gesture-last { min-height: 1.4em; margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--text); }
+.gesture-tiles { container-type: inline-size; }
+@container (max-width: 260px) { .gesture-last { min-height: 2.8em; } } /* what was seen may take two lines there */
+[data-card="movement"] .gesture-last { display: none; } /* there is no more to say of these than that they were seen */
+.gesture-icon svg { width: 16px; height: 16px; margin-bottom: -3px; }
 .gesture-tile.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
 .gesture-log { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .gesture-log li { margin: 2px 0; }
-.gesture-buttons { display: flex; gap: 6px; margin-top: 6px; }
 .gesture-does { margin: 4px 0 0; font-size: 12px; }
+/* At the top of either tab: pause or start, and reset; Defaults, which changes settings, a little apart. */
+.icon-button.gesture-tool { padding: 8px; }
+.card-head:has(> .gesture-tool) { padding-block: 4px; } /* as high as other tabs', with the (i) in the same place */
+.icon-button.gesture-tool.paused { color: var(--accent); border-color: var(--accent); }
+.icon-button.gesture-tool[data-tip]:hover::after, .icon-button.gesture-tool[data-tip]:focus-visible::after { left: 0; right: auto; }
+.icon-button.gesture-tool + .small { margin-left: 16px; }
 .gesture-seen { margin-top: 4px; }
 .gesture-seen summary { cursor: pointer; font-weight: 600; }
 
@@ -1481,7 +1517,7 @@ dialog.page, dialog.ask, dialog.upgrade-dialog {
 	color: var(--text);
 }
 dialog.page::backdrop, dialog.ask::backdrop, dialog.tune::backdrop, dialog.upgrade-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
-/* A gesture's Tune (gestures.js): large, in the middle of the window. */
+/* The dialogs of a gesture's two icons (gestures.js): large, in the middle of the window. */
 dialog.tune {
 	width: min(720px, calc(100vw - 32px));
 	max-height: calc(100dvh - 48px);
@@ -1500,7 +1536,7 @@ dialog.tune .gesture-tune-field label { display: block; font-size: 16px; font-we
 dialog.tune .gesture-tune-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 dialog.tune .gesture-tune-line input, dialog.tune .gesture-tune-line select { width: 8em; height: 44px; font-size: 20px; padding: 4px 10px; }
 dialog.tune .gesture-tune-line .note { font-size: 16px; }
-/* Does… (gestures.js): a switch just left of each device's name; actions flush left, in line. */
+/* What a gesture does (gestures.js): a switch just left of each device's name; actions flush left, in line. */
 input.switch { appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: var(--border); cursor: pointer; transition: background-color 0.15s; }
 input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
 input.switch:checked { background: var(--accent); }
@@ -1711,6 +1747,7 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 	overflow-wrap: anywhere;
 }
 #crash-section > .row, #broken > .row { margin-top: 8px; }
+#last-start { margin-bottom: 8px; }
 .keycaps.capturing { outline: 2px solid var(--accent); outline-offset: 1px; }
 .keycap {
 	padding: 1px 7px;
@@ -1738,9 +1775,6 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 }
 
 /* Pointer: how it works, at the top; the settings, and the buttons beside them when they fit. */
-.pointer-help > summary { padding: 2px 0; font-size: 13px; }
-.pointer-help[open] > summary { margin-bottom: 6px; }
-.pointer-help .note { margin: 0 0 8px; }
 .pointer-layout { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 18px 24px; }
 .pointer-layout > #hid-pointer { flex: 0 1 264px; min-width: 240px; }
 .pointer-layout > #mouse-panel { flex: 0 1 264px; gap: 10px; }
@@ -2464,9 +2498,10 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<p class="agree-for nobt">This browser can't connect to a Cato: it has no Bluetooth for web pages. Use Chrome or Edge, on a computer or an Android phone or tablet.</p>
 		<p class="agree-for again">MyCato's privacy policy has changed since you agreed to it, so MyCato asks again.</p>
 		<p class="agree-for known">MyCato asks this before it starts. Your Catos go on working meanwhile, and everything you set up is kept: MyCato connects to them again once you tick the box.</p>
-		<p class="agree-for helper">Someone has asked you to help with their Cato. The invitation opens once you tick the box.</p>
+		<p class="agree-for helper">Someone has asked you to help with their Cato, a small motion sensor that they use in place of a mouse, a keyboard or a remote control. The invitation opens once you tick the box.</p>
 		<div id="agree-what">
-			<p class="agree-for helper"><b>As a helper:</b> you sign in, and the person you help sees your name and email address.</p>
+			<p class="agree-for helper"><b>As a helper:</b> you sign in, and the person you help sees your name and email address. You see their Cato's settings.</p>
+			<p class="agree-for helper">The rest is about a Cato of your own, if you ever connect one here:</p>
 			<p><b>What:</b> your Cato's movement, battery, settings and names, and sound when you record with it. That can say something about your health.</p>
 			<p><b>Why:</b> to show it to you and set up your Cato.</p>
 			<p><b>Where:</b> on your Cato and on this device.</p>
@@ -2495,7 +2530,12 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<input id="sleep-effort" type="range" min="0" max="9" step="1" value="3">
 				<span id="sleep-effort-value" class="note"></span>
 			</label>
-			<button id="sleep-nap"><strong>Nap</strong><span class="note">Powers down until carried a few steps</span></button>
+			<button id="sleep-nap"><strong>Nap</strong><span class="note">Powers down until it is carried</span></button>
+			<label class="sleep-effort" id="sleep-steps-row">
+				<span class="note">Steps to wake</span>
+				<input id="sleep-steps" type="range" min="0" max="8" step="1" value="5">
+				<span id="sleep-steps-value" class="note"></span>
+			</label>
 			<button id="sleep-deep"><strong>Sleep</strong><span class="note">Powers down fully, until the reset button</span></button>
 			<p id="sleep-state" class="note" role="status" hidden></p>
 		</div>
@@ -2660,6 +2700,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<p class="message field-message" role="status" data-message="device"></p>
 				<div id="crash-section" class="developer-hidden">
 					<h3 class="card-subhead">Crash log</h3>
+					<p id="last-start" class="note" hidden></p>
 					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
 					<p id="crash-issue" class="note" role="status" hidden></p>
 					<div class="row">
@@ -2858,66 +2899,11 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<h2>Pointer</h2>
 			</div>
 			<div class="card-body">
+				<p class="note">Turn your head to move the pointer of the device you choose here. <b>Calibrate</b> sets it up for how you move. To click, press one of the mouse's buttons, move to the place, and keep still. The user guide, on the Help tab, explains every setting.</p>
 				<div class="row pointer-calibrate">
 					<button id="pointer-calibrate" class="primary start-big" disabled>Calibrate</button>
 					<span class="note">Sets the Cato up for the person who wears it, step by step: about 3 minutes.</span>
 				</div>
-				<details id="pointer-help" class="pointer-help" data-read>
-					<summary>How the pointer and its buttons work</summary>
-					<p class="note">
-						Choose the paired device first: the settings and buttons here are
-						its own, and each device keeps its own. Enabled, turning the Cato
-						moves that device's pointer.
-						Speed is pointer steps per degree, set separately for sideways (X) and
-						up-down (Y). With acceleration, slower turns than the rate given move
-						the pointer less than that and faster turns more. Automatic directions
-						work however the Cato is held, as long as it knows where the screen
-						is: show it in the Orientation panel.
-					</p>
-					<p class="note">
-						Moves by Joystick: instead of following your turns, the pointer keeps
-						moving while your head is tilted away from where it rests, faster
-						the further you tilt, and stops when you come back. Small tilts,
-						inside its dead zone, move nothing. Center takes where your head is
-						now as the middle. The Game controller tab uses the same tilt for
-						its stick.
-					</p>
-					<p class="note">
-						Sync keeps this device's settings the same as another's: speed,
-						acceleration, dead zone, directions and where the screen is, but not
-						whether the pointer is enabled. Choosing a device copies its settings
-						here; from then on, a change on either device changes both, and on
-						every other device synced with them. None ends it for this device.
-						The buttons and modifier keys are not synced; guard, idle and focus
-						are the same for every device.
-					</p>
-					<p class="note">
-						The mouse's buttons click, double-click or hold down the primary or
-						secondary button, and click, double-click or turn the wheel with the
-						middle one. Set Hand as the computer has it: right-handed, the
-						primary button is the left one; left-handed, the right one. With
-						Dwell, resting the pointer on any control here for the idle time works
-						it: a button or keycap is pressed, a box ticked, a list opens, and
-						resting on one of its items chooses it. Choosing a mouse button near
-						its bottom edge locks it: it stays lit, and its action happens again
-						each time the pointer rests outside this window, until you press it
-						again. Not at once: first the guard goes by, time to take the
-						pointer from here to where the action is wanted, and then it acts the
-						first time the Cato has been still for the idle time. Hold keeps the
-						button down, and the wheel scrolls as you move up and down, until the
-						Cato has been still for a second. Choose modifier keys first (Shift,
-						for example) to hold them through the action: each one you press stays lit,
-						and pressing it again turns it off. They are let go, and turned off,
-						when the action is done; a locked button holds them until you unlock it. With Focus there is no
-						guard: the action waits for the pointer to leave this window, then for
-						the idle. Before the guard is over, press the lit button
-						again to cancel, or another to change it. Once it is over the buttons
-						ignore clicks until the action is done, as its own click may land on
-						them. Still means the Cato is: with the pointer enabled, the pointer
-						not moving; disabled, the Cato not turning, so that the buttons also
-						work with another pointer while you wear the Cato.
-					</p>
-				</details>
 				<p id="pointer-none" class="note">Connect to a Cato to see its pointer settings.</p>
 				<div class="pointer-layout">
 					<div id="hid-pointer" class="card-body-group" hidden>
@@ -3081,14 +3067,14 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<section class="card" data-card="gestures">
 			<div class="card-head">
 				<h2>Gestures</h2>
-				<span id="gesture-state" class="note" role="status"></span>
-				<button id="gesture-defaults" class="small" title="Every gesture's Tune settings back to their defaults" disabled>Defaults</button>
-				<button id="gesture-clear" class="small" title="Forget the gestures seen" disabled>Clear</button>
+				<button id="gesture-pause" class="icon-button gesture-tool" type="button" aria-label="Pause" data-tip="Pause" disabled></button>
+				<button id="gesture-reset" class="icon-button gesture-tool" type="button" aria-label="Reset the counts" data-tip="Reset the counts" disabled></button>
+				<button id="gesture-defaults" class="small" title="The settings of every gesture on this tab back to their defaults" disabled>Defaults</button>
 			</div>
 			<div class="card-body">
 				<p id="gesture-none" class="note" hidden></p>
 				<div id="gesture-body">
-					<p class="note">Make a gesture with the Cato on and its box lights up. <b>Does…</b> gives it an action; <b>Tune…</b> makes it easier or harder to set off.</p>
+					<p class="note">Make a gesture with the Cato on and its box lights up. <span class="gesture-icon" role="img" aria-label="The first icon" data-gesture-icon="does"></span> gives it an action; <span class="gesture-icon" role="img" aria-label="the gear" data-gesture-icon="tune"></span> makes it easier or harder to set off.</p>
 					<p id="gesture-tune-message" class="message" role="status"></p>
 					<div id="gesture-tiles" class="gesture-tiles"></div>
 					<details class="gesture-seen">
@@ -3097,6 +3083,28 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 					</details>
 				</div>
 				<p id="gesture-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="movement">
+			<div class="card-head">
+				<h2>Movement</h2>
+				<button id="movement-pause" class="icon-button gesture-tool" type="button" aria-label="Pause" data-tip="Pause" disabled></button>
+				<button id="movement-reset" class="icon-button gesture-tool" type="button" aria-label="Reset the counts" data-tip="Reset the counts" disabled></button>
+				<button id="movement-defaults" class="small" title="The settings of every movement on this tab back to their defaults" disabled>Defaults</button>
+			</div>
+			<div class="card-body">
+				<p id="movement-none" class="note" hidden></p>
+				<div id="movement-body">
+					<p class="note">Move the Cato itself, worn or in the hand, and the movement's box lights up. <span class="gesture-icon" role="img" aria-label="The first icon" data-gesture-icon="does"></span> gives it an action; <span class="gesture-icon" role="img" aria-label="the gear" data-gesture-icon="tune"></span> makes it easier or harder to set off. <b>Steps in a row</b> sets how many steps Significant motion and Steps take: one number for both, so the two sliders move together.</p>
+					<p id="movement-tune-message" class="message" role="status"></p>
+					<div id="movement-tiles" class="gesture-tiles"></div>
+					<details class="gesture-seen">
+						<summary>Seen</summary>
+						<ol id="movement-log" class="gesture-log" aria-live="polite"></ol>
+					</details>
+				</div>
+				<p id="movement-message" class="message"></p>
 			</div>
 		</section>
 
@@ -3144,7 +3152,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 					<!-- What presses each button (firmware 0.21.1; controls.js, padbuttons.js). -->
 					<div id="pad-buttons-group" hidden>
 						<h3 class="card-subhead">Buttons</h3>
-						<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper and Gestures tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
+						<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper, Gestures and Movement tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
 						<div id="pad-buttons" class="pad-buttons"></div>
 						<div class="row">
 							<button id="pad-standard" disabled>Standard buttons</button>
@@ -3322,9 +3330,10 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 					<button id="tv-pair" disabled>Pair a TV…</button>
 				</div>
 				<div class="row">
-					<label for="tv-brand">Brand</label>
+					<label for="tv-brand" id="tv-brand-label">Brand</label>
 					<select id="tv-brand" class="grow"></select>
 				</div>
+				<p id="tv-pair-message" class="message" role="status"></p>
 				<div id="tv-pad" role="group" aria-label="Remote">
 					<div class="tv-row">
 						<button data-tv="power" class="tv-power" aria-label="Power">⏻&#xFE0E;</button>
@@ -3413,10 +3422,11 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<p class="note">
 					The Cato is the TV's Bluetooth keyboard and remote, on a connection of its
 					own, and presses what you press here, for as long as you hold it. To pair,
-					press Pair a TV, then look for the Cato in the TV's Bluetooth menu: the first
-					device to pair becomes the TV. What each button sends depends on the brand;
-					any other consumer control (HID usage page 0x0C) or key can be sent below the
-					remote. With a keyboard paired, some TVs hide their on-screen keyboard.
+					press Pair a TV, choose its brand, then look for the Cato in the TV's Bluetooth
+					menu: the first device to pair becomes the TV. What each button sends depends on
+					the TV's brand, and each TV keeps its own. Any other consumer control (HID usage
+					page 0x0C) or key can be sent below the remote. With a keyboard paired, some TVs
+					hide their on-screen keyboard.
 				</p>
 				<p id="tv-message" class="message"></p>
 			</div>
@@ -3680,7 +3690,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	<h2 id="gesture-act-title"></h2>
 	<p id="gesture-act-how" class="tune-how"></p>
 	<div id="gesture-act-devices"></div>
-	<p class="gesture-hint">Gestures do nothing while a hold or the wheel is under way, so dragging or scrolling with your head sets nothing off.</p>
+	<p class="gesture-hint">It does nothing while a hold or the wheel is under way, so dragging or scrolling with your head does not set it off.</p>
 	<p id="gesture-act-note" class="message tune-note" role="status"></p>
 	<div class="row">
 		<button id="gesture-act-done" class="primary">Done</button>
@@ -3895,18 +3905,34 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	<div class="page-head"><h2 id="helper-title">Helper</h2><button class="page-close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 	<div class="page-body">
 		<div id="helper-host">
-			<p>A helper, somewhere else, can see your Cato's settings in their own MyCato, and change them when you give them control. Your Cato stays connected to this computer, and you can take control back, or end the session, at any time.</p>
-			<p class="note">You send them a link that works once, for 10 minutes. They sign in with Google or GitHub, and you see their name and email address before you let them in. The two browsers then talk directly; nothing about your Cato goes through MyCato's site.</p>
+			<div id="helper-about">
+				<p>A helper, somewhere else, can see your Cato's settings in their own browser, and change them when you give them control. Your Cato stays connected to this computer. You can take control back, or end the session, at any time.</p>
+				<ol class="helper-steps">
+					<li>Press <b>Invite a helper</b>. MyCato writes an invitation, which tells your helper what to do.</li>
+					<li>Send it to them, by email or in a message. It works once, for 10 minutes, so first make sure that they have the time.</li>
+					<li>They open it and sign in. You see their name and email address, and let them in or not.</li>
+				</ol>
+				<p class="note">Your two browsers then talk directly. Nothing about your Cato goes through MyCato's site.</p>
+			</div>
 			<button id="helper-invite" class="primary big">Invite a helper</button>
 			<div id="helper-invite-box" class="helper-box" hidden>
-				<input id="helper-link" type="text" readonly aria-label="Link for your helper">
+				<h3>Send this to your helper</h3>
 				<div class="row">
-					<button id="helper-cancel" class="big decline">Cancel</button>
+					<button id="helper-copy" class="primary big" type="button">Copy invitation</button>
+					<a id="helper-email" class="button big" target="_blank" rel="noopener">Email it</a>
+					<button id="helper-share" class="big" type="button" hidden>Share…</button>
+				</div>
+				<p id="helper-sent" role="status"></p>
+				<textarea id="helper-message" readonly rows="14" aria-label="The invitation, as your helper gets it"></textarea>
+				<p>Stay on this page. Once your helper has signed in, their name shows here, and you let them in or not.</p>
+				<div class="row">
+					<button id="helper-cancel" class="big decline" type="button">Cancel</button>
 					<span id="helper-expires" class="note"></span>
-					<button id="helper-copy" class="primary big">Copy link</button>
+					<button id="helper-copy-link" class="big" type="button">Copy only the link</button>
 				</div>
 			</div>
 			<div id="helper-let-in" class="helper-box" hidden>
+				<h3>Let them in?</h3>
 				<p id="helper-let-in-text"></p>
 				<label class="row">Their role <select id="helper-role"></select></label>
 				<p class="note">What they can change while they have control: the same as the role would give someone using this browser. Some things they can do only once you allow each.</p>
@@ -3924,7 +3950,16 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 			</div>
 		</div>
 		<div id="helper-guest" hidden>
-			<p id="helper-guest-text"></p>
+			<p id="helper-guest-text" class="helper-lead"></p>
+			<div id="helper-guest-about">
+				<p>A Cato is a small motion sensor that someone uses in place of a mouse, a keyboard or a remote control. This is MyCato, where it is set up. There is nothing to install, and you don't need a Cato yourself.</p>
+				<ol id="helper-guest-steps" class="helper-steps">
+					<li><b>Sign in.</b> They see your name and email address, so that they know it is you.</li>
+					<li><b>Press Join.</b> They are asked whether to let you in.</li>
+					<li><b>Look at the tabs.</b> Each shows a part of their Cato's settings. To change something, press <b>Ask for control</b> at the top: they then give it to you, or keep it.</li>
+					<li><b>Press Leave</b> at the top when you are done. They can end it too, and take control back at any time.</li>
+				</ol>
+			</div>
 			<div id="helper-sign-in" class="row" hidden>
 				<button id="helper-sign-in-google" class="primary big">Sign in with Google</button>
 				<button id="helper-sign-in-github" class="primary big">Sign in with GitHub</button>
@@ -3933,7 +3968,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<button id="helper-not-now" class="big decline">Not now</button>
 				<button id="helper-join" class="primary big" hidden>Join</button>
 			</div>
-			<p id="helper-guest-note" class="note" role="status"></p>
+			<p id="helper-guest-note" role="status"></p>
 		</div>
 	</div>
 </dialog>

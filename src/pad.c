@@ -18,7 +18,8 @@
  *
  * A trigger is kept as a number: 0 none, 1 to 4 that many taps, then
  * PAD_GESTURES + the gesture's trigger (gesture.c, which only ever adds them
- * at the end). Settings: "pad/peer/<slot>", gone with the bond.
+ * at the end, and leaves the place of one that goes). Settings:
+ * "pad/peer/<slot>", gone with the bond.
  *
  * pad_lock is taken after tap.c's and gesture.c's locks, never before:
  * nothing here calls out while holding it.
@@ -221,6 +222,13 @@ static int pad_settings_set(const char *name, size_t len, settings_read_cb read_
 	if (rc < 0) {
 		return rc;
 	}
+	/* A gesture that has gone presses nothing. */
+	ARRAY_FOR_EACH(loaded.trigger, b) {
+		if (loaded.trigger[b] >= PAD_GESTURES &&
+		    !gesture_trigger_name(loaded.trigger[b] - PAD_GESTURES)) {
+			loaded.trigger[b] = 0;
+		}
+	}
 	k_mutex_lock(&pad_lock, K_FOREVER);
 	peers[i] = loaded;
 	k_mutex_unlock(&pad_lock);
@@ -422,8 +430,10 @@ static int cmd_pad_triggers(const struct shell *sh, size_t argc, char **argv)
 	for (int i = 0; i < TAPS_MAX; i++) {
 		shell_fprintf(sh, SHELL_NORMAL, " %s", tap_names[i]);
 	}
-	for (int i = 0; gesture_trigger_name(i) != NULL; i++) {
-		shell_fprintf(sh, SHELL_NORMAL, " %s", gesture_trigger_name(i));
+	for (int i = 0; i < GESTURE_TRIGGERS; i++) {
+		if (gesture_trigger_name(i)) {
+			shell_fprintf(sh, SHELL_NORMAL, " %s", gesture_trigger_name(i));
+		}
 	}
 	shell_fprintf(sh, SHELL_NORMAL, "\n");
 	return 0;

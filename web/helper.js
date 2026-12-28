@@ -5,9 +5,10 @@
 //
 // The user's page (the host) invites: it makes its half of a WebRTC
 // connection and leaves it with the site (/api/helper, netlify/lib/helper.mjs),
-// which gives a link that works once, for 10 minutes. The helper opens it,
-// signs in, and leaves the other half with their name, which the site takes
-// from their sign-in; the user sees it and lets them in, or not. From then on
+// which gives a link that works once, for 10 minutes. The user sends it in a
+// message that says all a helper needs to know (invitation.js). The helper
+// opens it, signs in, and leaves the other half with their name, which the site
+// takes from their sign-in; the user sees it and lets them in, or not. From then on
 // the two pages talk directly over a WebRTC data channel, encrypted end to
 // end: the site never sees any of it.
 //
@@ -43,6 +44,10 @@
 // (controls.js peerGuard), at most HOLD_MS, and both follow the device the
 // Cato has chosen. Taking control back waits for a held turn to end.
 //
+// The helper's page needs no Bluetooth, and so runs in Safari too. It says at
+// each step what comes next, and how it ended, to someone who has never seen
+// MyCato (guestStep(), guestEnd()).
+//
 // Not carried: MCUmgr (files; upgrades run on the user's page) and the Cato's
 // microphone, whose tabs a helper's page leaves out, and typing in the console.
 //
@@ -56,6 +61,7 @@
 // a MyCato signed in as such an account, through window.mycatoDiagnostics.
 
 import { ShellError } from "./shell.js";
+import { emailLink, writeInvitation } from "./invitation.js";
 import { StandIn, batteryBytes, standInServer, view } from "./links.js";
 import { SITE } from "./native.js";
 
@@ -88,8 +94,8 @@ const PART_CHARS = 60000; // a large answer goes in pieces: one message too larg
 const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
-	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^start$/, /^crash$/,
-	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^control$/, /^button$/, /^backup$/, /^free$/,
+	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^start$/, /^crash$/,
+	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^uptime$/, /^control$/, /^button$/, /^backup$/, /^free$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.
 // "backup seal" would let a helper list and delete the Cato's online backups.
@@ -103,7 +109,8 @@ const ASK_USER = [
 	[/^control keys remove (\d+)/, (m) => `remove MyCato key ${m[1]}`],
 	[/^reboot\b/, () => "restart your Cato"],
 	[/^sleep off\b/, () => "switch your Cato off (the reset button wakes it)"],
-	[/^sleep nap\b/, () => "put your Cato to nap (carrying it a few steps wakes it)"],
+	[/^sleep nap\b(?: (\d+))?/, (m) => "put your Cato to nap (carrying it " +
+		`${m[1] ? `about ${m[1]} step${m[1] === "1" ? "" : "s"}` : "a few steps"} wakes it)`],
 	[/^imu reg write\b/, () => "write to one of the motion sensor's registers"],
 	[/^crash clear\b/, () => "clear the crash log"],
 ];
@@ -114,7 +121,7 @@ const COMMAND_TABS = [
 	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid pointer (joystick|center)\b/, ["pointer", "gamepad"]], [/^hid pointer\b/, ["pointer"]],
 	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]], [/^pad\b/, ["gamepad"]],
 	[/^hid (enable|disable)\b/, ["hid", "pointer"]],
-	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures"]], [/^tv\b/, ["tv"]],
+	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures", "movement"]], [/^tv\b/, ["tv"]],
 	[/^start\b/, ["device", "pointer"]], [/^(sleep|reboot|factory_reset|crash)\b/, ["device"]],
 ];
 const APPROVE_MS = 60000; // the user's say on one of those, at most
@@ -482,11 +489,17 @@ export function initHelper(deps) {
 	const { shell, account, controls, roles, start } = deps;
 	const ui = {
 		page: $("page-helper"),
+		title: $("helper-title"),
 		hostPart: $("helper-host"),
+		about: $("helper-about"),
 		invite: $("helper-invite"),
 		inviteBox: $("helper-invite-box"),
-		link: $("helper-link"),
+		message: $("helper-message"),
 		copy: $("helper-copy"),
+		copyLink: $("helper-copy-link"),
+		email: $("helper-email"),
+		share: $("helper-share"),
+		sent: $("helper-sent"),
 		expires: $("helper-expires"),
 		cancel: $("helper-cancel"),
 		askBox: $("helper-let-in"),
@@ -496,6 +509,8 @@ export function initHelper(deps) {
 		hostNote: $("helper-host-note"),
 		guestPart: $("helper-guest"),
 		guestText: $("helper-guest-text"),
+		guestAbout: $("helper-guest-about"),
+		guestSteps: $("helper-guest-steps"),
 		signIn: $("helper-sign-in"),
 		signInGithub: $("helper-sign-in-github"),
 		signInGoogle: $("helper-sign-in-google"),
@@ -658,8 +673,9 @@ export function initHelper(deps) {
 			} else if (asking) {
 				ui.barText.textContent = `Helping with ${whose}. Asked ${s.peer} for control…`;
 			} else {
-				ui.barText.textContent = `Helping with ${whose}. ${s.peer} has control: the tabs are read-only.` +
-					(s.kept ? ` ${s.peer} kept control.` : "");
+				ui.barText.textContent = `Helping with ${whose}. ` + (s.kept
+					? `${s.peer} kept control: you can go on looking at the tabs.`
+					: "You can look at all the tabs. To change something, ask for control.");
 				ui.barAsk.hidden = false;
 			}
 			if (!s.linked) {
@@ -712,11 +728,17 @@ export function initHelper(deps) {
 			Object.assign(mine, made);
 			const base = SITE || `${location.origin}${location.pathname}`;
 
-			ui.link.value = `${base}#${LINK_PARAM}=${made.code}`;
+			mine.link = `${base}#${LINK_PARAM}=${made.code}`;
+			mine.message = writeInvitation({ link: mine.link, user: names?.user || "", expires: made.expires,
+				signIns: account.offered().map((id) => account.providers[id].name).sort().reverse() });
+			ui.message.value = mine.message.text;
+			ui.email.href = emailLink(mine.message);
+			ui.sent.textContent = "";
 			ui.inviteBox.hidden = false;
-			hostNote("Send this link to your helper, by message or email. It works once." +
-				(account.get() ? "" : " Signing in first (Settings › Account) lets the session go through " +
-					"MyCato's relay where a direct connection is blocked."));
+			hostNote([names?.user ? "" : "Your name is not in it: put it on the General tab, and the next one has it.",
+				account.get() ? "" : "Should your networks block the connection, sign in first (Settings › Account): " +
+					"it can then go through MyCato's relay."].filter(Boolean).join(" "));
+			showHostButtons();
 			showExpiry();
 			mine.poller = setInterval(() => poll(mine), POLL_MS);
 		} catch (err) {
@@ -737,7 +759,7 @@ export function initHelper(deps) {
 		}
 		const left = Math.max(0, Math.round((invitation.expires - Date.now()) / 1000));
 
-		ui.expires.textContent = `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+		ui.expires.textContent = `Works for another ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 	}
 
 	let polling = false;
@@ -760,8 +782,9 @@ export function initHelper(deps) {
 			const who = result.helper.email && result.helper.email !== result.helper.name
 				? `${result.helper.name} (${result.helper.email})` : result.helper.name;
 
-			ui.askText.textContent = `Let ${who} in? They will see your Cato's settings and can change ` +
-				"them when you give them control. You can take control back, or end the session, at any time.";
+			ui.askText.textContent = `${who} has opened your invitation. Let them in only if you sent it to them. ` +
+				"They then see your Cato's settings, and can change them when you give them control. You can take " +
+				"control back, or end the session, at any time.";
 			fillRoles(ui.role, HELPER_ROLE);
 			ui.askBox.hidden = false;
 			ui.inviteBox.hidden = true;
@@ -772,7 +795,8 @@ export function initHelper(deps) {
 		} catch (err) {
 			if (invitation === mine && err.status === 404) {
 				dropInvitation();
-				hostNote("The invitation ended without anyone answering. Make a new one to try again.");
+				hostNote("The invitation has ended: nobody answered it within 10 minutes. The link in it no longer " +
+					"works, so send your helper a new one.");
 			}
 			// Otherwise asked again on the next tick.
 		} finally {
@@ -806,6 +830,30 @@ export function initHelper(deps) {
 
 	function showHostButtons() {
 		ui.invite.hidden = Boolean(invitation || session);
+		ui.about.hidden = Boolean(invitation?.code || session);
+	}
+
+	/** Puts text on the clipboard, and says so under the buttons; if the browser won't, what to do. */
+	async function copy(text, done) {
+		try {
+			await navigator.clipboard.writeText(text);
+			ui.sent.textContent = done;
+		} catch {
+			ui.message.focus();
+			ui.message.select();
+			ui.sent.textContent = "This browser does not let MyCato copy. The invitation is selected below: copy it yourself.";
+		}
+	}
+
+	async function share() {
+		try {
+			await navigator.share({ title: invitation.message.subject, text: invitation.message.text });
+			ui.sent.textContent = "";
+		} catch (err) {
+			if (err.name !== "AbortError") {
+				ui.sent.textContent = "Sharing does not work here: copy the invitation instead.";
+			}
+		}
 	}
 
 	async function cancelInvitation() {
@@ -815,7 +863,7 @@ export function initHelper(deps) {
 			return;
 		}
 		dropInvitation();
-		hostNote("Invitation cancelled.");
+		hostNote("Invitation cancelled: its link no longer works.");
 		if (mine.code) {
 			await post({ action: "cancel", code: mine.code, secret: mine.secret }).catch(() => {});
 		}
@@ -1461,6 +1509,54 @@ export function initHelper(deps) {
 	function showGuestPart(on) {
 		ui.guestPart.hidden = !on;
 		ui.hostPart.hidden = on;
+		ui.title.textContent = on ? "Help with a Cato" : "Helper";
+		showHelping();
+	}
+
+	/** Whether this page is a helper's now (index.html's styles): from the invitation's link to the end of it all. */
+	function showHelping() {
+		document.documentElement.classList.toggle("helping", Boolean(joining || session?.role === "guest" ||
+			(ui.page.open && !ui.guestPart.hidden)));
+	}
+
+	/** Which of the steps on a helper's page is next, from 0; those before it are done. */
+	function guestStep(next) {
+		[...ui.guestSteps.children].forEach((step, n) => {
+			step.classList.toggle("done", n < next);
+			if (n === next) {
+				step.setAttribute("aria-current", "step");
+			} else {
+				step.removeAttribute("aria-current");
+			}
+		});
+	}
+
+	/** It is over for the helper: how, and what they can do now. Nothing else is left on their page. */
+	function guestEnd(text) {
+		joining = null;
+		showGuestPart(true);
+		ui.guestText.textContent = text;
+		ui.guestAbout.hidden = true;
+		ui.signIn.hidden = true;
+		ui.join.hidden = true;
+		ui.notNow.textContent = "Close";
+		guestNote("");
+		showPage();
+		showHelping();
+	}
+
+	/** Why the site won't give, or take, an invitation: for the helper. */
+	function whyNot(err) {
+		if (err.status === 404) {
+			return "This invitation has ended, or part of its link is missing. An invitation works once, for 10 minutes: " +
+				"ask the person who sent it for a new one.";
+		}
+		if (err.status === 409) {
+			return "This invitation has been used already, and each works only once. Ask the person who sent it for a " +
+				"new one, and tell them if it wasn't you who used it.";
+		}
+		return err.status ? err.message
+			: "MyCato's site can't be reached. Check the internet connection, then open the invitation's link again.";
 	}
 
 	async function openInvitation(code) {
@@ -1468,10 +1564,13 @@ export function initHelper(deps) {
 			return;
 		}
 		dropDiag(true);
-		joining = { code, offer: null };
+		joining = { code, offer: null, opened: true };
 		showGuestPart(true);
 		ui.guestText.textContent = "Someone has asked you to help with their Cato.";
+		ui.guestAbout.hidden = false;
 		ui.join.hidden = true;
+		ui.notNow.textContent = "Not now";
+		guestStep(0);
 		guestNote("");
 		showPage();
 		await lookUp();
@@ -1491,8 +1590,8 @@ export function initHelper(deps) {
 
 			ui.signInGithub.hidden = !offered.includes("github");
 			ui.signInGoogle.hidden = !offered.includes("google");
-			guestNote("Sign in first, with Google or GitHub: the Cato's user sees your name and email " +
-				"address before letting you in.");
+			guestStep(0);
+			guestNote($("account-note").textContent); // why it didn't work, if they have tried (account.js)
 			return;
 		}
 		guestNote("Reading the invitation…");
@@ -1506,17 +1605,24 @@ export function initHelper(deps) {
 			const who = found.user || "Someone";
 
 			ui.guestText.textContent = `${who} has asked you to help with their Cato${found.cato ? `, ${found.cato}` : ""}.`;
-			guestNote(`You are signed in as ${found.you}. ${who} sees your name and email address, and ` +
-				"decides whether to let you in. You see their Cato's settings, and can change them when they " +
-				"give you control." + (deps.cato() ? " Your own Cato is disconnected from this page meanwhile." : ""));
+			guestStep(1);
+			guestNote(`You are signed in as ${found.you}.` +
+				(deps.cato() ? " Your own Cato is disconnected from this page meanwhile." : ""));
 			ui.join.hidden = false;
 			ui.join.focus();
 		} catch (err) {
+			if (joining !== mine) {
+				return;
+			}
 			if (err.status === 401) {
 				account.expired();
 				ui.signIn.hidden = false;
+				guestNote(err.message);
+			} else if (mine.opened) {
+				guestEnd(whyNot(err));
+			} else {
+				guestNote(err.message); // MyCato's diagnostics (diagnostics.join())
 			}
-			guestNote(err.message);
 		}
 	}
 
@@ -1545,10 +1651,13 @@ export function initHelper(deps) {
 			if (joining === mine) {
 				joining = null;
 				guestNote(err.message);
+				if (mine.opened) {
+					guestEnd(whyNot(err));
+				}
 			}
 			return;
 		}
-		guestNote(`Waiting for ${mine.user || "them"} to let you in…`);
+		guestNote(`Waiting for ${mine.user || "them"} to let you in… Keep this page open.`);
 
 		// Until the channel opens: the site says whether the user declined.
 		let state = "waiting";
@@ -1581,9 +1690,15 @@ export function initHelper(deps) {
 			const tried = state === "declined" ? "" : await triedWays(pc);
 
 			pc.close();
-			guestNote(state === "declined" ? `${mine.user || "They"} did not let you in.`
+			const why = state === "declined" ? `${mine.user || "They"} did not let you in.`
 				: "Could not connect. One of your networks may block connections between browsers " +
-				  `(some workplace and school networks do), or the invitation ended. ${tried}`);
+				  "(some workplace and school networks do), or the invitation ended. Try another network, such as a " +
+				  `phone's hotspot, with a new invitation. ${tried}`;
+
+			guestNote(why);
+			if (mine.opened) {
+				guestEnd(why);
+			}
 			return;
 		}
 		startGuest(mine, pc, dc);
@@ -1593,6 +1708,7 @@ export function initHelper(deps) {
 		const channel = new Channel(pc, dc);
 		const s = {
 			role: "guest",
+			opened: mine.opened, // from an invitation's link: someone is looking at this page
 			pc,
 			channel,
 			peer: mine.user || "The Cato's user",
@@ -2099,6 +2215,11 @@ export function initHelper(deps) {
 			deps.note(reason === "left" ? `${s.peer} ended the helper session`
 				: reason === "gone" ? "the helper session was lost" : "you left the helper session");
 			guestNote("");
+			if (s.opened) {
+				guestEnd(reason === "left" ? `${s.peer} has ended the session. Thank you for helping! You can close this page now.`
+					: reason === "gone" ? `The connection was lost. To go on, ask ${s.peer} for a new invitation.`
+					: "You have left the session. Thank you for helping! You can close this page now.");
+			}
 		}
 		showHostButtons();
 		changedHands();
@@ -2351,6 +2472,7 @@ export function initHelper(deps) {
 	function diagSignIn() {
 		history.replaceState(history.state, "", location.pathname + location.search);
 		showGuestPart(true);
+		ui.guestAbout.hidden = true;
 		ui.join.hidden = true;
 		ui.notNow.hidden = true;
 		ui.guestText.textContent = "MyCato's diagnostics: sign in with the account they use. This window " +
@@ -2373,16 +2495,12 @@ export function initHelper(deps) {
 	// --------------------------------------------------------------- wiring ---
 
 	ui.invite.addEventListener("click", invite);
-	ui.copy.addEventListener("click", async () => {
-		try {
-			await navigator.clipboard.writeText(ui.link.value);
-			hostNote("Link copied. Paste it into a message or email to your helper.");
-		} catch {
-			ui.link.select();
-			hostNote("Copy the link above (it is selected), and send it to your helper.");
-		}
-	});
-	ui.link.addEventListener("focus", () => ui.link.select());
+	ui.copy.addEventListener("click", () => copy(ui.message.value,
+		"Copied. Now paste it into an email or a message to your helper."));
+	ui.copyLink.addEventListener("click", () => copy(invitation.link,
+		"Only the link is copied. It does not say what it is for: tell your helper yourself."));
+	ui.share.hidden = !navigator.share || navigator.canShare?.({ text: "MyCato" }) === false;
+	ui.share.addEventListener("click", share);
 	ui.cancel.addEventListener("click", cancelInvitation);
 	ui.allow.addEventListener("click", allow);
 	ui.decline.addEventListener("click", decline);
@@ -2391,8 +2509,12 @@ export function initHelper(deps) {
 		joining = null;
 		ui.page.close();
 	});
-	ui.signInGithub.addEventListener("click", () => account.signIn("github"));
-	ui.signInGoogle.addEventListener("click", () => account.signIn("google"));
+	for (const [button, provider] of [[ui.signInGithub, "github"], [ui.signInGoogle, "google"]]) {
+		button.addEventListener("click", () => {
+			account.signIn(provider);
+			guestNote($("account-note").textContent); // a blocked window, say (account.js)
+		});
+	}
 	account.onChange(() => {
 		if (joining && !joining.offer) {
 			lookUp();
@@ -2429,6 +2551,7 @@ export function initHelper(deps) {
 		if (joining && !joining.pc) {
 			joining = null;
 		}
+		showHelping();
 	});
 	// The menu's Helper item opens the page (menu.js): as the user's, unless an invitation is open.
 	document.querySelector('#menu [data-page="helper"]')?.addEventListener("click", () => {

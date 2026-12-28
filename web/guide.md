@@ -32,6 +32,7 @@ MyCato runs in a web browser, on a computer or on an Android phone or tablet. Fo
 | Click and drag without a mouse button | [Mouse buttons](#mouse-buttons) |
 | Tap the Cato to click, press a key or control media | [Tapper tab](#tapper-tab) |
 | Nod, shake or tilt your head to do something | [Gestures tab](#gestures-tab) |
+| Have something done when the Cato is carried, leaned or dropped | [Movement tab](#movement-tab) |
 | Use the Cato as a TV remote | [TV tab](#tv-tab) |
 | Play games with it | [Game controller tab](#game-controller-tab) |
 | Name the Cato, or change its colours | [General tab](#general-tab) |
@@ -87,7 +88,7 @@ How to use each, and what is different there, is under [On a phone or tablet](#o
 
 - **The first time, there is a box to tick.** MyCato starts once you agree to its use of your data: see [The box to tick first](#the-box-to-tick-first).
 - **Your changes are kept.** Every change you make on a tab goes to the Cato straight away. The Cato keeps it, also when it is restarted or upgraded, unless the tab says otherwise.
-- **Longer explanations** are behind an **(i)**: the one for a whole tab is in the tab's top right corner, and others are beside a part's heading or a setting's name. Press it to show the explanation right below, and again to hide it. The (i) shows in colour while its explanation is open. <!-- icon: info -->
+- **Longer explanations** are behind an **(i)**: the one for a whole tab is in the tab's top right corner, and others are beside a part's heading or a setting's name. Press it to show the explanation right below, and again to hide it. MyCato remembers which you left open. To begin with, those of the Pointer, Tapper, Gestures and Movement tabs are. The (i) shows in colour while its explanation is open. <!-- icon: info -->
 - **Your browser's Back button** goes back to what you saw before: another tab, another Cato, or another section of this guide. It closes a page such as Settings, and answers a question with **Cancel**. **Forward** goes on again. Back on the first thing you saw leaves MyCato. On an Android phone, the back gesture does the same.
 
 ### How to use this guide
@@ -358,7 +359,7 @@ There, MyCato is a mobile app of its own. It is not in the App Store yet. It has
 
 Android phones and tablets, and iPads, show a pointer by themselves. **An iPhone** shows one only with **AssistiveTouch** on: in the iPhone's Settings, open **Accessibility**, **Touch**, **AssistiveTouch**.
 
-Taps, gestures and the game controller are set for each device too, on their own tabs.
+Taps, gestures, movements and the game controller are set for each device too, on their own tabs.
 
 ### Your phone and your computer take turns
 
@@ -441,7 +442,7 @@ Rest the pointer on the **sleep** button (the moon) in the top row, or press it,
 | | What the Cato does | What wakes it |
 |---|---|---|
 | **Snooze** | Stays on and connected, but moves no pointer and sends nothing to your devices | Moving it a little: turn your head, and it carries on |
-| **Nap** | Powers down and disconnects | Being carried a few steps, or its reset button |
+| **Nap** | Powers down and disconnects | Being carried 6 steps, or as many as you set, or its reset button |
 | **Sleep** | Powers down as far as it can and disconnects: this uses the least power | Only its reset button |
 
 Nap and Sleep ask first. A Cato that wakes from either starts up again, as after a restart.
@@ -453,7 +454,9 @@ Nap and Sleep ask first. A Cato that wakes from either starts up again, as after
 
 **Wake effort,** the slider under Snooze, sets how much you have to move. To the left, a small, slow turn wakes it; to the right, only a quick one does. MyCato remembers it, and moving it while the Cato snoozes takes effect at once.
 
-**A nap** ends when the Cato's motion chip feels it being carried (its significant motion). Moving your head alone won't wake it.
+**Steps to wake,** the slider under Nap, sets how far the Cato must be carried to wake from a nap: from 1 step to 9, and 6 to begin with. MyCato remembers it.
+
+The Cato counts whatever feels like a step. With 6 or more, moving your head should not wake it. With 1 or 2, a nod or a bump may be enough. For a Cato that travels in a bag, use **Sleep** instead: a few steps end any nap.
 
 The sleep button shows to [roles](#roles-tab) that can change the General tab.
 
@@ -617,7 +620,9 @@ Where online backup is offered, MyCato asks first what to do with the Cato's onl
 
 Shows with **Developer mode** on (under Settings): why the Cato last restarted by itself, after a crash or because it stopped responding. The Cato always restarts by itself after a crash.
 
-- It keeps only the latest one, and is read again each time the tab shows. **Clear** empties it.
+**Last start,** above the log, says when and why the Cato last started, crash or not: its reset button, waking from sleep, an upgrade, or power. It needs firmware 0.28.1.
+
+- The log keeps only the latest crash, and is read again each time the tab shows. **Clear** empties it.
 - With firmware 0.24.1 or later it says when, if MyCato has connected to the Cato since it was last switched on or restarted: that is when MyCato tells it the time.
 - While you are signed in (Settings › Account), MyCato files each crash as a GitHub issue by itself, or adds it to the issue for the same crash, and says which under the log. Each crash is filed once.
 - The issue holds only the log, without when it happened, and the firmware and MyCato versions: nothing about you or your Cato.
@@ -704,12 +709,12 @@ In All connected Catos, a Cato plugged into a computer is upgraded over USB, whi
 ### Select different version
 <!-- fold -->
 
-It is beside the line naming the latest firmware. It lists the latest version, and the latest preview build when **Show preview builds** is ticked. **Previous releases**, below them, opens every earlier version, newest first.
+It is beside the line naming the latest firmware. It lists the two newest versions, and the latest preview build when **Show preview builds** is ticked.
 
 - **Release notes:** each version has its own. Press the arrows on the notes to read them larger.
-- **Choose** makes a build the one the Upgrade buttons install, also an older version. The list then folds away, and the line above it says what you chose. **Use the latest instead** goes back to the newest standard firmware.
+- **Choose** makes a build the one the Upgrade buttons install, also the older of the two. The list then folds away, and the line above it says what you chose. **Use the latest instead** goes back to the newest standard firmware.
 - **Show preview builds** also lists work in progress, for testing, in the Standard build only. Preview builds may have problems.
-- Older versions that are no longer kept are listed, but cannot be chosen.
+- **Every version older than those two is obsolete,** and is not offered. A Cato that still runs one works as before, and can be upgraded.
 - With Developer mode on, **Revert to the legacy firmware over USB**, at the end of the list, puts a Cato back to the legacy firmware, erasing its settings, paired devices and files.
 
 Each version comes in a few **builds**. The one on your Cato is marked **On the Cato**.
@@ -797,7 +802,7 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 - **Dead zone**, in degrees: tilting less than this moves nothing (5 is the usual). While your head rests inside it, the joystick slowly takes where your head is as the middle, so it does not drift. The Game controller tab's stick has the same dead zone.
 - **Speed**: how fast the pointer moves for each degree you tilt past the dead zone.
 - **Acceleration**, in degrees: with it, a small tilt moves the pointer slowly, for precision, and a big one fast; the speed applies at this tilt past the dead zone. 0 turns it off.
-- **Center**: takes where your head is now as the middle. It does this by itself when the joystick starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper or Gestures tab.
+- **Center**: takes where your head is now as the middle. It does this by itself when the joystick starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper, Gestures or Movement tab.
 
 ### Directions
 <!-- fold -->
@@ -818,14 +823,9 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 - It also switches on the **Mouse** report (HID tab), which carries the pointer's movement. Ticking **Mouse** on the HID tab does not enable the pointer, and unticking it disables the pointer.
 - It turns that device's game controller off, if it was on (Game controller tab): a device has one or the other.
 
-### The tab's own explanation
-<!-- fold -->
-
-**How the pointer and its buttons work**, at the top of the tab, explains it all. Press it to open it, and again to close it; MyCato remembers which. When there is room, the buttons sit to the right of the settings.
-
 ## Mouse buttons
 
-On the Pointer tab, beside or below the settings, is a mouse with a button for each mouse action. With it you can click, double-click, drag and scroll without a mouse button.
+On the Pointer tab, to the right of the settings or below them, is a mouse with a button for each mouse action. With it you can click, double-click, drag and scroll without a mouse button.
 
 <!-- picture: mouse | The Pointer tab's mouse. -->
 
@@ -936,15 +936,29 @@ From Cato firmware 0.21.1 the choice **Game controller button** is gone from thi
 
 ## Gestures tab
 
-Try the gestures the Cato can recognise, to find out which work well for you, and choose what they do.
+Try the gestures of your head that the Cato can recognise, to find out which work well for you, and choose what they do.
+
+Taps are on the [Tapper tab](#tapper-tab). Walking, and carrying, leaning or dropping the Cato, are on the [Movement tab](#movement-tab).
 
 ### Try them
 
 While this tab shows, the Cato looks for gestures. When it sees one, that gesture's box lights up for a moment, with how many times it has been seen and the details of the last one. Hover over a box to see how to make its gesture.
 
-- **Seen**, under the boxes, opens the list of what was seen, newest first.
-- **Clear** starts the counts and the list afresh.
-- **Defaults**, at the top of the tab, puts every gesture's Tune settings back.
+Two icons come right after the name in each box:
+
+- **What it does**: gives the gesture an action. <!-- icon: gesture-does -->
+- **How easily**: makes it easier or harder to set off. <!-- icon: gesture-tune -->
+
+At the top of the tab:
+
+- **Pause**: stops looking for gestures. Nothing is counted or listed until you press it again. <!-- icon: gesture-pause -->
+- **Start**: the same button while it is paused. It goes on from the counts you had. <!-- icon: gesture-start -->
+- **Reset the counts**: empties this tab's counts and its **Seen** list. <!-- icon: gesture-reset -->
+- **Defaults**: puts the settings of every gesture on this tab back.
+
+**Seen**, under the boxes, opens the list of what was seen, newest first.
+
+Pausing changes only this tab. A gesture you gave an action goes on doing it.
 
 ### Gestures of your head
 
@@ -964,17 +978,11 @@ Up and down, left and right, go by the pointer's forward direction: set it in th
 
 Pointing somewhere and stopping is the same movement as **Look and hold**, so that one also shows when you just point.
 
-### Gestures the motion chip sees
-
-- **Double tap**: two quick taps. <!-- thumb: double-tap -->
-- **Tilt**: leaned about 35° and kept there. <!-- thumb: tilt -->
-- **Free fall**: dropped a short way, onto something soft. <!-- thumb: free-fall -->
-- **Significant motion**: picked up and carried. <!-- thumb: significant-motion -->
-- **Steps**: counted while you walk. <!-- thumb: step -->
-
 ### Choose what a gesture does
 
-Press **Does…**, in the gesture's box. For each paired device there is:
+Press the first icon after the gesture's name. <!-- icon: gesture-does -->
+
+For each paired device there is:
 
 - **A switch,** just left of its name, that turns this gesture on or off for that device. Turning one off leaves the others working, and keeps what you chose for when you turn it back on.
 - **An action** for the gesture, or one for each way where it has a direction: up, down, left and right for flicks, double flicks and look and hold; left and right for head tilt and roll and hold; clockwise and anticlockwise for circles.
@@ -986,21 +994,22 @@ A gesture does its action on every connected device it is set for, at once. A bo
 ### Choose gestures you don't make by accident
 <!-- fold -->
 
-- Pointing can look like a gesture, look and hold above all, and quick pointing like a flick. Choose gestures you would not make while pointing, or make them harder to set off with **Tune…**.
+- Pointing can look like a gesture, look and hold above all, and quick pointing like a flick. Choose gestures you would not make while pointing, or make them harder to set off with their gear.
 - A gesture does nothing while a hold or the wheel is under way, so moving your head to drag or scroll does not set off another.
 - With the pointer on **Joystick**, a tilt you hold moves the pointer, and a nod or head tilt may move it a little before it is seen: choose gestures well away from the tilts you use.
 - Roll and hold acts as soon as it begins, not again when you straighten up.
-- Steps act on every step.
 
 ### Make a gesture easier or harder
 <!-- fold -->
 
-Press **Tune…**, in the gesture's box. A large window opens with that gesture's settings. While it is open it says how many times the gesture has been seen and what the last one was, so you can try it as you go. **Done** (or Escape, or a click outside it) closes it.
+Press the gear after the gesture's name. <!-- icon: gesture-tune -->
+
+A large window opens with that gesture's settings. While it is open it says how many times the gesture has been seen and what the last one was, so you can try it as you go. **Done** (or Escape, or a click outside it) closes it.
 
 - **If a gesture is missed,** make it easier: a lower speed, angle or size.
 - **If it shows when you did not mean it,** make it harder.
 
-Each change is saved on the Cato and works at once. **Defaults**, at the top of the tab, puts every value back.
+Each change is saved on the Cato and works at once. **Defaults**, at the top of the tab, puts every value on this tab back.
 
 ### What each gesture's settings are
 <!-- fold -->
@@ -1013,11 +1022,8 @@ Each change is saved on the Cato and works at once. **Defaults**, at the top of 
 | Look and hold | **Hold still for** |
 | Circle | **Circle speed** |
 | Head tilt, roll and hold | **Tilt angle** and **Roll and hold after** (a tilt kept longer is roll and hold) |
-| Double tap | **Second tap within** (how hard a tap must be is on the Tapper tab) |
-| Free fall | **Free fall below** and **Free fall for** |
-| Tilt, significant motion, steps | Set by the chip |
 
-Where gestures share a value, each box says which others it also changes.
+Where gestures share a value, the window says which others it also changes.
 
 ### Gestures and the game controller
 <!-- fold -->
@@ -1027,9 +1033,47 @@ While a device's game controller is on, its gestures press game controller butto
 ### Battery, and who sees this tab
 <!-- fold -->
 
-Watching for gestures runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab. Having a head gesture set for a connected device does the same, all the time it is connected, as the pointer does.
+Watching for gestures runs the motion sensor faster, which uses a little more battery. It stops when you leave the tab, or press **Pause**. Having a head gesture set for a connected device does the same, all the time it is connected, as the pointer does.
 
 This tab shows with [Full access](#roles-tab).
+
+## Movement tab
+
+Try movements of the Cato itself, worn or in the hand, and choose what they do.
+
+The tab works as the [Gestures tab](#gestures-tab) does. While it shows, the Cato looks for movements. When it sees one, that movement's box lights up for a moment, with how many times it has been seen. **Pause**, **Reset the counts**, **Defaults** and **Seen** are this tab's own: they leave the Gestures tab as it is.
+
+### What counts as a movement
+
+- **Free fall**: dropped a short way, onto something soft. <!-- thumb: free-fall -->
+- **Tilt**: leaned about 35° and kept there. <!-- thumb: tilt -->
+- **Significant motion**: picked up and carried. <!-- thumb: significant-motion -->
+- **Steps**: seen as you walk. <!-- thumb: step -->
+
+### Choose what a movement does
+
+Press the first icon after its name. <!-- icon: gesture-does -->
+
+Each paired device has a switch and an action for it, as [for a gesture](#choose-what-a-gesture-does). A movement, too, does nothing while a hold or the wheel is under way. Steps act on every step.
+
+### Make a movement easier or harder
+
+**For Free fall,** press the gear after its name. <!-- icon: gesture-tune -->
+
+**For Significant motion and Steps,** move the slider in the box, **Steps in a row**: how many steps it takes, from 1 to 9, and 6 to begin with. At 1 or 2, a nod or a bump may be enough. It is one number for both, so the two sliders move together. It needs firmware 0.28.1.
+
+| Movement | Settings |
+|---|---|
+| Free fall | **Free fall below** (lower needs a cleaner drop) and **Free fall for** (longer needs a longer drop) |
+| Tilt | None: the motion chip sets it |
+| Significant motion, steps | **Steps in a row** |
+
+**Steps to wake**, in the Sleep menu, is a number of its own: it is only for [a nap](#battery-orientation-and-sleep).
+
+### Movements and the game controller, battery, and who sees this tab
+<!-- fold -->
+
+While a device's game controller is on, its movements press game controller buttons instead, as gestures do. Watching for movements uses as much battery as watching for gestures, and stops when you leave the tab. The tab shows with [Full access](#roles-tab).
 
 ## Game controller tab
 
@@ -1063,18 +1107,18 @@ These are the standard buttons:
 | The sticks, pressed in | 11, 12 | Nothing at first |
 | The pad: up, down, left, right | 13 to 16 | Double flick up, down, left and right |
 
-**To change them,** go to **Buttons**, and choose a tap (1 to 4 taps) or a gesture, or **Nothing**, for each. They are kept for the device chosen above. Click a button in the picture to find its row; hovering over a button in the picture says what presses it.
+**To change them,** go to **Buttons**, and choose a tap (1 to 4 taps), a gesture or a movement, or **Nothing**, for each. They are kept for the device chosen above. Click a button in the picture to find its row; hovering over a button in the picture says what presses it.
 
 Each tap or gesture presses one button: giving it to another button takes it from the first, and MyCato says so. **Standard buttons** puts them all back.
 
-While the device's game controller is on, its taps and gestures press these buttons instead of doing what the Tapper and Gestures tabs set, which come back when its pointer is on.
+While the device's game controller is on, its taps and gestures press these buttons instead of doing what the Tapper, Gestures and Movement tabs set, which come back when its pointer is on.
 
 ### Set the stick
 <!-- fold -->
 
 - **Dead zone**, in degrees: tilting less than this leaves the stick in the middle. While your head rests inside it, the middle slowly follows your head, so the stick does not drift. It is the same setting as the Pointer tab's joystick dead zone.
 - **Full stick at**: how far past the dead zone you tilt for the stick to reach its edge.
-- **Center**: takes where your head is now as the middle. It does this by itself when the game controller starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper or Gestures tab.
+- **Center**: takes where your head is now as the middle. It does this by itself when the game controller starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper, Gestures or Movement tab.
 
 ### If the device shows no game controller
 <!-- fold -->
@@ -1091,11 +1135,13 @@ The Cato can be your TV's remote control. It pairs with the TV as a Bluetooth ke
 
 <!-- picture: tv | Pairing a TV. -->
 
-1. Choose your TV's **Brand**. The tab then says where to find the TV's Bluetooth menu.
-2. Press **Pair a TV…**
-3. Within two minutes, open the TV's Bluetooth menu and choose the Cato. The first device that pairs becomes the TV.
+1. Press **Pair a TV…**
+2. Choose the TV's **Brand**. The tab says, right below, where to find the TV's Bluetooth menu.
+3. Within two minutes, open that menu on the TV and choose the Cato. The first device that pairs becomes the TV.
 
 Or, if the TV is already paired, choose it under **TV**.
+
+**If you have more than one TV,** each keeps its own brand. Choose a TV under **TV**, and the remote is that TV's. This needs firmware 0.28.1; before that, all of them have the same brand.
 
 ### Use the remote
 
@@ -1179,7 +1225,7 @@ MyCato's server does the search, so neither Apple nor TVmaze sees you, and the p
 ### Where the app buttons are kept
 <!-- fold -->
 
-On the Cato. Every computer and phone you use with it shows the same app buttons and brand, and so does a helper's page. The first time, a browser takes a few seconds to read them. An online backup has them too (see [Archive tab](#archive-tab)), so they go with your set-up to another Cato.
+On the Cato. Every computer and phone you use with it shows the same app buttons, and so does a helper's page. They are the same for all your TVs. The first time, a browser takes a few seconds to read them. An online backup has them too (see [Archive tab](#archive-tab)), so they go with your set-up to another Cato.
 
 A change goes to the Cato about a second after you make it, and its light changes colours for a moment. If the Cato disconnects before that, the change goes to it when it is back, unless the buttons were changed on another computer or phone meanwhile: then those count, and the tab says so.
 
@@ -1275,7 +1321,7 @@ If the Cato is still in use with automatic backup on, it is backed up again when
 ### What a backup holds, and who can use it
 <!-- fold -->
 
-**It holds** all the Cato's settings, the names on the General tab, its paired devices with their pairings, and the TV tab's brand and app buttons.
+**It holds** all the Cato's settings, the names on the General tab, its paired devices with their pairings, and the TV tab's app buttons.
 
 **It does not hold** the files you put on the Cato, or the browsers set up with MyCato. Backups made with MyCato 0.35.1 or earlier have no TV buttons: restoring one leaves those as they are.
 
@@ -1290,7 +1336,7 @@ Everything the Cato shown keeps, in one place, as it says now. Nothing can be ch
 ### What it shows
 <!-- fold -->
 
-Its name and firmware, who it is for, its light, the devices paired with it, each device's pointer and reports, the mouse buttons, taps, gestures, the motion sensor, the microphone, the TV with its brand and app buttons, and the browsers set up with MyCato.
+Its name and firmware, who it is for, its light, the devices paired with it, each device's pointer and reports, the mouse buttons, taps, gestures, movement, the motion sensor, the microphone, the TV, each TV's brand, the app buttons, and the browsers set up with MyCato.
 
 Each part has a box of its own. Where a part is kept for each paired device, the device's name heads its own list.
 
@@ -1351,7 +1397,7 @@ The draft has a title, a summary, the steps, what you expected and what happened
 
 ## Helper sessions
 
-A helper somewhere else, a family member, carer or therapist, can see your Cato's settings in their own MyCato, and change them when you let them. Your Cato stays connected to your computer the whole time.
+A helper somewhere else, a family member, carer or therapist, can see your Cato's settings in their own browser, and change them when you let them. Your Cato stays connected to your computer the whole time.
 
 <!-- picture: helper | Two people, each with their own MyCato, and one Cato. -->
 
@@ -1361,11 +1407,14 @@ One of you has control at a time, and you start with it. You can always take it 
 
 1. Connect your Cato.
 2. Open the menu (the button at the end of the top row) and choose **Helper**.
-3. Press **Invite a helper**, then **Copy link**, and send the link to your helper by message or email. It works once, for 10 minutes.
-4. Your helper opens the link and signs in with Google or GitHub. MyCato then shows you their name and email address.
-5. Choose **Their role**, which decides what they can change (Standard to begin with), then press **Let them in**, or **Decline**.
+3. Press **Invite a helper**. MyCato writes an invitation that tells your helper what to do.
+4. Send it: press **Copy invitation** and paste it into a message, or press **Email it**. On some phones and computers there is **Share…** too.
+5. Stay on the page. Your helper opens the link and signs in with Google or GitHub. MyCato then shows you their name and email address.
+6. Choose **Their role**, which decides what they can change (Standard to begin with), then press **Let them in**, or **Decline**.
 
-If you are in another window, the page's title says someone is waiting.
+The invitation works once, for 10 minutes, so first make sure that your helper has the time. If you are in another window, the page's title says someone is waiting.
+
+Let someone in only if you sent them the invitation.
 
 ### Who has control
 
@@ -1411,7 +1460,15 @@ Steps 2 to 4 measure how you turn your head towards your own screen, so they run
 ### For the helper
 <!-- fold -->
 
-Open the link you were sent, in Chrome or Edge, and sign in. If your own Cato is connected to MyCato, it is disconnected while you help, and you connect it again afterwards by pressing its tab.
+There is nothing to install, and you don't need a Cato. A computer, tablet or phone will do, with Chrome, Edge or Safari.
+
+1. Open the link in the invitation. If MyCato asks about your data, tick the box.
+2. Sign in with Google or GitHub. The person you help sees your name and email address.
+3. Press **Join**, and wait until they let you in.
+4. Look at the tabs: they show how the Cato is set up. To change something, press **Ask for control**.
+5. When you are done, press **Leave**.
+
+If your own Cato is connected to MyCato, it is disconnected while you help. You connect it again afterwards by pressing its tab.
 
 ### If the session does not connect
 <!-- fold -->
@@ -1566,7 +1623,7 @@ Choose the role in use under **Settings**. Roles are kept in this browser and on
 | Role | Tabs | Console |
 |---|---|---|
 | **Full access** | All of them | Yes |
-| **Standard** | All but Gestures, IMU, HID, Mic and Roles | No |
+| **Standard** | All but Gestures, Movement, IMU, HID, Mic and Roles | No |
 | **Limited** | Only General, Pointer, TV and Help, all of them usable; Help also with no Cato connected | No |
 
 These three can't be changed.

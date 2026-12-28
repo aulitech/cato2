@@ -14,10 +14,10 @@
 // back the device the tabs were showing.
 
 import { patternWords, showPattern } from "./colours.js";
-import { GESTURES, TUNES, parseActs, parseGesture, triggersOf } from "./gestures.js";
+import { GESTURES, TUNES, parseActs, parseGesture, tabOf, triggersOf, tuneTab } from "./gestures.js";
 import { parseBlink, parseBonds, parseControlKeys, parseHid, parseImu, parsePanel, parseTap } from "./shell.js";
 import { CHANGED } from "./links.js";
-import { parseTv } from "./tv.js";
+import { brandName, parseBrands, parseTv } from "./tv.js";
 import { PAD_BUTTON_NAMES, padTriggerLabel, parsePad } from "./padbuttons.js";
 
 const $ = (id) => document.getElementById(id);
@@ -90,7 +90,7 @@ async function saveText(text, name) {
  * @param shell           the ShellRunner
  * @param eachPeer        controls.js: runs a task for each paired device, chosen in turn
  * @param describeAction  controls.js: an action in a few words
- * @param tvKept          tv.js: the TV's brand and app buttons, kept on the Cato
+ * @param tvKept          tv.js: the app buttons, and the brand of a TV that has none of its own
  * @param version         MyCato's version, for the text copied or saved
  * @returns { setAvailable(connected, busy), changed(mask) }
  */
@@ -139,6 +139,37 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 			return bond?.name || bond?.address || address || `Paired device ${index}`;
 		};
 		let name = "";
+		let gestures = null; // read once, for the two parts that tell of them
+
+		/** The Gestures tab's own, or the Movement tab's. */
+		const gesturePart = async (tab) => {
+			gestures ??= (async () => ({
+				status: parseGesture(await run("gesture")),
+				acts: await run("gesture acts").then(parseActs).catch(() => []),
+			}))();
+
+			const { status, acts } = await gestures;
+			const tune = status.tune || {};
+
+			return {
+				rows: [
+					...(tab === "gestures" ? [["Facing the screen", `Axis ${axis(status.forward)}`]] : []),
+					...Object.entries(TUNES).filter(([id]) => id in tune && tuneTab(id) === tab)
+						.map(([id, t]) => [t.label, withUnit(tune[id], t.unit)]),
+				],
+				devices: acts.map((d) => {
+					const set = Object.entries(d.actions).filter(([trigger]) => tabOf(trigger) === tab);
+
+					return {
+						title: deviceName(d.index, d.address),
+						rows: set.length
+							? set.map(([trigger, action]) => [TRIGGERS.get(trigger) || trigger,
+								`${describeAction(action)}${d.off.has(trigger) ? " (off)" : ""}`])
+							: [["Actions", "None"]],
+					};
+				}),
+			};
+		};
 
 		const groups = [
 			await part("Cato", async () => {
@@ -262,30 +293,8 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 					})),
 				};
 			}),
-			await part("Gestures", async () => {
-				const status = parseGesture(await run("gesture"));
-				const tune = status.tune || {};
-				const acts = await run("gesture acts").then(parseActs).catch(() => []);
-
-				return {
-					rows: [
-						["Facing the screen", `Axis ${axis(status.forward)}`],
-						...Object.entries(TUNES).filter(([id]) => id in tune)
-							.map(([id, t]) => [t.label, withUnit(tune[id], t.unit)]),
-					],
-					devices: acts.map((d) => {
-						const set = Object.entries(d.actions);
-
-						return {
-							title: deviceName(d.index, d.address),
-							rows: set.length
-								? set.map(([trigger, action]) => [TRIGGERS.get(trigger) || trigger,
-									`${describeAction(action)}${d.off.has(trigger) ? " (off)" : ""}`])
-								: [["Actions", "None"]],
-						};
-					}),
-				};
-			}),
+			await part("Gestures", () => gesturePart("gestures")),
+			await part("Movement", () => gesturePart("movement")),
 			// Firmware 0.21.1 and later: left out before.
 			await part("Game controller buttons", async () => ({
 				rows: [],
@@ -315,13 +324,22 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 				return { rows: [["Gain", gain[1]]] };
 			}),
 			await part("TV", async () => {
-				const { tv } = parseTv(await run("tv"));
+				const { tv, brands } = parseTv(await run("tv"));
 				const kept = await tvKept();
+				// Each paired device has its own (firmware 0.28.1); before that, one for the Cato.
+				const brand = brands?.tv ? brandName(brands.tv) : tv || !brands ? kept?.brand : "";
+				const others = brands ? parseBrands(await run("tv brand")).filter(({ address }) => address !== tv?.address) : [];
 
-				return { rows: [
-					["Paired TV", tv ? tv.name || tv.address : "None"],
-					...(kept ? [["Brand", kept.brand], ["App buttons", list(kept.apps)]] : []),
-				] };
+				return {
+					rows: [
+						["Paired TV", tv ? tv.name || tv.address : "None"],
+						...(brand ? [["Brand", brand]] : []),
+						...(kept ? [["App buttons", list(kept.apps)]] : []),
+					],
+					devices: others.map((other) => ({
+						title: deviceName(other.index, other.address), rows: [["Brand", brandName(other.brand)]],
+					})),
+				};
 			}),
 			await part("Browsers set up with MyCato", async () => {
 				const keys = parseControlKeys(await run("control keys"));

@@ -11,10 +11,10 @@
 // This page lists the releases through the GitHub API, which a page on
 // another site may read. Their files it may not, so it takes them from the
 // copy the catalog workflow keeps on the "firmware" branch
-// (catalog/<tag>/<commit>/). A release too old to be kept there is listed,
-// but cannot be chosen. If the API cannot
-// be reached (it allows 60 requests an hour from one address), the branch's
-// own list, catalog/index.json, stands in.
+// (catalog/<tag>/<commit>/). Only the two newest releases are offered (KEPT);
+// every older one is obsolete, and is neither listed nor kept there. If the
+// API cannot be reached (it allows 60 requests an hour from one address), the
+// branch's own list, catalog/index.json, stands in.
 //
 // The board tells which build it runs ("build <name>: <parts>" in "version",
 // firmware with the catalog on); firmware from before it was standard.
@@ -38,6 +38,9 @@ const PREVIEW_KEY = "cato-history-preview";
 const PREVIEW_TAG = "firmware-preview"; // the preview release, replaced on every push to preview
 const OLD_PREVIEW_KEY = "cato-builds-preview"; // before the tab was renamed
 const BLOCK = /<!--\s*cato-catalog\s*([\s\S]*?)-->/;
+// The newest releases offered; the older ones are obsolete (docs/decisions/0143).
+// The same number as --keep in .github/workflows/catalog.yml.
+const KEPT = 2;
 const FEATURES = { mic: "Microphone", tv: "TV remote" };
 const LOCAL_BASE = "local-build/";
 const LOCAL_KEY = "local";
@@ -53,6 +56,15 @@ function when(text) {
 	const date = new Date(text);
 
 	return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
+/** The releases without the obsolete ones: every preview, and the newest KEPT of the others. */
+function current(list) {
+	const newest = list.filter((release) => !release.prerelease)
+		.sort((a, b) => String(b.published).localeCompare(String(a.published)))
+		.slice(0, KEPT);
+
+	return list.filter((release) => release.prerelease || newest.includes(release));
 }
 
 /** A release's catalog block, or null if it has none or a broken one. */
@@ -104,7 +116,6 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 	// Releases shown open, by tag and commit; at first only the topmost one.
 	const opened = new Set();
 	let firstShown = false;
-	let previousOpen = false; // Previous releases, folded at first
 	let choosing = 0; // counts choices, so that an overtaken download is dropped
 
 	try {
@@ -191,6 +202,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 					mirrored: entry.path,
 				}));
 			}
+			releases = current(releases);
 			// Newest build first: a preview rebuilt today goes above last week's release.
 			const time = (release) => String(release.catalog.built || release.published || "");
 
@@ -236,26 +248,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 
 		showBoard();
 		ui.list.replaceChildren();
-		// The latest release from main, and the latest preview when previews
-		// are shown, are listed; every other release folds under Previous
-		// releases.
 		const shown = (releases || []).filter((release) => showPreview || !release.prerelease);
-		const latest = [shown.find((release) => !release.prerelease), shown.find((release) => release.prerelease)];
-		const previous = document.createElement("details");
-		const previousHead = document.createElement("summary");
-		const previousTitle = document.createElement("div");
-		const previousList = document.createElement("div");
-
-		previous.className = "build-previous";
-		previousHead.className = "row spread build-summary";
-		previousTitle.className = "row";
-		previousList.className = "build-previous-list";
-		previousHead.append(previousTitle);
-		previous.append(previousHead, previousList);
-		previous.open = previousOpen;
-		previous.addEventListener("toggle", () => {
-			previousOpen = previous.open;
-		});
 		for (const release of shown) {
 			const group = document.createElement("details");
 			const head = document.createElement("summary");
@@ -307,15 +300,7 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 					opened.delete(key);
 				}
 			});
-			(latest.includes(release) ? ui.list : previousList).append(group);
-		}
-		if (previousList.children.length) {
-			const count = document.createElement("span");
-
-			count.className = "note";
-			count.textContent = `${previousList.children.length} ${previousList.children.length === 1 ? "version" : "versions"}`;
-			previousTitle.append(Object.assign(document.createElement("strong"), { textContent: "Previous releases" }), count);
-			ui.list.append(previous);
+			ui.list.append(group);
 		}
 		if (releases && !ui.list.children.length) {
 			const empty = document.createElement("p");

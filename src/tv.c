@@ -11,6 +11,8 @@
  *   tv                           which TV, whether it is connected, pairing
  *   tv peer <number|none>        choose the TV among the bonds ("bonds")
  *   tv pair [seconds|stop]       open pairing for a TV, 120 s by default
+ *   tv brand [<name|none> [number|next]]
+ *                                the brand of TV that each paired device is
  *   tv tap <usage> [ms]          press and release a consumer control
  *   tv tap key <key> [ms]        ... or a keyboard key ("hid key" names)
  *   tv press <usage>|key <key>   press and hold
@@ -27,8 +29,12 @@
  * A key that is held lets go by itself HOLD_MAX_MS after the last "tv press",
  * so that a page that goes away mid-press cannot leave the TV with a key
  * stuck down: hold longer by repeating the press.
+ *
+ * Which key does what depends on the TV's brand, so MyCato's remote has to know
+ * it. The Cato only keeps it: one word for each paired device.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -90,6 +96,33 @@ static bool adopt_pending;
 static void adopt(struct k_work *work);
 static K_WORK_DEFINE(adopt_work, adopt);
 
+/*
+ * The brand of TV that a paired device is, as MyCato calls it ("samsung"),
+ * saved under "tv/brand/<slot>" and gone with the bond. next_brand is that of
+ * the TV to come: the one that pairs while pairing is open or, while there is
+ * no TV, the next to be one. It is not saved.
+ *
+ * coming: from "tv pair" until the device that paired is the TV, or pairing has
+ * closed without one. last_paired: the TV that the last "tv pair" brought.
+ *
+ * All under brand_lock, and so is the TV's address when it changes because one
+ * paired: "tv" never shows half of that. The lock is taken last, and not held
+ * while printing: a shell over Bluetooth may have to wait for the very thread
+ * that runs bond_deleted().
+ */
+#define BRAND_LEN 16 /* with the 0 at its end */
+
+struct tv_brand {
+	bt_addr_le_t addr;
+	char name[BRAND_LEN]; /* "" in a free slot */
+} __packed;
+
+static K_MUTEX_DEFINE(brand_lock);
+static struct tv_brand brands[CONFIG_BT_MAX_PAIRED];
+static char next_brand[BRAND_LEN];
+static bool coming;
+static bt_addr_le_t last_paired;
+
 static bool tv_get(bt_addr_le_t *addr)
 {
 	k_spinlock_key_t key = k_spin_lock(&tv_spin);
@@ -102,7 +135,7 @@ static bool tv_get(bt_addr_le_t *addr)
 	return set;
 }
 
-static int tv_store(const bt_addr_le_t *addr)
+static void tv_put(const bt_addr_le_t *addr)
 {
 	k_spinlock_key_t key = k_spin_lock(&tv_spin);
 
@@ -111,10 +144,97 @@ static int tv_store(const bt_addr_le_t *addr)
 		bt_addr_le_copy(&tv_addr, addr);
 	}
 	k_spin_unlock(&tv_spin, key);
+}
+
+/* Saves which device is the TV, and says that it changed. */
+static int tv_save(const bt_addr_le_t *addr)
+{
 	control_changed(CHANGED_TV);
 
 	return addr != NULL ? settings_save_one("tv/peer", addr, sizeof(*addr))
 			    : settings_delete("tv/peer");
+}
+
+/* ------------------------------------------------------------- brands --- */
+
+/* A word of up to BRAND_LEN - 1 letters (a to z), digits and hyphens. */
+static bool brand_ok(const char *name)
+{
+	size_t len = 0;
+
+	for (; name[len] != '\0'; len++) {
+		const char c = name[len];
+
+		if (len == BRAND_LEN - 1 || !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) {
+			return false;
+		}
+	}
+	return len > 0;
+}
+
+/* brand_lock held */
+static struct tv_brand *brand_find(const bt_addr_le_t *addr)
+{
+	ARRAY_FOR_EACH_PTR(brands, brand) {
+		if (brand->name[0] != '\0' && bt_addr_le_eq(&brand->addr, addr)) {
+			return brand;
+		}
+	}
+	return NULL;
+}
+
+/* brand_lock held: a device's brand, or "". */
+static void brand_copy(char name[BRAND_LEN], const bt_addr_le_t *addr)
+{
+	const struct tv_brand *brand = brand_find(addr);
+
+	strcpy(name, brand != NULL ? brand->name : "");
+}
+
+/* brand_lock held: keeps a device's brand; "" forgets it. */
+static int brand_store(const bt_addr_le_t *addr, const char *name)
+{
+	struct tv_brand *brand = brand_find(addr);
+	const bool keep = name[0] != '\0';
+	char key[sizeof("tv/brand/") + 3];
+
+	ARRAY_FOR_EACH_PTR(brands, slot) {
+		if (brand == NULL && keep && slot->name[0] == '\0') {
+			brand = slot;
+		}
+	}
+	if (brand == NULL) {
+		return keep ? -ENOMEM : 0; /* there is a slot for each bond */
+	}
+	memset(brand, 0, sizeof(*brand));
+	if (keep) {
+		bt_addr_le_copy(&brand->addr, addr);
+		strcpy(brand->name, name);
+	}
+	snprintf(key, sizeof(key), "tv/brand/%u", (unsigned int)(brand - brands) & 0xff);
+	return keep ? settings_save_one(key, brand, sizeof(*brand)) : settings_delete(key);
+}
+
+static int brand_loaded(const char *slot, size_t len, settings_read_cb read_cb, void *cb_arg)
+{
+	const unsigned long i = strtoul(slot, NULL, 10);
+	struct tv_brand loaded;
+	ssize_t rc;
+
+	if (i >= ARRAY_SIZE(brands) || len != sizeof(loaded)) {
+		return 0; /* not as saved */
+	}
+	rc = read_cb(cb_arg, &loaded, sizeof(loaded));
+	if (rc < 0) {
+		return rc;
+	}
+	loaded.name[BRAND_LEN - 1] = '\0';
+	if (brand_ok(loaded.name)) {
+		k_mutex_lock(&brand_lock, K_FOREVER);
+		brands[i] = loaded;
+		k_mutex_unlock(&brand_lock);
+	}
+	return 0;
 }
 
 bool tv_pairing_open(void)
@@ -212,9 +332,18 @@ static void release_expired(struct k_work *work)
 
 static void pair_close(void)
 {
-	if (atomic_cas(&pair_open, 1, 0)) {
-		app_advertising_update();
+	bt_addr_le_t addr;
+
+	if (!atomic_cas(&pair_open, 1, 0)) {
+		return;
 	}
+	k_mutex_lock(&brand_lock, K_FOREVER);
+	coming = false;
+	if (tv_get(&addr)) {
+		next_brand[0] = '\0'; /* none came: the TV stays, with its own */
+	}
+	k_mutex_unlock(&brand_lock);
+	app_advertising_update();
 }
 
 static void pair_end(struct k_work *work)
@@ -227,6 +356,7 @@ static void adopt(struct k_work *work)
 	bt_addr_le_t addr;
 	k_spinlock_key_t key = k_spin_lock(&tv_spin);
 	bool pending = adopt_pending;
+	int brand_err;
 	int err;
 
 	adopt_pending = false;
@@ -236,10 +366,20 @@ static void adopt(struct k_work *work)
 	if (!pending) {
 		return;
 	}
-	err = tv_store(&addr);
+	/* With the brand chosen for it, whatever it had: it was chosen as it paired. */
+	k_mutex_lock(&brand_lock, K_FOREVER);
+	brand_err = next_brand[0] != '\0' ? brand_store(&addr, next_brand) : 0;
+	next_brand[0] = '\0';
+	coming = false;
+	bt_addr_le_copy(&last_paired, &addr);
+	tv_put(&addr);
+	k_mutex_unlock(&brand_lock);
+
+	err = tv_save(&addr);
 	if (!err) {
 		err = hid_tv_reports_on(&addr);
 	}
+	err = err ? err : brand_err;
 	if (err) {
 		LOG_WRN("TV paired, but not saved (err %d)", err);
 	} else {
@@ -264,7 +404,7 @@ static void pairing_complete(struct bt_conn *conn, bool bonded)
 	app_advertising_update();
 }
 
-/* A forgotten TV is no longer the TV. */
+/* A forgotten TV is no longer the TV, and its brand goes with it. */
 static void bond_deleted(uint8_t id, const bt_addr_le_t *peer)
 {
 	k_spinlock_key_t key = k_spin_lock(&tv_spin);
@@ -278,6 +418,9 @@ static void bond_deleted(uint8_t id, const bt_addr_le_t *peer)
 		(void)settings_delete("tv/peer");
 		control_changed(CHANGED_TV);
 	}
+	k_mutex_lock(&brand_lock, K_FOREVER);
+	(void)brand_store(peer, "");
+	k_mutex_unlock(&brand_lock);
 }
 
 static struct bt_conn_auth_info_cb auth_info = {
@@ -295,8 +438,12 @@ SYS_INIT(tv_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
 static int tv_settings_set(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
 	bt_addr_le_t addr;
+	const char *slot;
 	ssize_t rc;
 
+	if (settings_name_steq(name, "brand", &slot) && slot != NULL) {
+		return brand_loaded(slot, len, read_cb, cb_arg);
+	}
 	if (!settings_name_steq(name, "peer", NULL)) {
 		return -ENOENT;
 	}
@@ -347,9 +494,22 @@ static int cmd_tv(const struct shell *sh, size_t argc, char **argv)
 	bt_addr_le_t addr;
 	struct bond_find find = { 0 };
 	char text[BT_ADDR_LE_STR_LEN];
+	char brand[BRAND_LEN] = "";
+	char next[BRAND_LEN];
 	struct bt_conn *conn;
+	bool any;
+	bool open;
 
-	if (!tv_get(&addr)) {
+	k_mutex_lock(&brand_lock, K_FOREVER);
+	any = tv_get(&addr);
+	if (any) {
+		brand_copy(brand, &addr);
+	}
+	strcpy(next, next_brand);
+	open = coming || tv_pairing_open(); /* also while the one that paired becomes the TV */
+	k_mutex_unlock(&brand_lock);
+
+	if (!any) {
 		shell_print(sh, "tv none");
 	} else {
 		const char *name = bonds_name(&addr);
@@ -366,14 +526,18 @@ static int cmd_tv(const struct shell *sh, size_t argc, char **argv)
 		if (conn != NULL) {
 			bt_conn_unref(conn);
 		}
+		shell_print(sh, "brand %s", brand[0] != '\0' ? brand : "none");
 	}
 
-	if (tv_pairing_open()) {
+	if (open) {
 		int64_t left = pair_until - k_uptime_get();
 
 		shell_print(sh, "pairing open, %d s left", (int)MAX(0, (left + 999) / 1000));
 	} else {
 		shell_print(sh, "pairing closed");
+	}
+	if (open || !any) {
+		shell_print(sh, "next brand %s", next[0] != '\0' ? next : "none");
 	}
 
 	k_mutex_lock(&tv_lock, K_FOREVER);
@@ -391,13 +555,16 @@ static int cmd_tv(const struct shell *sh, size_t argc, char **argv)
 static int cmd_peer(const struct shell *sh, size_t argc, char **argv)
 {
 	struct bond_find find = { 0 };
+	bt_addr_le_t before;
+	int brand_err = 0;
 	int err = 0;
 
 	if (strcmp(argv[1], "none") == 0) {
 		k_mutex_lock(&tv_lock, K_FOREVER);
 		(void)release_held();
 		k_mutex_unlock(&tv_lock);
-		err = tv_store(NULL);
+		tv_put(NULL);
+		err = tv_save(NULL);
 		if (err) {
 			shell_error(sh, "Applied, but not saved (err %d)", err);
 		}
@@ -418,11 +585,24 @@ static int cmd_peer(const struct shell *sh, size_t argc, char **argv)
 	k_mutex_lock(&tv_lock, K_FOREVER);
 	(void)release_held();
 	k_mutex_unlock(&tv_lock);
-	err = tv_store(&find.found);
+
+	k_mutex_lock(&brand_lock, K_FOREVER);
+	/* The brand chosen while there was no TV is for this one, unless it has its own. */
+	if (!tv_get(&before) && !coming) {
+		if (next_brand[0] != '\0' && brand_find(&find.found) == NULL) {
+			brand_err = brand_store(&find.found, next_brand);
+		}
+		next_brand[0] = '\0';
+	}
+	tv_put(&find.found);
+	k_mutex_unlock(&brand_lock);
+
+	err = tv_save(&find.found);
 	if (!err) {
 		/* A TV is sent consumer controls and keys, and nothing else unasked. */
 		err = hid_tv_reports_on(&find.found);
 	}
+	err = err ? err : brand_err;
 	if (err) {
 		shell_error(sh, "Applied, but not saved (err %d)", err);
 	}
@@ -437,6 +617,7 @@ static void count_bond(const struct bt_bond_info *info, void *user_data)
 static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 {
 	unsigned long seconds = PAIR_S_DEFAULT;
+	bt_addr_le_t addr;
 	int bonds = 0;
 	int conns = 0;
 	int err = 0;
@@ -468,12 +649,98 @@ static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 		return -EBUSY;
 	}
 
+	k_mutex_lock(&brand_lock, K_FOREVER);
+	if (!coming && tv_get(&addr)) {
+		brand_copy(next_brand, &addr); /* until another is chosen for the TV to come */
+	}
+	coming = true;
+	bt_addr_le_copy(&last_paired, BT_ADDR_LE_ANY);
+	k_mutex_unlock(&brand_lock);
+
 	pair_until = k_uptime_get() + seconds * 1000;
 	k_work_reschedule(&pair_end_work, K_SECONDS(seconds));
 	atomic_set(&pair_open, 1);
 	app_advertising_update();
 	shell_print(sh, "Pairing open for %lu s: pair from the TV's Bluetooth menu now", seconds);
 	return 0;
+}
+
+/*
+ * "tv brand": the brand of each paired device that has one:
+ *   3  E4:5F:01:AA:BB:CC (public)  samsung
+ * or "none". MyCato's Cato settings tab reads it (tv.js, parseBrands()).
+ */
+static int list_brands(const struct shell *sh)
+{
+	char text[BT_ADDR_LE_STR_LEN];
+	char name[BRAND_LEN];
+	bt_addr_le_t addr;
+	bool any = false;
+
+	for (int number = 1; bonds_address(number, &addr); number++) {
+		k_mutex_lock(&brand_lock, K_FOREVER);
+		brand_copy(name, &addr);
+		k_mutex_unlock(&brand_lock);
+		if (name[0] != '\0') {
+			any = true;
+			bt_addr_le_to_str(&addr, text, sizeof(text));
+			shell_print(sh, "%d  %s  %s", number, text, name);
+		}
+	}
+	if (!any) {
+		shell_print(sh, "none");
+	}
+	return 0;
+}
+
+/*
+ * tv brand <name|none> [number|next]: without the last, for the TV, or for the
+ * one to come while there is none. "next" just after that one has paired is for
+ * it all the same: it was chosen while pairing was open.
+ */
+static int cmd_brand(const struct shell *sh, size_t argc, char **argv)
+{
+	const bool next = argc == 3 && strcmp(argv[2], "next") == 0;
+	const char *name = argc > 1 && strcmp(argv[1], "none") != 0 ? argv[1] : "";
+	bt_addr_le_t addr;
+	bool any;
+	int err = 0;
+
+	if (argc == 1) {
+		return list_brands(sh);
+	}
+	if (name[0] != '\0' && !brand_ok(name)) {
+		shell_error(sh, "Give a brand of up to %d letters (a to z), digits and hyphens, or none",
+			    BRAND_LEN - 1);
+		return -EINVAL;
+	}
+	if (argc == 3 && !next && !bonds_address(atoi(argv[2]), &addr)) {
+		shell_error(sh, "No bond %s (see \"bonds\")", argv[2]);
+		return -ENOENT;
+	}
+
+	k_mutex_lock(&brand_lock, K_FOREVER);
+	if (argc == 3 && !next) {
+		err = brand_store(&addr, name);
+	} else {
+		any = tv_get(&addr);
+		if (!any || (next && (coming || tv_pairing_open()))) {
+			strcpy(next_brand, name);
+		} else if (!next || bt_addr_le_eq(&addr, &last_paired)) {
+			err = brand_store(&addr, name);
+		} else {
+			err = -EAGAIN;
+		}
+	}
+	k_mutex_unlock(&brand_lock);
+	control_changed(CHANGED_TV);
+
+	if (err == -EAGAIN) {
+		shell_error(sh, "Pairing for a TV is not open (tv pair)");
+	} else if (err) {
+		shell_error(sh, "Applied, but not saved (err %d)", err);
+	}
+	return err;
 }
 
 /*
@@ -626,6 +893,9 @@ SHELL_STATIC_SUBCMD_SET_CREATE(tv_cmds,
 		      cmd_peer, 2, 0),
 	SHELL_CMD_ARG(pair, NULL, "[seconds|stop]  Let a TV pair, 120 s by default; the first "
 		      "device that pairs becomes the TV", cmd_pair, 1, 1),
+	SHELL_CMD_ARG(brand, NULL, "[<name|none> [number|next]]  The brand of TV that each paired "
+		      "device is, for MyCato's remote; next: the TV that pairs next",
+		      cmd_brand, 1, 2),
 	SHELL_CMD_ARG(tap, NULL, "<usage> [ms] | key <key> [ms]  Press and release a consumer "
 		      "control (volup, home, back, power, 0xe9...) or a key", cmd_tap, 2, 2),
 	SHELL_CMD_ARG(press, NULL, "<usage> | key <key>  Press and hold; it lets go by itself "
