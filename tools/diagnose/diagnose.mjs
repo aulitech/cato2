@@ -84,7 +84,8 @@ function login({ site }) {
 		`${site}#diagnostics-sign-in`], { detached: true, stdio: "ignore" });
 
 	child.unref();
-	console.log(`A Chrome window opened at ${site}: sign in there with a diagnostics account, then close it.`);
+	console.log(`A Chrome window opened at ${site}: tick the box on its first screen if it shows, sign in with a ` +
+		"diagnostics account, then close it.");
 }
 
 async function openPage({ site, show }) {
@@ -111,6 +112,15 @@ async function openPage({ site, show }) {
 		}
 	});
 	await page.goto(site, { waitUntil: "load" });
+	// MyCato is off until its privacy box is ticked (web/firstscreen.js). This browser is
+	// AULI's own, and nobody else's data is in it until a user lets it in.
+	await page.evaluate(() => {
+		const box = document.getElementById("agree");
+
+		if (document.documentElement.classList.contains("asking") && box && !box.checked) {
+			box.click();
+		}
+	});
 	await page.waitForFunction(() => Boolean(window.mycatoDiagnostics), { timeout: 30000, polling: 200 });
 	return { browser, page };
 }

@@ -1454,7 +1454,7 @@ export function initHelper(deps) {
 		if (!match) {
 			return null;
 		}
-		history.replaceState(null, "", location.pathname + location.search);
+		history.replaceState(history.state, "", location.pathname + location.search);
 		return match[1].toLowerCase();
 	}
 
@@ -2349,7 +2349,7 @@ export function initHelper(deps) {
 
 	/** <page>#diagnostics-sign-in: the tool's one sign-in, in a window of its own. */
 	function diagSignIn() {
-		history.replaceState(null, "", location.pathname + location.search);
+		history.replaceState(history.state, "", location.pathname + location.search);
 		showGuestPart(true);
 		ui.join.hidden = true;
 		ui.notNow.hidden = true;

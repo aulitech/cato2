@@ -17,7 +17,7 @@
 import { showPattern } from "./colours.js";
 
 // The Bluetooth mark, small: its colour (index.html) says how the Cato is connected.
-const BT = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
+export const BT = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
 	'stroke-linejoin="round" aria-hidden="true"><path d="M5 5.5 13 12.3 9 15.8V2.2l4 3.5L5 12.5"/></svg>';
 
 const KEY = "cato-catos";
@@ -112,7 +112,15 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 			return;
 		}
 		lastDrawn = drawn;
+		// The keyboard's place, if it is on one of them: kept as they are drawn again.
+		const held = list.contains(document.activeElement) ? document.activeElement : null;
+		const heldId = held?.closest(".cato-tab").dataset.id;
+
 		list.replaceChildren(...catos.map((cato) => tab(cato, cato.id === selected, states.get(cato.id) || "off")));
+		if (held) {
+			[...list.children].find((row) => row.dataset.id === heldId)
+				?.querySelector(`.${held.className}`)?.focus({ preventScroll: true });
+		}
 		// Shown with no Catos too: Add a Cato is the way to connect one.
 		nav.hidden = hidden;
 		document.body.classList.toggle("has-catos", !nav.hidden);

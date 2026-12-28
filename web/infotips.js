@@ -8,8 +8,13 @@
 //
 // The heading is the nearest one before the explanation in the same part: a
 // heading among the elements before it, else its container's, out to the
-// card's or page's own. In Settings, the (i) follows the setting's name. A
-// heading with more than one explanation gets one (i) for them all.
+// page's own. In Settings, the (i) follows the setting's name. A heading with
+// more than one explanation gets one (i) for them all.
+//
+// What explains a whole tab has its (i) in the tab's top right corner, always
+// at the same place, and shows right under it, at the top, wherever it is
+// written: the tab's own heading does not show (its tab names it), and further
+// down it could open out of sight (the TV tab's is under the remote).
 //
 // An explanation of more than one paragraph is a part of its own, hidden in the
 // page, with its (i) where an element says so: data-info, the part's id, and
@@ -23,6 +28,7 @@
 const LONG = 110; // characters: shorter notes stay in view
 const HEADINGS = "h2, h3, h4";
 const CONTAINERS = ".card, dialog";
+const TAB = "#panels > .card";
 
 let made = 0;
 
@@ -37,7 +43,8 @@ function explanations(root) {
 
 /**
  * Where the (i) for an explanation goes: { heading } to put it at the end of
- * a heading, or { before } to put it just before an element.
+ * a heading, { heading, tab } to put it in the corner of the tab with that
+ * heading, or { before } to put it just before an element.
  */
 function placeFor(p) {
 	if (p.parentElement.matches(".setting > div")) {
@@ -54,7 +61,7 @@ function placeFor(p) {
 			: null;
 
 		if (head) {
-			return { heading: head };
+			return node.parentElement.matches(TAB) ? { heading: head, tab: node.parentElement } : { heading: head };
 		}
 	}
 	return { before: p };
@@ -112,6 +119,7 @@ export function infoButton(about) {
 /** Hides the long explanations under root, each behind an (i). */
 export function initInfoTips(root = document) {
 	const byHeading = new Map();
+	const atTop = new Map(); // by tab: the last of its explanations, at its top
 
 	for (const place of root.querySelectorAll("[data-info]")) {
 		const button = infoButton(place.dataset.about);
@@ -123,20 +131,33 @@ export function initInfoTips(root = document) {
 		p.id = `info-${++made}`;
 		p.hidden = true;
 		p.classList.add("info-text");
-		const place = placeFor(p);
-		let button = place.heading ? byHeading.get(place.heading) : null;
+		const { heading, tab, before } = placeFor(p);
+
+		if (tab) {
+			if (atTop.has(tab)) {
+				atTop.get(tab).after(p);
+			} else {
+				tab.querySelector(":scope > .card-body").prepend(p);
+			}
+			atTop.set(tab, p);
+		}
+		let button = byHeading.get(heading);
 
 		if (button) {
 			button.setAttribute("aria-controls", `${button.getAttribute("aria-controls")} ${p.id}`);
 			continue;
 		}
-		button = infoButton(place.heading ? words(place.heading) : nameBefore(p));
+		button = infoButton(heading ? words(heading) : nameBefore(p));
 		button.setAttribute("aria-controls", p.id);
-		if (place.heading) {
-			place.heading.append(button);
-			byHeading.set(place.heading, button);
+		if (tab) {
+			tab.querySelector(":scope > .card-head").append(button);
+		} else if (heading) {
+			heading.append(button);
 		} else {
-			place.before.before(button);
+			before.before(button);
+		}
+		if (heading) {
+			byHeading.set(heading, button);
 		}
 	}
 }

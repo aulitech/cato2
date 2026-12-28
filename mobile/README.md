@@ -39,7 +39,13 @@ address only this app can claim) can replace `mycato:` and the tap.
 
 **Not in the app:**
 - upgrading over USB (iOS apps can't write to the Cato's drive);
-- the console in a window of its own.
+- the console in a window of its own;
+- **Share screen** in a helper session, and **Take a screenshot** on the Help
+  tab: iOS gives a web view no `getDisplayMedia()`.
+
+The [user guide](../web/guide.md) says the same to users, and that the app
+isn't in the App Store yet: once it is, change that under **The mobile app** and
+**MyCato on iPhone and iPad**.
 
 **Not tried yet:** saving the battery log or a microphone recording, and
 speech-to-text on the Help tab. These may need native help.
@@ -62,7 +68,9 @@ In Xcode:
 2. Plug in an iPhone and choose it at the top.
 3. Press **Run**.
 
-The first time it looks for a Cato, iOS asks to allow Bluetooth.
+The app starts with the privacy box, as in a browser: nothing runs until it is
+ticked ([decision 131](../docs/decisions/0131-mycato-is-off-until-its-privacy-box-is-ticked.md)).
+The first time it looks for a Cato after that, iOS asks to allow Bluetooth.
 
 For the Simulator, choose an iPhone instead. The app runs there, but it finds
 no Catos.

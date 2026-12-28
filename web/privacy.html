@@ -1,9 +1,12 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: MIT -->
 <!-- MyCato's privacy policy: what the app, its sign-in and its problem
-     reports collect, where it goes and who sees it. Linked from Google's
-     sign-in screen and from the app's Help page. Keep it true to
-     netlify/functions, web/account.js and web/report.js. -->
+     reports collect, where it goes and who sees it. Linked from MyCato's
+     first screen, where people agree to it, from Settings and the menu, and
+     from Google's sign-in screen. Keep it true to netlify/functions,
+     web/account.js and web/report.js. When it changes in a way that people
+     must agree to anew, raise POLICY in web/firstscreen.js: MyCato then asks
+     everyone again. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -25,13 +28,32 @@ a { color: var(--accent); }
 </head>
 <body>
 <h1>MyCato privacy</h1>
-<p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 27 December 2026</p>
+<p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 28 December 2026</p>
 
 <p>MyCato is the web app that sets up, controls and upgrades a Cato. This page says what it collects, why, where
 it goes and who can see it. In short: almost everything stays on your computer and your Cato, and nothing
 leaves them unless you send a problem report, invite a helper or turn on online backup.</p>
 
-<h2>Your Cato and this browser</h2>
+<h2 id="agreement">Your agreement</h2>
+<p>MyCato can only set up a Cato by reading it: how it moves, its battery, its settings, the names in it, and the sound
+of its microphone when you record with it. How someone moves, and what they have set up, can say something about their
+health or a disability. So before MyCato does anything, it asks you to tick a box, to agree to the use that
+<a href="#browser">Your Cato and this browser</a> describes. Until you do, MyCato is off: it looks for no Cato,
+sends nothing and keeps nothing.</p>
+<p>The box covers that and no more. Signing in, inviting a helper, sending a report, online backup and MyCato's
+diagnostics are each a choice of your own, made where you use them, and MyCato works without them.</p>
+<p><strong>Taking it back.</strong> Untick the box in Settings, under Privacy, whenever you like. MyCato lets go of your
+Cato at once, and stays off until you agree again. (In the middle of an upgrade or a file transfer, it asks you to wait
+until that is done.) Your Cato goes on working with your devices. What MyCato had kept stays in your browser, unused,
+until you agree again or clear the site's data. Online backups and reports sent before that are not deleted with it:
+delete the backups in the Archive tab first, and for reports see <a href="#choices">Your choices</a>.</p>
+<p><strong>For someone else.</strong> If you set up a Cato for another person, tick the box only if they agree, or if you
+may decide for them, as a parent may for a young child.</p>
+<p><strong>What is kept of your answer:</strong> its date and which version of this policy it was for, in your browser
+alone. A problem report has it too, if you include the configuration. If this policy changes in a way that matters,
+MyCato asks you again.</p>
+
+<h2 id="browser">Your Cato and this browser</h2>
 <p>MyCato talks to your Cato directly from your browser, over Bluetooth or USB. What it reads from the Cato
 (its settings, sensor readings, recordings from its microphone, its files) is shown to you and is not sent
 to us. The app keeps its own settings in your browser: appearance, the arrangement of tabs, roles, a copy of
@@ -162,14 +184,24 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
 	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>
+	<li>Your agreement: in your browser until you take it back, or clear the site's data.</li>
 	<li>Everything else MyCato keeps stays in your browser until you clear the site's data.</li>
 </ul>
 
-<h2>Your choices</h2>
-<p>To have a report deleted, or to ask what we hold about you, write to
-<a href="mailto:help@auli.tech">help@auli.tech</a>. We do not sell your information, use it for
-advertising, or share it with anyone other than the services named here.</p>
+<h2 id="choices">Your choices</h2>
+<p>To have a report deleted, or to ask what we hold about you, for a copy of it, or to have it corrected or deleted,
+write to <a href="mailto:help@auli.tech">help@auli.tech</a>. To take back your agreement, see
+<a href="#agreement">Your agreement</a>. If you think we have not looked after your data as the law where you live asks
+(such as the GDPR in Europe), you can also complain to the data protection authority there. We do not sell your
+information, use it for advertising, or share it with anyone other than the services named here.</p>
 
-<p class="note"><a href="./">Back to MyCato</a></p>
+<p class="note"><a id="back" href="./">Back to MyCato</a></p>
+<script>
+// Opened from MyCato, in a tab of its own: back is to close it, not a second
+// MyCato beside the first. Where the browser does not let it, the link is followed.
+if (document.referrer.startsWith(`${location.origin}/`)) {
+	document.getElementById("back").addEventListener("click", () => window.close());
+}
+</script>
 </body>
 </html>

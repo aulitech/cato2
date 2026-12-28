@@ -1375,7 +1375,7 @@ It needs Chrome or Edge on a computer or Android; Safari, Firefox and iOS have
 no Web Bluetooth. For iPhone and iPad there's an app in the making, the same
 pages with native Bluetooth: see [`mobile/README.md`](mobile/README.md).
 
-Open <https://cng.auli.tech>, click the Bluetooth button and pick the Cato.
+Open <https://cng.auli.tech>, press **Add a Cato** and pick the Cato.
 
 It reaches the Cato one way: the Cato's Admin Link over Bluetooth
 (`web/links.js`, firmware 0.7.3 and later), which carries the console and the
@@ -1420,7 +1420,8 @@ not take the Cato back by itself. Taking over needs a key the Cato knows. A
 browser new to the Cato says where to disconnect it, stays connected as the
 second one until the first has gone, and then sets up its key (web app 0.34.2,
 [decision 117](docs/decisions/0117-a-new-browser-waits-and-is-told-why.md)).
-What is said about connecting shows under the Catos' tabs (`sayCato()` in
+What is said about connecting shows under the Catos' tabs, or under the welcome
+message's **Add a Cato** if that was pressed (`sayCato()` in
 `web/app.js`). The Connections tab lists the Cato's
 MyCato keys, this browser's marked, with **Remove**; Settings has **Forget
 this Cato**, which throws away both halves of this browser's key.
@@ -1465,6 +1466,29 @@ online backups), Help and Roles. In a role
 that keeps Upgrade for a connected Cato, it can still be opened while it has
 its dot: a Cato in update mode, or a legacy Cato's own drive, was noticed. If
 the dot goes while the tab is showing, it stays open until another is chosen.
+
+While MyCato knows no Cato, a welcome message shows in the place of the tabs and
+of **+**: how to connect the first Cato, with an **Add a Cato** of its own, the
+user guide, and Upgrade for an older Cato, if the browser and the role in use
+allow that. The tabs that work without a Cato (Help, Archive, and Roles in
+Developer mode) are in the menu meanwhile. One opened there takes the message's
+place, and the tabs and **+** are back with it. The message shows again with the
+browser's **Back**, and once the last Cato is forgotten or reset to factory
+defaults (`showWelcome()` in `web/app.js`, web app 0.36.2,
+[decision 129](docs/decisions/0129-a-welcome-message-with-no-cato-known.md)). In
+a narrow window the console, empty then, makes room for it.
+
+The first time in a browser, a sheet slides up over that screen, whoever opens
+it, with a box to tick: people agree there to MyCato's use of their data, which
+can say something about their health. Until they do, MyCato is off:
+`web/firstscreen.js` does not run `web/app.js`, so nothing looks for a Cato,
+nothing is asked of the server and nothing is kept. The privacy policy and the
+user guide can be read. Once MyCato runs, the sheet slides shut and is gone. The
+answer stays in the browser, and the same box in Settings takes it back: the page
+loads again, which lets go of the Catos, and asks. What MyCato can do without (signing
+in, helpers, reports, online backup) goes on being asked where it is used (web
+app 0.36.4, [decision 131](docs/decisions/0131-mycato-is-off-until-its-privacy-box-is-ticked.md)).
+
 The Orientation
 view is not a tab: the **Orientation** button in the top row (a cube), there
 while a Cato is connected, shows it in a translucent
@@ -1472,13 +1496,30 @@ panel that floats over the page and stays on top of it. Drag the panel by its
 heading and size it by its corner; both are remembered. The Cato streams its
 orientation only while the panel is showing.
 
+The content of every tab is in one container, `#panels` in `web/index.html`:
+centered, at most 800 pixels wide, with the row of tabs in line with it. What is
+in it goes by the container's width (`@container tab`), not by the window's, of
+which the Catos' tabs and the console can take more than half (web app 0.36.6,
+[decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md)).
+
+The browser's **Back** and **Forward** go through what was shown in MyCato: the
+Cato, its tab, a page or a question over it, the section of the user guide, and
+the list that one Cato's backups were opened from. Each place is an entry in the
+browser's history, all with the same address (`web/back.js`). Only what someone
+does makes one: what happens by itself, such as a Cato that drops out and comes
+back, changes the entry there is. Back closes a page or a question as Escape
+does, and passes over what can't be shown any more: a tab that is hidden now, or
+a Cato that is not connected. From the first place it leaves MyCato, as it leaves
+any site (web app 0.36.7,
+[decision 134](docs/decisions/0134-the-browsers-back-goes-through-what-was-shown.md)).
+
 **Roles** decide how much of the app a person gets. A role says for each tab
 (the Roles tab among them) whether it is hidden, read only, or read and
 write, and whether it is active only when a Cato is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
-write but Blink, IMU, HID, Mic and Roles, which are hidden; General, Archive and Help
+write but Gestures, IMU, HID, Mic and Roles, which are hidden; General, Archive and Help
 also with no Cato; no console); and "Limited" (General, Pointer, TV and
 Help read and write, Help also with no Cato; every other tab hidden, and no
 console). On a read-only tab everything still shows and refreshes, and
@@ -1488,28 +1529,34 @@ type any command, and the Cato itself knows nothing of them.
 
 The console is a drawer: the buttons in its heading dock it left, at the
 bottom or right, open it in a window of its own, or hide it. The **Console**
-button at the top of the page (a small screen with a prompt) brings it back, and the bar between drawer and tabs
-resizes it. In a narrow window the drawer is always at the bottom. The order
+button at the top of the page (a small screen with a prompt) hides it and brings
+it back. That button is there with Developer mode on, or while the console shows
+([decision 132](docs/decisions/0132-the-consoles-button-is-for-developers.md)).
+The bar between drawer and tabs resizes the drawer. In a narrow window it is always at the bottom. The order
 of the tabs, the tab showing and the place and size of the drawer are
 remembered in the browser.
 
 The menu at the right end of the top row opens **Settings** (light or dark
 appearance, console text size, Developer mode, the role in use, resetting the
-arrangement, forgetting USB drives, and the **Account** signed in for
-reports), the **User guide**, **About**, which shows the app's version,
+arrangement, forgetting USB drives, the **Account** signed in for
+reports, and the box for MyCato's use of your data), the **User guide**, **About**, which shows the app's version,
 the Cato's firmware version and the latest published one, and **Privacy**,
 the privacy policy (`web/privacy.html`). That is a link in the page's own
 HTML, as Google's sign-in asks the home page to link its privacy policy.
 
-The **User guide** is `web/guide.md`: plain English, an overview and a section
-for each tab, for the people who use a Cato rather than for developers. The
-page shows it with its sections in a drawer on the left (`web/guide.js`),
-searchable, resizable and hidden with a button, its width remembered; on a
-window narrower than 700 px there is no drawer and each section folds
-instead, all folded when the guide opens, one opened scrolled to the top.
-The Help tab opens it at the section Claude points to. Keep it true to the app when the app changes; each
-`##` heading is a section that can be linked to, so keep those short and
-unique.
+The **User guide** is `web/guide.md`: plain English, for the people who use a
+Cato rather than for developers. It starts with what a new user needs, then
+has a section for each tab, for helper sessions and for the technical tabs,
+and ends with common questions. Each section has short parts under headings of
+their own, and the details fold. The page (`web/guide.js`) shows one section at
+a time, with **Back** and **Next** under it, beside a drawer of them all:
+searchable, resizable and hidden with a button, its width remembered. In a
+window narrower than 700 px there is no drawer, and each section folds
+instead, all folded when the guide opens. **Open all** opens everything that
+folds. The pictures (`web/guidepics.js`) are drawn in the page's own colours or
+taken from the app itself, with a 3D model of the Cato to turn. The Help tab
+opens the guide at the part Claude points to. Keep it true to the app when the
+app changes: [CONTRIBUTING.md](CONTRIBUTING.md) says how to write it.
 
 To run it locally instead:
 
@@ -1910,7 +1957,7 @@ those accounts, driven through `window.mycatoDiagnostics`:
 
 ```sh
 cd tools/diagnose && npm install
-node diagnose.mjs login                 # once: sign in, in a Chrome window of its own
+node diagnose.mjs login                 # once: tick the privacy box and sign in, in a Chrome window of its own
 node diagnose.mjs list                  # the Catos waiting
 node diagnose.mjs collect Cato_CB2E     # everything, to ~/.mycato/diagnostics/<cato>-<time>.json
 node diagnose.mjs run Cato_CB2E "link info" "crash"
@@ -1935,11 +1982,11 @@ idea or a question into a GitHub issue:
    user's own account, and asks up to three questions. The user answers,
    edits, and asks again; fields they changed keep their words.
    Claude also checks the report before it is sent: against the
-   [User guide](web/guide.md), which the function reads from the site
-   itself, saying in plain words what the guide answers and which sections
+   [User guide](web/guide.md), all of which the function reads from the site
+   itself, saying in plain words what the guide answers and which parts of it
    help (the tab links straight to them); and against the 100 issues most
    recently active in the issues repository, open or closed, naming up to
-   three about the same problem or wish. Only sections and issues that exist
+   three about the same problem or wish. Only parts and issues that exist
    are shown, with their titles and links from the guide and GitHub. A site
    without Claude offers **Write the report** instead: the same fields, for
    the user to fill in.
