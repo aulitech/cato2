@@ -11,7 +11,8 @@
 // What is kept of the answer, in this browser alone, is which policy it was
 // for, and when. Raise POLICY when privacy.html changes in a way that people
 // must agree to anew (other data, another use of it, someone else who gets
-// it), not for its wording: everyone is then asked again.
+// it or is responsible for it), not for its wording: everyone is then asked
+// again.
 //
 // Unticking the box in Settings takes the agreement back: the page loads
 // again, which lets go of the Catos, and asks. Nothing else is deleted.
@@ -27,7 +28,7 @@
 
 (() => {
 	const KEY = "cato-consent"; // { policy, at }
-	const POLICY = 1;
+	const POLICY = 2; // 2: it names who is responsible, and on what grounds (decision 146)
 	const CATOS_KEY = "cato-catos"; // catos.js: the Catos this browser knows
 	const LAYOUT_KEY = "cato-layout"; // layout.js: whether the console shows, among it
 	const SLOW_MS = 1500; // said, if the app takes longer than this to start

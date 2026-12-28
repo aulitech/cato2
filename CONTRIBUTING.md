@@ -231,7 +231,7 @@ repository's `package.json`; Netlify installs it before bundling them.
   An automated browser with a new profile meets it too: have it press `#agree`.
   When you change what MyCato reads, keeps or sends, update `web/privacy.html`
   in the same pull request. If people must agree to it anew (other data, another
-  use of it, someone else who gets it), raise `POLICY` in `web/firstscreen.js`, and
+  use of it, someone else who gets it or is responsible for it), raise `POLICY` in `web/firstscreen.js`, and
   everyone is asked again. What MyCato can do without is never added to the box:
   it asks for itself, where it is used.
 - **A tab's layout** goes by the width of the tabs' container, not of the
