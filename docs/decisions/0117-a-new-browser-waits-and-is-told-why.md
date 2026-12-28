@@ -1,6 +1,6 @@
 # 117. A new browser waits for the other MyCato, and what is said of connecting shows under the tabs
 
-- **Status:** Accepted; changes [16](0016-one-mycato-at-a-time.md), [58](0058-several-catos.md) and [79](0079-stop-and-switch-at-once.md)
+- **Status:** Accepted; changes [16](0016-one-mycato-at-a-time.md), [58](0058-several-catos.md) and [79](0079-stop-and-switch-at-once.md); a Cato that does not answer: [128](0128-a-cato-that-does-not-answer.md)
 - **Date:** 2026-12-26
 - **Part:** MyCato
 - **Source:** web app 0.34.2: web/links.js (`whenBusy()`), web/app.js (`sayCato()`, `chooseAgain()`, `waitForOther()`)

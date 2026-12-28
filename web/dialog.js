@@ -56,9 +56,13 @@ function choicesNode({ title, options }, told) {
 	return group;
 }
 
+let open = null; // the question open now, if one is: settles once it is answered
+
 /**
  * Asks the user to confirm. The message is a question, optionally followed
- * by a blank line and what the user should know before answering.
+ * by a blank line and what the user should know before answering. One at a
+ * time: some come up by themselves, such as whether to take a Cato over, and
+ * with two open, one press would answer both. The later one waits.
  *
  * @param action  the label of the confirming button, or null for none (only
  *                Cancel: the question waits for until)
@@ -81,12 +85,26 @@ function choicesNode({ title, options }, told) {
  *                helps but need not be read first, behind an (i) at the end
  *                of the question. What an answer costs is never put there:
  *                that belongs in the message (decision 120)
+ * @param still   optional () => boolean, for one that had to wait: whether
+ *                it is still to be asked. If not, it is answered with false
  * @returns a promise of true (or the value of the choice) if confirmed,
  *          "alternative" if the second answer was chosen, false if cancelled
  *          or dismissed
  */
-export function ask(message, { action = "OK", danger = false, link = null, alternative = null, nodes = [],
-	choices = null, cancel = "Cancel", until = null, more = "" } = {}) {
+export async function ask(message, options = {}) {
+	while (open) {
+		await open.catch(() => {});
+		await new Promise((resolve) => setTimeout(resolve)); // what that answer does comes first
+		if (options.still?.() === false) {
+			return false;
+		}
+	}
+	return show(message, options);
+}
+
+/** Opens the dialog with a question: see ask(). */
+function show(message, { action = "OK", danger = false, link = null, alternative = null, nodes = [],
+	choices = null, cancel = "Cancel", until = null, more = "" }) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
 
@@ -118,13 +136,14 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 		})] : []), ...nodes);
 	confirm.className = danger ? "danger" : "primary";
 
-	return new Promise((resolve) => {
+	const answered = new Promise((resolve) => {
 		let done = false;
 		const finish = (value) => {
 			if (done) {
 				return;
 			}
 			done = true;
+			open = null;
 			dialog.removeEventListener("click", answer);
 			dialog.removeEventListener("cancel", answer);
 			if (dialog.open) {
@@ -162,4 +181,10 @@ export function ask(message, { action = "OK", danger = false, link = null, alter
 		(dialog.querySelector("[autofocus]") ?? (danger || action === null ? $("ask-cancel") : confirm)).focus();
 		until?.then(finish, () => finish(false));
 	});
+
+	open = answered;
+	answered.catch(() => {
+		open = null; // it could not be shown
+	});
+	return answered;
 }

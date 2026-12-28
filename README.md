@@ -127,7 +127,9 @@ firmware version and build (`version`), return to factory defaults
 > erased all but the firmware, and an online backup restored after it. With
 > firmware 0.27.2 and 0.27.3, on two Catos: the upgrades over USB with every
 > setting kept, and on one of them each `hid pointer` command, by hand, for a
-> device that was not connected, with values it takes and values it refuses. Not yet
+> device that was not connected, with values it takes and values it refuses. To
+> firmware 0.28.0: one Cato over Bluetooth, and one over USB from MyCato in Chrome
+> on a Mac, with every setting, pairing and key kept. Not yet
 > tried on a real Cato: a power cut during a factory reset, a factory reset with
 > files of the user's own on it, the TV tab's buttons kept on it, the erasing of
 > a legacy Cato's stored data, the Pointer tab's
@@ -1401,6 +1403,15 @@ once the attempt given up has closed, so that it cannot cut the new
 connection off. Closing the chooser leaves the page disconnected, and not
 reconnecting. A Cato chosen there and still being connected to is given up at
 once when another Cato's tab or + is pressed, or its own mark (web app 0.34.2).
+
+A Cato whose tab is pressed and that is not heard within 5 seconds (or, where
+the browser cannot listen, not connected within 10) is said not to answer, with
+what to do, and the page goes on waiting for it. Its tab, pressed again, opens
+the chooser; closing that goes back to waiting. A Cato that was reset elsewhere
+has another Bluetooth address, so it is found only there, and keeps its tab. The
+mark of a Cato that is not connected asks whether to connect or to forget it
+(web app 0.36.1,
+[decision 128](docs/decisions/0128-a-cato-that-does-not-answer.md)).
 
 One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when
