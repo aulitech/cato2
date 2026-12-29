@@ -1,6 +1,6 @@
 # 3. Who may pair: encrypted links, a few bonds, no PIN
 
-- **Status:** Accepted (changed by firmware 0.8.1)
+- **Status:** Accepted (changed by firmware 0.8.1, and by [157](0157-ten-paired-devices-four-at-once.md): ten bonds)
 - **Date:** 2026-11-24, changed 2026-12-04
 - **Part:** firmware
 - **Source:** commits 9f1c9d9, 139193f

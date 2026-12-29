@@ -371,7 +371,7 @@ export async function ensureBranch(repo) {
 		return;
 	}
 	const readme = { path: "README.md", mode: "100644", type: "blob",
-			 content: "# Reports\n\nFiles attached to reports sent from MyCato's Help tab: one folder per report.\n" };
+			 content: "# Reports\n\nFiles attached to reports sent from MyCato's Help: one folder per report.\n" };
 	let tree = await github(`repos/${repo}/git/trees`, { method: "POST", body: { tree: [readme] } });
 
 	// A repository just made has no commit at all, and GitHub builds no tree

@@ -434,6 +434,9 @@ static void scan_conn(struct bt_conn *conn, void *data)
 	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2) {
 		return;
 	}
+	if (!profile_allows(bt_conn_get_dst(conn))) {
+		return; /* not in the profile in use */
+	}
 	/* Its game controller on: its buttons say what is wanted, not its gestures (pad.c). */
 	if (pad_wants(conn, NULL, &scan->chip, &scan->stream)) {
 		return;

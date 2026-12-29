@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// Calibrate's pointer step, worked out: from the turns the Cato
+// Tune's pointer step, worked out: from the turns the Cato
 // recorded while the wearer looked from circle to circle ("hid pointer record",
 // firmware 0.20.1), the pointer settings that would have brought the pointer
 // onto each circle most closely, smoothly and promptly.

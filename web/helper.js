@@ -34,7 +34,7 @@
 // Either side may turn on its microphone and camera, and the user may share
 // their screen: media tracks on the same connection, renegotiated over the
 // data channel ("perfect negotiation", the helper's page the polite one).
-// Calibrate steps 2 to 4 run on the user's page, on the helper's say-so while
+// Tune steps 2 to 4 run on the user's page, on the helper's say-so while
 // they have control, and the user's page shows the helper their progress;
 // so does a firmware upgrade, which the helper may ask for and the user's
 // page runs, once the user allows it.
@@ -94,7 +94,7 @@ const PART_CHARS = 60000; // a large answer goes in pieces: one message too larg
 const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
-	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^start$/, /^crash$/,
+	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^start$/, /^crash$/, /^profile$/,
 	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^uptime$/, /^control$/, /^button$/, /^backup$/, /^free$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.
@@ -121,7 +121,7 @@ const COMMAND_TABS = [
 	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid pointer (joystick|center)\b/, ["pointer", "gamepad"]], [/^hid pointer\b/, ["pointer"]],
 	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]], [/^pad\b/, ["gamepad"]],
 	[/^hid (enable|disable)\b/, ["hid", "pointer"]],
-	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures", "movement"]], [/^tv\b/, ["tv"]],
+	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures", "movement"]], [/^tv\b/, ["tv"]], [/^profile\b/, ["profiles"]],
 	[/^start\b/, ["device", "pointer"]], [/^(sleep|reboot|factory_reset|crash)\b/, ["device"]],
 ];
 const APPROVE_MS = 60000; // the user's say on one of those, at most
@@ -1048,11 +1048,11 @@ export function initHelper(deps) {
 		did(s, `Role changed to ${s.grant.name}.`);
 	}
 
-	// ------------------------------- Calibrate steps and upgrades, shown ---
+	// ------------------------------- Tune steps and upgrades, shown ---
 
-	/** Calibrate's steps 2 to 4 as they show here, for the helper's page. */
+	/** Tune's steps 2 to 4 as they show here, for the helper's page. */
 	function watchStart(s) {
-		const card = $("calibrate");
+		const card = $("tune");
 		let timer = null;
 		const send = () => {
 			timer = null;
@@ -1368,7 +1368,7 @@ export function initHelper(deps) {
 		}
 	}
 
-	/** The helper starts or stops Calibrate step 2, 3 or 4 here, on the user's screen. */
+	/** The helper starts or stops Tune step 2, 3 or 4 here, on the user's screen. */
 	function hostStart(s, { id, step, term }) {
 		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
 
@@ -1377,7 +1377,7 @@ export function initHelper(deps) {
 			reply({ ok: true });
 			return;
 		}
-		// Calibrate opens from the Pointer tab: a helper who may change it may run the steps.
+		// Tune opens from the Pointer tab: a helper who may change it may run the steps.
 		const why = !START_STEPS.includes(step) ? "There is no such step." : helperMay(s, "pointer", term);
 
 		if (why) {
@@ -1386,10 +1386,10 @@ export function initHelper(deps) {
 		}
 		deps.showStart();
 		if (!start.begin(step)) {
-			reply({ error: "Calibrate cannot start it now: another step may be under way." });
+			reply({ error: "Tune cannot start it now: another step may be under way." });
 			return;
 		}
-		did(s, `Started Calibrate step ${START_STEPS.indexOf(step) + 2}.`);
+		did(s, `Started Tune step ${START_STEPS.indexOf(step) + 2}.`);
 		reply({ ok: true });
 	}
 
@@ -1783,7 +1783,7 @@ export function initHelper(deps) {
 		}
 	}
 
-	/** Asks the user's page to start Calibrate step 2, 3 or 4 (or, null, to stop it). */
+	/** Asks the user's page to start Tune step 2, 3 or 4 (or, null, to stop it). */
 	async function guestStart(s, step) {
 		try {
 			const answer = await s.request({ t: "start", step, term: s.control.term });

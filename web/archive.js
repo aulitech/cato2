@@ -82,8 +82,8 @@ const KINDS = [
 	["bt/name", ""], ["start/user", ""], ["start/helper", ""], ["bt/keys/", ""], // told by name
 	["bt/", null], ["start/", null],
 	["app/bond/", "names of paired devices"], ["blink/", "the light"], ["hid/", "pointer and connection settings"],
-	["tap/", "taps"], ["gesture/", "gestures and movement"], ["pad/", "the game controller"], ["imu/", "the motion sensor"],
-	["mic/", "the microphone"], ["tv/", "the TV and its brand"], ["", "other settings"],
+	["tap/", "taps"], ["gesture/", "gestures and movement"], ["pad/", "the game controller"], ["profile/", "profiles"],
+	["imu/", "the motion sensor"], ["mic/", "the microphone"], ["tv/", "the TV and its brand"], ["", "other settings"],
 ];
 const kindOf = (name) => KINDS.find(([start]) => name.startsWith(start))[1];
 const listed = (texts) => new Intl.ListFormat("en", { type: "conjunction" }).format(texts);

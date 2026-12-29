@@ -766,7 +766,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		endArranging();
 	}, true);
 	document.addEventListener("keydown", (event) => {
-		if (arranging && event.key === "Escape" && !document.querySelector("dialog[open]")) {
+		if (arranging && event.key === "Escape" && !document.querySelector("dialog[open]:not(#help-panel)")) {
 			endArranging();
 		}
 	});

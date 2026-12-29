@@ -1,6 +1,6 @@
 # 65. Calibrate opens from the Pointer tab, in a window of its own
 
-- **Status:** Accepted
+- **Status:** Accepted, changed by [149](0149-tune-before-the-pointers-first-use.md)
 - **Date:** 2026-12-22
 - **Part:** MyCato
 - **Source:** web app 0.25.1

@@ -102,8 +102,7 @@ static size_t build_ad(struct bt_data ad[AD_MAX])
  * of the moment: already advertising, only the data changes. On the system
  * work queue, so one change at a time.
  */
-/* Devices at once on the usual identity; the rest of CONFIG_BT_MAX_CONN is MyCato's. */
-#define HOSTS_MAX 4
+/* HOSTS_MAX devices at once on the usual identity; the rest of CONFIG_BT_MAX_CONN is MyCato's. */
 BUILD_ASSERT(CONFIG_BT_MAX_CONN >= HOSTS_MAX + 2);
 
 static void count_host(struct bt_conn *conn, void *data)
@@ -114,6 +113,14 @@ static void count_host(struct bt_conn *conn, void *data)
 	    info.state == BT_CONN_STATE_CONNECTED) {
 		(*(int *)data)++;
 	}
+}
+
+int hosts_connected(void)
+{
+	int hosts = 0;
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
+	return hosts;
 }
 
 /* A device that can be used: connected, and its link encrypted. */
@@ -133,7 +140,6 @@ static void adv_work_handler(struct k_work *work)
 	size_t n = build_ad(ad);
 	const bool tv = tv_pairing_open();
 	const struct bt_data *scan = tv ? sd_tv : sd;
-	int hosts = 0;
 	int secured = 0;
 	int err;
 
@@ -147,11 +153,12 @@ static void adv_work_handler(struct k_work *work)
 	/*
 	 * Four devices at most: the other connections are MyCato's (control.c).
 	 */
-	bt_conn_foreach(BT_CONN_TYPE_LE, count_host, &hosts);
+	const bool full = hosts_connected() >= HOSTS_MAX;
+
 	/* Here, on every connection change: the LED is dimmer while any device is connected. */
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_secured, &secured);
 	blink_connected(secured > 0);
-	if (hosts >= HOSTS_MAX) {
+	if (full) {
 		(void)bt_le_adv_stop();
 		blink_advertising(false);
 		return;
@@ -585,7 +592,8 @@ SHELL_CMD_ARG_REGISTER(bootloader, NULL,
  * "crash" is read by crash.c itself.
  */
 static const char *const own_subtrees[] = {
-	"app", "bk", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "pad", "start",
+	"app", "bk", "blink", "imu", "hid", "mic", "tv", "tap", "gesture", "pad", "profile",
+	"start",
 };
 
 /* In GPREGRET2 across the restart that follows erasing foreign storage (reset.c has its own). */

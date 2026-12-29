@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// GET /api/report-config: what the Help tab can do on this site, and where
+// GET /api/report-config: what Help can do on this site, and where
 // reports go, so that it can tell the user before they send anything; and
 // whether the site keeps online backups (the Archive tab).
 

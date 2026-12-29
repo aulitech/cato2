@@ -88,10 +88,11 @@ LOG_MODULE_REGISTER(backup, LOG_LEVEL_INF);
 #define PUB_LEN    65 /* an uncompressed P-256 point */
 #define TAG_LEN    16
 /*
- * Everything a Cato can store, with five devices each with settings of its
- * own, comes to about 4.5 kB.
+ * Everything a Cato can store, with ten devices each with settings of its own
+ * (0.7 kB each) and all profiles, comes to about 8.5 kB. The site takes what
+ * this and the message around it come to (netlify/lib/archive.mjs, MESSAGE_MAX).
  */
-#define SIZE_MAX_B 6144
+#define SIZE_MAX_B 10240
 #define LINE_BYTES 48 /* 64 characters of base64: a whole number of AES blocks */
 #define KEY_LEN    16
 #define ANSWER_MS  (3 * 60 * 1000) /* for the site's answer to come */

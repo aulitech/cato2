@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 //
-// Calibrate: setting a Cato up for the person who wears it, one step at a
+// Tune: setting a Cato up for the person who wears it, one step at a
 // time, as a guided setup: a welcome, the four steps and an end, one screen at
-// a time, with Back and Next (web app 0.25.1). It opens in a window of its own
-// from the Pointer tab's Calibrate button (a tab of its own before 0.25.1).
+// a time, with Back, Start and Skip (Next once the step is done; web app 0.25.1). It opens in a window of its own
+// from the Pointer tab's Tune button (a tab of its own before 0.25.1): in
+// the place of Enable pointer until the pointer's first use (pointerfirst.js),
+// and at the end of the tab after that.
 // The checks run with that window in full screen; each step that does says so
 // before its Start.
 //
-//  1. The names, at the top of the General tab since web app 0.23.1 (the Calibrate
+//  1. The names, at the top of the General tab since web app 0.23.1 (the Tune
 //     tab numbers the rest from 1): the wearer's name and the helper's, kept
 //     in the Cato's settings ("start", src/start.c), so any MyCato that
 //     connects shows them.
@@ -53,6 +55,7 @@ const DEG = 180 / Math.PI;
 
 export const STEPS = ["names", "quiet", "fit", "screen", "pointer"];
 const CHECKS = ["fit", "screen", "pointer"]; // the steps that watch the orientation
+const SECOND_PRESS_MS = 400;
 const FULLSCREEN_SETTLE_MS = 600; // at most, for the window to take its full-screen size
 const NAME_BYTES = 63; // as in src/start.c
 const NAME_CHARS = 40; // the fields' maxlength
@@ -225,8 +228,8 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 	// The guided setup's screens, in order, and the one showing.
 	const SCREENS = ["welcome", "quiet", "fit", "screen", "pointer", "finish"];
 	const DOING = ["quiet", "fit", "screen", "pointer"]; // the steps themselves
-	const LABELS = { quiet: "Turn off the pointer", fit: "Start", screen: "Start", pointer: "Start" };
 	let screen = "welcome";
+	let turnedAt = -Infinity; // when Back or Skip last came to mean something else
 	let placed = false; // whether the screen has been chosen from what the Cato says is done
 	let done = []; // the steps done, as the Cato says, and those done here
 	const failed = new Set(); // steps whose last try went wrong: their button says Try again
@@ -241,8 +244,8 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 	const nameFields = []; // their fields, which save themselves (namefield.js)
 	let stopRun = null; // stops the check under way
 
-	// The names are on the General tab, the steps in Calibrate's window.
-	const dialog = $("calibrate");
+	// The names are on the General tab, the steps in Tune's window.
+	const dialog = $("tune");
 	const visible = () => (dialog.open || $("panel-device")?.classList.contains("open")) && !document.hidden;
 
 	function say(step, text = "", isError = false) {
@@ -289,14 +292,6 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 	function showDone(list) {
 		// What the Cato keeps, and what was done here (on firmware that keeps nothing).
 		done = [...new Set([...done, ...list.filter((step) => DOING.includes(step))])];
-		for (const step of STEPS) {
-			const mark = $(`start-${step}-done`);
-
-			// None for the names, on the General tab.
-			if (mark) {
-				mark.textContent = done.includes(step) ? "✓ Done" : "";
-			}
-		}
 		if (!placed && available) {
 			// Where the wearer left off: the first step not done, or the end if all are.
 			placed = true;
@@ -305,7 +300,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		render();
 	}
 
-	/** Shows the screen the guided setup is on, and the progress, Back and Next for it. */
+	/** Shows the screen the guided setup is on, and the progress and the buttons for it. */
 	function render() {
 		for (const block of dialog.querySelectorAll(".start-block")) {
 			block.classList.toggle("current", block.dataset.step === screen);
@@ -316,19 +311,49 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		}
 		$("start-progress").hidden = screen === "welcome";
 		for (const step of DOING) {
-			ui[step].textContent = failed.has(step) ? "Try again" : done.includes(step) && step !== "quiet" ? "Do it again" : LABELS[step];
+			ui[step].textContent = failed.has(step) ? "Try again" : done.includes(step) ? "Do it again" : "Start";
+			ui[step].hidden = step !== screen;
+			ui[step].classList.toggle("primary", !done.includes(step));
 		}
-		const at = SCREENS.indexOf(screen);
+		const passed = done.includes(screen);
 
-		ui.back.hidden = at <= 0 || screen === "finish";
-		// Next once the step is done; it can also be passed by, once done before.
-		ui.next.hidden = !DOING.includes(screen) || !done.includes(screen) || running === screen;
-		ui.next.textContent = screen === "pointer" ? "Finish" : "Next";
+		ui.next.textContent = !passed ? "Skip" : screen === "pointer" ? "Finish" : "Next";
+		ui.next.classList.toggle("primary", passed);
+		renderNav();
+		renderFinish();
 		// The wearer's name, on the General tab, can be left blank.
 		const noName = supported && available && !names.user;
 
 		ui.noName.hidden = !noName;
 		ui.toGeneral.hidden = !noName;
+	}
+
+	/** The row of buttons under a step. While a check runs, Stop is in the place of Skip. */
+	function renderNav() {
+		const stops = CHECKS.includes(running ?? remoteRunning);
+
+		if (!ui.stop.hidden && !stops) {
+			turnedAt = performance.now();
+		}
+		ui.stop.hidden = !stops;
+		ui.back.hidden = !DOING.includes(screen);
+		ui.next.hidden = stops || !DOING.includes(screen);
+		$("start-nav").hidden = !DOING.includes(screen) && !stops;
+		$("start-copies").hidden = !DOING.includes(screen);
+	}
+
+	/** The last screen: all done, or which steps were skipped. */
+	function renderFinish() {
+		const missing = DOING.filter((step) => !done.includes(step));
+		const numbers = missing.map((step) => DOING.indexOf(step) + 1);
+		const list = numbers.length > 1 ? `Steps ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)} were` : `Step ${numbers[0]} was`;
+
+		$("start-finish-title").textContent = missing.length ? "Not finished yet" : "All done";
+		$("start-finish-text").textContent = missing.length
+			? `${list} skipped. ${missing.includes("pointer") ? "The pointer needs step 4 before its first use (for Joystick, step 3). " : ""}` +
+				"You can do the rest now, or another time."
+			: "The Cato is set up. When you are ready to use it, close this and press Enable pointer on the Pointer tab.";
+		ui.again.textContent = missing.length ? `Go to step ${numbers[0]}` : "Start again";
 	}
 
 	/** Moves the guided setup to a screen. */
@@ -337,6 +362,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 			return;
 		}
 		screen = to;
+		turnedAt = performance.now();
 		// The checks run in full screen, one after the other; the rest do not.
 		if (fullHere() && !CHECKS.includes(to)) {
 			leaveFullscreen();
@@ -345,7 +371,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		dialog.querySelector(".start-body").scrollTop = 0;
 	}
 
-	/** Opens Calibrate's window, where the wearer left off. */
+	/** Opens Tune's window, where the wearer left off. */
 	function open() {
 		if (!dialog.open) {
 			dialog.showModal();
@@ -365,12 +391,20 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		leaveFullscreen();
 	});
 	dialog.querySelector(".page-close").addEventListener("click", () => dialog.close());
-	$("pointer-calibrate").addEventListener("click", open);
+	for (const id of ["pointer-tune-first", "pointer-tune"]) {
+		$(id).addEventListener("click", open);
+	}
 
 	ui.begin.addEventListener("click", () => go("quiet"));
-	ui.back.addEventListener("click", () => go(SCREENS[Math.max(0, SCREENS.indexOf(screen) - 1)]));
-	ui.next.addEventListener("click", () => go(SCREENS[Math.min(SCREENS.length - 1, SCREENS.indexOf(screen) + 1)]));
-	ui.again.addEventListener("click", () => go("quiet"));
+	for (const [button, way] of [[ui.back, -1], [ui.next, 1]]) {
+		button.addEventListener("click", () => {
+			// A second press at once was meant for what the button was before.
+			if (performance.now() - turnedAt > SECOND_PRESS_MS) {
+				go(SCREENS[SCREENS.indexOf(screen) + way]);
+			}
+		});
+	}
+	ui.again.addEventListener("click", () => go(DOING.find((step) => !done.includes(step)) ?? "quiet"));
 	ui.toGeneral.addEventListener("click", () => {
 		dialog.close();
 		showTab("device");
@@ -395,13 +429,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 				: `Steps 2 to 4 run on ${remote}'s screen. Ask for control to start them from here.`;
 		ui.user.disabled = !available || !supported;
 		ui.helper.disabled = ui.user.disabled;
-		const under = running ?? remoteRunning;
-
-		ui.stop.hidden = !CHECKS.includes(under);
-		// Beside the check's own button, where the eye already is.
-		if (!ui.stop.hidden) {
-			ui[under].after(ui.stop);
-		}
+		renderNav();
 		ui.none.hidden = supported;
 		ui.none.textContent = "This Cato's firmware cannot keep the names or the steps done. " +
 			"Upgrade it on the General tab; the other steps work meanwhile.";
@@ -452,11 +480,11 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		}
 	}
 
-	/** Brings a step's heading to the top of Calibrate's window, with what to do and its countdown under it. */
+	/** Brings a step's heading to the top of Tune's window, with what to do and its countdown under it. */
 	function toTop(step) {
 		// At once: a smooth scroll is cut short by the countdown redrawing, and a
 		// jump is easier to follow with a head mouse.
-		$(`start-${step}-done`).closest("h3")?.scrollIntoView({ block: "start", behavior: "instant" });
+		dialog.querySelector(`.start-block[data-step="${step}"] .start-title`)?.scrollIntoView({ block: "start", behavior: "instant" });
 	}
 
 	/** Runs one step: the others wait, and what goes wrong is said under it. */
@@ -501,8 +529,8 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		});
 
 		if (!lines.some((line) => line.startsWith("record "))) {
-			throw new Error("This Cato's firmware is too old to calibrate. Upgrade it on the General tab, " +
-				"then calibrate again.");
+			throw new Error("This Cato's firmware is too old to tune. Upgrade it on the General tab, " +
+				"then tune it again.");
 		}
 	}
 
@@ -697,7 +725,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 	// next, in full screen still; after the last, or with Leave full screen or
 	// Esc, it ends. Browsers allow it only from a press: a step a helper
 	// starts, or one on an iPhone, runs in the window as it is.
-	const panel = dialog; // what goes full screen: Calibrate's window
+	const panel = dialog; // what goes full screen: Tune's window
 	const targetHome = target.el.parentElement;
 	let fullStep = null; // the step shown in full screen, or null when not in it
 
@@ -1056,7 +1084,7 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 		get running() {
 			return running;
 		},
-		/** Opens Calibrate's window, where the wearer left off. */
+		/** Opens Tune's window, where the wearer left off. */
 		open,
 		/** For a helper: starts step 3, 4 or 5 here; false if it cannot now. */
 		begin(step) {

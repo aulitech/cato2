@@ -1,5 +1,5 @@
 <!-- MyCato's user guide, in plain English. The app shows it from the menu
-     (User guide), and the Help tab gives it to Claude, which checks a new
+     (User guide) and from Help, which gives it to Claude to check a new
      report against it. Keep it true to the app (web/) and the README.
 
      "##" begins a section and "###" a part of one, and the app can link to
@@ -28,7 +28,7 @@ MyCato runs in a web browser, on a computer or on an Android phone or tablet. Fo
 |---|---|
 | Connect a Cato, or find out why it doesn't connect | [Connecting](#connecting) |
 | Use MyCato, or the Cato, with a phone or tablet | [On a phone or tablet](#on-a-phone-or-tablet) |
-| Move the mouse pointer with your head | [Calibrate](#calibrate), then the [Pointer tab](#pointer-tab) |
+| Move the mouse pointer with your head | [Tune](#tune), then the [Pointer tab](#pointer-tab) |
 | Click and drag without a mouse button | [Mouse buttons](#mouse-buttons) |
 | Tap the Cato to click, press a key or control media | [Tapper tab](#tapper-tab) |
 | Nod, shake or tilt your head to do something | [Gestures tab](#gestures-tab) |
@@ -38,11 +38,12 @@ MyCato runs in a web browser, on a computer or on an Android phone or tablet. Fo
 | Name the Cato, or change its colours | [General tab](#general-tab) |
 | Pair it with a computer, phone or TV, or remove one | [Connections tab](#connections-tab) |
 | Install new firmware | [Upgrade](#upgrade) |
+| Choose which devices the Cato works with, such as at work or at home | [Profiles tab](#profiles-tab) |
 | Keep a backup, in case the Cato is lost or reset | [Archive tab](#archive-tab) |
 | Have someone help you from somewhere else | [Helper sessions](#helper-sessions) |
 | Record from its microphone | [Mic tab](#mic-tab) |
 | Keep files on it | [Files tab](#files-tab) |
-| Put right something that isn't working | [Common questions](#common-questions), then the [Help tab](#help-tab) |
+| Put right something that isn't working | [Common questions](#common-questions), then [Help](#help) |
 
 ### What you need
 
@@ -79,7 +80,7 @@ How to use each, and what is different there, is under [On a phone or tablet](#o
 
 1. **The Catos' tabs.** One for each Cato MyCato knows. Press a tab to show that Cato.
 2. **+** (Add a Cato). Connects another Cato.
-3. **The top row.** Buttons for sleep, the 3D view, the battery, the console and the menu.
+3. **The top row.** Buttons for sleep, the 3D view, the battery, the console, Help and the menu.
 4. **The page's tabs.** Each looks after one part of the Cato shown, such as its pointer.
 5. **The tab you chose,** with its settings.
 6. **The console.** A drawer showing the Cato's command line. Everything the tabs do is sent to the Cato as a command, and you can see each one there. On a narrow screen it stays hidden while MyCato knows no Cato.
@@ -95,8 +96,9 @@ How to use each, and what is different there, is under [On a phone or tablet](#o
 <!-- fold -->
 
 - **On a computer,** the sections are listed on the left, and one shows at a time. Press a name to go there. **Back** and **Next**, under each section, go to the one before and the one after.
-- **On a phone,** or in a narrow window, press a section's name to open it, and again to close it.
-- **A row with an arrow** opens when you press it, and folds when you press it again. **Open all**, at the top, opens every row at once: those of the section on a computer, and the whole guide on a phone.
+- **On a phone,** in a narrow window, or in the Help panel, press a section's name to open it, and again to close it.
+- **A row with an arrow** opens when you press it, and folds when you press it again. If what it opens does not fit, the row moves to the top. **Open all**, at the top, opens every row at once: those of the section on a computer, and the whole guide on a phone. The Help panel does not have it.
+- **It opens where you left it.** For 24 hours after you last read it, the guide comes back to the same place. After that, it starts at this Overview again. Opened from [Help](#help), it shows the section about the tab you have open.
 - **To search,** on a computer, type in the box above the list. It then lists only the sections and parts with those words, and marks the words in the text.
 - The button beside the title hides or shows the list. You can drag the list's edge to make it wider. <!-- icon: guide-list -->
 
@@ -126,6 +128,7 @@ While MyCato knows no Cato, a welcome message shows instead of all the tabs and 
 - **Orientation** (a cube) shows the Cato turning in 3D. It is there while a Cato is connected. <!-- icon: orientation -->
 - **The battery gauge** shows how full the Cato's battery is.
 - **Console** (a small screen with a `>` in it) shows or hides the Cato's command line. It is there with **Developer mode** on (under [Settings](#settings-and-about)), or while the command line shows. <!-- icon: console -->
+- **Help** (a question mark) opens a panel with this user guide, and with a way to tell the team about a problem or an idea. Press it again to close the panel. See [Help](#help). <!-- icon: help -->
 - **Menu** (three lines, at the end) opens **Settings**, **Helper**, this **User guide**, **About** and **Privacy**. <!-- icon: menu -->
 
 Rest the pointer on a button to see what it does.
@@ -135,9 +138,9 @@ Rest the pointer on a button to see what it does.
 
 One tab shows at a time: press a tab's name to show it. If the tabs do not all fit, the row scrolls sideways.
 
-You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab.
+You can drag a tab sideways to change the order, or [use the handles on the Roles tab](#put-the-tabs-in-order), which need no dragging. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab.
 
-**While no Cato is connected,** most tabs are hidden. General (for Upgrade), Archive (to find a Cato's online backups) and Help still work, and so does Roles when Developer mode is on. While the welcome message shows, open them from the menu; your browser's **Back** button brings the message back. Upgrade has a button in the message.
+**While no Cato is connected,** most tabs are hidden. General (for Upgrade) and Archive (to find a Cato's online backups) still work, and so does Roles when Developer mode is on. While the welcome message shows, open them from the menu; your browser's **Back** button brings the message back. Upgrade has a button in it. Help, in the top row, is always there.
 
 **The technical tabs,** IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under [Settings](#settings-and-about)).
 
@@ -349,7 +352,7 @@ There, MyCato is a mobile app of its own. It is not in the App Store yet. It has
 
 - **An upgrade over USB.** On a phone or tablet, upgrade over Bluetooth.
 - **Share screen,** in a helper session.
-- **Take a screenshot,** on the Help tab. On a phone or tablet, take one with the device itself, and add it with **Add an image…**
+- **Take a screenshot,** under Help. On a phone or tablet, close the Help panel, take one with the device itself, and add it with **Add an image…** What you wrote in the panel is kept.
 - **The console** in a window of its own.
 
 ### Use the Cato with a phone or tablet
@@ -468,38 +471,40 @@ Button 1 is normally the blue button, subject to customization: a Cato set up di
 2. **To stay awake after all,** press the button once during that time.
 3. **To wake the Cato,** press the button again.
 
-## Calibrate
+## Tune
 
 Sets up a Cato for the person who wears it, in four short steps, about 3 minutes in all.
 
 ### Before you start
 
-1. If you like, enter the wearer's name first, at the top of the [General tab](#general-tab). It can be left blank: Calibrate says when it is, with a button to go there.
-2. Press **Calibrate**, at the top of the [Pointer tab](#pointer-tab). It opens in a large window of its own over MyCato.
+1. If you like, enter the wearer's name first, at the top of the [General tab](#general-tab). It can be left blank: Tune says when it is, with a button to go there.
+2. Press **Tune** on the [Pointer tab](#pointer-tab). Before the pointer's first use it is a large button, near the top; after that, a small one at the end of the tab. It opens in a large window of its own over MyCato.
 3. Press **Begin**. It guides you one screen at a time.
 
 ### The four steps
 
-<!-- picture: calibrate | What you look at on the screen, in steps 2 to 4. -->
+<!-- picture: tune | What you look at on the screen, in steps 2 to 4. -->
 
-1. **Turn off the pointer.** Press **Turn off the pointer**, so that nothing moves, types or clicks while the Cato is put on.
+1. **Turn off the pointer.** Press **Start**, so that nothing moves, types or clicks while the Cato is put on.
 2. **Put the Cato on.** Put it on wherever it is comfortable, the same way each time, firmly enough that it cannot slip. Sit as you will use it, facing the screen, and press **Start**. Look at the green circle and keep still; shake your head a little, then nod a little; look back at the circle and keep still.
 3. **Find the screen.** Wearing the Cato, press **Start**. Look at the upper circle and keep still, then look down at the lower one and hold there.
 4. **Set the pointer.** Wearing the Cato, press **Start**. Eight green circles light in turn. Look at each as it lights, at your usual pace, and keep still on it until the next lights. It takes about a minute.
 
-Afterwards, switch the pointer on, and fine-tune it, on the Pointer tab.
+Afterwards, switch the pointer on, and adjust it, on the Pointer tab.
 
 ### Going from step to step
 <!-- fold -->
 
-A bar at the top shows the four steps and which one you are on. Each step says in a sentence or two what will happen, with one big button to do it.
+A bar at the top shows the four steps: green for those done, and the one you are on. Each step says in a sentence or two what will happen. Under it are always the same three buttons: **Back**, **Start** and **Skip**.
 
-- When a step is done it says so, and **Next** takes you on. **Back** goes to the step before.
+- When a step is done it says so, and **Skip** becomes **Next**. **Back** goes to the step before.
+- **Skip** goes on without doing the step. It stays not done, and the last screen says which steps you skipped, with a button to go to the first of them. Before its first use, the pointer needs step 4, or step 3 for Joystick.
+- While a check runs, **Stop** is in the place of **Skip**.
 - If something goes wrong, the step says what, and its button says **Try again**.
 - At the end, **All done** has **Close**, to go back to the Pointer tab and turn the pointer on there, and **Start again**.
-- Close Calibrate with the × or Esc at any time. A check under way stops, and what is done is kept.
+- Close Tune with the × or Esc at any time. A check under way stops, and what is done is kept.
 
-What is done, and the names, are kept on the Cato, so any computer that connects to it shows them, and Calibrate opens where you left off.
+What is done, and the names, are kept on the Cato, so any computer that connects to it shows them, and Tune opens where you left off.
 
 ### Step 1 in detail: the pointer off
 <!-- fold -->
@@ -539,16 +544,16 @@ This step sets the pointer for how you move, for every paired device: speed acro
 
 **What it tells you.** MyCato says the settings it chose, and how close the pointer would have landed, with the settings before for comparison. If your moves differed a lot from one another, it suggests doing the step again.
 
-**For another screen.** The circles are on the screen of the computer MyCato runs on. For a device with a different screen, fine-tune it on the Pointer tab, or do this step again from that computer.
+**For another screen.** The circles are on the screen of the computer MyCato runs on. For a device with a different screen, adjust it on the Pointer tab, or do this step again from that computer.
 
 ### Full screen
 <!-- fold -->
 
 Steps 2 to 4 run in full screen, and each says so, in a **Heads up** box, before you press **Start**.
 
-- When one is done it stays, in full screen, with **Next** to go on to the next. After step 4, **Finish** goes back to Calibrate's window.
+- When one is done it stays, in full screen, with **Next** to go on to the next. After step 4, **Finish** goes back to Tune's window.
 - If a step goes wrong or you press **Stop**, it stays, so you can try again.
-- **Leave full screen**, under the step, or **Esc** goes back to Calibrate's window at any time.
+- **Leave full screen**, under the step, or **Esc** goes back to Tune's window at any time.
 - A step your helper starts runs in full screen only if you are in it already. On an iPhone the steps run in the window as it is.
 
 ### The countdown
@@ -560,12 +565,12 @@ Keeping still takes 3 seconds. Small movements and a slow sway are fine, but a t
 
 While MyCato waits for you to move, it says instead how long until it gives up (a minute). **Stop** ends a check part way. The top of the window says whether the Cato is moving or keeping still.
 
-### What Calibrate needs
+### What Tune needs
 <!-- fold -->
 
-- **Cato firmware 0.27.2 or later.** With an older one, the first step says so and leaves the pointer on. Upgrade the Cato on the General tab, then calibrate.
+- **Cato firmware 0.27.2 or later.** With an older one, the first step says so and leaves the pointer on. Upgrade the Cato on the General tab, then tune it.
 - **No pointer:** it can stay off during steps 2 to 4, and the computer need not be connected to the Cato as a mouse.
-- **A role that can change the Pointer tab:** Calibrate goes with it.
+- **A role that can change the Pointer tab:** Tune goes with it.
 
 <!-- group: The tabs -->
 
@@ -645,7 +650,7 @@ This shows while a connected Cato can take the new firmware this way. **Press it
 
 If the new firmware does not start properly, the Cato goes back to the old one.
 
-With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from the Help tab always includes them.
+With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from Help always includes them.
 
 ### Upgrade over USB
 
@@ -692,7 +697,7 @@ This shows in the Upgrade window while MyCato is connected to two Catos or more.
 
 **To start,** press **Upgrade all N Catos**, and keep them near this computer. MyCato sends the firmware to one Cato after another, the one shown first: the computer has one radio, so sending to several at the same time is no faster and loses links. Each Cato restarts and installs it while the next one receives it, so several take far less time than one after another by hand. MyCato reconnects to each: a Cato that is back from its restart is connected to again once the upload under way has ended.
 
-**If something goes wrong:** when a Cato's link drops while it receives, MyCato waits for it to come back and goes on from where it got to, once. A Cato that fails, or is out of reach, does not stop the others. Each Cato's line says how it went, and what to do. The log below the buttons says how each went, and how far a failed one got; a report from the Help tab includes it.
+**If something goes wrong:** when a Cato's link drops while it receives, MyCato waits for it to come back and goes on from where it got to, once. A Cato that fails, or is out of reach, does not stop the others. Each Cato's line says how it went, and what to do. The log below the buttons says how each went, and how far a failed one got; a report from Help includes it.
 
 **Meanwhile** you can't change Cato, and the other upgrade buttons wait. **Upgrade over Bluetooth**, above, still upgrades only the Cato shown.
 
@@ -729,9 +734,9 @@ Each version comes in a few **builds**. The one on your Cato is marked **On the 
 
 The computers, phones and TVs paired with the Cato.
 
-<!-- picture: links | The Cato remembers five devices, and is connected to up to four at once. MyCato has a link of its own. -->
+<!-- picture: links | The Cato remembers ten devices, and is connected to up to four at once. MyCato has a link of its own. -->
 
-The Cato remembers up to five devices. Up to four of them can be connected at the same time, and MyCato beside them.
+The Cato remembers up to ten devices (five before firmware 0.29.1). Up to four of them can be connected at the same time, and MyCato beside them. If four are connected, another one has to wait: turn Bluetooth off on one of the four to make room.
 
 ### Your devices
 
@@ -766,16 +771,35 @@ With the pointer enabled, turning the Cato moves the mouse pointer, like a prese
 ### Switch the pointer on
 
 1. Under **Device**, choose the paired computer, phone or tablet.
-2. Press **Enable pointer**. Its light is lit while it is on.
-3. Turn your head. If the pointer does not suit you, press **Calibrate**, at the top of the tab: it sets the pointer for how you move. See [Calibrate](#calibrate).
+2. **The first time,** press **Tune** and follow its steps, about 3 minutes in all. It sets the pointer for how you move. Until it is done, **Enable pointer** and most of the settings do not show. See [Tune](#tune).
+3. Press **Enable pointer**. Its light is lit while it is on.
+4. Turn your head. If the pointer does not suit you, tune it again: **Tune** is now a small button at the end of the tab.
 
 **Disable pointer**, the same button, turns it off.
 
 This tab needs Cato firmware 0.27.2 or later. With an older one it says so, and you can upgrade the Cato on the General tab (Upgrade).
 
+### When Tune comes first
+<!-- fold -->
+
+MyCato asks you to tune the Cato once, before the pointer is first used with a device.
+
+- **A device you pair later** does not need it. When you enable its pointer, MyCato gives it the settings of a device you already tuned, and says which. Tune again if its screen is very different.
+- **For Joystick,** the first 3 of the 4 steps are enough. Press the gear, choose it under **Moves by** first, then close Tune after step 3.
+- **You are not asked** if the pointer is on, if it was on before in this browser, or if its settings were already changed or synced with another device's.
+
+### The settings
+
+Press the gear beside **Enable pointer**, or beside the large **Tune**. <!-- icon: pointer-settings -->
+
+They open below it, in two sections. Press the gear again to close them. MyCato remembers, in this browser, whether they were open.
+
+- **Pointer**: how your head moves the pointer, for the device chosen under **Device**. The next sections explain each setting.
+- **On-screen controls**: how the mouse on the tab works. See [Mouse buttons](#mouse-buttons).
+
 ### Turning, or a joystick
 
-**Moves by** chooses how your head moves the pointer:
+**Moves by**, under the gear, chooses how your head moves the pointer:
 
 <!-- picture: moves | The two ways to move the pointer. -->
 
@@ -802,7 +826,7 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 - **Dead zone**, in degrees: tilting less than this moves nothing (5 is the usual). While your head rests inside it, the joystick slowly takes where your head is as the middle, so it does not drift. The Game controller tab's stick has the same dead zone.
 - **Speed**: how fast the pointer moves for each degree you tilt past the dead zone.
 - **Acceleration**, in degrees: with it, a small tilt moves the pointer slowly, for precision, and a big one fast; the speed applies at this tilt past the dead zone. 0 turns it off.
-- **Center**: takes where your head is now as the middle. It does this by itself when the joystick starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper, Gestures or Movement tab.
+- **Center**, a button under **Enable pointer**: takes where your head is now as the middle. It does this by itself when the joystick starts and when the Cato wakes from Snooze. A tap or gesture can do it too: choose **Center joystick** on the Tapper, Gestures or Movement tab.
 
 ### Directions
 <!-- fold -->
@@ -814,7 +838,7 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 <!-- fold -->
 
 - **Device** is the paired device the settings and buttons are for; each has its own. It is the same choice as **Settings for** on the HID tab: changing one changes the other.
-- **Sync** keeps this device's pointer settings and another's the same: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Choosing a device copies its settings here. From then on, a change on either device changes both, and any other device synced with them. While synced, a warning under Sync names the devices a change here also changes. Choose **None** to stop syncing this device.
+- **Sync**, under the gear, keeps this device's pointer settings and another's the same: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Choosing a device copies its settings here. From then on, a change on either device changes both, and any other device synced with them. While synced, a warning under Sync names the devices a change here also changes. Choose **None** to stop syncing this device.
 - The buttons and modifier keys are not synced. Guard, Idle and Focus are the same for every device.
 
 ### What Enable pointer changes elsewhere
@@ -825,7 +849,7 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 
 ## Mouse buttons
 
-On the Pointer tab, to the right of the settings or below them, is a mouse with a button for each mouse action. With it you can click, double-click, drag and scroll without a mouse button.
+On the Pointer tab, to the right of **Enable pointer** or below it, is a mouse with a button for each mouse action. With it you can click, double-click, drag and scroll without a mouse button.
 
 <!-- picture: mouse | The Pointer tab's mouse. -->
 
@@ -838,7 +862,7 @@ Each button's icon is a small mouse. The part filled in is the button it uses: l
 - **An arrow down**: a hold, to drag.
 - **Arrows up and down**: the wheel, to scroll.
 
-Point at a button to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand**: set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one.
+Point at a button to see its name. The left and right buttons are named **primary** and **secondary**, by **Hand** (press the gear): set it as your computer has it. Right-handed, the primary button is the left one; left-handed, it is the right one.
 
 ### Click, drag or scroll
 
@@ -867,7 +891,7 @@ Before you press the mouse button, press the keycaps above the mouse: Control, S
 ### Guard, Idle and Focus
 <!-- fold -->
 
-They are under the mouse, on one row. **Hand** and **Dwell** are on the row below. Point at each to see what it does. They can be set whether the pointer is enabled or not.
+Press the gear beside **Enable pointer**: they are under **On-screen controls**, with **Hand** and **Dwell**. Point at each to see what it does. They can be set whether the pointer is enabled or not.
 
 - **Guard** and **Idle** are in milliseconds, up to 9999 (Idle up to 5000).
 - **Focus** is for acting in another window. When ticked there is no guard time: after you press a button, it waits for the pointer to leave the MyCato window, then for the pointer to keep still for the Idle time. The Cato then clicks the primary button once where the pointer stopped, to bring that window forward, and does the action 0.7 seconds later.
@@ -877,7 +901,7 @@ Keeping still means the Cato keeps still. With the pointer enabled, that is the 
 ### Dwell: work the tab without clicking
 <!-- fold -->
 
-When **Dwell** is ticked, resting the pointer on any control of the Pointer tab for the Idle time works it, so you need not click.
+**Dwell** is under the gear, in **On-screen controls**. When it is ticked, resting the pointer on any control of the Pointer tab for the Idle time works it, so you need not click.
 
 - Buttons and keycaps are pressed (they fill up as you rest on them), tick boxes ticked, and number boxes take your typing. Lists open as a menu: rest on one of its items to choose it.
 - A control worked this way is not worked again until the pointer leaves it, and only moving the pointer onto a control starts a dwell.
@@ -1137,11 +1161,19 @@ The Cato can be your TV's remote control. It pairs with the TV as a Bluetooth ke
 
 1. Press **Pair a TV…**
 2. Choose the TV's **Brand**. The tab says, right below, where to find the TV's Bluetooth menu.
-3. Within two minutes, open that menu on the TV and choose the Cato. The first device that pairs becomes the TV.
+3. Within two minutes, open that menu on the TV and choose the Cato. The remote is for this TV now.
 
-Or, if the TV is already paired, choose it under **TV**.
+If the TV is already paired, choose it from **Use a paired device…** instead.
 
-**If you have more than one TV,** each keeps its own brand. Choose a TV under **TV**, and the remote is that TV's. This needs firmware 0.28.1; before that, all of them have the same brand.
+### More than one TV
+
+Press **Pair another TV…** and follow the same steps. The tab lists your TVs, each with its brand and whether it is connected.
+
+- **To use another TV,** press its line. The remote is for one TV at a time.
+- **Each TV keeps its own brand.** The **Brand** below the list is that of the TV you chose. This needs firmware 0.28.1.
+- **If a device in the list is not a TV,** press the cross beside it, then **Take it off**. It stays paired.
+
+Your Cato can be paired with ten devices in all, computers, phones and TVs together, and four can be connected at the same time: see [Connections tab](#connections-tab).
 
 ### Use the remote
 
@@ -1230,6 +1262,33 @@ On the Cato. Every computer and phone you use with it shows the same app buttons
 A change goes to the Cato about a second after you make it, and its light changes colours for a moment. If the Cato disconnects before that, the change goes to it when it is back, unless the buttons were changed on another computer or phone meanwhile: then those count, and the tab says so.
 
 **Before MyCato 0.35.2,** each browser kept app buttons of its own. If the Cato has none yet, this browser's go to it by themselves when you open this tab. If it already has others, from another computer or phone, the tab asks which to keep: **Use this browser's** or **Keep the Cato's**. The others are deleted.
+
+## Profiles tab
+
+A profile is a set of your paired devices, such as the computer and tablet at work. While a profile is in use, only its devices get anything from your Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others stay connected, and get nothing.
+
+### Choose a profile
+
+Press the profile you want. One is in use at a time. **All devices** is always there: with it, every paired device gets what you set up for it.
+
+If a profile leaves out a computer whose pointer your Cato moves, MyCato asks first. The pointer there stops at once, so to change it back you need another mouse, or MyCato on another device.
+
+While a profile leaves out a device, the tabs for the pointer, taps, gestures, game controller and TV say so at the top.
+
+### Make or change a profile
+
+1. Press **+** below the list, and type a name.
+2. Tick the devices that belong to it.
+
+To change a profile later, press the gear beside it. To delete it, open the gear and press the bin. If it was in use, **All devices** takes its place.
+
+A device can be in more than one profile. There is room for 8 profiles.
+
+### New devices
+
+A device you pair while a profile is in use joins that profile. A device you forget leaves every profile.
+
+Profiles are kept on the Cato, so they are the same from every browser. They need firmware 0.29.1 or later.
 
 ## Archive tab
 
@@ -1347,11 +1406,33 @@ Each part has a box of its own. Where a part is kept for each paired device, the
 
 Both say at the top which Cato and when, and which MyCato read it.
 
-## Help tab
+## Help
 
 Something not working, or an idea or a question? Tell the team here, in your own words. Claude, an AI assistant, helps turn it into a clear report, and you check everything before it is sent.
 
-At the top, **Open the user guide** opens this guide. It works without signing in, and with a role that makes the Help tab read only.
+Press the question mark in the top row, beside the menu. <!-- icon: help -->
+
+Help is there for everyone, whatever the [role](#roles-tab) in use, and also with no Cato connected.
+
+It opens in a panel that floats over the page. The tab you want to tell us about stays in view behind it, and you can go on using it.
+
+### Read this guide in the Help panel
+
+At the top, **Open the user guide** opens this guide inside the Help panel, so that you can follow its steps on the page beside it. It opens at the section about the tab you have open, or, if you were reading in that section before, where you left it. Press a section's name to open it, and again to fold it.
+
+- **‹ Help,** at the top, takes you back to Help, with all you wrote still there.
+- **The two arrows** open the guide in a large window, which has a search. On a phone, the menu's **User guide** does that.
+
+It works without signing in.
+
+### Move or close the Help panel
+
+- **To move it,** press one of the two buttons at its top: one puts it at the left of the window, the other at the right. Or drag it by its heading. On a phone it is as wide as the screen, and has no such buttons.
+- **To make it larger or smaller,** drag its bottom right corner.
+- **To open it in a window of its own,** on a computer, press the button beside **✕**. You can put that window beside MyCato or on another screen, and go on where you were. The same button there puts Help back in MyCato, and **✕** closes it. The window opens as large as it was the last time, and the first time as large as the panel. The question mark in MyCato's top row brings it to the front. If nothing opens, allow pop-ups for MyCato in your browser. <!-- icon: help-window -->
+- **To close it,** press **✕**, or the question mark again. What you wrote is kept until you close or reload the page. If you were recording, the recording stops, and is kept too.
+
+MyCato remembers where you put the panel, and its size.
 
 ### Send a report
 
@@ -1390,7 +1471,7 @@ The draft has a title, a summary, the steps, what you expected and what happened
 - the recording;
 - the configuration of MyCato and the Cato;
 - the console log, with the upgrade log, and how long each of the last connections to a Cato took, step by step;
-- screenshots: **Take a screenshot** (on a computer), **Add an image…**, or paste one;
+- screenshots: **Take a screenshot** (on a computer), **Add an image…**, or paste one. The Help panel hides itself while a screenshot is taken, so that the page behind it can be seen, and then comes back. With Help in a window of its own, choose MyCato's tab in the browser's list;
 - your email address, so the team can write back.
 
 <!-- group: Helper and settings -->
@@ -1443,7 +1524,7 @@ You press **End session**, or your helper presses **Leave**. Closing either page
 
 - Press **Microphone** or **Camera** in the bar to turn yours on, and again to turn it off.
 - Your helper's camera shows in a small window in the corner of the page, with your own below it; **Bigger** makes it larger.
-- **Share screen**, on a computer, lets your helper see your screen, for example the circles of Calibrate. Your browser asks which screen or window.
+- **Share screen**, on a computer, lets your helper see your screen, for example the circles of Tune. Your browser asks which screen or window.
 
 Nothing is recorded.
 
@@ -1452,7 +1533,7 @@ Nothing is recorded.
 
 The Helper page's **Activity** list, also opened from the bar, shows each change your helper made, what you allowed or refused, and who had control when. It stays there after the session ends, until you invite someone else.
 
-### Calibrate with a helper
+### Tune with a helper
 <!-- fold -->
 
 Steps 2 to 4 measure how you turn your head towards your own screen, so they run on your screen even when your helper starts them. While your helper has control, they can start one, and see its countdown and instructions as you do. You follow the circles on your screen.
@@ -1624,16 +1705,37 @@ Choose the role in use under **Settings**. Roles are kept in this browser and on
 |---|---|---|
 | **Full access** | All of them | Yes |
 | **Standard** | All but Gestures, Movement, IMU, HID, Mic and Roles | No |
-| **Limited** | Only General, Pointer, TV and Help, all of them usable; Help also with no Cato connected | No |
+| **Limited** | Only General, Pointer and TV, all of them usable | No |
 
-These three can't be changed.
+These three can't be changed. [Help](#help) is always there, whatever the role.
 
 ### Make a role of your own
 
 The Roles tab shows with **Developer mode** on (under Settings).
 
-1. Press **Add role**, and give it a name.
-2. Choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**.
+1. In **Role**, choose the role that comes closest to what you want.
+2. Press **+**. The new role starts like that one, which stays as it is.
+3. Type a name for it.
+4. Choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**.
+5. Tick **Console** if the role should have it.
+
+Each change counts at once: there is nothing to save. To put the role in use, choose it under **Settings**.
+
+### Change or delete a role
+
+Choose it in **Role**, and change what you like. To delete it, press the bin beside its name.
+
+### Put the tabs in order
+
+On the Roles tab, each tab's name has a handle before it, with six dots. Use it in one of three ways:
+
+- **Press it, then press the row where the tab goes.** The tab takes that place. To leave it where it is, press its handle again.
+- **Drag it** up or down.
+- **With the keyboard,** go to the handle and press the up or down arrow.
+
+The order changes at once, for every role, in this browser. General is always first.
+
+To put the tabs back in the order they came in, press the round arrow above the handles. It shows only when the order is another.
 
 ## Console
 
@@ -1679,7 +1781,7 @@ The small pie in the heading, next to **Clear**, shows how much of the Cato's me
 
 ## Common questions
 
-Press a question to see its answer. If yours is not here, ask on the [Help tab](#help-tab).
+Press a question to see its answer. If yours is not here, ask under [Help](#help).
 
 ### My Cato won't connect over Bluetooth
 <!-- fold -->
@@ -1724,7 +1826,7 @@ Or press the grey Bluetooth mark, then **Forget**.
 <!-- fold -->
 
 1. On the Pointer tab, choose your computer under **Device** and press **Enable pointer**; its light comes on.
-2. Check the Pointer tab's settings.
+2. Press the gear beside it, and check the settings.
 3. In the [Orientation panel](#orientation), check that the screen is on the side you face.
 4. On an iPhone, turn on **AssistiveTouch**: see [Use the Cato with a phone or tablet](#use-the-cato-with-a-phone-or-tablet).
 
@@ -1732,14 +1834,14 @@ Or press the grey Bluetooth mark, then **Forget**.
 <!-- fold -->
 
 - **First,** let the Cato rest still for a second so it can correct itself.
-- **If it still drifts,** raise the **Dead zone** on the Pointer tab, to 2 °/s or more.
-- **If it is jumpy while you move,** raise **Smoothing** on the Pointer tab, a step or two at a time.
+- **If it still drifts,** press the gear on the Pointer tab and raise the **Dead zone**, to 2 °/s or more.
+- **If it is jumpy while you move,** raise **Smoothing**, under the same gear, a step or two at a time.
 - **If it goes into a corner and stays there:** a dead zone below 1 °/s with a **Floor** above 0 can push it there.
 
 ### The pointer moves the wrong way
 <!-- fold -->
 
-Use **Automatic, from gravity** on the Pointer tab, and show where your screen is in the [Orientation panel](#orientation).
+On the Pointer tab, press the gear and set **Directions** to **Automatic, from gravity**. Then show where your screen is in the [Orientation panel](#orientation).
 
 ### My computer does not see the Cato as a mouse or keyboard
 <!-- fold -->
@@ -1775,7 +1877,7 @@ Its firmware is a build without that part. Install the Standard build with [Sele
 
 A revert to another version can say so too. MyCato tries twice, the second time straight to the server. If both fail, it got no answer at all: check the internet connection, and anything that blocks downloads, such as an ad blocker, a VPN or a firewall.
 
-The log under the Upgrade buttons says what happened at each try; a report from the Help tab includes it.
+The log under the Upgrade buttons says what happened at each try; a report from Help includes it.
 
 ### The Upgrade over USB button does not show
 <!-- fold -->

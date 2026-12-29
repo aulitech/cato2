@@ -48,7 +48,7 @@ isn't in the App Store yet: once it is, change that under **The mobile app** and
 **MyCato on iPhone and iPad**.
 
 **Not tried yet:** saving the battery log or a microphone recording, and
-speech-to-text on the Help tab. These may need native help.
+speech-to-text under Help. These may need native help.
 
 ## Building
 

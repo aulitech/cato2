@@ -11,6 +11,9 @@
 // page's own. In Settings, the (i) follows the setting's name. A heading with
 // more than one explanation gets one (i) for them all.
 //
+// An explanation opens right below its heading, wherever it is written: the
+// Roles tab's is written after 15 rows of settings (web app 0.38.2).
+//
 // What explains a whole tab has its (i) in the tab's top right corner, always
 // at the same place, and shows right under it, at the top, wherever it is
 // written: the tab's own heading does not show (its tab names it), and further
@@ -48,7 +51,8 @@ function explanations(root) {
 /**
  * Where the (i) for an explanation goes: { heading } to put it at the end of
  * a heading, { heading, tab } to put it in the corner of the tab with that
- * heading, or { before } to put it just before an element.
+ * heading, or { before } to put it just before an element. below: the
+ * explanation is to be right below that heading, which is beside what it is in.
  */
 function placeFor(p) {
 	if (p.parentElement.matches(".setting > div")) {
@@ -57,7 +61,7 @@ function placeFor(p) {
 	for (let node = p; node && !node.matches(CONTAINERS); node = node.parentElement) {
 		for (let before = node.previousElementSibling; before; before = before.previousElementSibling) {
 			if (before.matches(HEADINGS)) {
-				return { heading: before };
+				return { heading: before, below: true };
 			}
 		}
 		const head = node.parentElement?.matches(CONTAINERS)
@@ -149,6 +153,7 @@ export function infoButton(about, pressed = () => {}) {
 /** Puts the long explanations under root behind an (i) each, open or shut as they were left. */
 export function initInfoTips(root = document) {
 	const byHeading = new Map();
+	const lastBelow = new Map(); // by heading: the last of its explanations, right below it
 	const atTop = new Map(); // by tab: the last of its explanations, at its top
 	const all = new Map(); // which one -> its (i)
 	/** An (i) that is remembered: by its tab or page, and what it is about there. */
@@ -173,7 +178,7 @@ export function initInfoTips(root = document) {
 		p.id = `info-${++made}`;
 		p.hidden = true;
 		p.classList.add("info-text");
-		const { heading, tab, before } = placeFor(p);
+		const { heading, tab, before, below } = placeFor(p);
 
 		if (tab) {
 			if (atTop.has(tab)) {
@@ -182,6 +187,10 @@ export function initInfoTips(root = document) {
 				tab.querySelector(":scope > .card-body").prepend(p);
 			}
 			atTop.set(tab, p);
+		}
+		if (below) {
+			(lastBelow.get(heading) ?? heading).after(p);
+			lastBelow.set(heading, p);
 		}
 		let button = byHeading.get(heading);
 

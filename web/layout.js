@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
-// Page layout: the sections are tabs, which the user puts in order; the console
+// Page layout: the sections are tabs, which the user puts in order, but for Help,
+// which a button in the top row opens in a panel over the page (helppanel.js); the console
 // lives in a drawer that docks to the left, right or bottom of the window, or
 // pops out into a window of its own. Everything chosen is remembered.
 
 import { backTo, nowAt } from "./back.js";
+import { initHelpPanel } from "./helppanel.js";
 
 const STORE_KEY = "cato-layout";
 const DOCKS = ["left", "bottom", "right"];
@@ -16,14 +18,20 @@ const $ = (id) => document.getElementById(id);
 
 // The tab that always comes first, when the role in use shows it: it cannot
 // be dragged, nor another put before it. General since web app 0.23.1
-// (Start, now Calibrate, before).
+// (Start, now Tune, before).
 const FIRST = "device";
+
+// The order the tabs come in, until the user puts them in another: what is
+// used every day, then what sets MyCato up, then the technical ones. One
+// missing here comes last.
+const ORDER = ["device", "pointer", "tapper", "gestures", "movement", "gamepad", "tv", "profiles", "archive", "cato-settings", "roles",
+	"imu", "bonds", "hid", "files", "mic"];
 
 // Tabs that were renamed: a remembered order or tab follows the new name.
 // History went into Upgrade, as Other versions, and Upgrade into General
 // (web app 0.23.1).
 const RENAMED = { builds: "device", history: "device", firmware: "device" };
-// Tabs taken away, and the tab shown instead of one: Calibrate opens from the
+// Tabs taken away, and the tab shown instead of one: Tune opens from the
 // Pointer tab (web app 0.25.1); LED's blink pattern is on General (0.31.2).
 const REMOVED = { start: "pointer", blink: "device" };
 // Tabs made from a part of another: just after it, in an order remembered from before.
@@ -73,7 +81,10 @@ const DRAG_START = 6; // pixels a tab moves before it is being dragged, not clic
  */
 function initTabs(layout, persist) {
 	const container = $("controls");
-	const sections = [...container.querySelectorAll(":scope > .card")];
+	const cards = [...container.querySelectorAll(":scope > .card")];
+	const rank = (card) => (ORDER.indexOf(card.dataset.card) + 1) || ORDER.length + 1;
+	const sections = cards.filter((card) => card.dataset.card !== "help") // Help is no tab: helppanel.js
+		.sort((a, b) => rank(a) - rank(b));
 	const tabbed = document.createElement("div");
 	const tablist = document.createElement("div");
 	const panels = document.createElement("div");
@@ -81,24 +92,68 @@ function initTabs(layout, persist) {
 	let live = true; // a board is connected: see setLive()
 	let bare = false; // this browser knows no Cato: see setBare()
 
+	initHelpPanel({ card: cards.find((card) => card.dataset.card === "help"), button: $("help-toggle") });
 	tabbed.id = "tabbed";
 	tablist.id = "tabs";
 	tablist.setAttribute("role", "tablist");
 	tablist.setAttribute("aria-label", "Sections");
 	panels.id = "panels";
+	panels.append($("profile-note")); // above the tab open, when it has something to say (profiles.js)
 	panels.append($("welcome")); // shows there with no Cato known and no tab open (index.html)
 	tabbed.append(tablist, panels);
 	container.append(tabbed);
 
-	const remember = () => {
-		layout.order = [...tablist.children].map((tab) => tab.dataset.tab);
-		persist();
-	};
+	const orderNow = () => [...tablist.children].map((tab) => tab.dataset.tab);
+	const watching = []; // to be told that the order has changed: the Roles tab (taborder.js)
+	let moving = false; // a tab is being dragged
+
+	/** The remembered order first; tabs added since then follow in their own. The first tab ahead of them all. */
+	function arrange() {
+		const names = [...tabs.keys()];
+		const order = (layout.order || []).filter((name) => tabs.has(name));
+		const all = [...new Set([FIRST, ...order, ...names])].filter((name) => tabs.has(name));
+
+		if (all.join() !== orderNow().join()) {
+			const focused = tablist.contains(document.activeElement) ? document.activeElement : null;
+
+			tablist.append(...all.map((name) => tabs.get(name)));
+			focused?.focus({ preventScroll: true });
+
+			// The tab showing in sight, in the row only: the page stays where it is, as the
+			// order can be changed further down (the Roles tab).
+			const box = tablist.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
+			const row = tablist.getBoundingClientRect();
+
+			if (box) {
+				tablist.scrollLeft += Math.min(0, box.left - row.left) || Math.max(0, box.right - row.right);
+			}
+		}
+	}
+
+	/** Keeps an order the user made, or with null none: the one the tabs come in. */
+	function remember(order) {
+		layout.order = order || undefined;
+		persist({ order: true });
+		arrange();
+		watching.forEach((run) => run());
+	}
+
+	// Put in order, or reset, in another window of this browser. A tab being
+	// dragged here ends with an order of its own.
+	window.addEventListener("storage", (event) => {
+		if ((event.key === STORE_KEY || event.key === null) && !moving) {
+			layout.order = load().order;
+			arrange();
+			watching.forEach((run) => run());
+		}
+	});
 
 	// With no board connected (see setLive) only the tabs the role in use
 	// keeps active then can be chosen (roles.js marks them), and a tab with
 	// news on it (its dot, "flagged", below).
 	const activeOffline = (tab) => tab.dataset.offline === "on" || tab.classList.contains("flagged");
+	// The one shown when none was chosen.
+	const firstShown = () => [...tablist.children].find((tab) => !tab.hidden);
 
 	/** by: "user" or "keys" if someone chose it (back.js), nothing if it shows by itself. */
 	function select(name, { focus = false, by = "" } = {}) {
@@ -168,7 +223,7 @@ function initTabs(layout, persist) {
 			}
 
 			const back = tabs.get(layout.tab);
-			const first = [...tablist.children].find((tab) => !tab.hidden);
+			const first = firstShown();
 
 			// Not one the role in use hides (roles.js).
 			if (back && !back.hidden) {
@@ -200,7 +255,7 @@ function initTabs(layout, persist) {
 	 * now if a Cato is connected, else the one that comes back with it.
 	 */
 	function home() {
-		const first = [...tablist.children].find((tab) => !tab.hidden);
+		const first = firstShown();
 
 		if (first) {
 			show(first.dataset.tab);
@@ -259,10 +314,10 @@ function initTabs(layout, persist) {
 		tab.setAttribute("aria-controls", `panel-${name}`);
 		tab.title = name === FIRST ? "Always the first tab" : "Drag to move this tab";
 		card.id = `panel-${name}`;
+		tabs.set(name, tab);
 		card.setAttribute("role", "tabpanel");
 		card.setAttribute("aria-labelledby", tab.id);
 		panels.append(card);
-		tabs.set(name, tab);
 
 		tab.addEventListener("keydown", (event) => {
 			const all = [...tablist.children].filter((one) => !one.hidden);
@@ -292,7 +347,7 @@ function initTabs(layout, persist) {
 				if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_START) {
 					return;
 				}
-				dragging = true;
+				dragging = moving = true;
 				tab.classList.add("dragging");
 			}
 
@@ -320,8 +375,9 @@ function initTabs(layout, persist) {
 			window.removeEventListener("pointerup", onUp);
 			window.removeEventListener("pointercancel", onUp);
 			tab.classList.remove("dragging");
+			moving = false;
 			if (dragging) {
-				remember();
+				remember(orderNow());
 			} else {
 				select(name, { by: "user" });
 			}
@@ -352,14 +408,7 @@ function initTabs(layout, persist) {
 		});
 	}
 
-	// Remembered order first; tabs added since then follow in their own. The
-	// first tab ahead of them all.
-	const order = (layout.order || []).filter((name) => tabs.has(name) && name !== FIRST);
-	const first = tabs.has(FIRST) ? [FIRST] : [];
-
-	for (const name of [...first, ...order, ...[...tabs.keys()].filter((name) => !order.includes(name) && name !== FIRST)]) {
-		tablist.append(tabs.get(name));
-	}
+	arrange();
 	delete layout.folded; // from when sections were cards that folded
 
 	select(tabs.has(layout.tab) ? layout.tab : tablist.firstElementChild.dataset.tab);
@@ -395,7 +444,16 @@ function initTabs(layout, persist) {
 			.map((tab) => ({ name: tab.dataset.tab, label: tab.textContent }));
 	}
 
-	return { setLive, setBare, away, open: (name) => select(name, { focus: true, by: "user" }), home, show };
+	const order = {
+		first: FIRST,
+		get: orderNow,
+		set: remember,
+		reset: () => remember(null),
+		isDefault: () => orderNow().join() === [...tabs.keys()].join(),
+		onChange: (run) => watching.push(run),
+	};
+
+	return { setLive, setBare, away, open: (name) => select(name, { focus: true, by: "user" }), home, show, order };
 }
 
 // ---------------------------------------------------------------- Console ---
@@ -409,7 +467,8 @@ function initTabs(layout, persist) {
  */
 export function initLayout({ term, sendInput, showFree }) {
 	const layout = load();
-	const persist = () => save(layout);
+	// What another window has done to the tabs' order stands, unless it is the order that changes here.
+	const persist = ({ order = false } = {}) => save(order ? layout : { ...layout, order: load().order });
 	const body = document.body;
 	const drawer = $("console");
 	const resizer = $("console-resizer");
@@ -642,5 +701,7 @@ export function initLayout({ term, sendInput, showFree }) {
 		home: tabs.home,
 		/** Shows a tab by its name (its card's data-card), if the role in use has it; by "user" if someone chose it (back.js). */
 		show: tabs.show,
+		/** The order the tabs are in, for the Roles tab: { first, get(), set(names), reset(), isDefault(), onChange(run) }. */
+		tabOrder: tabs.order,
 	};
 }

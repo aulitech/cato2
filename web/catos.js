@@ -126,6 +126,28 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 		document.body.classList.toggle("has-catos", !nav.hidden);
 	}
 
+	/** Changes what is known of a Cato (name, pattern, paused). One not in the list, such as one just forgotten, is left out of it, unless adding. */
+	function note(id, changes, adding) {
+		if (!id) {
+			return;
+		}
+		const cato = catos.find((entry) => entry.id === id);
+		const clean = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+
+		if (cato) {
+			if (Object.entries(clean).every(([key, value]) => cato[key] === value)) {
+				return;
+			}
+			Object.assign(cato, clean);
+		} else if (adding) {
+			catos.push({ id, name: "", pattern: "", paused: false, ...clean });
+		} else {
+			return;
+		}
+		write(catos);
+		render();
+	}
+
 	return {
 		render,
 		/** The Catos, in order: copies. */
@@ -135,25 +157,10 @@ export function initCatos({ nav, list, add, onSelect, onLight, onAdd }) {
 
 			return cato ? { ...cato } : null;
 		},
-		/** Adds the Cato, or changes what is known of it (name, pattern, paused). */
-		note(id, changes = {}) {
-			if (!id) {
-				return;
-			}
-			const cato = catos.find((entry) => entry.id === id);
-			const clean = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
-
-			if (cato) {
-				if (Object.entries(clean).every(([key, value]) => cato[key] === value)) {
-					return;
-				}
-				Object.assign(cato, clean);
-			} else {
-				catos.push({ id, name: "", pattern: "", paused: false, ...clean });
-			}
-			write(catos);
-			render();
-		},
+		/** Adds the Cato, or changes what is known of it. */
+		add: (id, changes = {}) => note(id, changes, true),
+		/** Changes what is known of a Cato in the list. */
+		note: (id, changes) => note(id, changes, false),
 		/** The browser has another id for the Cato now: its tab stays, as it was. */
 		move(from, to) {
 			const cato = catos.find((entry) => entry.id === from);

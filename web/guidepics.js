@@ -212,13 +212,13 @@ function page() {
 	};
 	const wide = svg(360, 236, [
 		box(3, 3, 354, 230, 10),
-		dot(20, 21, 6, "gp-brand"), say(32, 26, "MyCato", "gp-start"), icons(262, 14, 4, 21),
+		dot(20, 21, 6, "gp-brand"), say(32, 26, "MyCato", "gp-start"), icons(241, 14, 5, 21),
 		line("M3 38h354", "gp-rule"),
 		tab(12, 50, 88, true), tab(12, 80, 88, false), plus(12, 110),
 		names(120, 54, [28, 34, 26, 30, 28]),
 		box(112, 68, 236, 92, 5, "gp-soft"), list(124, 82, [120, 150, 90]), box(124, 118, 62, 20, 5, "gp-box"), list(134, 126, [42]),
 		box(112, 168, 236, 56, 5, "gp-console"), line("M122 182l5 4l-5 4M132 190h40M122 200l5 4l-5 4M132 208h74", "gp-prompt"),
-		mark(1, 56, 77), mark(2, 54, 122), mark(3, 240, 21), mark(4, 334, 56), mark(5, 322, 114), mark(6, 322, 196),
+		mark(1, 56, 77), mark(2, 54, 122), mark(3, 224, 21), mark(4, 334, 56), mark(5, 322, 114), mark(6, 322, 196),
 	].join(""));
 	const narrow = svg(150, 236, [
 		box(8, 3, 134, 230, 16),
@@ -304,8 +304,8 @@ const PICTURES = {
 		say(104, 120, "Not connected", "gp-note"), line("M118 107L131 90", "gp-line gp-thin"), say(243, 154, "Charging", "gp-note"), say(348, 154, "Days", "gp-end gp-note"),
 	].join("")),
 
-	// Calibrate's screens. The circles are where Calibrate puts them.
-	calibrate() {
+	// Tune's screens. The circles are where Tune puts them.
+	tune() {
 		const screen = (...spots) => svg(170, 124, computer(10, 6, 150, 96, spots.map(([x, y, lit]) => dot(10 + 1.5 * x, 6 + 0.96 * y, 6, lit ? "gp-on" : "gp-ring")).join("")));
 
 		return steps(
@@ -377,7 +377,7 @@ const PICTURES = {
 		[svg(170, 112, `${cato(34, 58, 0.2)}${cloud(127, 56, 0.62)}${straight(90, 58, 70, 58)}`), "Restore: the same Cato, after a reset"],
 		[svg(170, 112, `${cato(34, 29, 0.17, { light: "gp-off" })}${line("M10 5l48 46M58 5L10 51", "gp-cross")}${cato(34, 84, 0.17)}${cloud(127, 56, 0.62)}${arrow("M100 74Q88 86 66 86", 66, 86, 180)}`), "Or another Cato, in place of a lost or broken one"]),
 
-	// Up to four connected, five remembered, MyCato beside them.
+	// Up to four connected, ten remembered, MyCato beside them.
 	links: () => svg(360, 272, [
 		line("M180 134L84 76M180 134L276 74M180 134L66 166M180 134L294 168", "gp-go"),
 		line("M180 134L128 210", "gp-line gp-dash"), line("M180 134L240 212", "gp-lead gp-thick"),
@@ -591,11 +591,11 @@ const THUMBS = {
 
 // Where the app has the button whose icon it is.
 const FROM_PAGE = {
-	"add": "#cato-add", "sleep": "#sleep-toggle", "orientation": "#orientation-toggle", "console": "#console-toggle", "menu": "#menu-button",
+	"add": "#cato-add", "sleep": "#sleep-toggle", "orientation": "#orientation-toggle", "console": "#console-toggle", "menu": "#menu-button", "help": "#help-toggle", "help-window": "#help-popout",
 	"guide-list": "#guide-toc-toggle", "settings-copy": "#cato-settings-copy", "settings-save": "#cato-settings-save",
 	"backup": "#archive-now", "backup-auto": "#archive-toggle", "backup-erase": "#archive-erase", "backup-undo": "#archive-undo",
 	"dock-left": '#console [data-dock="left"]', "dock-bottom": '#console [data-dock="bottom"]', "dock-right": '#console [data-dock="right"]',
-	"dock-window": '#console [data-dock="popout"]', "memory": "#console-free", "console-hide": "#console-close", "apps-edit": "#tv-app-edit",
+	"dock-window": '#console [data-dock="popout"]', "memory": "#console-free", "console-hide": "#console-close", "apps-edit": "#tv-app-edit", "pointer-settings": "#pointer-gear",
 };
 const INFO = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.3"/>'
 	+ '<path d="M8 7.3v3.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="5" r="0.9" fill="currentColor"/></svg>';

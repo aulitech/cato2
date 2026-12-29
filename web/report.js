@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //
-// The Help tab: report a problem or an idea, in the user's own words.
+// Help: report a problem or an idea, in the user's own words. A button in the
+// top row opens it in a panel over the page (helppanel.js).
 //
 //   1  Describe it, in one box: speak (recorded, and written into the box
 //      where the cursor is by the browser's speech recognition) and/or type.
@@ -25,7 +26,7 @@
 // user signed in with GitHub or Google, which is also what makes their email
 // addresses verified ones.
 
-import { showGuide } from "./guide.js";
+import { aside, guideForTab, guideInHelp, helpShows, helpWindow } from "./helppanel.js";
 import { SITE } from "./native.js";
 import { cleanLine, cleanText } from "./textclean.js";
 
@@ -92,7 +93,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 	// The layout gives the card an id of its own (layout.js).
 	ui.card = document.querySelector('[data-card="help"]');
 
-	ui.guide.addEventListener("click", () => showGuide());
+	ui.guide.addEventListener("click", () => guideForTab());
 
 	let config = null; // report-config: what this site can do
 	let recording = null; // { recorder, stream, chunks, started, context, recognition, timer }
@@ -159,14 +160,13 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 
 	// ---------------------------------------------------------- record ---
 
-	const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
 	async function startRecording() {
 		message();
+		const view = helpWindow(); // the browser's question shows there
 		let stream;
 
 		try {
-			stream = await navigator.mediaDevices.getUserMedia({
+			stream = await view.navigator.mediaDevices.getUserMedia({
 				audio: { echoCancellation: true, noiseSuppression: true },
 			});
 		} catch (err) {
@@ -175,13 +175,18 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 				: `The microphone could not be used: ${err.message}`, true);
 			return;
 		}
+		if (!helpShows() || view !== helpWindow()) {
+			// Closed, or moved to another window, while the browser asked.
+			stream.getTracks().forEach((track) => track.stop());
+			return;
+		}
 		const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]
 			.find((candidate) => MediaRecorder.isTypeSupported?.(candidate)) || "";
 		const recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : {});
 		const context = new AudioContext();
 		const analyser = context.createAnalyser();
 		const samples = new Float32Array(analyser.fftSize);
-		const state = { recorder, stream, chunks: [], started: performance.now(), context, recognition: null, timer: 0,
+		const state = { recorder, stream, chunks: [], started: performance.now(), context, recognition: null, timer: 0, view,
 				before: "", after: "", finals: "", done: false };
 
 		context.createMediaStreamSource(stream).connect(analyser);
@@ -200,8 +205,10 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 
 		state.before = ui.text.value.slice(0, at);
 		state.after = ui.text.value.slice(at);
+		const Recognition = view.SpeechRecognition || view.webkitSpeechRecognition;
+
 		if (Recognition) {
-			startRecognition(state);
+			startRecognition(state, Recognition);
 		}
 		if (state.recognition) {
 			listening = state;
@@ -223,7 +230,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 				message("Recordings stop at five minutes. Record again to add more, or type.");
 				return;
 			}
-			state.timer = requestAnimationFrame(tick);
+			state.timer = view.requestAnimationFrame(tick);
 		};
 
 		tick();
@@ -256,7 +263,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 		update();
 	}
 
-	function startRecognition(state) {
+	function startRecognition(state, Recognition) {
 		const recognition = new Recognition();
 
 		recognition.continuous = true;
@@ -315,7 +322,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 			return;
 		}
 		recording = null;
-		cancelAnimationFrame(state.timer);
+		state.view.cancelAnimationFrame(state.timer);
 		if (state.recognition && !discard) {
 			state.recognition.stop();
 			// Should the browser never say it has ended.
@@ -352,6 +359,14 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 			stopRecording();
 		} else if (!sending) {
 			startRecording();
+		}
+	});
+	// Nothing is recorded out of sight. What was said so far is kept.
+	ui.card.addEventListener("help-leaving", () => {
+		stopRecording();
+		if (ui.preview.ownerDocument !== document) {
+			ui.preview.close();
+			document.body.append(ui.preview);
 		}
 	});
 	ui.deleteRecording.addEventListener("click", () => {
@@ -483,11 +498,21 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 
 	// ------------------------------------------------------ attachments ---
 
+	/** Over Help, in the window that is in. */
+	function openPreview() {
+		const { body } = helpWindow().document;
+
+		if (ui.preview.ownerDocument.body !== body) {
+			body.append(ui.preview);
+		}
+		ui.preview.showModal();
+	}
+
 	async function showPreview(title, text) {
 		ui.previewTitle.textContent = title;
 		ui.previewBody.textContent = text;
 		ui.previewBody.scrollTop = 0;
-		ui.preview.showModal();
+		openPreview();
 	}
 
 	ui.viewConfig.addEventListener("click", async () => {
@@ -512,7 +537,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 			image.addEventListener("click", () => {
 				ui.previewTitle.textContent = `Screenshot ${i + 1}`;
 				ui.previewBody.replaceChildren(image.cloneNode());
-				ui.preview.showModal();
+				openPreview();
 			});
 			remove.type = "button";
 			remove.className = "small";
@@ -538,19 +563,33 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 	}
 
 	// A picture of this tab (or another window), chosen in the browser's own
-	// sharing dialog: a page cannot take one without asking.
+	// sharing dialog: a page cannot take one without asking. This panel is out of
+	// sight from before the browser asks, which shows what the page looks like,
+	// until the picture is taken or refused.
 	ui.shot.addEventListener("click", async () => {
-		message();
-		let stream;
+		const back = aside();
 
 		try {
-			stream = await navigator.mediaDevices.getDisplayMedia({
-				video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true,
+			await takeShot();
+		} finally {
+			back();
+		}
+	});
+
+	async function takeShot() {
+		const view = helpWindow();
+		const beside = view !== window; // "this tab" would be Help itself
+		let stream;
+
+		message(beside ? "In the browser's list, choose the tab MyCato is in." : "");
+		try {
+			stream = await view.navigator.mediaDevices.getDisplayMedia({
+				video: { displaySurface: "browser" }, audio: false,
+				...(beside ? { selfBrowserSurface: "exclude" } : { preferCurrentTab: true }),
 			});
+			message();
 		} catch (err) {
-			if (err.name !== "NotAllowedError") {
-				message(`No screenshot: ${err.message}`, true);
-			}
+			message(err.name === "NotAllowedError" ? "" : `No screenshot: ${err.message}`, err.name !== "NotAllowedError");
 			return;
 		}
 		try {
@@ -572,7 +611,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 		} finally {
 			stream.getTracks().forEach((track) => track.stop());
 		}
-	});
+	}
 	ui.shotAdd.addEventListener("click", () => ui.shotFile.click());
 	ui.shotFile.addEventListener("change", async () => {
 		for (const file of ui.shotFile.files) {
@@ -608,7 +647,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 				each.className = "small";
 				each.textContent = `Sign in with ${account.providers[provider].name}`;
 				each.disabled = !config?.signIn;
-				each.addEventListener("click", () => account.signIn(provider));
+				each.addEventListener("click", () => account.signIn(provider, helpWindow()));
 				note.append(each, " ");
 			}
 			ui.emails.append(note);
@@ -756,7 +795,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 				open.type = "button";
 				open.className = "small";
 				open.textContent = `Open “${section.title}” in the user guide`;
-				open.addEventListener("click", () => showGuide(section.id));
+				open.addEventListener("click", () => guideInHelp(section.id));
 				links.append(open);
 			}
 			ui.checks.append(line(strong("The user guide: "), checks.answer));
