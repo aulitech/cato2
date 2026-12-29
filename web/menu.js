@@ -179,6 +179,7 @@ export function initMenu({ term, refit, about, away, open }) {
 			localStorage.removeItem("cato-orientation");
 			localStorage.removeItem("cato-help-panel");
 			localStorage.removeItem("cato-pointer-settings");
+			localStorage.removeItem("cato-tapper-settings");
 		} catch {
 			// Nothing was remembered, then.
 		}

@@ -167,6 +167,7 @@ are when each decision was first made.
 | [155](0155-profiles-choose-who-gets-reports.md) | Profiles choose which devices get reports | 2026-12-29 | MyCato, firmware | Accepted |
 | [156](0156-several-tvs-one-remote.md) | Several TVs, and one remote for the one chosen | 2026-12-29 | MyCato | Accepted; adds to 139 |
 | [157](0157-ten-paired-devices-four-at-once.md) | Ten paired devices, four connected at once | 2026-12-29 | Firmware, site | Accepted; changes 3 |
+| [158](0158-tapper-laid-out-as-pointer.md) | The Tapper tab is laid out as the Pointer tab | 2026-12-29 | MyCato | Accepted |
 
 ## Adding a record
 
