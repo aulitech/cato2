@@ -15,6 +15,7 @@
 
 import { patternWords, showPattern } from "./colours.js";
 import { GESTURES, TUNES, parseActs, parseGesture, tabOf, triggersOf, tuneTab } from "./gestures.js";
+import { parseProfiles } from "./profiles.js";
 import { parseBlink, parseBonds, parseControlKeys, parseHid, parseImu, parsePanel, parseTap } from "./shell.js";
 import { CHANGED } from "./links.js";
 import { brandName, parseBrands, parseTv } from "./tv.js";
@@ -332,13 +333,25 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 
 				return {
 					rows: [
-						["Paired TV", tv ? tv.name || tv.address : "None"],
+						["Chosen TV", tv ? tv.name || tv.address : "None"],
 						...(brand ? [["Brand", brand]] : []),
 						...(kept ? [["App buttons", list(kept.apps)]] : []),
 					],
 					devices: others.map((other) => ({
 						title: deviceName(other.index, other.address), rows: [["Brand", brandName(other.brand)]],
 					})),
+				};
+			}),
+			// Firmware 0.29.1 and later: left out before.
+			await part("Profiles", async () => {
+				const profiles = parseProfiles(await run("profile"));
+
+				return {
+					rows: [
+						["In use", profiles.profiles.find(({ number }) => number === profiles.inUse)?.name ?? "All devices"],
+						...profiles.profiles.map(({ name, devices }) =>
+							[name, devices.map((address) => deviceName(null, address)).join(", ") || "No devices"]),
+					],
 				};
 			}),
 			await part("Browsers set up with MyCato", async () => {

@@ -377,7 +377,7 @@ const PICTURES = {
 		[svg(170, 112, `${cato(34, 58, 0.2)}${cloud(127, 56, 0.62)}${straight(90, 58, 70, 58)}`), "Restore: the same Cato, after a reset"],
 		[svg(170, 112, `${cato(34, 29, 0.17, { light: "gp-off" })}${line("M10 5l48 46M58 5L10 51", "gp-cross")}${cato(34, 84, 0.17)}${cloud(127, 56, 0.62)}${arrow("M100 74Q88 86 66 86", 66, 86, 180)}`), "Or another Cato, in place of a lost or broken one"]),
 
-	// Up to four connected, five remembered, MyCato beside them.
+	// Up to four connected, ten remembered, MyCato beside them.
 	links: () => svg(360, 272, [
 		line("M180 134L84 76M180 134L276 74M180 134L66 166M180 134L294 168", "gp-go"),
 		line("M180 134L128 210", "gp-line gp-dash"), line("M180 134L240 212", "gp-lead gp-thick"),

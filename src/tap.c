@@ -254,6 +254,9 @@ static void find_on(struct bt_conn *conn, void *data)
 	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2) {
 		return;
 	}
+	if (!profile_allows(bt_conn_get_dst(conn))) {
+		return; /* not in the profile in use */
+	}
 	/* Its game controller on: its buttons say whether taps are wanted, not Tapper (pad.c). */
 	if (pad_wants(conn, (bool *)data, NULL, NULL)) {
 		return;
@@ -409,6 +412,9 @@ static void collect(struct bt_conn *conn, void *data)
 	if (control_owns(conn) || bt_conn_get_info(conn, &info) != 0 ||
 	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2) {
 		return;
+	}
+	if (!profile_allows(bt_conn_get_dst(conn))) {
+		return; /* not in the profile in use */
 	}
 	if (press->n >= ARRAY_SIZE(press->conns)) {
 		return;
@@ -1302,6 +1308,10 @@ static int cmd_panel_do(const struct shell *sh, size_t argc, char **argv)
 	}
 	if (conn) {
 		bt_conn_unref(conn);
+	}
+	if (!cancel && !profile_allows(&job.addr)) {
+		shell_error(sh, "That device is not in the profile in use (see \"profile\")");
+		return -EPERM;
 	}
 
 	/*

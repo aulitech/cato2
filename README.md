@@ -27,6 +27,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   - [IMU](#imu)
   - [Pairing](#pairing)
   - [HID: mouse, keyboard, consumer control and sensors](#hid-mouse-keyboard-consumer-control-and-sensors)
+  - [Profiles](#profiles)
   - [Taps](#taps)
   - [Gestures](#gestures)
   - [Start](#start)
@@ -64,7 +65,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   identity that nothing pairs, with a key set up once per browser and every
   frame encrypted (`src/control.c`, `docs/control-channel.md`)
 - **Pairing** – for computers, phones and TVs using the Cato as a mouse,
-  keyboard or remote: up to five paired devices are remembered and four can
+  keyboard or remote: up to ten paired devices are remembered and four can
   be connected at once, beside MyCato
 - **HID** – the Cato is a Bluetooth mouse, keyboard and media remote
   (consumer control), reports which way up it is, and streams its
@@ -566,7 +567,7 @@ restored when the Cato wakes.
 ### Pairing
 
 A computer, phone or TV that uses the Cato as a mouse, keyboard or remote
-pairs with it the first time it connects; most ask you to confirm. Up to five
+pairs with it the first time it connects; most ask you to confirm. Up to ten
 paired devices (bonds) are remembered across resets and upgrades. MyCato needs
 no pairing: it reaches the console, upgrades and files over its own Admin
 Link (see [Connecting](#connecting)), and the USB console needs none either.
@@ -574,11 +575,11 @@ Link (see [Connecting](#connecting)), and the USB console needs none either.
 ```
 Cato_1A2B:~$ bonds
 1  80:A9:97:09:B1:31 (public)  (connected)
-1 of 5 bonds used, pairing on
+1 of 10 bonds used, pairing on
 Cato_1A2B:~$ bonds name 1 Office Mac
 Cato_1A2B:~$ bonds
 1  80:A9:97:09:B1:31 (public)  (connected)  "Office Mac"
-1 of 5 bonds used, pairing on
+1 of 10 bonds used, pairing on
 ```
 
 - `bonds` – list the bonded devices
@@ -603,7 +604,7 @@ Cato_1A2B:~$ bonds
 
 New devices may always pair while a slot is free (firmware 0.8.1 and later:
 the `bonds pairing` switch is gone). The Cato has no display or buttons, so
-pairing only encrypts the link: it cannot check who is pairing. With all five
+pairing only encrypts the link: it cannot check who is pairing. With all ten
 slots in use, remove a bond before pairing another device. Up to four devices can be connected at the same time, and
 MyCato beside them on the Admin Link, which needs no bond.
 
@@ -961,6 +962,28 @@ The Device Information Service carries the chip's unique ID as the serial
 number, and the pid.codes test IDs (`1209:0001`) as vendor and product:
 replace those in `prj.conf` with your own.
 
+### Profiles
+
+A profile is a named set of paired devices (`src/profile.c`, firmware 0.29.1). While one is in use, only its devices get
+HID reports: pointer, keys, consumer control, sensors, the 6D position, the game controller, TV buttons, and what taps and
+gestures do. The others stay paired and connected, and get nothing. One is in use at a time, or none, which is every
+device. What a device holds down when it is left out (a button, a key) is let go first.
+
+| Command | What it does |
+|---|---|
+| `profile` | the one in use (`in use <number>` or `in use all`), then each profile: its number, name and devices |
+| `profile use <number>`, `profile use all` | puts one in use, or none |
+| `profile add <name>` | a new one, with no devices (`added <number>`); there is room for 8 |
+| `profile name <number> <name>` | renames it: up to 31 bytes, characters beyond ASCII as `%XX` |
+| `profile with <number> <device>` | adds a device, by its number in `bonds`, or its address and `public` or `random` |
+| `profile without <number> <device>` | takes one out |
+| `profile remove <number>` | deletes it; if it was in use, every device gets reports again |
+
+A device that pairs while a profile is in use joins it, also one paired again to mend a broken link. A forgotten one leaves
+every profile. They are kept under `profile/` in the settings, so an online backup has them and a factory reset clears
+them. MyCato's Profiles tab shows them (`web/profiles.js`), and asks before it leaves out a connected device whose pointer
+is on ([decision 155](docs/decisions/0155-profiles-choose-who-gets-reports.md)).
+
 ### Taps
 
 One to four taps on the Cato click, press a key or send a consumer
@@ -1310,10 +1333,12 @@ Cato_1A2B:~$ tv tap key f5
 - `tv pair [seconds|stop]` – let a TV pair, for 120 s by default (10 to 600).
   It puts HID and the keyboard appearance
   in the advertising packet itself, and in the GAP Appearance a TV reads, and closes when the first device pairs,
-  which becomes the TV. Needs a free bond and a free connection
+  which becomes the TV. Needs a free bond, and fewer than four devices connected
 - `tv peer <number|none>` – choose the TV among the bonds (`bonds`) instead;
   this switches the consumer control and keyboard reports on for it, which is
-  all a TV is sent
+  all a TV is sent. Several TVs can be paired; keys go to this one. MyCato lists
+  as TVs this one and the devices that have a brand
+  ([decision 156](docs/decisions/0156-several-tvs-one-remote.md))
 - `tv brand [<name|none> [number|next]]` (firmware 0.28.1) – the brand of TV that
   each paired device is, one word (`samsung`), kept with its pairing for MyCato's
   remote ([decision 139](docs/decisions/0139-each-tv-keeps-its-own-brand.md)).
@@ -1508,9 +1533,12 @@ list by its key, and keeps its tab and its battery history (web app 0.34.2,
 On Android, a Cato not seen for 3 minutes can also drop out of what the
 browser remembers; its tab then opens the list again.
 
-The page is laid out as tabs (General, Blink, IMU, Connections, HID,
-Pointer, Tapper, Files, Mic, TV, Upgrade, and Roles with Developer
-mode on). One shows at a time, and dragging a tab sideways changes the order.
+The page is laid out as tabs (General, Pointer, Tapper, Gestures, Movement,
+Game controller, TV, Profiles, Archive, Cato settings, Connections, and with Developer
+mode on also Roles, IMU, HID, Files and Mic). One shows at a time. Dragging a tab sideways changes the order, and so do
+the handles on the Roles tab (`web/taborder.js`): dragged, moved with the arrow keys, or pressed once
+and then the place pressed where the tab goes. There is one order for the browser, whatever the role
+([decision 153](docs/decisions/0153-the-tabs-order-is-set-on-the-roles-tab.md)).
 The tabs stay in one row, which scrolls sideways when the window is too
 narrow for them. With no Cato connected the tabs are hidden, but for
 those the role in use keeps active then: with "Full access"
@@ -1578,8 +1606,8 @@ any site (web app 0.36.7,
 **Roles** decide how much of the app a person gets. A role says for each tab
 (the Roles tab among them) whether it is hidden, read only, or read and
 write, and whether it is active only when a Cato is connected, which is how
-a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
-deletes roles; the role in use is chosen under Settings. Three are built in,
+a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab shows the role chosen in its selector, and changes it at once;
+**+** adds one that starts like the one shown, and a bin deletes it ([decision 154](docs/decisions/0154-the-roles-tab-shows-one-role.md)). The role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
 write but Gestures, Movement, IMU, HID, Mic and Roles, which are hidden; General
 and Archive also with no Cato; no console); and "Limited" (General, Pointer and
@@ -2309,7 +2337,7 @@ fails if it outgrows that. Both slots have 4 KB pages, as MCUboot's swap
 
 The settings have twelve pages, 16 KB more than before; the last eight are
 where layout 2 had them all. A Cato's live settings take about 1 KB, and at
-most a few (five bonds and eight MyCato keys).
+most about 10 KB (ten bonds with everything set, all profiles and eight MyCato keys).
 
 The firmware (the standard build) is about 445 KB of slot 0's 900 KB. It is
 built with link-time optimisation (`CONFIG_LTO`, firmware 0.16.7), which

@@ -12,7 +12,7 @@ are when each decision was first made.
 | --- | --- | --- | --- | --- |
 | [1](0001-zephyr-and-mcuboot-behind-the-uf2-bootloader.md) | Zephyr, with MCUboot behind the UF2 bootloader | 2026-11-23 | firmware | Accepted |
 | [2](0002-own-signing-key-kept-outside-the-repository.md) | Our own signing key, kept outside the repository | 2026-11-24 | firmware, CI | Accepted |
-| [3](0003-who-may-pair.md) | Who may pair: encrypted links, a few bonds, no PIN | 2026-11-24 | firmware | Accepted (changed by firmware 0.8.1) |
+| [3](0003-who-may-pair.md) | Who may pair: encrypted links, a few bonds, no PIN | 2026-11-24 | firmware | Accepted (changed by firmware 0.8.1 and by [157](0157-ten-paired-devices-four-at-once.md)) |
 | [4](0004-mycato-is-a-web-app.md) | MyCato is a web app | 2026-11-24 | MyCato | Accepted |
 | [5](0005-two-versions-and-the-preview-branch.md) | Two version numbers, and work through the preview branch | 2026-11-25 | process | Accepted |
 | [6](0006-hid-settings-per-paired-device.md) | Mouse and keyboard settings for each paired device | 2026-11-28 | firmware, MyCato | Accepted |
@@ -162,6 +162,11 @@ are when each decision was first made.
 | [150](0150-tune-has-back-start-and-skip.md) | Tune's steps have Back, Start and Skip | 2026-12-29 | MyCato | Accepted; changes [64](0064-calibrate-as-a-guided-setup.md) |
 | [151](0151-calibrate-is-called-tune.md) | Calibrate is called Tune | 2026-12-29 | MyCato, docs | Accepted |
 | [152](0152-the-pointers-settings-under-a-gear.md) | The pointer's settings fold away under a gear | 2026-12-29 | MyCato | Accepted |
+| [153](0153-the-tabs-order-is-set-on-the-roles-tab.md) | The tabs' order is set on the Roles tab, one for every role | 2026-12-29 | MyCato | Accepted |
+| [154](0154-the-roles-tab-shows-one-role.md) | The Roles tab shows one role, and changes it at once | 2026-12-29 | MyCato | Accepted |
+| [155](0155-profiles-choose-who-gets-reports.md) | Profiles choose which devices get reports | 2026-12-29 | MyCato, firmware | Accepted |
+| [156](0156-several-tvs-one-remote.md) | Several TVs, and one remote for the one chosen | 2026-12-29 | MyCato | Accepted; adds to 139 |
+| [157](0157-ten-paired-devices-four-at-once.md) | Ten paired devices, four connected at once | 2026-12-29 | Firmware, site | Accepted; changes 3 |
 
 ## Adding a record
 

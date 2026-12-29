@@ -94,7 +94,7 @@ const PART_CHARS = 60000; // a large answer goes in pieces: one message too larg
 const READS = [
 	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
-	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^start$/, /^crash$/,
+	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^start$/, /^crash$/, /^profile$/,
 	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^uptime$/, /^control$/, /^button$/, /^backup$/, /^free$/,
 ];
 // Commands that never go over a session: the user runs them on their own page.
@@ -121,7 +121,7 @@ const COMMAND_TABS = [
 	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid pointer (joystick|center)\b/, ["pointer", "gamepad"]], [/^hid pointer\b/, ["pointer"]],
 	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]], [/^pad\b/, ["gamepad"]],
 	[/^hid (enable|disable)\b/, ["hid", "pointer"]],
-	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures", "movement"]], [/^tv\b/, ["tv"]],
+	[/^hid\b/, ["hid"]], [/^tap\b/, ["tapper"]], [/^gesture\b/, ["gestures", "movement"]], [/^tv\b/, ["tv"]], [/^profile\b/, ["profiles"]],
 	[/^start\b/, ["device", "pointer"]], [/^(sleep|reboot|factory_reset|crash)\b/, ["device"]],
 ];
 const APPROVE_MS = 60000; // the user's say on one of those, at most

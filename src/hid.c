@@ -577,9 +577,14 @@ static const struct hid_profile *profile_of(const bt_addr_le_t *addr)
 	return peer != NULL ? &peer->profile : &defaults;
 }
 
+/* What applies to a device that is not in the profile in use (profile.c): nothing is on. */
+static const struct hid_profile silent = { .rate = SENSOR_RATE_DEFAULT };
+
 static const struct hid_profile *profile_for(struct bt_conn *conn)
 {
-	return profile_of(bt_conn_get_dst(conn));
+	const bt_addr_le_t *addr = bt_conn_get_dst(conn);
+
+	return profile_allows(addr) ? profile_of(addr) : &silent;
 }
 
 /*
@@ -713,18 +718,63 @@ static bool send_lock_take(void)
 }
 
 /*
- * Sends an input report to one host. Fails if it has not subscribed to it, or
- * if no send buffer is free (-EAGAIN also when the system work queue waited
- * too long for send_lock). "link buffers" counts both those sent and those
- * that found no buffer.
+ * Per connection, the reports that left something held down there: a button,
+ * a key (bit per INPUT_ index). Set under send_lock, with the send.
+ */
+static atomic_t reports_down[CONFIG_BT_MAX_CONN];
+
+/* Whether a report says that something is held down; a movement or a sensor's says nothing of it. */
+static bool report_holds(uint8_t index, const uint8_t *data, uint8_t len)
+{
+	switch (index) {
+	case INPUT_MOUSE:
+		return data[0] != 0;
+	case INPUT_KEYBOARD:
+	case INPUT_CONSUMER:
+	case INPUT_GAMEPAD:
+		for (int i = 0; i < len; i++) {
+			if (data[i] != 0) {
+				return true;
+			}
+		}
+		return false;
+	default:
+		return false;
+	}
+}
+
+/*
+ * With send_lock held: whether this report may go to this host. One that is
+ * not in the profile in use (profile.c) gets none, but for the one that lets
+ * go of what an earlier report left held down: once.
+ */
+static bool report_may_go(struct bt_conn *conn, uint8_t index, const uint8_t *data, uint8_t len)
+{
+	return profile_allows(bt_conn_get_dst(conn)) ||
+	       (atomic_test_bit(&reports_down[bt_conn_index(conn)], index) &&
+		!report_holds(index, data, len));
+}
+
+/*
+ * Sends an input report to one host. Fails if it has not subscribed to it, if
+ * it is not in the profile in use (-EPERM), or if no send buffer is free
+ * (-EAGAIN also when the system work queue waited too long for send_lock).
+ * "link buffers" counts both those sent and those that found no buffer.
  */
 static int send_to(struct bt_conn *conn, uint8_t index, const uint8_t *data, uint8_t len)
 {
 	int err = -EAGAIN;
 
 	if (send_lock_take()) {
-		err = bt_hids_inp_rep_send(report_route[index].service, conn,
-					   report_route[index].index, data, len, NULL);
+		err = -EPERM;
+		if (report_may_go(conn, index, data, len)) {
+			err = bt_hids_inp_rep_send(report_route[index].service, conn,
+						   report_route[index].index, data, len, NULL);
+		}
+		if (err == 0) {
+			atomic_set_bit_to(&reports_down[bt_conn_index(conn)], index,
+					  report_holds(index, data, len));
+		}
 		k_mutex_unlock(&send_lock);
 	}
 
@@ -908,6 +958,7 @@ static void pad_clear(struct bt_conn *conn);
 void hid_disconnected(struct bt_conn *conn)
 {
 	/* Nothing held over for the next host in this place. */
+	atomic_clear(&reports_down[bt_conn_index(conn)]);
 	tap_state_clear(conn);
 	pad_clear(conn);
 	(void)hids_queue(conn, false);
@@ -1268,25 +1319,42 @@ static void d6d_value(uint8_t value[D6D_REPORT_LEN])
 static void d6d_send(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(d6d_send_work, d6d_send);
 
+struct d6d_round {
+	uint8_t value[D6D_REPORT_LEN];
+	bool again; /* no buffer for one of them */
+};
+
+/* With send_lock held: to one host, if it is in the profile in use and has subscribed. */
+static void d6d_send_one(struct bt_conn *conn, void *user_data)
+{
+	struct d6d_round *round = user_data;
+	int err;
+
+	if (!profile_allows(bt_conn_get_dst(conn))) {
+		return;
+	}
+	err = bt_hids_inp_rep_send(&pointer_hids, conn, D6D_INPUT_INDEX, round->value,
+				   sizeof(round->value), NULL);
+	if (err == 0) {
+		link_sent(LINK_6D);
+	} else if (out_of_buffers(err)) {
+		link_no_buffer(LINK_6D);
+		round->again = true;
+	}
+}
+
 static void d6d_send(struct k_work *work)
 {
-	uint8_t value[D6D_REPORT_LEN];
-	int hid_err;
+	/* send_lock not had in time counts as no buffer free. */
+	struct d6d_round round = { .again = true };
 
-	d6d_value(value);
-	/* To every subscriber; nobody subscribed is not an error. send_lock not
-	 * had in time counts as no buffer free.
-	 */
-	hid_err = -EAGAIN;
+	d6d_value(round.value);
 	if (send_lock_take()) {
-		hid_err = bt_hids_inp_rep_send(&pointer_hids, NULL, D6D_INPUT_INDEX, value,
-					       sizeof(value), NULL);
+		round.again = false;
+		bt_conn_foreach(BT_CONN_TYPE_LE, d6d_send_one, &round);
 		k_mutex_unlock(&send_lock);
 	}
-	if (hid_err == 0) {
-		link_sent(LINK_6D);
-	} else if (out_of_buffers(hid_err)) {
-		link_no_buffer(LINK_6D);
+	if (round.again) {
 		k_work_reschedule(&d6d_send_work, K_MSEC(D6D_RETRY_MS));
 	}
 }
@@ -1919,7 +1987,7 @@ static int8_t gesture_forward(void)
 }
 
 /*
- * Recording ("hid pointer record", firmware 0.20.1), for MyCato's Calibrate tab:
+ * Recording ("hid pointer record", firmware 0.20.1), for MyCato's Tune:
  * the pointer's turn rates as the selected device's pointer works them out
  * (its axes, automatic or fixed, the zero offset removed, before smoothing),
  * each the mean of RECORD_DIV readings, in a ring of RECORD_LEN entries:
@@ -2182,8 +2250,11 @@ static void report_sample(struct bt_conn *conn, void *user_data)
 		pad_shown_ms = k_uptime_get_32();
 	}
 
-	/* Snoozing: nothing to any host, and no movement saved up for later. */
-	if (atomic_get(&snoozing)) {
+	/*
+	 * Snoozing, or not in the profile in use (profile.c): nothing to this
+	 * host, and no movement saved up for later.
+	 */
+	if (atomic_get(&snoozing) || !profile_allows(bt_conn_get_dst(conn))) {
 		link_state[bt_conn_index(conn)].pointer_pending[0] = 0.0f;
 		link_state[bt_conn_index(conn)].pointer_pending[1] = 0.0f;
 		link_state[bt_conn_index(conn)].wheel_pending = 0.0f;
@@ -3181,6 +3252,65 @@ bool hid_consumer_listening(struct bt_conn *conn)
 				     BT_GATT_CCC_NOTIFY);
 }
 
+/* ------------------------------------------------- the profile in use --- */
+
+#define LET_GO_RETRY_MS 20
+
+static void let_go_send(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(let_go_work, let_go_send);
+
+/* A host that is no longer in the profile in use: what it holds down is let go. */
+static void let_go(struct bt_conn *conn, void *user_data)
+{
+	static const uint8_t nothing[MAX(MOUSE_REPORT_LEN, KEYBOARD_REPORT_LEN)];
+	static const struct {
+		uint8_t index;
+		uint8_t len;
+	} reports[] = {
+		{ INPUT_MOUSE, MOUSE_REPORT_LEN }, { INPUT_KEYBOARD, KEYBOARD_REPORT_LEN },
+		{ INPUT_CONSUMER, CONSUMER_REPORT_LEN }, { INPUT_GAMEPAD, GAMEPAD_REPORT_LEN },
+	};
+	const uint8_t at = bt_conn_index(conn);
+	bool *again = user_data;
+
+	if (profile_allows(bt_conn_get_dst(conn))) {
+		return;
+	}
+	ARRAY_FOR_EACH_PTR(reports, report) {
+		if (!atomic_test_bit(&reports_down[at], report->index)) {
+			continue;
+		}
+		if (out_of_buffers(send_to(conn, report->index, nothing, report->len))) {
+			*again = true;
+		} else {
+			/* Let go, or a host that listens no more. */
+			atomic_clear_bit(&reports_down[at], report->index);
+		}
+	}
+	/* Back in the profile later, it is told where the stick is afresh. */
+	atomic_set_bit(&pad_stale, at);
+}
+
+static void let_go_send(struct k_work *work)
+{
+	bool again = false;
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, let_go, &again);
+	if (again) {
+		k_work_reschedule(&let_go_work, K_MSEC(LET_GO_RETRY_MS));
+	}
+}
+
+/*
+ * The set has changed already (profile_allows()). A report under way has
+ * send_lock: whatever it leaves held down is known before let_go() has the lock.
+ */
+void hid_profile_changed(void)
+{
+	k_work_reschedule(&let_go_work, K_NO_WAIT);
+	hid_6d_changed(); /* one that is in it now is told which way up the Cato is */
+}
+
 static struct bt_conn_auth_info_cb peer_callbacks = {
 	.bond_deleted = peer_bond_deleted,
 };
@@ -3192,6 +3322,10 @@ static int peers_init(void)
 
 static int no_host(const struct shell *sh)
 {
+	if (!profile_allows(&selected)) {
+		shell_error(sh, "The device is not in the profile in use (see \"profile\")");
+		return -EPERM;
+	}
 	shell_error(sh, "The device is not connected, or not listening as a HID host");
 	return -ENOTCONN;
 }
@@ -4115,7 +4249,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(pointer_cmds,
 		      cmd_pointer_deadzone, 2, 0),
 	SHELL_CMD_ARG(smooth, NULL, "<0-10>  Smooth the pointer's movement: more smooths slow "
 		      "turns more, with more lag; 0 for none", cmd_pointer_smooth, 2, 0),
-	SHELL_CMD(record, &pointer_record_cmds, "Record the pointer's turn rates, for calibration",
+	SHELL_CMD(record, &pointer_record_cmds, "Record the pointer's turn rates, for Tune",
 		  cmd_pointer_record),
 	SHELL_CMD_ARG(mode, NULL, "turn | joystick  Turn: the pointer moves as fast as the head "
 		      "turns. Joystick: the further the head tilts from rest, the faster",

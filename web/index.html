@@ -1055,7 +1055,7 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 
 /* TV and HID: fields in line with each other, no longer than they need to be. */
 .card:is([data-card="tv"], [data-card="hid"]) .card-body > .row > .grow { max-width: 26em; }
-.row > label:is([for="tv-peer"], [for="tv-brand"], [for="hid-dx"], [for="hid-key"], [for="hid-text"]) { min-width: 3.4em; }
+.row > label:is([for="tv-brand"], [for="hid-dx"], [for="hid-key"], [for="hid-text"]) { min-width: 3.4em; }
 .row > label:is([for="tv-usage"], [for="tv-key"]) { min-width: 8.4em; }
 @container tab (max-width: 480px) { .row > label:is([for="tv-usage"], [for="tv-key"]) { width: 100%; } }
 /* TV tab (tv.js): a remote. A button shows held while it is held on the TV. */
@@ -1249,6 +1249,7 @@ body:not(.developer) .developer-hidden { display: none; }
 .card[data-access="read"] > .card-head::before { content: "Read only"; margin-right: auto; font-size: 12px; color: var(--muted); }
 #panels > .card[data-access="read"] > .card-head { display: flex; }
 .card [inert], #orientation-zero[inert] { opacity: 0.5; }
+.card label[inert] [inert] { opacity: 1; } /* dimmed once, with its words */
 /* No board connected (app.js): the console and its button are dimmed. */
 body.no-board #console, body.no-board #console-toggle { opacity: 0.5; }
 body.no-console #console, body.no-console #console-resizer, body.no-console #console-toggle { display: none; }
@@ -1265,10 +1266,21 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 .card-body-group { display: flex; flex-direction: column; gap: 12px; }
 .card-body-group[hidden] { display: none; }
 #role-form { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
-#role-form h3 { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; }
+.role-pick { grid-column: -3 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.role-pick > :is(select, input) { flex: 1 1 auto; min-width: 0; width: 100%; }
+.role-pick > .icon-button { flex: none; padding: 7px; }
+.role-pick > .icon-button:disabled { visibility: hidden; } /* its room stays: nothing moves from role to role */
+.role-pick > .icon-button[data-tip]:hover::after, .role-pick > .icon-button[data-tip]:focus-visible::after { left: auto; right: 0; }
 #role-tabs { display: flex; flex-direction: column; gap: 8px; }
 .role-row { display: grid; grid-template-columns: minmax(6.5em, 1fr) minmax(0, 150px) 110px; align-items: center; gap: 12px; font-size: 13px; }
-@container tab (max-width: 480px) { .role-row { grid-template-columns: minmax(6.5em, 1fr) minmax(0, 150px) 5.5em; gap: 10px; } }
+@container tab (max-width: 480px) { .role-row { grid-template-columns: minmax(118px, 1fr) minmax(0, 130px) 5.5em; gap: 10px; } }
+/* The same by the window's width, for browsers without container queries (iOS 15). */
+@media (max-width: 480px) { .role-row { grid-template-columns: minmax(118px, 1fr) minmax(0, 130px) 5.5em; gap: 10px; } }
+@media (max-width: 360px) {
+	.role-row { grid-template-columns: minmax(0, 150px) 5.5em; gap: 4px 10px; }
+	.role-row > :first-child { grid-column: 1 / -1; }
+	.role-row:not(.role-head) { margin-top: 6px; }
+}
 /* No room for all three: the tab's name above its two settings. */
 @container tab (max-width: 340px) {
 	.role-row { grid-template-columns: minmax(0, 150px) 5.5em; gap: 4px 10px; }
@@ -1277,9 +1289,56 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 .role-row > input[type="checkbox"] { justify-self: center; }
 .role-row > input[type="checkbox"]:nth-child(2) { justify-self: start; }
+/* The Profiles tab (profiles.js): a radio button and a gear in each line, and below one its settings. */
+.profiles, .tv-list { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
+.profile, .tv-one { display: flex; align-items: center; gap: 12px; }
+.profile-pick, .tv-pick { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 12px; box-sizing: border-box; min-height: 48px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.profile-pick:hover, .tv-pick:hover { border-color: var(--accent); }
+.profile.in-use > .profile-pick, .tv-one.in-use > .tv-pick { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.profile-pick > input, .tv-pick > input { flex: none; width: 18px; height: 18px; margin: 0; }
+.profile-words, .tv-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.icon-button.profile-gear, .icon-button.tv-not { flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 40px; height: 40px; padding: 0; }
+.profile-gear[data-tip]:hover::after, .profile-gear[data-tip]:focus-visible::after, .tv-not[data-tip]:hover::after, .tv-not[data-tip]:focus-visible::after { left: auto; right: 0; }
+.profile[data-number="all"] { margin-inline-end: 52px; } /* no gear: as wide as the others */
+.tv-list[hidden] { display: none; }
+#tv-other { min-width: 0; max-width: 100%; }
+.profile-edit { display: flex; flex-direction: column; gap: 8px; margin: 0 52px 8px 12px; padding: 4px 0 4px 18px; border-inline-start: 3px solid var(--accent); }
+.profile-edit[hidden] { display: none; }
+.profile-edit > .row { flex-wrap: nowrap; }
+.profile-edit #profile-name { flex: 1 1 auto; min-width: 0; }
+.profile-edit #profile-delete { flex: none; padding: 7px; margin-inline-start: 8px; }
+.profile-edit .icon-button[data-tip]:hover::after, .profile-edit .icon-button[data-tip]:focus-visible::after { left: auto; right: 0; }
+#profile-name-message:empty { display: none; }
+.profile-devices { display: flex; flex-direction: column; }
+.profile-device { display: flex; align-items: center; gap: 10px; min-height: 34px; cursor: pointer; overflow-wrap: anywhere; }
+.profile-device > input { flex: none; width: 18px; height: 18px; margin: 0; }
+#profile-add { padding: 10px; }
+#profile-add[data-tip]:hover::after, #profile-add[data-tip]:focus-visible::after { left: 0; right: auto; }
+.profile-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 13px; border: 1px solid var(--border); border-block: none; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.profile-note[hidden] { display: none; }
+#tabbed.offline .profile-note { display: none; }
+/* The handles that put the tabs in order (taborder.js). */
+.role-tab { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.row-handle, .row-handle-none, .role-tab > .field-reset { flex: none; box-sizing: border-box; width: 34px; height: 34px; }
+.row-handle { display: inline-flex; align-items: center; justify-content: center; padding: 0; color: var(--muted); cursor: grab; touch-action: none; }
+.row-handle svg { width: 18px; height: 18px; pointer-events: none; }
+.row-handle:hover, .row-handle:focus-visible, .picked .row-handle { color: var(--accent); border-color: var(--accent); }
+#role-tabs { overflow-anchor: none; } /* or the browser scrolls the page after a row that has moved */
+#role-tabs .role-row { border-radius: 6px; }
+#role-tabs .role-row.dragging { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#role-tabs .role-row.dragging, #role-tabs .role-row.dragging .row-handle { cursor: grabbing; }
+#role-tabs .role-row.dragging * { user-select: none; }
+#role-tabs .role-row.picked { outline: 2px solid var(--accent); outline-offset: 2px; }
+#role-tabs.placing .role-row:not(.picked), #role-tabs.placing .role-row:not(.picked) :is(label, .row-handle) { cursor: pointer; }
+#role-tabs.placing .role-row:not(.picked):hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.role-says { min-height: 3em; font-size: 12px; } /* always there: the rows stay under the pointer when it speaks */
+.role-says > p { margin: 0; }
+.role-says > #tab-order-state:not(:empty) + #roles-message { display: none; } /* one at a time */
+#tab-order-told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#tab-order-reset { align-items: center; justify-content: center; margin-block: -8px; }
+.role-head > .role-tab { align-items: baseline; }
 .role-head { align-items: end; font-size: 12px; color: var(--muted); }
 .role-head > span:last-child { text-align: center; }
-.role-row input[type="text"] { grid-column: -3 / -1; }
 
 /*
  * What the light means (General tab): each dot blinks as the Cato's LED does
@@ -2682,6 +2741,8 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<p id="cato-message" class="message" role="status" hidden></p>
 	</nav>
 	<main id="controls">
+		<!-- Whom the profile in use leaves out, on the tabs of what the Cato sends (profiles.js). -->
+		<div id="profile-note" class="profile-note" role="status" hidden><span id="profile-note-text"></span><button id="profile-note-open" class="small" type="button">Profiles</button></div>
 		<!-- With no Cato known (app.js, showWelcome()), in the place of the tabs and +, until a tab is opened (layout.js). -->
 		<section id="welcome" class="welcome" aria-labelledby="welcome-title" inert>
 			<h2 id="welcome-title">Welcome to MyCato</h2>
@@ -3412,10 +3473,10 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<span id="tv-state" class="note"></span>
 			</div>
 			<div class="card-body">
+				<div id="tv-list" class="tv-list" role="radiogroup" aria-label="TV the remote is for" hidden></div>
 				<div class="row">
-					<label for="tv-peer">TV</label>
-					<select id="tv-peer" class="grow" disabled><option value="none">None</option></select>
 					<button id="tv-pair" disabled>Pair a TV…</button>
+					<select id="tv-other" aria-label="Use a paired device as a TV" hidden></select>
 				</div>
 				<div class="row">
 					<label for="tv-brand" id="tv-brand-label">Brand</label>
@@ -3511,12 +3572,36 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 					The Cato is the TV's Bluetooth keyboard and remote, on a connection of its
 					own, and presses what you press here, for as long as you hold it. To pair,
 					press Pair a TV, choose its brand, then look for the Cato in the TV's Bluetooth
-					menu: the first device to pair becomes the TV. What each button sends depends on
+					menu. Pair as many TVs as you like, up to ten devices in all: the remote is for
+					the one chosen above. What each button sends depends on
 					the TV's brand, and each TV keeps its own. Any other consumer control (HID usage
 					page 0x0C) or key can be sent below the remote. With a keyboard paired, some TVs
 					hide their on-screen keyboard.
 				</p>
 				<p id="tv-message" class="message"></p>
+			</div>
+		</section>
+
+		<section class="card" data-card="profiles">
+			<div class="card-head"><h2>Profiles</h2></div>
+			<div class="card-body">
+				<p class="note">A profile is a set of your paired devices, such as the computer and tablet at work. While one is in use, only its devices get anything from the Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others stay connected, and get nothing. Press a profile to use it. Its gear opens its name and devices. A device you pair while a profile is in use joins it.</p>
+				<p id="profiles-none" class="note" hidden>Profiles need firmware 0.29.1 or later: press Upgrade on the General tab.</p>
+				<div id="profiles-body" class="card-body-group" hidden>
+					<div id="profiles-list" class="profiles" role="radiogroup" aria-label="Profile in use">
+						<div id="profile-edit" class="profile-edit" role="group" aria-label="Settings of the profile" hidden>
+							<div class="row">
+								<label for="profile-name">Name</label>
+								<input id="profile-name" type="text" maxlength="31" autocomplete="off">
+								<button id="profile-delete" class="icon-button" type="button" aria-label="Delete this profile" data-tip="Delete this profile"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
+							</div>
+							<p id="profile-name-message" class="message" role="status"></p>
+							<div id="profile-devices" class="profile-devices" role="group" aria-label="Devices in it"></div>
+						</div>
+					</div>
+					<div class="row"><button id="profile-add" class="icon-button" type="button" aria-label="Add a profile" data-tip="Add a profile"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button></div>
+				</div>
+				<p id="profiles-message" class="message" role="status"></p>
 			</div>
 		</section>
 
@@ -3650,19 +3735,31 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<section class="card" data-card="roles">
 			<div class="card-head"><h2>Roles</h2></div>
 			<div class="card-body">
-				<p class="note">A role is what of this app a person gets to use: which tabs, whether each can be changed or only read and whether it needs a Cato connected, and whether the console is there. Choose the role in use under Settings. Roles are kept in this browser and shape the page only: they do not lock the Cato.</p>
-				<table>
-					<thead><tr><th>Role</th><th>Can use</th><th></th></tr></thead>
-					<tbody id="roles-list"></tbody>
-				</table>
-				<form id="role-form">
-					<h3 id="role-form-title">Add a role</h3>
+				<p class="note">A role is how much of MyCato a person gets: which tabs, whether each can be changed or only read, which show with no Cato connected, and whether the console is there. Choose here the role to look at or change, and under Settings the one in use. The + makes a new role that starts like the one shown. A change counts at once. Roles are kept in this browser and shape the page only: they do not lock the Cato.</p>
+				<p class="note">A read-only tab still refreshes and shows everything. A tab that is active only when connected is hidden while no Cato is connected: untick that for General to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the Cato.</p>
+				<p class="note">To put the tabs in order, drag the handle before a name up or down, or press the handle and then the row where it goes. The order is the same for every role. General is always first.</p>
+				<div id="role-form">
+					<div class="role-row">
+						<label for="role-shown">Role</label>
+						<div class="role-pick">
+							<select id="role-shown"></select>
+							<button id="role-add" class="icon-button" type="button" aria-label="Add a role" data-tip="Add a role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button>
+						</div>
+					</div>
 					<div class="role-row">
 						<label for="role-name">Name</label>
-						<input id="role-name" type="text" autocomplete="off">
+						<div class="role-pick">
+							<input id="role-name" type="text" autocomplete="off">
+							<button id="role-delete" class="icon-button" type="button" aria-label="Delete this role" data-tip="Delete this role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
+						</div>
+					</div>
+					<div class="role-says">
+						<p id="tab-order-state" class="note" role="status"></p>
+						<p id="roles-message" class="message" role="status"></p>
+						<p id="tab-order-told" role="status"></p>
 					</div>
 					<div class="role-row role-head">
-						<span>Tab</span>
+						<span class="role-tab"><button id="tab-order-reset" class="field-reset" type="button" aria-label="Put the tabs back in the default order" title="Default order"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>Tab</span>
 						<span>Access</span>
 						<span>Active only when connected</span>
 					</div>
@@ -3671,13 +3768,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 						<label for="role-console">Console</label>
 						<input id="role-console" type="checkbox">
 					</div>
-					<p class="note">A read-only tab still refreshes and shows everything; nothing on it can be changed. A tab that is active only when connected is hidden while no Cato is connected: untick that for Upgrade to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the Cato.</p>
-					<div class="row">
-						<button id="role-save" class="primary" type="submit">Add role</button>
-						<button id="role-cancel" type="button" hidden>Cancel</button>
-					</div>
-				</form>
-				<p id="roles-message" class="message" role="status"></p>
+				</div>
 			</div>
 		</section>
 	</main>

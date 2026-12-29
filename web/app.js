@@ -33,6 +33,7 @@ import { showGuide } from "./guide.js";
 import { forgetUsed, moveUsed } from "./pointerfirst.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
+import { initProfiles } from "./profiles.js";
 import { initGestures } from "./gestures.js";
 import { initSettings } from "./settings.js";
 import { initStart } from "./start.js";
@@ -459,7 +460,7 @@ initMenu({
 });
 
 // Which tabs the role chosen in Settings shows, and which it may change.
-const roles = initRoles({ withhold: wasOffered() ? [] : ["archive"] });
+const roles = initRoles({ withhold: wasOffered() ? [] : ["archive"], order: layout.tabOrder });
 
 function consoleWrite(data) {
 	term.write(data);
@@ -554,7 +555,7 @@ const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({
 	shell,
-	onTv: (address) => controls.setTv(address),
+	onTvs: (addresses) => controls.setTvs(addresses),
 	// The app buttons are kept in a file on the Cato (tvstore.js).
 	onKept: () => helper?.tvChanged(),
 	onSent: (link) => archive.tvChanged(link),
@@ -566,6 +567,7 @@ const tv = initTv({
 	busy: () => state.busy || state.upgradingAll,
 });
 const gestures = initGestures({ shell, cato: () => state.cc, actionControls: controls.actionControls, describeAction: controls.describeAction });
+const profiles = initProfiles({ shell, eachPeer: controls.eachPeer, cato: () => state.cc, openTab: () => layout.openTab("profiles") });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    tvKept: tv.kept, version: self.MYCATO_VERSION });
 const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name, "user"),
@@ -1080,6 +1082,7 @@ function adoptCc(link, { switching = null } = {}) {
 			controls.changed(mask);
 			tv.changed(mask);
 			gestures.changed(mask);
+			profiles.changed(mask);
 			catoSettings.changed(mask);
 			start.changed(mask);
 			archive.changed(link, mask);
@@ -3638,6 +3641,7 @@ function updateControls() {
 	mic.setAvailable(connected, state.busy);
 	tv.setAvailable(connected, state.busy);
 	gestures.setAvailable(connected, state.busy);
+	profiles.setAvailable(connected, state.busy);
 	catoSettings.setAvailable(connected, state.busy);
 	start.setAvailable(connected, state.busy);
 	archive.setAvailable(connected, state.busy);

@@ -33,6 +33,7 @@ export const CHANGED = {
 	BLINK: 1 << 5, IMU: 1 << 6, HID: 1 << 7, TV: 1 << 8, MIC: 1 << 9, TAP: 1 << 10,
 	GESTURE: 1 << 11, // firmware 0.12.2: a gesture seen while the Gestures or Movement tab watches
 	START: 1 << 12, // firmware 0.16.9: Tune's names and steps
+	PROFILES: 1 << 13, // firmware 0.29.1: the profiles, or the one in use
 };
 const CC_OP = {
 	NOP: 0, HELLO: 1, ENROL: 2, CLOSE: 3, ORIENTATION_ON: 4, ORIENTATION_OFF: 5, AUDIO_ON: 6, AUDIO_OFF: 7,
