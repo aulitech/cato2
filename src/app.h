@@ -113,6 +113,14 @@ void control_changed(uint32_t topics);
  */
 bool profile_allows(const bt_addr_le_t *addr);
 void hid_profile_changed(void);
+/*
+ * profile.c: whether a device that has just connected is to be turned away: it
+ * is paired, not in the profile in use, and its place is kept for one that is.
+ * hid_unused_ms() (hid.c): how long ago a connection was last sent a report,
+ * or was made: who goes first where a profile needs places.
+ */
+bool profile_refuses(struct bt_conn *conn);
+uint32_t hid_unused_ms(struct bt_conn *conn);
 
 /*
  * start.c: a name as typed, into name, of at most max bytes and a NUL: the

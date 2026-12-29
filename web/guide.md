@@ -1270,7 +1270,7 @@ A change goes to the Cato about a second after you make it, and its light change
 
 ## Profiles tab
 
-A profile is a set of your paired devices, such as the computer and tablet at work. While a profile is in use, only its devices get anything from your Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others stay connected, and get nothing.
+A profile is a set of your paired devices, such as the computer and tablet at work. While a profile is in use, only its devices get anything from your Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others get nothing, and are disconnected if their places are needed.
 
 ### Choose a profile
 
@@ -1279,6 +1279,18 @@ Press the profile you want. One is in use at a time. **All devices** is always t
 If a profile leaves out a computer whose pointer your Cato moves, MyCato asks first. The pointer there stops at once, so to change it back you need another mouse, or MyCato on another device.
 
 While a profile leaves out a device, the tabs for the pointer, taps, gestures, game controller and TV say so at the top.
+
+### Places for its devices
+
+Your Cato is connected to at most four devices at once. The profile in use has a place for each of its devices, up to four, even for one that is switched off or away.
+
+The other devices share the places that are left. If there are too few, your Cato disconnects the ones it has used least recently. Until you choose another profile, it turns them away when they try to come back. MyCato itself always stays connected.
+
+For example, you have four devices connected and choose a profile with two others. The two devices used least recently are disconnected, and the profile's two can connect.
+
+When you choose **All devices**, or a profile with room for them, most devices come back by themselves. If one does not, connect to the Cato from its Bluetooth settings.
+
+This needs firmware 0.30.2. Before it, the others stay connected.
 
 ### Make or change a profile
 
@@ -1292,6 +1304,8 @@ A device can be in more than one profile. There is room for 8 profiles.
 ### New devices
 
 A device you pair while a profile is in use joins that profile. A device you forget leaves every profile.
+
+To pair a device again that is not in the profile in use, choose **All devices** first. Otherwise your Cato may turn it away.
 
 Profiles are kept on the Cato, so they are the same from every browser. They need firmware 0.29.1 or later.
 

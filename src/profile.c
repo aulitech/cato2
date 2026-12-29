@@ -5,7 +5,12 @@
  * Profiles tab. One is in use, or none, which is every device. A paired device
  * that is not in the profile in use gets no HID report: no pointer, keys, game
  * controller or sensors, no TV button, tap or gesture (hid.c asks
- * profile_allows() for each report). It stays paired and connected.
+ * profile_allows() for each report). It stays paired, and connected if there is
+ * room: of the HOSTS_MAX places there are, the profile in use has one kept for
+ * each of its devices, there or not (firmware 0.30.2). If the others have more
+ * than what is left, those used least recently are disconnected, and a paired
+ * one that comes back is turned away as it connects (profile_refuses()). A
+ * device that is not paired yet is not: it is let in to pair, and then joins.
  *
  * A device that pairs while a profile is in use joins it: it is paired to be
  * used, and one paired again, to mend a broken link, would else stay silent.
@@ -20,6 +25,7 @@
 #include <string.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
+#include <zephyr/bluetooth/hci.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
@@ -89,9 +95,110 @@ static void allowed_update(void)
 	k_spin_unlock(&allowed_lock, key);
 }
 
+/* ------------------------------------------ places for the profile in use --- */
+
+#define ROOM_WAIT_MS  500  /* what a device holds down is let go first (hid.c) */
+#define ROOM_RETRY_MS 5000 /* an upgrade or a file is under way: looked at again */
+#define REFUSED_LOG_MS (60 * 1000)
+
+/* How many devices that are not in the profile in use may be connected. */
+static int others_max(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+	int room = only ? HOSTS_MAX - MIN(allowed_count, HOSTS_MAX) : HOSTS_MAX;
+
+	k_spin_unlock(&allowed_lock, key);
+	return room;
+}
+
+/* Connected and paired, but not in the profile in use; not MyCato's Admin Link. */
+static bool is_other(struct bt_conn *conn)
+{
+	struct bt_conn_info info;
+
+	return !control_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
+	       info.state == BT_CONN_STATE_CONNECTED && !profile_allows(info.le.dst) &&
+	       bt_le_bond_exists(info.id, info.le.dst);
+}
+
+struct others {
+	int count;
+	struct bt_conn *idle; /* the one used least recently, with a reference */
+};
+
+static void look_at(struct bt_conn *conn, void *data)
+{
+	struct others *others = data;
+
+	if (!is_other(conn)) {
+		return;
+	}
+	others->count++;
+	if (others->idle == NULL || hid_unused_ms(conn) > hid_unused_ms(others->idle)) {
+		if (others->idle != NULL) {
+			bt_conn_unref(others->idle);
+		}
+		others->idle = bt_conn_ref(conn);
+	}
+}
+
+static void room_handler(struct k_work *work)
+{
+	if (link_mcumgr_active()) {
+		k_work_reschedule(k_work_delayable_from_work(work), K_MSEC(ROOM_RETRY_MS));
+		return;
+	}
+	/* One at a time, each by how things are by then: one that is let go is no longer counted. */
+	for (int i = 0; i < CONFIG_BT_MAX_CONN; i++) {
+		struct others others = { 0 };
+		bool drop;
+
+		bt_conn_foreach(BT_CONN_TYPE_LE, look_at, &others);
+		if (others.idle == NULL) {
+			return;
+		}
+		drop = others.count > others_max();
+		if (drop) {
+			LOG_INF("Disconnecting a device: its place is for the profile in use");
+			(void)bt_conn_disconnect(others.idle, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		}
+		bt_conn_unref(others.idle);
+		if (!drop) {
+			return;
+		}
+	}
+}
+
+static K_WORK_DELAYABLE_DEFINE(room_work, room_handler);
+
+/* In the connected callback only: one connection at a time. */
+bool profile_refuses(struct bt_conn *conn)
+{
+	static int64_t said = -REFUSED_LOG_MS;
+	struct others others = { 0 };
+
+	if (!is_other(conn)) {
+		return false;
+	}
+	bt_conn_foreach(BT_CONN_TYPE_LE, look_at, &others); /* this one too */
+	if (others.idle != NULL) {
+		bt_conn_unref(others.idle);
+	}
+	if (others.count <= others_max()) {
+		return false;
+	}
+	/* It tries again at once, for as long as it is near. */
+	if (k_uptime_get() - said >= REFUSED_LOG_MS) {
+		said = k_uptime_get();
+		LOG_INF("Turned a device away: its place is for the profile in use");
+	}
+	return true;
+}
+
 /* A change that may be to who gets reports: what goes by it looks again. */
 static void changed(void)
 {
+	k_work_reschedule(&room_work, K_MSEC(ROOM_WAIT_MS));
 	hid_profile_changed();
 	tap_detection_update();
 	gesture_acting_update();

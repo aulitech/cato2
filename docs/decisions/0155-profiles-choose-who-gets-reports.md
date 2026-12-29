@@ -1,6 +1,6 @@
 # 155. Profiles choose which devices get reports
 
-- **Status:** Accepted
+- **Status:** Accepted; changed by [161](0161-a-profile-makes-room-for-its-devices.md): the others may be disconnected
 - **Date:** 2026-12-29
 - **Part:** MyCato, firmware
 - **Source:** firmware 0.29.1: src/profile.c, src/hid.c (`report_may_go()`, `let_go()`); web app 0.38.2: web/profiles.js
