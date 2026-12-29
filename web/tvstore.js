@@ -4,12 +4,20 @@
 // are kept on the Cato, so that every browser shows the same ones (decision 122),
 // in files (src/files.c, transfer.js):
 //
-//   tv-buttons.json  { v, brand, buttons: [{ id, name, steps, logo, picture }] }
+//   tv-buttons.json  { v, brand, buttons: [{ id, name, steps, logo, picture }], tvs }
 //   tv-<crc32>.jpg   a button's picture, named by its own CRC-32: what is under
-//                    a name never changes, and moving a button sends no picture
+//                    a name never changes, and moving a button sends no picture.
+//                    One for all the TVs whose buttons show it (logos())
 //   tv-undo.json     { v, tag, list }: the first file as it was before an online
 //                    backup was restored (tag: which one, onto what), or null if
 //                    there was none
+//
+// tvs: { <key>: buttons }, those of each TV that has its own (decision 162), by the
+// CRC-32 of its address (keyOf()). buttons: those of any other TV, and with none
+// chosen. A TV gets its own at the first change made for it while there are several;
+// the only one goes by the common ones, which another then starts with. A list
+// without any is v 1, as every MyCato since 0.35.2 reads it; one with some is v 2,
+// which those before 0.39.5 show the common ones of, and do not change.
 //
 // brand: that of a TV for which none was chosen. Since firmware 0.28.1 each paired
 // device has its own, a setting of the Cato's (decision 139, tv.js); before that
@@ -48,7 +56,7 @@ const LIST = "tv-buttons.json";
 const UNDO = "tv-undo.json";
 const PICTURE = /^tv-([0-9a-f]{8})\.jpg$/;
 const pictureFile = (crc) => `tv-${crc}.jpg`;
-const FORMAT = 1;
+const FORMAT = 2;
 const NONE = "none"; // for a list's checksum, where the Cato has none
 
 export const NAME_MAX = 40;
@@ -185,7 +193,16 @@ const alike = (buttons) => JSON.stringify(buttons.map(({ name, steps, logo, pict
 const encoder = new TextEncoder();
 const encode = (list) => encoder.encode(JSON.stringify(list));
 
-/** The Cato's file, read: { v, brand, buttons }, or null if it is not one. */
+/** Every button of a list, whatever TV it is for. */
+const every = (list) => [...(list?.buttons ?? []), ...Object.values(list?.tvs ?? {}).flat()];
+
+/** A list as it is kept. tvs: { key: buttons }, left out if there are none. */
+const listOf = ({ brand, buttons, tvs = {} }) => (Object.keys(tvs).length ? { v: 2, brand, buttons, tvs } : { v: 1, brand, buttons });
+
+/** What a TV's buttons are kept under: not its address, which would then be in a file and its backups. */
+const keyOf = (address) => crcText(encoder.encode(address));
+
+/** The Cato's file, read: { v, brand, buttons, tvs }, or null if it is not one. */
 function decode(bytes) {
 	let list = null;
 
@@ -197,7 +214,11 @@ function decode(bytes) {
 	if (!Number.isInteger(list?.v) || !Array.isArray(list.buttons)) {
 		return null;
 	}
-	return { v: list.v, brand: typeof list.brand === "string" ? list.brand.slice(0, 20) : ANY_BRAND, buttons: cleanButtons(list.buttons) };
+	const tvs = Object.fromEntries(Object.entries(list.tvs && typeof list.tvs === "object" ? list.tvs : {})
+		.filter(([key, buttons]) => /^[0-9a-f]{8}$/.test(key) && Array.isArray(buttons)).map(([key, buttons]) => [key, cleanButtons(buttons)]));
+
+	return { ...listOf({ brand: typeof list.brand === "string" ? list.brand.slice(0, 20) : ANY_BRAND, buttons: cleanButtons(list.buttons), tvs }),
+		...(list.v > FORMAT && { v: list.v }) };
 }
 
 /** What trying again would not change. */
@@ -283,6 +304,10 @@ function keepIn(key, value) {
 
 /**
  * @param cato      () => the link of the Cato shown, or null
+ * @param tv        () => { address, sure }: the TV its remote is for (null: none; undefined: not known), and
+ *                  whether the Cato has said so
+ * @param several   () => whether it has more than one TV, or may have
+ * @param paired    () => the addresses of its paired devices, or [] while they are not known
  * @param last      () => the browser's id for the Cato shown last, or null
  * @param known     () => the browser's ids for the Catos it knows
  * @param run       (link, command, options) => Promise<lines>: on that Cato
@@ -292,14 +317,14 @@ function keepIn(key, value) {
  * @param onSent    (link) => a change has reached that Cato
  * @param say       (text, isError) => about them, on the TV tab
  */
-export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, onSent, say }) {
-	// id -> { crc: of the Cato's list, or NONE, list, changed: not on the Cato yet, offer, at },
+export function initTvStore({ cato, tv, several, paired, last, known, run, pipeline, busy, onChange, onSent, say }) {
+	// id -> { crc: of the Cato's list, or NONE, list, changed: not on the Cato yet, offer, at, tv: the key of its last TV },
 	// or { earlier: true } for a Cato that what this browser had before is still to go to.
 	let copies = load(COPIES_KEY);
 	let pictures = load(PICTURES_KEY);
 	let lasting = true; // this browser keeps what it is given
 	const jobs = new WeakMap(); // link -> what is under way with its Cato
-	// In a helper's page, the user's: { link, list, base: which list of theirs it was, changed: not on their page yet }.
+	// In a helper's page, the user's, of one TV: { link, tv, list, logos, base: which list of theirs it was, changed: not on their page yet }.
 	let guest = null;
 
 	function jobOf(link) {
@@ -312,6 +337,13 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 	const here = (link) => cato() === link && !link.closed;
 	const idNow = () => cato()?.device.id ?? last();
 	const copyOf = (id) => (copies[id]?.list ? copies[id] : null);
+	/** The key of the TV whose buttons show: the last one there was, until the Cato has said. Null: no TV. */
+	function tvNow() {
+		const { address } = tv();
+
+		return address === undefined ? copies[idNow()]?.tv ?? null : address && keyOf(address);
+	}
+	const buttonsIn = (list, key) => list.tvs?.[key] ?? list.buttons;
 	const isNewer = (copy) => copy?.list.v > FORMAT;
 	/** Whether what this browser had before is for this Cato. */
 	const awaits = (id) => Boolean((copies[id] ?? copies[FIRST])?.earlier);
@@ -322,7 +354,8 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 			copies = load(COPIES_KEY);
 		}
 		if (copy) {
-			copies[id] = { ...copy, at: Date.now() };
+			// Its TV too: the Cato may have said which before there was a copy to note it in.
+			copies[id] = { ...copy, tv: cato()?.device.id === id && tv().sure ? tvNow() : copies[id]?.tv ?? copy.tv, at: Date.now() };
 			delete copies[FIRST]; // it came
 		} else {
 			delete copies[id];
@@ -332,7 +365,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 			.sort(([, a], [, b]) => b.at - a.at).slice(COPIES_MAX)) {
 			delete copies[old];
 		}
-		const used = new Set(Object.values(copies).flatMap(({ list }) => (list?.buttons ?? []).map(({ picture }) => picture)));
+		const used = new Set(Object.values(copies).flatMap(({ list }) => every(list).map(({ picture }) => picture)));
 
 		pictures = Object.fromEntries(Object.entries({ ...load(PICTURES_KEY), ...pictures }).filter(([crc]) => used.has(crc)));
 		keepIn(PICTURES_KEY, pictures);
@@ -450,7 +483,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 		const own = awaits(id);
 		const buttons = own ? await earlierSmall() : defaultApps();
 
-		keep(id, { crc: NONE, list: { v: FORMAT, brand: own ? earlier.brand : ANY_BRAND, buttons: buttons.map(toKeep) }, changed: own });
+		keep(id, { crc: NONE, list: listOf({ brand: own ? earlier.brand : ANY_BRAND, buttons: buttons.map(toKeep) }), changed: own });
 		jobOf(link).again ||= own;
 	}
 
@@ -464,7 +497,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 		const list = decode(bytes);
 		const changed = copyOf(id)?.changed;
 		const copy = {
-			list: list ?? { v: FORMAT, brand: ANY_BRAND, buttons: defaultApps() },
+			list: list ?? listOf({ brand: ANY_BRAND, buttons: defaultApps() }),
 			crc: crcText(bytes), changed: false,
 			...(list && awaits(id) && earlier.own && alike(earlier.buttons) !== alike(list.buttons) && { offer: true }),
 		};
@@ -485,7 +518,8 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 	/** The pictures its buttons have that this browser does not, one by one: each shows as it arrives. */
 	async function fetchPictures(link, id) {
 		const { sought } = jobOf(link);
-		const missing = () => new Set((copyOf(id)?.list.buttons ?? []).map(({ picture }) => picture)
+		const those = (list) => (list ? [...buttonsIn(list, tvNow()), ...every(list)] : []); // the ones that show first
+		const missing = () => new Set(those(copyOf(id)?.list).map(({ picture }) => picture)
 			.filter((crc) => crc && !pictures[crc] && !sought.has(crc)));
 
 		if (!missing().size) {
@@ -518,7 +552,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 		const { files: has, free } = parseList(await run(link, "files"));
 		const names = new Set(has.map(({ name }) => name));
 		const wanted = (buttons) => new Set(buttons.map(({ picture }) => picture).filter(Boolean).map(pictureFile));
-		const missing = [...wanted(list.buttons)].filter((name) => !names.has(name))
+		const missing = [...wanted(every(list))].filter((name) => !names.has(name))
 			.map((name) => [name, pictures[PICTURE.exec(name)[1]]]).filter(([, base64]) => base64)
 			.map(([name, base64]) => [name, bytesOf(base64)]);
 
@@ -542,11 +576,11 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 
 		keep(id, { ...now, crc: crcText(bytes), changed });
 		onSent(link);
-		const used = new Set([...wanted(list.buttons), ...wanted(now.list.buttons)]);
+		const used = new Set([...wanted(every(list)), ...wanted(every(now.list))]);
 		let unused = [...names].filter((name) => PICTURE.test(name) && !used.has(name));
 
 		if (unused.length && names.has(UNDO)) {
-			const undo = wanted(decode(encoder.encode((await readUndo(link))?.list ?? ""))?.buttons ?? []);
+			const undo = wanted(every(decode(encoder.encode((await readUndo(link))?.list ?? ""))));
 
 			unused = unused.filter((name) => !undo.has(name));
 		}
@@ -724,19 +758,26 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 			// Without the pictures the user's page has: a message of a session is small.
 			const buttons = sent.list.buttons.map(({ image, ...one }) => (!image || sent.has.has(one.picture) ? one : { ...one, image }));
 
-			now = await link.tvButtons({ base: sent.base, brand: sent.list.brand, buttons }).catch((err) => {
+			now = await link.tvButtons({ base: sent.base, brand: sent.list.brand, buttons, all: sent.all }, sent.tv).catch((err) => {
 				why = err.message;
 			});
 		}
-		now ??= await link.tvButtons(); // or as they are
+		const key = sent ? sent.tv : tvNow();
+
+		now ??= await link.tvButtons(null, key); // or as they are
 		const list = fromPage(now);
+		const logos = (Array.isArray(now.logos) ? now.logos : []).filter((one) => goodImage(one?.image)).slice(0, BUTTONS_MAX)
+			.map(({ name, image }) => ({ name: cleanLine(typeof name === "string" ? name : "", NAME_MAX), image }));
 		const has = new Set(list.buttons.map(({ picture }) => picture).filter(Boolean));
 
 		if (!why && guest !== sent && guest?.link === link && guest.changed) { // changed again meanwhile: that goes next
-			guest = { ...guest, base: now.base, has };
+			guest = { ...guest, base: now.base, has, logos };
 			jobOf(link).again = true;
 		} else {
-			guest = { link, list, base: now.base, has, changed: false };
+			guest = { link, tv: key, list, logos, base: now.base, has, changed: false };
+		}
+		if (guest.tv !== tvNow()) {
+			jobOf(link).again = true; // the remote is for another TV by now
 		}
 		if (why) {
 			say(why, true);
@@ -746,7 +787,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 
 	/** Buttons from the other page of a session, pictures and all. */
 	function fromPage({ brand, buttons }) {
-		return { v: FORMAT, brand: typeof brand === "string" ? brand.slice(0, 20) : ANY_BRAND, buttons: cleanButtons(buttons) };
+		return listOf({ brand: typeof brand === "string" ? brand.slice(0, 20) : ANY_BRAND, buttons: cleanButtons(buttons) });
 	}
 
 	// ------------------------------------------------------------- the tabs ---
@@ -770,7 +811,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 		const link = cato();
 
 		if (link?.remote) {
-			return guest?.link === link ? guest.list : null;
+			return guest?.link === link && guest.tv === tvNow() ? guest.list : null;
 		}
 		// This browser's from before, with no Cato, or one that cannot say what it has.
 		return copyOf(idNow())?.list ?? (link && !jobOf(link).failed ? null : { brand: earlier.brand, buttons: earlier.buttons });
@@ -785,18 +826,25 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 			: !jobOf(link).read ? "The Cato's TV buttons have not been read yet. Try again in a moment." : "";
 	}
 
+	/** ...and why those of the TV shown cannot. */
+	const tvProblem = () => problem() || (!tv().sure ? "The Cato has not said yet which TV its remote is for. Try again in a moment."
+		: !listNow() ? "This TV's buttons have not been read yet. Try again in a moment." : "");
+
 	/** What a list takes on a Cato, in bytes: by itself, and with its pictures. */
 	function sizeOf(list) {
 		const own = encode(list).length;
 
-		return { own, all: [...new Set(list.buttons.map(({ picture }) => picture))]
+		return { own, all: [...new Set(every(list).map(({ picture }) => picture))]
 			.reduce((sum, crc) => sum + (pictures[crc]?.length ?? 0) * 3 / 4, own) };
 	}
 
-	/** Changes the buttons, or the brand: "", or why that cannot be done. */
-	function change({ brand, buttons }) {
+	/**
+	 * Changes the buttons of the TV shown, or the brand: "", or why that cannot be done. all: also those of the
+	 * TVs that have none of their own. key: another TV than the one shown, for a helper's page.
+	 */
+	function change({ brand, buttons, all: forAll = false, key }) {
 		const link = cato();
-		const why = problem();
+		const why = buttons && key === undefined ? tvProblem() : problem();
 
 		if (why) {
 			return why;
@@ -805,7 +853,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 			return TOO_MANY;
 		}
 		if (link.remote) {
-			guest = { ...guest, changed: true, list: { ...guest.list, ...(brand && { brand }), ...(buttons && { buttons }) } };
+			guest = { ...guest, changed: true, all: forAll || Boolean(guest.changed && guest.all), list: { ...guest.list, ...(brand && { brand }), ...(buttons && { buttons }) } };
 			onChange();
 			sync(link);
 			return "";
@@ -813,11 +861,33 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 		const { id } = link.device;
 		const { offer, ...copy } = copyOf(id);
 		// As another browser has it once it has read it: it can then tell that it has the same.
-		const list = { v: FORMAT, brand: brand ?? copy.list.brand, buttons: buttons ? cleanButtons(buttons.map(toKeep)) : copy.list.buttons };
+		const its = buttons && cleanButtons(buttons.map(toKeep));
+		const mine = key === undefined ? tvNow() : key;
+		const tvs = { ...copy.list.tvs };
+		const common = forAll || !mine || (!tvs[mine] && !several());
+
+		if (its && common) {
+			delete tvs[mine];
+		} else if (its) {
+			tvs[mine] = its;
+		}
+		const made = () => listOf({ brand: brand ?? copy.list.brand, buttons: its && common ? its : copy.list.buttons, tvs });
+		const tooMuch = ({ own, all }) => own > LIST_MAX || all > ALL_MAX;
+		let list = made();
+
+		// Those of a TV that is not paired any more are kept for when it is again, while there is room.
+		if (tooMuch(sizeOf(list)) && paired().length) {
+			const there = new Set([mine, ...paired().map(keyOf)]);
+
+			for (const old of Object.keys(tvs).filter((one) => !there.has(one))) {
+				delete tvs[old];
+			}
+			list = made();
+		}
 		const { own, all } = sizeOf(list);
 
 		// This browser's from before may be more than that: taking some away is always possible.
-		if ((own > LIST_MAX || all > ALL_MAX) && all >= sizeOf(copy.list).all) {
+		if (tooMuch({ own, all }) && all >= sizeOf(copy.list).all) {
 			return TOO_MANY;
 		}
 		keep(id, { ...copy, list, changed: true });
@@ -831,12 +901,49 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 	const base = () => crcText(encode(listNow()));
 
 	return {
-		/** The buttons to show, or null while they are not known. */
-		buttons: () => listNow()?.buttons.map(toShow) ?? null,
+		/** The buttons to show, those of the TV the remote is for, or null while they are not known. */
+		buttons() {
+			const list = listNow();
+
+			return list && buttonsIn(list, tvNow()).map(toShow);
+		},
+		/** The pictures there are on the Cato, whatever TV's buttons they are on: [{ name, image }], each once. */
+		logos() {
+			const list = listNow();
+			const all = new Map();
+
+			for (const { name, image } of [...every(list).map(toShow), ...(cato()?.remote && list ? guest.logos : [])]) {
+				if (goodImage(image) && !all.has(image)) {
+					all.set(image, { name, image });
+				}
+			}
+			return [...all.values()];
+		},
+		/** The Cato has said which TV its remote is for, or that is being changed. */
+		turned() {
+			const link = cato();
+
+			if (link?.remote) {
+				if (guest?.link === link && guest.tv !== tvNow()) {
+					sync(link);
+				}
+			} else if (link && tv().sure && copyOf(link.device.id) && (copies[link.device.id].tv ?? null) !== tvNow()) {
+				if (lasting) {
+					copies = load(COPIES_KEY); // as it is now: another tab may have written
+				}
+				if (copies[link.device.id]) {
+					copies[link.device.id].tv = tvNow(); // to show them at once next time
+					lasting = keepIn(COPIES_KEY, copies);
+				}
+			}
+		},
 		brand: () => listNow()?.brand ?? earlier.brand,
-		/** Which Cato they are of: another, or none, after a question was open for a while. */
-		of: idNow,
+		/** Which Cato and TV they are of: another, or none, after a question was open for a while. */
+		of: () => `${idNow()} ${tvNow()}`,
+		/** Whether the brand can be changed... */
 		can: () => !problem(),
+		/** ...and the buttons shown. */
+		canButtons: () => !tvProblem(),
 		change,
 		sync,
 		/** Whether something changed here is not on the Cato shown yet. */
@@ -854,7 +961,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 				return "";
 			}
 			if (use) {
-				return change({ buttons });
+				return change({ buttons, all: true });
 			}
 			const { offer, ...copy } = copyOf(id);
 
@@ -878,14 +985,16 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 			}
 		},
 		/** Another once what a helper's page shows is out of date: the list, or a picture that has come since. */
-		mark: () => (listNow() ? `${base()} ${listNow().buttons.filter(({ picture }) => pictures[picture]).length}` : ""),
+		mark: () => (listNow() ? `${base()} ${every(listNow()).filter(({ picture }) => pictures[picture]).length}` : ""),
 		/**
 		 * For a helper's page: this page's Cato's buttons, pictures and all, and the mark()
 		 * of that; changed first, if next says how ({ base, brand, buttons }) and may() has
-		 * nothing against it ("", or why not).
+		 * nothing against it ("", or why not). key: of which TV, by keyOf(); a page from before
+		 * they had their own says none, and gets those that show here.
 		 */
-		async forHelper(next, may) {
+		async forHelper(next, may, key) {
 			const link = cato();
+			const its = key === null || /^[0-9a-f]{8}$/.test(key) ? key : tvNow();
 			const { brand, buttons } = fromPage(next ?? {});
 			// First, as it takes a moment.
 			const small = await Promise.all(buttons.map(async ({ image, ...one }) => ({ ...one, ...(image && { image: await smallPicture(image) }) })));
@@ -895,12 +1004,15 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 			}
 			const why = !link || link.remote || cato() !== link ? "The Cato is not connected." : !next ? jobOf(link).read ? "" : problem()
 				: next.base !== base() ? "The TV buttons were changed meanwhile, so your change was not made. Here they are now."
-				: may() || change({ brand, buttons: small });
+				: may() || change({ brand, buttons: small, all: next.all === true, key: its });
 
 			if (why) {
 				throw new Error(why);
 			}
-			return { base: base(), brand: this.brand(), buttons: this.buttons(), mark: this.mark() };
+			const shows = buttonsIn(listNow(), its).map(toShow);
+			const on = new Set(shows.map(({ image }) => image));
+
+			return { base: base(), brand: this.brand(), buttons: shows, logos: this.logos().filter(({ image }) => !on.has(image)), mark: this.mark() };
 		},
 		/** Which list a Cato has: { crc }, null if it has none, undefined if that cannot be said now. */
 		async markOn(link) {
@@ -938,7 +1050,7 @@ export function initTvStore({ cato, last, known, run, pipeline, busy, onChange, 
 				const found = {};
 				let size = bytes.length;
 
-				for (const crc of new Set(list.buttons.map(({ picture }) => picture).filter(Boolean))) {
+				for (const crc of new Set(every(list).map(({ picture }) => picture).filter(Boolean))) {
 					const data = pictures[crc] ?? await readPicture(link, crc);
 
 					if (data && (size += data.length * 3 / 4) <= ALL_MAX) {

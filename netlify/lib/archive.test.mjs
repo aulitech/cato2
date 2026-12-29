@@ -1078,4 +1078,9 @@ test("what is not whole, not buttons, or too much is refused, and nothing is kep
 	assert.ok(JSON.stringify({ action: "save", number: NUMBER, message: "A".repeat(MESSAGE_MAX * 4 / 3 + 4), account: "x".repeat(2000), tv: most }).length < BODY_MAX);
 	// Pictures that no button has are not kept, whatever they are called.
 	assert.deepEqual(Object.keys(tvOf({ ...tv, pictures: { ...tv.pictures, ["__proto__x"]: "AA==", [PICTURES.blue.crc]: PICTURES.blue.data } }).files).sort(), crcs(tv));
+	// Those of the TVs that have buttons of their own are (web/tvstore.js, v 2).
+	const list = Buffer.from(JSON.stringify({ v: 2, buttons: [{ picture: PICTURES.red.crc }], tvs: { "0a0b0c0d": [{ picture: PICTURES.blue.crc }], "01020304": 5 } }));
+	const several = { ...file(list), pictures: { [PICTURES.red.crc]: PICTURES.red.data, [PICTURES.blue.crc]: PICTURES.blue.data } };
+
+	assert.deepEqual(Object.keys(tvOf(several).files).sort(), crcs(several));
 });

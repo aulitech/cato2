@@ -55,8 +55,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * @param message  (text, isError) => void
  * @param store    where they are kept (tvstore.js)
  * @param sayKept  (text, isError) => void: about that, right under them
+ * @param whose    () => the name of the TV they are for, if there are several, or ""
  */
-export function initTvShortcuts({ run, brand, buttons, ready, message, store, sayKept }) {
+export function initTvShortcuts({ run, brand, buttons, ready, message, store, sayKept, whose }) {
 	const ui = {
 		apps: $("tv-app-list"),
 		addApp: $("tv-app-add"),
@@ -73,6 +74,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		name: $("tv-shortcut-name"),
 		logoChoices: $("tv-logo-choices"),
 		logoHint: $("tv-logo-hint"),
+		logoYours: $("tv-logo-yours"),
+		logoYoursLabel: $("tv-logo-yours-label"),
 		logoFind: $("tv-logo-find"),
 		logoWeb: $("tv-logo-web"),
 		logoWebLabel: $("tv-logo-web-label"),
@@ -95,9 +98,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 	/** The buttons, in order; none while they are not known. */
 	const shortcuts = () => store.buttons() ?? [];
 
-	/** Changes them: whether that was done; if not, tell says why. of: the Cato they are of, if that was a while ago. */
+	/** Changes them: whether that was done; if not, tell says why. of: the Cato and TV they are of, if that was a while ago. */
 	function change(buttons, { of = store.of(), tell = (why) => sayKept(why, true) } = {}) {
-		const why = of !== store.of() ? "Another Cato is shown now, so nothing was changed." : store.change({ buttons });
+		const why = of !== store.of() ? "Another Cato or TV is shown now, so nothing was changed." : store.change({ buttons });
 
 		tell(why);
 		return !why;
@@ -198,7 +201,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		const known = store.buttons() !== null;
 
 		// The set shown may be another now: another Cato's, or changed elsewhere.
-		if (arranging && !store.can()) {
+		if (arranging && !store.canButtons()) {
 			arranging = null;
 		} else if (arranging?.chosen && !all.some(({ id }) => id === arranging.chosen)) {
 			arranging.chosen = null;
@@ -264,12 +267,14 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		const at = here ? all.findIndex((s) => s.id === arranging.chosen) : -1;
 
 		ui.appEdit.setAttribute("aria-pressed", String(here));
-		ui.appEdit.disabled = !here && (Boolean(running) || !store.can());
+		ui.appEdit.disabled = !here && (Boolean(running) || !store.canButtons());
 		ui.apps.classList.toggle("arranging", here);
 		ui.appPanel.hidden = !here;
-		ui.appNote.textContent = !here ? "" : !all.length ? "No apps. Add one, or put the default ones back."
-			: at < 0 ? "Choose an app to move, edit, duplicate or delete it. Press anywhere else to finish."
-			: `${all[at].name}: ${at + 1} of ${all.length}. Press anywhere else to finish.`;
+		const its = whose();
+
+		ui.appNote.textContent = !here ? "" : (its && `${its}: `) + (!all.length ? "no apps. Add one, or put the default ones back."
+			: at < 0 ? "choose an app to move, edit, duplicate or delete it. Press anywhere else to finish."
+			: `${all[at].name}${its ? "," : ":"} ${at + 1} of ${all.length}. Press anywhere else to finish.`).replace(/^./, (c) => (its ? c : c.toUpperCase()));
 		// The editor's Try it: Stop while it runs.
 		const trying = running?.id === "try";
 
@@ -423,14 +428,15 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 	const storeCountry = () => /-([a-z]{2})$/i.exec(navigator.language || "")?.[1]?.toLowerCase() || "us";
 
 	/**
-	 * The editor's logos for an app, in two groups: MyCato's own (those the
-	 * name suggests first, then the rest, then None), and those found on the
-	 * web (its picture now, then what Find on the web found), with Find on the
-	 * web, or Find 5 more, under them. None is shown twice.
+	 * The editor's logos for an app, in three groups: MyCato's own (those the
+	 * name suggests first, then the rest, then None), the user's (the pictures on
+	 * the buttons of any of their TVs), and those found on the web, with Find on
+	 * the web, or Find 5 more, under them. None is shown twice.
 	 */
 	function renderLogos() {
 		if (!editing) {
 			ui.logoChoices.replaceChildren();
+			ui.logoYours.replaceChildren();
 			ui.logoWeb.replaceChildren();
 			ui.logoCredit.hidden = true;
 			return;
@@ -438,10 +444,11 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		const q = cleanLine(ui.name.value, NAME_MAX);
 		const suggested = suggestLogos(q);
 		const own = [...suggested, ...allLogos().filter((logo) => !suggested.includes(logo))];
-		const pictures = [...editing.web];
+		const yours = store.logos();
+		const pictures = editing.web.filter((p) => !yours.some(({ image }) => image === p.image));
 
-		if (editing.image && !pictures.some((p) => p.image === editing.image)) {
-			pictures.unshift({ kind: "", name: "Its picture now", seller: "", year: "", image: editing.image });
+		if (editing.image && ![...yours, ...pictures].some((p) => p.image === editing.image)) {
+			yours.unshift({ name: "Its picture now", image: editing.image });
 		}
 		const choice = (logo, label, pressed, pick) => {
 			const b = document.createElement("button");
@@ -474,6 +481,9 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 			? `${p.name}${p.year ? ` (${p.year})` : ""}${p.seller ? `, by ${p.seller}` : ""}: the film's poster, from Apple`
 			: p.seller ? `${p.name}, by ${p.seller}: its App Store icon` : p.name);
 
+		ui.logoYours.replaceChildren(...yours.map(({ name, image }) => choice(imageLogo(image, name), `${name}: one of your logos`,
+			editing.image === image, () => { editing.image = image; editing.logo = ""; })));
+		ui.logoYoursLabel.hidden = !yours.length;
 		ui.logoWeb.replaceChildren(...pictures.map((p) => choice(imageLogo(p.image, p.name), label(p),
 			editing.image === p.image, () => { editing.image = p.image; editing.logo = ""; })));
 		ui.logoWebLabel.hidden = !pictures.length;
@@ -679,7 +689,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 	}
 
 	function startArranging() {
-		if (running || !store.can()) {
+		if (running || !store.canButtons()) {
 			return;
 		}
 		arranging = { chosen: null };
@@ -774,7 +784,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 	ui.appDefaults.addEventListener("click", async () => {
 		const of = store.of();
 
-		if (!await ask("Put the default app buttons back as they came?\n\nChanges to them are lost, and any of them deleted come back. Apps you added stay, after them.",
+		if (!await ask(`Put the default app buttons back as they came${whose() && ` for ${whose()}`}?\n\nChanges to them are lost, and any of them deleted come back. Apps you added stay, after them.`,
 			{ action: "Default apps" })) {
 			return;
 		}

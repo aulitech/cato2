@@ -1176,6 +1176,7 @@ Press **Pair another TV…** and follow the same steps. The tab lists your TVs, 
 
 - **To use another TV,** press its line. The remote is for one TV at a time.
 - **Each TV keeps its own brand.** The **Brand** below the list is that of the TV you chose. This needs firmware 0.28.1.
+- **Each TV has its own app buttons.** Those under the remote are for the TV you chose. A new TV starts with the buttons your Cato already has. After that, a change is for the chosen TV only. This needs MyCato 0.39.5.
 - **If a device in the list is not a TV,** press the cross beside it, then **Take it off**. It stays paired.
 
 Your Cato can be paired with ten devices in all, computers, phones and TVs together, and four can be connected at the same time: see [Connections tab](#connections-tab).
@@ -1249,7 +1250,9 @@ Steps can open a show as well as an app: Home, Search, the show's name, Enter, t
 
 **Logo** suggests logos from the name as you type it, and picks the best match until you choose one yourself. **None** shows the name as text. MyCato's own logos come first.
 
-**Find on the web**, under them, finds 5 pictures for the name, in a group of their own, and **Find 5 more** the next 5, until there are no more. None is shown twice. They are:
+**Your logos** are the pictures already on your app buttons, on any of your TVs. Press one to use it again. A picture goes away when no button has it any more.
+
+**Find on the web**, under the logos, finds 5 pictures for the name, in a group of their own, and **Find 5 more** the next 5, until there are no more. None is shown twice. They are:
 
 - icons of the App Store's media apps (TV, film, video, music, sport and news, in your browser's country);
 - pictures of TV shows from [TVmaze](https://www.tvmaze.com);
@@ -1262,9 +1265,11 @@ MyCato's server does the search, so neither Apple nor TVmaze sees you, and the p
 ### Where the app buttons are kept
 <!-- fold -->
 
-On the Cato. Every computer and phone you use with it shows the same app buttons, and so does a helper's page. They are the same for all your TVs. The first time, a browser takes a few seconds to read them. An online backup has them too (see [Archive tab](#archive-tab)), so they go with your set-up to another Cato.
+On the Cato. Every computer and phone you use with it shows the same app buttons, and so does a helper's page. The first time, a browser takes a few seconds to read them. An online backup has them too (see [Archive tab](#archive-tab)), so they go with your set-up to another Cato.
 
 A change goes to the Cato about a second after you make it, and its light changes colours for a moment. If the Cato disconnects before that, the change goes to it when it is back, unless the buttons were changed on another computer or phone meanwhile: then those count, and the tab says so.
+
+**MyCato from before 0.39.5** shows only the buttons your TVs have in common, once a TV has its own, and can't change them. Reload the page to update it.
 
 **Before MyCato 0.35.2,** each browser kept app buttons of its own. If the Cato has none yet, this browser's go to it by themselves when you open this tab. If it already has others, from another computer or phone, the tab asks which to keep: **Use this browser's** or **Keep the Cato's**. The others are deleted.
 

@@ -1,6 +1,7 @@
 # 139. Each TV keeps its own brand
 
-- **Status:** Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md)
+- **Status:** Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md); changed by
+  [162](0162-each-tv-has-its-own-app-buttons.md): each TV has its own app buttons too
 - **Date:** 2026-12-28
 - **Part:** Firmware, MyCato
 - **Source:** firmware 0.28.1: src/tv.c (`tv brand`); web app 0.36.8: web/tv.js, web/settings.js
