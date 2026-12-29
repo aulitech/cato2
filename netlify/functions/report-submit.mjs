@@ -145,7 +145,7 @@ export default handle(async (req) => {
 			}
 			return `- [${cell(file.label)}](${file.url})`;
 		}).join("\n")}`,
-		`---\n${addTo !== null ? "Added" : "Reported"} by ${reporter(user)} from MyCato's Help tab.` +
+		`---\n${addTo !== null ? "Added" : "Reported"} by ${reporter(user)} from MyCato's Help.` +
 			(kept ? ` Their contact details are kept privately for the team, in [${folder}contact.json](https://github.com/${store}/blob/${BRANCH}/${folder}contact.json).` : ""),
 	].filter(Boolean);
 	const issueBody = sections.join("\n\n").slice(0, ISSUE_MAX);

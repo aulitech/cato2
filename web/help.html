@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Help in a window of its own. It is empty: MyCato's page puts its Help in it,
+     as it is, with its styles, and takes it back (helppanel.js, decision 148). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help – MyCato</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; }
+#orphan { margin: 0; padding: 16px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+</style>
+</head>
+<body>
+<div id="help-panel" class="out" role="main" tabindex="-1"></div>
+<p id="orphan" hidden>MyCato's own page is closed. Open Help from MyCato again.</p>
+<script>
+(() => {
+	const app = window.opener;
+
+	setInterval(() => {
+		document.getElementById("orphan").hidden = Boolean(app && !app.closed);
+	}, 1000);
+	if (app && !app.closed) {
+		app.postMessage({ type: "help-ready" }, location.origin);
+	}
+})();
+</script>
+</body>
+</html>

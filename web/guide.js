@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// The user guide (guide.md), shown from the menu and from the Help tab, where
+// The user guide (guide.md), shown from the menu and from Help, where
 // Claude points at its sections. One Markdown file serves both: the page
 // shows it here, and the server gives it to Claude
 // (netlify/functions/report-assist.mjs).
@@ -17,8 +17,13 @@
 // be searched, resized and hidden, and one shows at a time, with buttons to
 // the one before and the next under it: each is short to scroll, which
 // matters with a head mouse. On a narrow one there is no drawer: each section
-// folds instead, all folded when the guide opens, and one unfolded is
-// scrolled to the top.
+// folds instead, and one unfolded is scrolled to the top.
+//
+// From Help it opens inside Help's panel (helppanel.js), beside what it tells
+// of. It is the one guide, moved there and back, and folds there at any width.
+//
+// The guide opens at its first section, the Overview; and for a day after it was
+// last read, where it was left (decision 147).
 
 import { backTo, nowAt } from "./back.js";
 import { renderNotes, slug } from "./notes.js";
@@ -29,6 +34,9 @@ const STORE_KEY = "cato-guide";
 const NARROW = window.matchMedia("(max-width: 700px)");
 const MIN_WIDTH = 150;
 const KEY_STEP = 16;
+const PLACE_MS = 24 * 60 * 60 * 1000; // where the guide was left is kept this long
+const PLACE_SAVE_MS = 500;
+const AGAIN_MS = 500; // a second press this soon after the first is the same one
 
 let loading = null;
 let pictures = null; // guidepics.js, or null: the guide does without
@@ -36,9 +44,17 @@ let pictures = null; // guidepics.js, or null: the guide does without
 // Each of its parts: { node (a <details> if it folds), heading, body, link, text, folds }.
 let sections = [];
 let shown = null; // the section shown, on a wide window
+let host = null; // { view, left }: where it is instead of in its own window, and who to tell when it is taken from there
+let folded = null; // how it was laid out last: narrow()
+
+/** Whether each section folds under its heading, instead of one showing beside the list. */
+const narrow = () => host !== null || NARROW.matches;
+/** What is shown now, for the browser's Back: the guide's own window and Help's panel are two places. */
+const tell = (part, by) => nowAt(host ? { help: part } : { part }, by);
 
 const ui = {
 	page: $("page-guide"),
+	layout: document.querySelector("#page-guide .guide-layout"),
 	main: $("guide-main"),
 	text: $("guide-text"),
 	toc: $("guide-toc"),
@@ -75,6 +91,72 @@ function savePrefs(change) {
 	}
 }
 
+// ---------------------------------------------- Where it was left ---
+
+// What is being read, as a heading and how far past it, for the text is of
+// another length in another window: { section, at, down, open, when }. section
+// and at are ids, open those of the section's parts that are unfolded. In a
+// browser that keeps nothing it lasts as long as the page.
+let place = null;
+let saving = 0;
+
+/** The place kept, by this window or another, or null: none, or older than a day. */
+function placeKept() {
+	const kept = [place, loadPrefs().place]
+		.filter((one) => one && typeof one.section === "string" && Date.now() - one.when >= 0 && Date.now() - one.when < PLACE_MS);
+
+	return kept.sort((a, b) => b.when - a.when)[0] ?? null;
+}
+
+function savePlace() {
+	clearTimeout(saving);
+	saving = 0;
+	if (place) {
+		place.when = Date.now();
+		savePrefs({ place });
+	}
+}
+
+/** Notes what is being read. While the guide shows: closed, nothing in it is anywhere. */
+function notePlace() {
+	if (!shows(ui.layout) || !sections.length) {
+		return;
+	}
+	const seen = narrow() ? all() : [shown, ...shown.parts];
+	const reading = seen.filter((one) => shows(one.heading) && topOf(one.heading) < 40).at(-1) ?? seen[0];
+	const entry = sections.find((one) => one === reading || one.parts.includes(reading));
+
+	place = {
+		section: idOf(entry),
+		at: idOf(reading),
+		down: Math.round(-topOf(reading.heading)),
+		open: entry.parts.filter((part) => part.folds && part.node.open && !foundOpen.has(part)).map(idOf),
+		when: Date.now(),
+	};
+	saving ||= setTimeout(savePlace, PLACE_SAVE_MS);
+}
+
+/** Shows the first section, or what was being read when the guide was left. by: who opened it (back.js). */
+function showPlace(by) {
+	const kept = placeKept();
+	const entry = sections.find((one) => idOf(one) === kept?.section); // none if the guide has changed since
+	const reading = entry && all().find((one) => idOf(one) === kept.at);
+
+	setOpen(entry ?? sections[0], true);
+	for (const part of entry?.parts ?? []) {
+		if (part.folds && kept.open?.includes(idOf(part))) {
+			part.node.open = true;
+		}
+	}
+	show(entry ?? sections[0]);
+	tell(idOf(entry ?? sections[0]), by);
+	ui.main.scrollTop = 0;
+	if (reading && Number.isFinite(kept.down)) {
+		ui.main.scrollTop = topOf(reading.heading) + kept.down;
+	}
+	notePlace();
+}
+
 // ------------------------------------------------------------ Drawer ---
 
 function showDrawer(open) {
@@ -85,7 +167,7 @@ function showDrawer(open) {
 
 // Wide enough for a section's name, never more than half the guide.
 function setWidth(px) {
-	const room = ui.page.querySelector(".guide-layout").clientWidth || window.innerWidth;
+	const room = ui.layout.clientWidth || window.innerWidth;
 	const width = Math.round(Math.max(MIN_WIDTH, Math.min(px, room / 2)));
 
 	ui.toc.style.setProperty("--guide-toc-width", `${width}px`);
@@ -276,7 +358,7 @@ function scrollTo(entry, smooth) {
 // Either way the browser's own search still finds what doesn't show ("beforematch", at the end).
 function setOpen(entry, open) {
 	entry.node.classList.toggle("open", open);
-	entry.body.hidden = open || !NARROW.matches ? false : "until-found";
+	entry.body.hidden = open || !narrow() ? false : "until-found";
 	entry.heading.querySelector("button")?.setAttribute("aria-expanded", String(open));
 }
 
@@ -286,7 +368,7 @@ function show(entry) {
 
 	shown = entry;
 	for (const one of sections) {
-		one.node.hidden = NARROW.matches || one === entry ? false : "until-found";
+		one.node.hidden = narrow() || one === entry ? false : "until-found";
 		if (one === entry) {
 			one.link.setAttribute("aria-current", "true");
 		} else {
@@ -310,31 +392,32 @@ function show(entry) {
  */
 function goTo(target, { smooth = false, by = "user" } = {}) {
 	const entry = sections.find((one) => one === target || one.parts.includes(target));
-	const showing = NARROW.matches || entry === shown;
+	const showing = narrow() || entry === shown;
 
 	setOpen(entry, true);
 	show(entry);
-	nowAt({ part: idOf(target) }, by);
+	tell(idOf(target), by);
 	if (target.folds) {
 		target.node.open = true;
 		foundOpen.delete(target); // asked for: it stays open
 	}
-	if (target === entry && !NARROW.matches) {
+	if (target === entry && !narrow()) {
 		ui.main.scrollTop = 0;
 	} else {
 		scrollTo(target, smooth && showing);
 	}
-	const place = target.folds ? target.heading.parentElement : target.heading;
+	const heading = target.folds ? target.heading.parentElement : target.heading;
 
 	if (!target.folds) {
-		place.tabIndex = -1;
+		heading.tabIndex = -1;
 	}
-	place.focus({ preventScroll: true });
+	heading.focus({ preventScroll: true });
+	notePlace(); // also where nothing had to be scrolled
 }
 
 // Does something that changes the length of the text, what is being read staying where it is.
 function keepPlace(change) {
-	const seen = NARROW.matches ? all() : shown ? [shown, ...shown.parts] : [];
+	const seen = narrow() ? all() : shown ? [shown, ...shown.parts] : [];
 	const reading = seen.filter((one) => shows(one.heading) && topOf(one.heading) < 40).at(-1);
 	const before = reading && topOf(reading.heading);
 
@@ -346,8 +429,8 @@ function keepPlace(change) {
 
 // What folds of what shows: the section's parts; on a narrow window, every section and its parts.
 const folding = () => [
-	...(NARROW.matches ? sections.map((entry) => ({ open: entry.node.classList.contains("open"), set: (open) => setOpen(entry, open) })) : []),
-	...(NARROW.matches ? sections : sections.filter((entry) => entry === shown)).flatMap((entry) => entry.parts).filter((part) => part.folds)
+	...(narrow() ? sections.map((entry) => ({ open: entry.node.classList.contains("open"), set: (open) => setOpen(entry, open) })) : []),
+	...(narrow() ? sections : sections.filter((entry) => entry === shown)).flatMap((entry) => entry.parts).filter((part) => part.folds)
 		.map(({ node }) => ({ open: node.open, set: (open) => { node.open = open; } })),
 ];
 
@@ -380,10 +463,44 @@ function initAll() {
 	ui.text.addEventListener("toggle", labelAll, true);
 }
 
+/**
+ * A part unfolded by hand that runs past the end of what shows goes to the top
+ * of it, so that as much as fits can be read. One that fits stays where it is.
+ */
+function initUnfold() {
+	let pressed = null;
+	let movedAt = -Infinity;
+
+	ui.text.addEventListener("click", (event) => {
+		const node = event.target.closest("summary")?.parentElement;
+
+		if (!node) {
+			return;
+		}
+		if (performance.now() - movedAt < AGAIN_MS) {
+			event.preventDefault(); // a second press: another part may be under the pointer by now
+			return;
+		}
+		pressed = node.open ? null : node;
+	});
+	ui.text.addEventListener("toggle", ({ target }) => {
+		if (target !== pressed || !target.open) {
+			return;
+		}
+		pressed = null;
+		if (target.getBoundingClientRect().bottom > ui.main.getBoundingClientRect().bottom) {
+			movedAt = performance.now();
+			scrollTo({ node: target }, true);
+		}
+	}, true);
+}
+
 // Wide: plain headings, one section showing. Narrow: each heading a button that folds its section.
 function applyMode() {
+	folded = narrow();
+	ui.layout.classList.toggle("guide-folding", folded);
 	for (const entry of sections) {
-		if (NARROW.matches) {
+		if (narrow()) {
 			const button = document.createElement("button");
 
 			button.type = "button";
@@ -397,9 +514,10 @@ function applyMode() {
 				labelAll();
 				if (open) {
 					shown = entry;
-					nowAt({ part: idOf(entry) });
+					tell(idOf(entry));
 					scrollTo(entry, true);
 				}
+				notePlace();
 			});
 			entry.heading.replaceChildren(button);
 		} else {
@@ -423,10 +541,14 @@ const made = (name, className, ...inside) => {
 };
 
 // Drawn when it is first seen: a 3D model takes a file of its own, and room on the graphics card.
+const unseen = new Set(); // still to be drawn
+/** Whether the guide is in another window, with Help (helppanel.js). This one is not told what is seen there. */
+const elsewhere = () => ui.layout.ownerDocument !== document;
 const whenSeen = "IntersectionObserver" in window ? new IntersectionObserver((seen) => {
 	for (const { isIntersecting, target } of seen) {
 		if (isIntersecting) {
 			whenSeen.unobserve(target);
+			unseen.delete(target);
 			showPicture(target);
 		}
 	}
@@ -442,11 +564,44 @@ function showPicture(figure) {
 	}
 }
 
+/** In another window, what waits to be seen is drawn at once. */
+function drawUnseen() {
+	if (!elsewhere()) {
+		return;
+	}
+	for (const node of unseen) {
+		whenSeen.unobserve(node);
+		showPicture(node);
+	}
+	unseen.clear();
+}
+
+/**
+ * Help goes to another window or comes back, by move(), with the guide if it is
+ * in it: what is being read stays in view, though the lines are of another length.
+ */
+export function moveGuide(move) {
+	const showing = shows(ui.layout) && sections.length > 0;
+
+	if (showing) {
+		notePlace();
+	}
+	const { at, down } = place ?? {};
+	const reading = showing && all().find((one) => idOf(one) === at);
+
+	move();
+	drawUnseen();
+	if (reading) {
+		ui.main.scrollTop += topOf(reading.heading) + down;
+	}
+}
+
 function figure(name, caption) {
 	const node = made("figure", "guide-picture", made("figcaption", "", caption));
 
 	node.dataset.picture = name;
-	if (name === "model" && whenSeen) {
+	if (name === "model" && whenSeen && !elsewhere()) {
+		unseen.add(node);
 		whenSeen.observe(node);
 	} else {
 		showPicture(node);
@@ -577,12 +732,22 @@ function load() {
 
 // --------------------------------------------------------------- Init ---
 
+if (loadPrefs().place && !placeKept()) {
+	savePrefs({ place: undefined }); // older than a day
+}
+applyMode();
 initDrawer();
 initSearch();
 initAll();
+initUnfold();
 // The window made narrow or wide: the section read goes on showing.
 NARROW.addEventListener("change", () => {
-	if (shown) {
+	if (folded === narrow()) {
+		return; // it is in Help's panel
+	}
+	if (!shown) {
+		applyMode();
+	} else {
 		sections.forEach((entry) => setOpen(entry, entry === shown));
 		applyMode();
 		scrollTo(shown, false);
@@ -604,7 +769,7 @@ ui.text.addEventListener("beforematch", (event) => {
 // goes where its first link does: easier to hit with a head mouse than a word.
 ui.text.addEventListener("click", (event) => {
 	const link = event.target.closest("a")
-		?? (window.getSelection().isCollapsed ? event.target.closest("tr")?.querySelector("a") : null);
+		?? (event.target.ownerDocument.getSelection().isCollapsed ? event.target.closest("tr")?.querySelector("a") : null);
 	const href = link?.getAttribute("href") ?? "";
 
 	if (href.startsWith(`#${PREFIX}`)) {
@@ -616,7 +781,14 @@ ui.text.addEventListener("click", (event) => {
 		}
 	}
 });
-ui.page.addEventListener("close", () => highlights?.delete("guide-search"));
+ui.page.addEventListener("close", () => {
+	highlights?.delete("guide-search");
+	savePlace();
+});
+// What is being read, noted as it changes: when the guide closes, or the page goes, it is too late to look.
+ui.main.addEventListener("scroll", notePlace, { passive: true });
+ui.text.addEventListener("toggle", notePlace, true);
+window.addEventListener("pagehide", () => saving && savePlace());
 // As menu.js does for the other pages: its button, and a click outside it, close it.
 ui.page.addEventListener("click", (event) => {
 	if (event.target === ui.page || event.target.closest(".page-close")) {
@@ -624,40 +796,86 @@ ui.page.addEventListener("click", (event) => {
 	}
 });
 
-/** Opens the guide, at a section or a part of one (its id, as the server names it) if given. */
-export async function showGuide(section) {
-	const page = ui.page;
-
-	if (!page.open) {
-		// A fresh start each time: no search, the parts that fold folded,
-		// and on a narrow screen every section too.
-		ui.search.value = "";
-		filter();
-		for (const entry of sections) {
-			setOpen(entry, false);
-			for (const part of entry.parts) {
-				if (part.folds) {
-					part.node.open = false;
-				}
+/** Tidy, each time it opens: no search, and all that folds folded, but for what is shown then. */
+function tidy() {
+	ui.search.value = "";
+	filter();
+	for (const entry of sections) {
+		setOpen(entry, false);
+		for (const part of entry.parts) {
+			if (part.folds) {
+				part.node.open = false;
 			}
 		}
-		page.showModal();
 	}
+	if (folded !== narrow()) {
+		applyMode();
+	}
+}
+
+/** Shows what was asked for, once the guide is there. */
+async function open(section, by, resume = false) {
+	const where = host;
+
 	try {
 		await load();
 	} catch {
 		ui.text.textContent = "The user guide could not be loaded. Check the internet connection and try again.";
 		return;
 	}
+	if (where !== host) {
+		return; // closed, or opened elsewhere, meanwhile
+	}
 	const target = section && all().find((one) => idOf(one) === section);
 
-	if (target) {
-		goTo(target, { by: "" });
+	if (target && !(resume && placeKept()?.section === section)) {
+		goTo(target, { by });
 	} else {
-		show(sections[0]);
-		nowAt({ part: idOf(sections[0]) });
-		ui.main.scrollTop = 0;
+		showPlace(by);
 	}
+}
+
+/** Opens the guide in its own window: at a section or a part of one (its id, as the server names it) if given, else where it was left. */
+export async function showGuide(section) {
+	if (!ui.page.open) {
+		leaveGuide();
+		tidy();
+		ui.page.showModal();
+	}
+	await open(section, "");
+}
+
+/**
+ * Opens it in an element of the page instead.
+ *
+ * @param view     the element
+ * @param section  as for showGuide()
+ * @param by       who asked for it: nowAt() in back.js
+ * @param resume   true: where it was left instead, if that is in this section
+ * @param left     () => void: it was taken from there, or leaveGuide() was called
+ */
+export async function showGuideIn(view, section, { by = "user", resume = false, left = () => {} } = {}) {
+	if (host?.view !== view) {
+		leaveGuide();
+		host = { view, left };
+		view.append(ui.layout);
+		drawUnseen();
+		tidy();
+	}
+	await open(section, by, resume);
+}
+
+/** Back from there into its own window, which stays closed. */
+export function leaveGuide() {
+	if (!host) {
+		return;
+	}
+	const { left } = host;
+
+	savePlace();
+	host = null;
+	ui.page.append(ui.layout);
+	left();
 }
 
 // The browser's Back and Forward: the section or part read before, or the guide itself again.

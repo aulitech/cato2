@@ -3,7 +3,7 @@
 // The browser's Back and Forward: its buttons, a mouse's, the keys, a phone's
 // gesture. They go through the places seen in MyCato as through a site's pages:
 // the Cato shown, the tab, a dialog over it (any <dialog>: a page of the menu's,
-// a question, Calibrate), and the user guide's sections. Back closes a dialog
+// a question, Tune), and the user guide's sections. Back closes a dialog
 // as Escape does. From the first place it leaves MyCato, as it leaves any site
 // (decision 134).
 //
@@ -29,6 +29,7 @@
 
 const KEY = "mycato"; // MyCato's part of an entry's state
 const GUIDE = "page-guide";
+const HELP = "help-panel";
 const KEYS_MS = 2000; // tabs passed with the arrow keys this soon after each other are one step
 const SEEN_MS = 700; // a dialog open for less than this was not seen yet
 const PASS_MS = 2000; // the browser is at another entry well within this, unless it was kept from it
@@ -39,8 +40,9 @@ const scrolled = [0, 0]; // how far down each is
 const left = new Map(); // and was, as the browser left an entry: by the entry's n
 
 // Where MyCato is. cato: the browser's id for the Cato shown; tab: the one
-// open; step: further in on that tab, "<tab>:<what>"; part: the user guide's.
-const now = { cato: null, tab: null, step: null, part: null };
+// open; step: further in on that tab, "<tab>:<what>"; part: the user guide's, in
+// its own window; help: the same in Help's panel, or null while that shows Help.
+const now = { cato: null, tab: null, step: null, part: null, help: null };
 const dialogs = new Map(); // those open, by id, the last opened last: since when
 let how = ""; // whose doing what was noted is: nowAt()
 let noted = false; // write() is due
@@ -61,11 +63,12 @@ function place() {
 		step: now.step?.startsWith(`${now.tab}:`) ? now.step : null,
 		dialogs: [...dialogs.keys()],
 		part: dialogs.has(GUIDE) ? now.part : null,
+		help: dialogs.has(HELP) ? now.help : null,
 	};
 }
 
-const SPOT = ["cato", "tab", "step", "part"];
-const sameSpot = (a, b) => SPOT.every((what) => a[what] === b[what]);
+const SPOT = ["cato", "tab", "step", "part", "help"];
+const sameSpot = (a, b) => SPOT.every((what) => (a[what] ?? null) === (b[what] ?? null)); // an entry may be from an earlier version
 
 /** Which dialogs are open: what opened or closed since is noted. */
 function look() {
@@ -128,7 +131,8 @@ function write() {
 		return;
 	}
 	const same = to.cato === here.cato && to.tab === here.tab;
-	const closed = gone.some((id) => !here.own.includes(id)) || (same && here.step !== null && to.step === null);
+	const closed = gone.some((id) => !here.own.includes(id)) || (same && here.step !== null && to.step === null)
+		|| (same && Boolean(here.help) && to.help === null);
 	const chosen = pressed && (came.length > 0 || (moved && by !== ""));
 	const running = by === "keys" && performance.now() - keysAt < KEYS_MS;
 
@@ -150,7 +154,7 @@ function note() {
 /**
  * Another place shows now.
  *
- * @param change  what of it changed: { cato, tab, step, part }, see now
+ * @param change  what of it changed: { cato, tab, step, part, help }, see now
  * @param by      "user": someone chose it; "keys": with the arrow keys, one step
  *                of several; nothing: it happened by itself
  */
@@ -162,7 +166,8 @@ export function nowAt(change, by = "") {
 
 /**
  * How to show a place again: { cato(id, tab, typed), tab(name), step(what),
- * part(id) }, each from what shows it. null stands for none, for tab and step.
+ * part(id), help(id) }, each from what shows it. null stands for none, for tab,
+ * step and help.
  * typed: whether something was typed just now, for the Cato showing.
  *
  * @returns  each: whether it did. Not if it can't be shown now, such as a
@@ -239,7 +244,7 @@ function land(to) {
 
 	if (steps < 0) {
 		for (const id of to.dialogs) {
-			shown = (!dialogs.has(id) && reopen(id, to.part)) || shown;
+			shown = (!dialogs.has(id) && reopen(id, to)) || shown;
 		}
 	}
 	if (shown) {
@@ -299,17 +304,24 @@ function show(to) {
 		ways.part(to.part);
 		shown = true;
 	}
+	if (dialogs.has(HELP) && to.dialogs.includes(HELP) && (to.help ?? null) !== now.help) {
+		ways.help?.(to.help ?? null);
+		shown = true;
+	}
 	return shown;
 }
 
 /** Forward to a dialog: only a page that has a button. A question or a form is not opened again. */
-function reopen(id, part) {
-	const button = document.querySelector(id === "page-battery" ? "#battery" : `#menu [data-page="${id.replace("page-", "")}"]`);
+function reopen(id, { part, help }) {
+	const button = document.querySelector(id === "page-battery" ? "#battery" : id === HELP ? "#help-toggle" : `#menu [data-page="${id.replace("page-", "")}"]`);
 
 	if (id === GUIDE) {
 		ways.part?.(part);
 	} else if (button && !button.hidden) {
 		button.click();
+		if (id === HELP && help) {
+			ways.help?.(help);
+		}
 	}
 	look();
 	return dialogs.has(id);

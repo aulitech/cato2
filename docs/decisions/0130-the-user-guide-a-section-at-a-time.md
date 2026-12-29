@@ -1,6 +1,6 @@
 # 130. The user guide shows a section at a time, with drawn pictures, and stays one Markdown file
 
-- **Status:** Accepted
+- **Status:** Accepted; added to by [147](0147-the-user-guide-opens-where-it-was-left.md)
 - **Date:** 2026-12-28
 - **Part:** MyCato, Netlify Functions
 - **Source:** web app 0.36.3: web/guide.md, web/guide.js, web/guidepics.js, web/notes.js,

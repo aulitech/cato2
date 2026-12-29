@@ -200,7 +200,7 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 					rows: [
 						["Worn by", field("user") || "Not given"],
 						["Helped by", field("helper") || "Not given"],
-						["Calibrate steps done", list(steps.map((s) => STEPS[s] || s))],
+						["Tune steps done", list(steps.map((s) => STEPS[s] || s))],
 					],
 				};
 			}),

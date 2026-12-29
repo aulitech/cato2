@@ -42,7 +42,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   - [Upgrading over USB](#upgrading-over-usb)
   - [Upgrading a legacy Cato](#upgrading-a-legacy-cato)
 - [Helper sessions](#helper-sessions)
-- [Reporting a problem (Help tab)](#reporting-a-problem-help-tab)
+- [Reporting a problem (Help)](#reporting-a-problem-help)
   - [Setting it up](#setting-it-up)
 - [Published builds: the catalog](#published-builds-the-catalog)
 - [Logo and icons](#logo-and-icons)
@@ -133,7 +133,7 @@ firmware version and build (`version`), return to factory defaults
 > tried on a real Cato: a power cut during a factory reset, a factory reset with
 > files of the user's own on it, the TV tab's buttons kept on it, the erasing of
 > a legacy Cato's stored data, the Pointer tab's
-> mouse buttons, dwell, sync, floor and ceiling, Calibrate with firmware 0.27.2
+> mouse buttons, dwell, sync, floor and ceiling, Tune with firmware 0.27.2
 > or later, and MyCato's upgrade over USB of a legacy Cato.
 
 ## Requirements
@@ -740,7 +740,7 @@ remote. For each reading, 104 a second from the IMU's FIFO, the gyroscope's
 turn rates, with their zero offset removed and smoothed, become relative mouse
 movement, sent once for the readings read together (one, as a rule). Before
 firmware 0.27.2 these commands had another name, which this one does not take:
-MyCato's pointer settings and Calibrate need 0.27.2 or later.
+MyCato's pointer settings and Tune need 0.27.2 or later.
 
 - `hid pointer speed <x> [y]` – pointer counts per degree turned, 1 to 200,
   separately for sideways (X) and up-down (Y); one value sets both (default
@@ -771,7 +771,7 @@ MyCato's pointer settings and Calibrate need 0.27.2 or later.
   `hid` shows it at the end of the pointer's line (`smoothing 5`). Devices
   with settings from earlier firmware get the default
 - `hid pointer record on` / `off` / `dump <from> <count>`, and
-  `hid pointer record` alone (firmware 0.20.1) – for MyCato's Calibrate:
+  `hid pointer record` alone (firmware 0.20.1) – for MyCato's Tune:
   records the pointer's turn rates as the chosen device's pointer works them
   out (its axes, the zero offset removed, before smoothing), each the mean of
   two readings (52 a second), in a ring of about a minute. `hid pointer record`
@@ -1121,12 +1121,12 @@ moving the head to drag or scroll would. The settings are kept under
 
 Until firmware 0.19.1 the `tap`, `gesture` and `start` settings were saved
 but not read back at start-up, so a restart put Tapper, the gesture tuning
-and Calibrate's steps back to their defaults. They are loaded with the rest
+and Tune's steps back to their defaults. They are loaded with the rest
 now (`own_subtrees` in `src/main.c`).
 
 ### Start
 
-`start.c` keeps what MyCato's Calibrate (on its Pointer tab, and the names on its General tab) sets up, under `start/` in the
+`start.c` keeps what MyCato's Tune (on its Pointer tab, and the names on its General tab) sets up, under `start/` in the
 settings: the name of the person who wears the Cato, the name of whoever
 helped, and which of the tab's steps are done. The Cato does nothing with them
 itself. `start` shows them (`user "<name>"`, `helper "<name>"`, `done: <steps>`
@@ -1147,6 +1147,14 @@ the screen are worked out in MyCato from the orientation stream alone
 the Cato records its turn rates (`hid pointer record`), and `web/pointerfit.js`
 tries settings on a copy of the firmware's pointer until those turns land on the
 circles ([decision 63](docs/decisions/0063-pointer-calibration-from-recorded-turns.md)).
+
+MyCato has the Cato tuned before the pointer is first used with a paired device
+(`web/pointerfirst.js`): it takes the place of **Enable pointer** while the
+device's pointer settings are the firmware's own and `start` does not list the
+`pointer` step (`screen`, for the joystick). The steps done are the Cato's, not
+a device's, so one paired later gets another's settings as its pointer is
+enabled. The shell has no such rule: `hid pointer on` works at any time
+([decision 149](docs/decisions/0149-tune-before-the-pointers-first-use.md)).
 
 ### Files
 
@@ -1501,13 +1509,13 @@ On Android, a Cato not seen for 3 minutes can also drop out of what the
 browser remembers; its tab then opens the list again.
 
 The page is laid out as tabs (General, Blink, IMU, Connections, HID,
-Pointer, Tapper, Files, Mic, TV, Help, Upgrade, and Roles with Developer
+Pointer, Tapper, Files, Mic, TV, Upgrade, and Roles with Developer
 mode on). One shows at a time, and dragging a tab sideways changes the order.
 The tabs stay in one row, which scrolls sideways when the window is too
 narrow for them. With no Cato connected the tabs are hidden, but for
 those the role in use keeps active then: with "Full access"
 that is General (whose Upgrade does USB and the catalog, which need no connection), Archive (to find a Cato's
-online backups), Help and Roles. In a role
+online backups) and Roles. In a role
 that keeps Upgrade for a connected Cato, it can still be opened while it has
 its dot: a Cato in update mode, or a legacy Cato's own drive, was noticed. If
 the dot goes while the tab is showing, it stays open until another is chosen.
@@ -1515,9 +1523,9 @@ the dot goes while the tab is showing, it stays open until another is chosen.
 While MyCato knows no Cato, a welcome message shows in the place of the tabs and
 of **+**: how to connect the first Cato, with an **Add a Cato** of its own, the
 user guide, and Upgrade for an older Cato, if the browser and the role in use
-allow that. The tabs that work without a Cato (Help, Archive, and Roles in
-Developer mode) are in the menu meanwhile. One opened there takes the message's
-place, and the tabs and **+** are back with it. The message shows again with the
+allow that. The tabs that work without a Cato (Archive, and Roles in
+Developer mode) are in the menu meanwhile. Help, in the top row, opens over the message. One of
+those tabs takes its place, and the tabs and **+** are back with it. The message shows again with the
 browser's **Back**, and once the last Cato is forgotten or reset to factory
 defaults (`showWelcome()` in `web/app.js`, web app 0.36.2,
 [decision 129](docs/decisions/0129-a-welcome-message-with-no-cato-known.md)). In
@@ -1540,6 +1548,15 @@ while a Cato is connected, shows it in a translucent
 panel that floats over the page and stays on top of it. Drag the panel by its
 heading and size it by its corner; both are remembered. The Cato streams its
 orientation only while the panel is showing.
+
+Help is not a tab either: the question mark in the top row opens it in a panel over the page, whichever tab
+shows (`web/helppanel.js`): what a report is about stays in view and can be used.
+It is dragged by its heading, or put at the left or right with a button, and sized
+by its corner; both are remembered. A button moves it to a window of its own and back
+(`web/help.html`), with all that is in it, and MyCato closes that window when its own page goes. It hides while **Take a screenshot** takes one.
+Closing it keeps what was written until the page is loaded again. The user guide
+opens inside it, at the section about the tab that shows, with **‹ Help** to go back
+([decision 148](docs/decisions/0148-help-floats-over-the-page.md)).
 
 The content of every tab is in one container, `#panels` in `web/index.html`:
 centered, at most 800 pixels wide, with the row of tabs in line with it. What is
@@ -1564,10 +1581,10 @@ write, and whether it is active only when a Cato is connected, which is how
 a new role starts for every tab; and whether the console is there. With Developer mode on (Settings), the Roles tab adds, changes and
 deletes roles; the role in use is chosen under Settings. Three are built in,
 always there and not editable: "Full access"; "Standard" (every tab read and
-write but Gestures, Movement, IMU, HID, Mic and Roles, which are hidden; General,
-Archive and Help also with no Cato; no console); and "Limited" (General, Pointer, TV and
-Help read and write, Help also with no Cato; every other tab hidden, and no
-console). On a read-only tab everything still shows and refreshes, and
+write but Gestures, Movement, IMU, HID, Mic and Roles, which are hidden; General
+and Archive also with no Cato; no console); and "Limited" (General, Pointer and
+TV read and write; every other tab hidden, and no
+console). Help does not depend on the role: it is always there, and always usable. On a read-only tab everything still shows and refreshes, and
 nothing can be changed. Roles are kept in the browser and shape the page
 only: anyone can choose another role in Settings, a role with the console can
 type any command, and the Cato itself knows nothing of them.
@@ -1597,9 +1614,13 @@ their own, and the details fold. The page (`web/guide.js`) shows one section at
 a time, with **Back** and **Next** under it, beside a drawer of them all:
 searchable, resizable and hidden with a button, its width remembered. In a
 window narrower than 700 px there is no drawer, and each section folds
-instead, all folded when the guide opens. **Open all** opens everything that
-folds. The pictures (`web/guidepics.js`) are drawn in the page's own colours or
-taken from the app itself, with a 3D model of the Cato to turn. The Help tab
+instead. From Help it opens inside Help's panel, where it folds at any width; it
+is the same guide, moved there and back. The guide opens at its first section, the Overview, and for 24 hours
+after it was last read, where it was left: the section, how far down, and which
+of its parts were unfolded. That is kept in the browser, and taken out once it is
+older ([decision 147](docs/decisions/0147-the-user-guide-opens-where-it-was-left.md)).
+**Open all** opens everything that folds. The pictures (`web/guidepics.js`) are drawn in the page's own colours or
+taken from the app itself, with a 3D model of the Cato to turn. Help
 opens the guide at the part Claude points to. Keep it true to the app when the
 app changes: [CONTRIBUTING.md](CONTRIBUTING.md) says how to write it.
 
@@ -1620,8 +1641,8 @@ window and works offline. It bundles [xterm.js](https://xtermjs.org) (MIT) in
 The hosted copy is the Netlify project `auli-ng`, configured by
 `netlify.toml`: <https://cng.auli.tech>, deployed on every push to `main`, and
 <https://preview.cng.auli.tech>, deployed on every push to `preview`. Its
-server functions (`netlify/functions`) serve the Help tab's reports and
-sign-in; see [Reporting a problem](#reporting-a-problem-help-tab).
+server functions (`netlify/functions`) serve Help's reports and
+sign-in; see [Reporting a problem](#reporting-a-problem-help).
 
 **USB** – open the Cato's CDC ACM serial port (`/dev/cu.usbmodem*` on macOS,
 `/dev/ttyACM*` on Linux, a COM port on Windows) in any serial terminal, such as
@@ -1736,8 +1757,8 @@ link 3: rssi -61 dBm, 840 events, rx 900 ok 0 bad (0.0%), 0 nak, 0 timeouts (Adm
 
 The log says it too: a line when mouse reports start finding no buffer, then
 the count at most every 10 s while they go on; a warning when an Admin Link
-frame has waited 2 s for a buffer, and when one is given up on. A Help tab
-report includes `link buffers`.
+frame has waited 2 s for a buffer, and when one is given up on. A report
+from Help includes `link buffers`.
 
 **In MyCato** (Developer mode): the button with three bars, before the
 Bluetooth button in the top row, opens the **Link buffers** panel. It reads
@@ -1962,12 +1983,12 @@ page's log say which ways were tried.
 **In a session** each side sends JSON messages: the helper's page `run`
 (a command, with the turn of control it was sent in), `hold`/`release` (its
 turn at `hid peer`, at most 10 s), `stream` (orientation on or off),
-`images`, `control` (`ask`, `give`), `start` (begin Calibrate step 2, 3 or 4,
+`images`, `control` (`ask`, `give`), `start` (begin Tune step 2, 3 or 4,
 or stop it) and `firmware` (install the latest); the user's page `answer`,
 `hello`, `grant` (the helper's role: each tab's level, and the console),
 `link` (the Cato came or went), `changed`, `status`, `o` (orientation
 readings), `console`, `control` (holder, turn, asking, taking),
-`startView` (the Calibrate steps' texts, and the step running) and `progress`
+`startView` (the Tune steps' texts, and the step running) and `progress`
 (an upgrade's), and for MyCato's diagnostics `part` (a large answer, in
 pieces of 60,000 characters, before the `answer` that says how many). Either
 sends `media` (which of microphone, camera and screen
@@ -2017,9 +2038,9 @@ node diagnose.mjs run Cato_CB2E "link info" "crash"
 
 `--preview` uses the preview site, which has its own sign-in.
 
-## Reporting a problem (Help tab)
+## Reporting a problem (Help)
 
-MyCato's **Help** tab turns what a user says or types about a problem, an
+MyCato's **Help** turns what a user says or types about a problem, an
 idea or a question into a GitHub issue:
 
 1. **Describe it**, in one box. **Record** takes the computer's microphone,
@@ -2048,7 +2069,8 @@ idea or a question into a GitHub issue:
    the answers of `version`, `name`, `bonds`, `hid`, `imu`, `blink`, `mic`
    and `tv`), `console.txt` (the Cato's console, the upgrade log and the
    page's own errors), screenshots (taken through the browser's sharing
-   dialog, added from files, or pasted), and the user's verified email
+   dialog, with the Help panel out of sight meanwhile, added from files, or
+   pasted), and the user's verified email
    addresses, which go to the team privately.
 4. **Send.** The files go to the `reports` branch of the files repository,
    in `reports/<login>/<report id>/`, with the email addresses ticked as
@@ -2383,7 +2405,7 @@ Control channel.
   or out-of-band step if the product can support one.
 - **USB console is open** – anyone with physical access gets the shell,
   including `bonds`, `tv pair`, `factory_reset` and `bootloader`.
-- **Reports** – the Help tab's issues may be public; their files and the
+- **Reports** – the issues made from Help may be public; their files and the
   reporter's email address carry voices and device details: keep
   `REPORT_FILES_REPO` private (see [Setting it up](#setting-it-up)).
 

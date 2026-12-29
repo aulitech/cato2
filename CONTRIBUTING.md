@@ -28,7 +28,7 @@ CONTRIBUTING.md in the same pull request.
 | `mcuboot_hooks/` | code added to MCUboot's build only (by `sysbuild.cmake`): the LED while it swaps images. Reaches a Cato only through a USB upgrade | `VERSION` |
 | `dts/mcuboot_partitions.dtsi`, `sysbuild/mcuboot.conf` | the flash layout and MCUboot. A change to the layout reaches a Cato only through a USB upgrade, and needs three things with it: the settings carried over in `src/storage_layout.c` (and the oldest version it accepts over Bluetooth), the new slot address in MyCato's `LAYOUT_SLOTS` (`web/app.js`), and a row in the README's [earlier layouts](README.md#catos-with-earlier-layouts) table | `VERSION` |
 | `web/` | MyCato, the web app, served as is (no build step) | `web/version.js` |
-| `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, the Help tab's reports, crash issues, the TV tab's logo search), at `/api/*` | `web/version.js` |
+| `netlify/functions/`, `netlify/lib/` | MyCato's server functions (sign-in, Help's reports, crash issues, the TV tab's logo search), at `/api/*` | `web/version.js` |
 | `netlify.toml` | Netlify: publish folder, functions, redirects, headers | `web/version.js` |
 | `mobile/` | MyCato as an iOS app (Capacitor): `web/` plus native Bluetooth and sign-in. See [`mobile/README.md`](mobile/README.md) | `web/version.js` (the app's version is MyCato's) |
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
@@ -250,7 +250,7 @@ repository's `package.json`; Netlify installs it before bundling them.
 - **Server functions** (sign-in, Claude, sending reports, helper
   invitations) need the site's secrets and OAuth callbacks registered for the
   site's own host, so they don't run locally. Test them on the preview site once merged. Without them,
-  the Help tab says what's missing and the rest of MyCato works.
+  Help says what's missing and the rest of MyCato works.
 - **Third-party code:** `web/vendor/` (xterm.js, with its licence; and
   `capacitor.js`, MIT, from `mobile/node_modules/@capacitor/core/dist/`, loaded only
   in the iOS app). Update it by replacing the files.
@@ -273,7 +273,7 @@ repository's `package.json`; Netlify installs it before bundling them.
   `--preview` for the preview site. See the README's
   [Helper sessions](README.md#helper-sessions).
 - **User guide:** `web/guide.md` is the user guide. MyCato shows it, GitHub
-  shows it, and the Help tab's Claude reads all of it from the site, so change
+  shows it, and Help's Claude reads all of it from the site, so change
   it in the same pull request as what it describes.
   - `##` begins a section and `###` a part of one. The app links to both, so
     every heading is different from the others. Keep them short. A link to one
@@ -360,7 +360,7 @@ is public.
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Netlify, per context; one Google OAuth client with both redirect URIs | Sign in with Google |
 | `GITHUB_REPORT_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2-reports` (Contents: read and write) | report files and `contact.json` |
 | `GITHUB_ISSUES_TOKEN` | Netlify, per context; a fine-grained token on `aulitech/cato2` (Issues: read and write only) | report issues, and crash issues (`/api/crash-report`, label `crash`) |
-| `ANTHROPIC_API_KEY` | Netlify, per context | the Help tab's Claude |
+| `ANTHROPIC_API_KEY` | Netlify, per context | Help's Claude |
 | `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_KEY_API_TOKEN` | Netlify, all contexts; a TURN key from Cloudflare's dashboard › Realtime › TURN Server (its `uid` and `secret`, shown once) | the relay for helper sessions (`/api/helper`); free for the first 1,000 GB a month, then $0.05 per GB |
 | `HELPER_DIAGNOSTICS_ACCOUNTS` | Netlify, production and `branch:preview`, functions; verified email addresses, separated by commas | the accounts MyCato's diagnostics (`tools/diagnose`) sign in with: only they list and answer diagnostics invitations, and are let in without asking. Unset: no diagnostics |
 | `REPORT_REPO`, `REPORT_FILES_REPO` | Netlify, all contexts (not secret: `aulitech/cato2`, `aulitech/cato2-reports`) | where reports go |

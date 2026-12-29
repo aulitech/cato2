@@ -24,7 +24,7 @@ const STORE_KEY = "cato-roles";
 // roles needs none, Upgrade (General tab) lists the catalog and upgrades
 // over USB a Cato that cannot connect (firmware from before the Control channel),
 // and the Archive finds the backups of one that is lost or broken.
-const FULL_OFFLINE = ["roles", "help", "device", "archive"];
+const FULL_OFFLINE = ["roles", "device", "archive"];
 const FULL = "full"; // the built-in role's id
 // Technical tabs, shown only with Developer mode on (Settings), whatever the role (web app 0.25.2).
 const DEVELOPER_TABS = ["roles", "imu", "hid", "mic", "files"];
@@ -41,24 +41,24 @@ const BUILT_IN = [
 	{
 		id: "standard",
 		name: "Standard",
-		// Everything but the technical tabs (Calibrate with Pointer), all read and write
-		// (Cato settings shows the technical ones' settings, changing none); Help,
+		// Everything but the technical tabs (Tune with Pointer), all read and write
+		// (Cato settings shows the technical ones' settings, changing none);
 		// General (for Upgrade) and Archive also with no board, as in Full access; no console.
 		tabs: {
 			device: "write", bonds: "write", pointer: "write", tapper: "write", files: "write",
-			tv: "write", help: "write", "cato-settings": "write", gamepad: "write",
+			tv: "write", "cato-settings": "write", gamepad: "write",
 			archive: "write",
 			imu: "none", hid: "none", mic: "none", gestures: "none", movement: "none", roles: "none",
 		},
-		connectedOnly: { help: false, device: false, archive: false },
+		connectedOnly: { device: false, archive: false },
 		console: false,
 	},
 	{
 		id: "limited",
 		name: "Limited",
-		// General (with Upgrade), Pointer (with Calibrate), TV and Help, all read and write; Help also with no Cato.
-		tabs: { device: "write", pointer: "write", tv: "write", help: "write", roles: "none" },
-		connectedOnly: { help: false },
+		// General (with Upgrade), Pointer (with Tune) and TV, all read and write.
+		tabs: { device: "write", pointer: "write", tv: "write", roles: "none" },
+		connectedOnly: {},
 		console: false,
 	},
 ];
@@ -131,7 +131,7 @@ function save(store) {
  */
 export function initRoles({ withhold = [] } = {}) {
 	const withheld = new Set(withhold);
-	// Every tab, Roles among them: that one also needs Developer mode to show.
+	// Every tab, Roles among them: that one also needs Developer mode to show. Help is none: it is for everyone (helppanel.js).
 	const cards = [...document.querySelectorAll("#panels > .card")];
 	const names = new Map(cards.map((card) => [card.dataset.card, $(`tab-${card.dataset.card}`).textContent]));
 	const select = $("setting-role");

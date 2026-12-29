@@ -1,6 +1,6 @@
 # 64. Calibrate as a guided setup, one screen at a time
 
-- **Status:** Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md) (it opens from the Pointer tab, not as a tab) and by [99](0099-names-can-be-blank.md) (the wearer's name can be blank)
+- **Status:** Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md) (it opens from the Pointer tab, not as a tab) by [99](0099-names-can-be-blank.md) (the wearer's name can be blank) and by [150](0150-tune-has-back-start-and-skip.md) (its buttons)
 - **Date:** 2026-12-22
 - **Part:** MyCato
 - **Source:** web app 0.25.1

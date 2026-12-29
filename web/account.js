@@ -2,7 +2,7 @@
 //
 // The Account section of Settings: Sign in with GitHub or with Google,
 // which gives MyCato the user's name (and GitHub login) and their verified
-// email addresses, for the Help tab's reports (report.js). Nothing else is
+// email addresses, for Help's reports (report.js). Nothing else is
 // asked of either.
 //
 // The site's server (netlify/functions/auth-*) does the signing in, in a
@@ -118,7 +118,8 @@ export function initAccount() {
 				   emails: payload.emails } : null;
 	}
 
-	function signIn(provider = "github") {
+	/** from: the window the button is in, for the browser to allow another: Help can have its own (helppanel.js). */
+	function signIn(provider = "github", from = window) {
 		ui.note.textContent = "";
 		if (NATIVE) {
 			// In the iOS app: Apple's sign-in sheet, which answers here.
@@ -137,7 +138,7 @@ export function initAccount() {
 			});
 			return true;
 		}
-		popup = window.open(PROVIDERS[provider].start, "cato-signin", "popup,width=560,height=720");
+		popup = from.open(PROVIDERS[provider].start, "cato-signin", "popup,width=560,height=720");
 		if (!popup) {
 			ui.note.textContent = "The browser blocked the sign-in window: allow pop-ups for this page.";
 			return false;
