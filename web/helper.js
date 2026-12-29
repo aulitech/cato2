@@ -430,10 +430,10 @@ class RemoteLink {
 
 	/**
 	 * The user's TV buttons, which their page keeps on the Cato (tvstore.js,
-	 * forHelper()); changed first, if next says how.
+	 * forHelper()); changed first, if next says how. tv: of which TV, by its key there.
 	 */
-	async tvButtons(next = null) {
-		const message = { t: "tvButtons", next, term: this.session.control.term };
+	async tvButtons(next = null, tv = undefined) {
+		const message = { t: "tvButtons", next, tv, term: this.session.control.term };
 
 		if (JSON.stringify(message).length > PART_CHARS) {
 			throw new Error("That is too much for a helper session. Make fewer changes at once.");
@@ -1260,7 +1260,7 @@ export function initHelper(deps) {
 	}
 
 	/** The helper's page asks for the TV buttons kept on the Cato; changed first, if next says how. */
-	async function hostTvButtons(s, { id, next, term }) {
+	async function hostTvButtons(s, { id, next, tv, term }) {
 		const change = Boolean(next);
 		const answer = (error) => {
 			if (change) {
@@ -1278,7 +1278,7 @@ export function initHelper(deps) {
 		}
 		s.tvAsked = true; // the answer says how they are: no need to say that they changed
 		try {
-			const { mark, ...kept } = await deps.tvButtons.forHelper(next, may);
+			const { mark, ...kept } = await deps.tvButtons.forHelper(next, may, tv);
 
 			if (session === s) {
 				if (change) {

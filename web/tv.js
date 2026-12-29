@@ -233,8 +233,16 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		ui.pairMessage.classList.toggle("error", isError);
 	}
 
+	/** Whether the Cato shown has said which TV its remote is for. */
+	const tvKnown = () => Boolean(status && !status.lost && kept.cato() && listOf === kept.cato());
+
 	// What is kept in the Cato's file: the app buttons, and a brand for the whole Cato.
-	const store = initTvStore({ ...kept, say: sayKept, onChange: () => {
+	const store = initTvStore({ ...kept, say: sayKept,
+		tv: () => (switching ? { address: chosen, sure: false }
+			: tvKnown() ? { address: status.tv?.address ?? null, sure: true }
+			: { address: undefined, sure: false }),
+		several: () => !tvKnown() || tvs().length > 1,
+		paired: () => bonds.map(({ address }) => address), onChange: () => {
 		update();
 		onKept();
 	} });
@@ -404,7 +412,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 			showStatus(says);
 		} catch (err) {
 			if (!changing && read >= fresh) {
-				status = switching && status ? { ...status, tv: null } : status; // which it is, is not known
+				status = switching && status ? { ...status, tv: null, lost: true } : status; // which it is, is not known
 				choosing = null;
 				switching = false;
 			}
@@ -449,6 +457,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 			told = all.join();
 			onTvs(all);
 		}
+		store.turned();
 		if (status.tv && status.tv.connected && !status.tv.listening) {
 			message("The TV is connected but has not started listening to the Cato yet. " +
 				"If this lasts, pair it again.");
@@ -759,7 +768,9 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		}
 	});
 
-	shortcuts = initTvShortcuts({ run, brand, buttons: padButtons, ready: sendable, message, store, sayKept });
+	shortcuts = initTvShortcuts({ run, brand, buttons: padButtons, ready: sendable, message, store, sayKept,
+		// Whose the app buttons are, where there are several TVs.
+		whose: () => (tvs().length > 1 && status?.tv ? tvName(bonds.find(({ address }) => address === status.tv.address) ?? status.tv) : "") });
 	update();
 
 	return {
@@ -769,6 +780,9 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		 * its own and the names of the app buttons; null if that cannot be read.
 		 */
 		async kept() {
+			if (!status) {
+				await load(); // whose they are
+			}
 			if (!store.can()) {
 				await store.sync();
 			}

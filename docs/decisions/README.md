@@ -131,7 +131,7 @@ are when each decision was first made.
 | [119](0119-setup-colours-always-bright.md) | A key setup's colours are always at full brightness, and nothing starts them over | 2026-12-27 | firmware | Accepted; changes [41](0041-a-dimmer-light-while-connected-or-snoozing.md) |
 | [120](0120-the-colour-question-in-a-line.md) | The question for a Cato's colours says what to do in a line, and the rest is behind an (i) | 2026-12-27 | MyCato | Accepted; extends [77](0077-long-explanations-behind-info.md) |
 | [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) | A factory reset asks what is to become of the online backups | 2026-12-27 | MyCato | Accepted; changes [109](0109-a-factory-reset-is-asked-with-its-backups.md), changed by [124](0124-a-factory-reset-erases-everything.md) |
-| [122](0122-tv-buttons-are-kept-on-the-cato.md) | The TV tab's app buttons and brand are kept on the Cato | 2026-12-27 | MyCato | Accepted; changes [46](0046-tv-app-buttons.md); the brand changed by [139](0139-each-tv-keeps-its-own-brand.md) |
+| [122](0122-tv-buttons-are-kept-on-the-cato.md) | The TV tab's app buttons and brand are kept on the Cato | 2026-12-27 | MyCato | Accepted; changes [46](0046-tv-app-buttons.md); the brand changed by [139](0139-each-tv-keeps-its-own-brand.md), the buttons by [162](0162-each-tv-has-its-own-app-buttons.md) |
 | [123](0123-tv-buttons-go-beside-the-backup.md) | TV buttons go into an online backup beside the Cato's message | 2026-12-27 | The site and MyCato | Accepted; extends [104](0104-a-backup-is-one-message-for-the-site.md), [107](0107-one-encrypted-record-for-each-cato.md) and [108](0108-a-restore-is-one-sealed-answer-applied-at-the-next-start.md) |
 | [124](0124-a-factory-reset-erases-everything.md) | A factory reset erases everything, first thing at the next start | 2026-12-27 | firmware, MyCato | Accepted; changes [40](0040-remember-device-names-for-broken-links.md) and [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md) |
 | [125](0125-the-console-shows-how-much-memory-is-free.md) | The console shows how much of each memory is free | 2026-12-27 | firmware, MyCato | Accepted |
@@ -148,7 +148,7 @@ are when each decision was first made.
 | [136](0136-the-cato-says-when-and-why-it-started.md) | The Cato says when and why it last started | 2026-12-28 | Firmware, MyCato | Accepted; adds to [20](0020-watchdog-and-crash-log.md) |
 | [137](0137-how-many-steps-make-a-significant-motion-is-set-in-mycato.md) | How many steps make a significant motion is set in MyCato | 2026-12-28 | Firmware, MyCato | Accepted |
 | [138](0138-a-helpers-invitation-explains-itself.md) | A helper's invitation explains itself | 2026-12-28 | MyCato | Accepted; adds to [28](0028-helper-sessions.md) |
-| [139](0139-each-tv-keeps-its-own-brand.md) | Each TV keeps its own brand | 2026-12-28 | Firmware, MyCato | Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md) |
+| [139](0139-each-tv-keeps-its-own-brand.md) | Each TV keeps its own brand | 2026-12-28 | Firmware, MyCato | Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md); changed by [162](0162-each-tv-has-its-own-app-buttons.md) |
 | [140](0140-icons-follow-a-gestures-name.md) | A gesture's action and settings open from icons after its name | 2026-12-28 | MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
 | [141](0141-movements-have-a-tab-of-their-own.md) | Movements of the Cato have a tab of their own | 2026-12-28 | MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
 | [142](0142-tapper-alone-counts-taps.md) | The double tap gesture is gone: Tapper alone counts taps | 2026-12-28 | Firmware, MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
@@ -171,6 +171,7 @@ are when each decision was first made.
 | [159](0159-a-gestures-window-laid-out-as-pointer.md) | What a gesture does is chosen as on the Pointer tab | 2026-12-29 | MyCato | Accepted |
 | [160](0160-every-gesture-starts-off.md) | Every gesture and movement starts off | 2026-12-29 | Firmware, MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
 | [161](0161-a-profile-makes-room-for-its-devices.md) | A profile makes room for its devices | 2026-12-29 | Firmware, MyCato | Accepted; changes [155](0155-profiles-choose-who-gets-reports.md), [157](0157-ten-paired-devices-four-at-once.md) |
+| [162](0162-each-tv-has-its-own-app-buttons.md) | Each TV has its own app buttons, with common logos | 2026-12-29 | MyCato, site | Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md), [139](0139-each-tv-keeps-its-own-brand.md) |
 
 ## Adding a record
 
