@@ -966,8 +966,15 @@ replace those in `prj.conf` with your own.
 
 A profile is a named set of paired devices (`src/profile.c`, firmware 0.29.1). While one is in use, only its devices get
 HID reports: pointer, keys, consumer control, sensors, the 6D position, the game controller, TV buttons, and what taps and
-gestures do. The others stay paired and connected, and get nothing. One is in use at a time, or none, which is every
+gestures do. The others stay paired, and get nothing. One is in use at a time, or none, which is every
 device. What a device holds down when it is left out (a button, a key) is let go first.
+
+The profile in use also has one of the four connections kept for each of its devices, there or not (firmware 0.30.2). The
+other devices share what is left. Half a second after a change, those too many are disconnected, the one that was sent a
+report longest ago first; during an upgrade or a file transfer, once it is over. A paired one that comes back while there
+is no place for it is turned away as it connects. It may try again at once, for as long as it is near: each try takes a
+little radio time. MyCato's Admin Link doesn't count, and a device that isn't paired yet is let in, to pair
+([decision 161](docs/decisions/0161-a-profile-makes-room-for-its-devices.md)).
 
 | Command | What it does |
 |---|---|

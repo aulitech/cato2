@@ -164,12 +164,13 @@ are when each decision was first made.
 | [152](0152-the-pointers-settings-under-a-gear.md) | The pointer's settings fold away under a gear | 2026-12-29 | MyCato | Accepted |
 | [153](0153-the-tabs-order-is-set-on-the-roles-tab.md) | The tabs' order is set on the Roles tab, one for every role | 2026-12-29 | MyCato | Accepted |
 | [154](0154-the-roles-tab-shows-one-role.md) | The Roles tab shows one role, and changes it at once | 2026-12-29 | MyCato | Accepted |
-| [155](0155-profiles-choose-who-gets-reports.md) | Profiles choose which devices get reports | 2026-12-29 | MyCato, firmware | Accepted |
+| [155](0155-profiles-choose-who-gets-reports.md) | Profiles choose which devices get reports | 2026-12-29 | MyCato, firmware | Accepted; changed by [161](0161-a-profile-makes-room-for-its-devices.md) |
 | [156](0156-several-tvs-one-remote.md) | Several TVs, and one remote for the one chosen | 2026-12-29 | MyCato | Accepted; adds to 139 |
-| [157](0157-ten-paired-devices-four-at-once.md) | Ten paired devices, four connected at once | 2026-12-29 | Firmware, site | Accepted; changes 3 |
+| [157](0157-ten-paired-devices-four-at-once.md) | Ten paired devices, four connected at once | 2026-12-29 | Firmware, site | Accepted; changes 3; changed by [161](0161-a-profile-makes-room-for-its-devices.md) |
 | [158](0158-tapper-laid-out-as-pointer.md) | The Tapper tab is laid out as the Pointer tab | 2026-12-29 | MyCato | Accepted |
 | [159](0159-a-gestures-window-laid-out-as-pointer.md) | What a gesture does is chosen as on the Pointer tab | 2026-12-29 | MyCato | Accepted |
 | [160](0160-every-gesture-starts-off.md) | Every gesture and movement starts off | 2026-12-29 | Firmware, MyCato | Accepted; changes [43](0043-gestures-act-like-taps.md) |
+| [161](0161-a-profile-makes-room-for-its-devices.md) | A profile makes room for its devices | 2026-12-29 | Firmware, MyCato | Accepted; changes [155](0155-profiles-choose-who-gets-reports.md), [157](0157-ten-paired-devices-four-at-once.md) |
 
 ## Adding a record
 

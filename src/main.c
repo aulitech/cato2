@@ -219,10 +219,19 @@ static void security_timeout_handler(struct k_work *work)
 	}
 }
 
+/* The connections turned away as they were made (profile.c): by their index, until they are gone. */
+static ATOMIC_DEFINE(refused, CONFIG_BT_MAX_CONN);
+
 static void connected(struct bt_conn *conn, uint8_t err)
 {
 	if (err) {
 		LOG_ERR("Connection failed, err 0x%02x %s", err, bt_hci_err_to_str(err));
+		return;
+	}
+	if (profile_refuses(conn)) {
+		atomic_set_bit(refused, bt_conn_index(conn));
+		(void)bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+		k_work_submit(&adv_work); /* for those whose place it is */
 		return;
 	}
 
@@ -286,8 +295,8 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	 * computer that tries anyway (Windows does) is refused (bonds.c), and
 	 * its connection, which needs no encryption, goes on.
 	 */
-	if (control_owns(conn)) {
-		return;
+	if (control_owns(conn) || atomic_test_bit(refused, bt_conn_index(conn))) {
+		return; /* or turned away: it is on its way out */
 	}
 	if (err || level < BT_SECURITY_L2) {
 		/* Logged, with which device it is, and dropped (stale.c). */
@@ -306,6 +315,9 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
 {
+	if (atomic_test_and_clear_bit(refused, bt_conn_index(conn))) {
+		return; /* it never was in use */
+	}
 	LOG_INF("Disconnected, reason 0x%02x %s", reason, bt_hci_err_to_str(reason));
 
 	unsecured_remove(conn);

@@ -1,6 +1,7 @@
 # 157. Ten paired devices, four connected at once
 
-- **Status:** Accepted; changes [3](0003-who-may-pair.md)
+- **Status:** Accepted; changes [3](0003-who-may-pair.md); changed by [161](0161-a-profile-makes-room-for-its-devices.md): a profile's
+  devices don't wait for the others
 - **Date:** 2026-12-29
 - **Part:** Firmware, site
 - **Source:** firmware 0.29.1: prj.conf (`CONFIG_BT_MAX_PAIRED`), src/backup.c (`SIZE_MAX_B`), src/profile.c;
