@@ -1043,7 +1043,8 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .gesture-tile.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
 .gesture-log { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
 .gesture-log li { margin: 2px 0; }
-.gesture-does { margin: 4px 0 0; font-size: 12px; }
+.gesture-does { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.gesture-does li + li { margin-top: 2px; }
 /* At the top of either tab: pause or start, and reset; Defaults, which changes settings, a little apart. */
 .icon-button.gesture-tool { padding: 8px; }
 .card-head:has(> .gesture-tool) { padding-block: 4px; } /* as high as other tabs', with the (i) in the same place */
@@ -1649,24 +1650,13 @@ dialog.tune h2 { margin: 0 0 6px; font-size: 22px; }
 dialog.tune .tune-how { margin: 0 0 12px; font-size: 15px; color: var(--muted); }
 dialog.tune .tune-seen { margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; transition: background-color 0.6s, border-color 0.6s; }
 dialog.tune .tune-seen.seen { background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); transition: none; }
-dialog.tune .gesture-tune-field { margin: 0 0 16px; }
-dialog.tune .gesture-tune-field label { display: block; font-size: 16px; font-weight: 600; }
-dialog.tune .gesture-tune-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
-dialog.tune .gesture-tune-line input, dialog.tune .gesture-tune-line select { width: 8em; height: 44px; font-size: 20px; padding: 4px 10px; }
-dialog.tune .gesture-tune-line .note { font-size: 16px; }
-/* What a gesture does (gestures.js): a switch just left of each device's name; actions flush left, in line. */
-input.switch { appearance: none; flex: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: var(--border); cursor: pointer; transition: background-color 0.15s; }
-input.switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
-input.switch:checked { background: var(--accent); }
-input.switch:checked::before { transform: translateX(18px); }
-input.switch:disabled { opacity: 0.5; cursor: default; }
-input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-dialog.tune .gesture-act-head { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
-dialog.tune .gesture-act-device { font-size: 16px; font-weight: 600; cursor: pointer; }
-dialog.tune .gesture-act-box .tap-action { justify-content: flex-start; margin: 6px 0 0; }
-dialog.tune .gesture-act-box .tap-action > label { flex: none; width: 7em; min-width: 0; }
-dialog.tune .gesture-act-box .tap-action.single > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-dialog.tune .gesture-hint { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+/* A gesture's window (gestures.js): what it does, laid out as the Pointer tab, or its settings. Held at its top, so that nothing moves as its content changes. */
+dialog.gesture-page { width: min(760px, calc(100vw - 32px)); margin-block: clamp(16px, 8dvh, 72px) auto; max-height: calc(100dvh - clamp(16px, 8dvh, 72px) - 16px); }
+.gesture-page-body { container: tab / inline-size; }
+dialog.gesture-page .card-body-group .row { justify-content: flex-start; margin: 0; }
+dialog.gesture-page .pointer-layout .row button { min-width: 0; height: auto; font-size: 14px; }
+dialog.gesture-page .device-actions .tap-action > label { flex: none; width: 6.5em; min-width: 0; }
+@container tab (max-width: 370px) { dialog.gesture-page .device-actions .tap-action { grid-template-columns: 6.5em minmax(0, 1fr); } }
 dialog.tune .tune-note { min-height: 1.4em; font-size: 14px; }
 dialog.tune .row { justify-content: flex-end; margin-top: 8px; }
 dialog.tune .row button { min-width: 8em; height: 44px; font-size: 16px; }
@@ -1835,21 +1825,23 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .page-body ul { padding-left: 18px; }
 .page-body li { margin-bottom: 4px; }
 .page-body a { color: var(--accent); }
-/* Tapper: the device's actions, one row per number of taps. Laid out as the Pointer tab. */
+/* Tapper, and a gesture's window: the device's actions, a row for each. Laid out as the Pointer tab. */
 .tap-action label { min-width: 4.5em; }
 .tap-layout[hidden] { display: none; }
-.pointer-layout > #tap-side { flex: 0 1 264px; min-width: min(100%, 240px); }
-.pointer-layout > #tap-actions { flex: 0 1 380px; min-width: min(100%, 300px); gap: 8px; }
+.pointer-layout > .device-side { flex: 0 1 264px; min-width: min(100%, 240px); }
+.pointer-layout > .device-actions { flex: 0 1 380px; min-width: min(100%, 300px); gap: 8px; }
 /* One above the other: their left edges in line. */
 @container tab (max-width: 700px) {
-	.pointer-layout > #tap-side, .pointer-layout > #tap-actions { flex: 0 0 min(100%, 380px); }
+	.pointer-layout > .device-side, .pointer-layout > .device-actions { flex: 0 0 min(100%, 380px); }
 }
 /* No room for both lists of a row: the second under the first, not under the label. */
 @container tab (max-width: 370px) {
-	#tap-actions .tap-action { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); }
-	#tap-actions .tap-action > span { grid-column: 2; }
-	#tap-actions .tap-action > span:empty { display: none; }
-	#tap-actions .tap-action > select { justify-self: start; }
+	.device-actions .tap-action { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); }
+	.device-actions .tap-action > span { grid-column: 2; }
+	.device-actions .tap-action.bare > * { grid-column: 1 / -1; }
+	.device-actions .tap-action > span:empty { display: none; }
+	.device-actions .tap-action > select { justify-self: start; }
+	.device-actions .tap-action select { max-width: 100%; }
 }
 /* A key combination, as keycaps; the box takes one as it is pressed. */
 .keycaps {
@@ -3200,7 +3192,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<p id="tap-none" class="note" hidden></p>
 				<!-- As the Pointer tab: the device, on or off and the gear; beside them, what is used every day (controls.js). -->
 				<div id="tap-layout" class="pointer-layout tap-layout" hidden>
-					<div id="tap-side" class="card-body-group">
+					<div id="tap-side" class="card-body-group device-side">
 						<div class="row" id="tap-peer-row" hidden>
 							<label for="tap-peer">Device</label>
 							<select id="tap-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
@@ -3230,7 +3222,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 							</section>
 						</div>
 					</div>
-					<div id="tap-actions" class="card-body-group" role="group" aria-label="What taps do"></div>
+					<div id="tap-actions" class="card-body-group device-actions" role="group" aria-label="What taps do"></div>
 				</div>
 				<p class="message"></p>
 			</div>
@@ -3888,25 +3880,39 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	</div>
 </aside>
 
-<dialog id="gesture-tune-dialog" class="tune" aria-labelledby="gesture-tune-title" aria-describedby="gesture-tune-how">
-	<h2 id="gesture-tune-title"></h2>
-	<p id="gesture-tune-how" class="tune-how"></p>
-	<p id="gesture-tune-seen" class="tune-seen" role="status"></p>
-	<div id="gesture-tune-fields"></div>
-	<p id="gesture-tune-note" class="message tune-note" role="status"></p>
-	<div class="row">
-		<button id="gesture-tune-done" class="primary">Done</button>
+<!-- One gesture or movement (gestures.js): what it does, by device, laid out as the Pointer tab; or, for its gear, how easily it is set off. -->
+<dialog id="gesture-dialog" class="tune gesture-page" aria-labelledby="gesture-title" aria-describedby="gesture-how">
+	<h2 id="gesture-title"></h2>
+	<p id="gesture-how" class="tune-how"></p>
+	<p id="gesture-seen" class="tune-seen" role="status"></p>
+	<div id="gesture-does" class="gesture-page-body">
+		<div class="pointer-layout">
+			<div id="gesture-side" class="card-body-group device-side">
+				<div class="row" id="gesture-act-peer-row">
+					<label for="gesture-act-peer">Device</label>
+					<select id="gesture-act-peer" class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+				</div>
+				<div class="row pointer-main">
+					<button id="gesture-power" class="power" aria-pressed="false" disabled>
+						<span class="led" aria-hidden="true"></span>
+						<span id="gesture-power-label">Enable</span>
+					</button>
+				</div>
+			</div>
+			<div class="card-body-group device-actions">
+				<div id="gesture-actions" class="card-body-group" role="group" aria-label="What it does"></div>
+				<p id="gesture-act-note" class="message" role="status"></p>
+				<p id="gesture-act-hint" class="note"></p>
+			</div>
+		</div>
 	</div>
-</dialog>
-
-<dialog id="gesture-act-dialog" class="tune" aria-labelledby="gesture-act-title" aria-describedby="gesture-act-how">
-	<h2 id="gesture-act-title"></h2>
-	<p id="gesture-act-how" class="tune-how"></p>
-	<div id="gesture-act-devices"></div>
-	<p class="gesture-hint">It does nothing while a hold or the wheel is under way, so dragging or scrolling with your head does not set it off.</p>
-	<p id="gesture-act-note" class="message tune-note" role="status"></p>
+	<div id="gesture-settings" class="card-body-group" hidden>
+		<div id="gesture-fields" class="card-body-group"></div>
+		<p id="gesture-tune-note" class="message" role="status"></p>
+	</div>
 	<div class="row">
-		<button id="gesture-act-done" class="primary">Done</button>
+		<button id="gesture-cancel" class="decline" type="button">Cancel</button>
+		<button id="gesture-done" class="primary" type="button">Done</button>
 	</div>
 </dialog>
 

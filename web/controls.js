@@ -2475,7 +2475,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	 * lists it, { kind, value }; send(args): carries out the command's action
 	 * words ("click left", "none"...), once chosen.
 	 */
-	function actionControls({ id, name, action, send }) {
+	function actionControls({ id, name, action, send, bare = false }) {
 		const row = document.createElement("div");
 		const label = Object.assign(document.createElement("label"), { textContent: name, htmlFor: id });
 		const kind = document.createElement("select");
@@ -2519,6 +2519,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		};
 
 		row.className = "row tap-action";
+		row.classList.toggle("bare", bare);
 		kind.id = id;
 		// The game controller's kinds only where the firmware has them (or one is set already).
 		// Game controller buttons are set on its own tab from firmware 0.21.1 (padLayouts):
@@ -2542,7 +2543,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 				send(command(kind.value, el.value));
 			}
 		});
-		row.append(label, kind, detail);
+		if (bare) {
+			kind.setAttribute("aria-label", name); // its name is over the window already
+		} else {
+			row.append(label);
+		}
+		row.append(kind, detail);
 		return row;
 	}
 
@@ -2645,6 +2651,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		setEnabled(connected);
 	}
 
+	window.addEventListener("tvs-changed", drawTapper);
 	$("tap-peer").addEventListener("change", () => {
 		tapPick = tapState?.devices.find(({ index }) => index === Number($("tap-peer").value))?.address ?? null;
 		message("tapper");
@@ -2771,6 +2778,11 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		actionControls,
 		/** What an action does, in words ("Left button: Click"), as "tap" lists it. */
 		describeAction,
+		/** Fills a Device list with these bonds: see fillDevices() above. */
+		fillDevices,
+		/** Of these bonds, the one a tab shows until another is chosen on it: the Pointer tab's, this computer, or the first. */
+		firstDevice: (bonds) => bonds.find(({ index }) => index === hidPeer) ?? bonds.find(isMe) ?? bonds[0],
+		isTv,
 		/** The board says these topics changed (a mask of links.CHANGED). */
 		changed(mask) {
 			for (const reader of readers) {
@@ -2846,6 +2858,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		setTvs(addresses) {
 			if (addresses.join() !== tvs.join()) {
 				tvs = addresses;
+				window.dispatchEvent(new Event("tvs-changed")); // the lists of devices mark them
 				if (connected) {
 					act("bonds", loadBonds);
 				}

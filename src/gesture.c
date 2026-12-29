@@ -8,9 +8,10 @@
  *
  * Each paired device can have an action for each gesture, the same kinds as
  * taps ("gesture act"; tap.c): one for each trigger, a gesture and, where it
- * has one, its way (flick-left, circle-clockwise...). Each is switched on or
- * off on its own ("gesture on|off"), keeping its action while off. A gesture seen carries out every connected device's
- * action for it at once, on Tapper's thread (tap_gesture()). Detection runs
+ * has one, its way (flick-left, circle-clockwise...). Each starts off, and is
+ * switched on or off on its own ("gesture on|off"), its action kept. A gesture
+ * seen carries out every connected device's action for it that is on, at once,
+ * on Tapper's thread (tap_gesture()). Detection runs
  * only as needed: the motion stream while a connected device has a stream
  * gesture set, the chip's gestures while one has a chip gesture set, besides
  * while watched. Settings: "gesture/peer/<slot>", gone with the bond.
@@ -234,10 +235,19 @@ static const char *const by_way[] = {
 	"head-tilt", "flick", "double-flick", "look-hold", "roll-hold", "circle",
 };
 
-/* A device's: whether gestures act for it, and each trigger's action (none: 0). */
+/*
+ * gesture_peer.used: a place in use. Until firmware 0.30.0 a trigger was on
+ * from the start (USED_ON); since then it is off until switched on (USED).
+ */
+enum { USED_ON = 1, USED = 2 };
+
+/* Every trigger off, as a device starts. */
+#define ALL_OFF BIT_MASK(TRIGGERS)
+
+/* A device's: whether each trigger acts for it, and its action (none: 0). */
 struct gesture_peer {
 	bt_addr_le_t addr;
-	uint8_t used;
+	uint8_t used; /* 0: free */
 	uint32_t off; /* BIT(trigger): switched off, its action kept */
 	struct tap_action actions[TRIGGERS];
 } __packed;
@@ -269,9 +279,61 @@ static int peer_store(const struct gesture_peer *peer)
 	return peer->used ? settings_save_one(key, peer, sizeof(*peer)) : settings_delete(key);
 }
 
+/* A trigger's bit, or a gesture's: all its ways ("flick": flick-up, -down, -left, -right). */
+static uint32_t trigger_bits(const char *name)
+{
+	static const char *const ways[] = {
+		"up", "down", "left", "right", "clockwise", "anticlockwise",
+	};
+	size_t len = strlen(name);
+	uint32_t bits = 0;
+
+	for (int i = 0; i < TRIGGERS; i++) {
+		if (!triggers[i]) {
+			continue;
+		}
+		if (strcmp(triggers[i], name) == 0) {
+			return BIT(i);
+		}
+		if (strncmp(triggers[i], name, len) != 0 || triggers[i][len] != '-') {
+			continue;
+		}
+		ARRAY_FOR_EACH(ways, w) {
+			if (strcmp(&triggers[i][len + 1], ways[w]) == 0) {
+				bits |= BIT(i);
+			}
+		}
+	}
+	return bits;
+}
+
+/*
+ * From firmware 0.30.0 or before, where all were on from the start: a gesture
+ * with an action stays as it was, with all its ways; one with none is off.
+ */
+static void peer_from_on(struct gesture_peer *peer)
+{
+	uint32_t set = 0;
+
+	ARRAY_FOR_EACH(triggers, t) {
+		if (peer->actions[t].kind != 0) {
+			set |= BIT(t);
+		}
+	}
+	ARRAY_FOR_EACH(by_way, g) {
+		uint32_t bits = trigger_bits(by_way[g]);
+
+		if (set & bits) {
+			set |= bits;
+		}
+	}
+	peer->off |= ALL_OFF & ~set;
+	peer->used = USED;
+}
+
 /*
  * "gesture/peer/<slot>". One shorter, saved before triggers were added, leaves
- * those none. What was set for a trigger that has gone goes too.
+ * those none, and off. What was set for a trigger that has gone goes too.
  */
 static int peer_load(const char *slot, size_t len, settings_read_cb read_cb, void *cb_arg)
 {
@@ -291,8 +353,13 @@ static int peer_load(const char *slot, size_t len, settings_read_cb read_cb, voi
 	ARRAY_FOR_EACH(triggers, t) {
 		if (!triggers[t]) {
 			memset(&loaded.actions[t], 0, sizeof(loaded.actions[t]));
-			loaded.off &= ~BIT(t);
 		}
+		if (!triggers[t] || t >= (len - head) / sizeof(struct tap_action)) {
+			loaded.off |= BIT(t);
+		}
+	}
+	if (loaded.used == USED_ON) {
+		peer_from_on(&loaded);
 	}
 	k_mutex_lock(&peers_lock, K_FOREVER);
 	peers[i] = loaded;
@@ -1174,8 +1241,8 @@ static void list_bond(const struct bt_bond_info *info, void *data)
 		bool off = peer->off & BIT(i);
 		char text[40];
 
-		if (peer->actions[i].kind == 0 && !off) {
-			continue;
+		if (!triggers[i] || (peer->actions[i].kind == 0 && off)) {
+			continue; /* as it starts */
 		}
 		tap_action_print(text, sizeof(text), &peer->actions[i]);
 		len += snprintf(&line[len], sizeof(line) - len, "  %s%s=%s", off ? "-" : "",
@@ -1186,7 +1253,8 @@ static void list_bond(const struct bt_bond_info *info, void *data)
 
 /*
  * "gesture acts": each paired device and the actions it has, as "tap" lists
- * them (none left out), "-" before those switched off:
+ * them, "-" before those switched off; one that is off with no action, as all
+ * start, is left out:
  *   1  80:A9:97:09:B1:31 (public)  nod=click:left  -flick-left=keys:00:50
  * MyCato's Gestures and Movement tabs read it (gestures.js, parseActs()).
  */
@@ -1200,7 +1268,7 @@ static int cmd_gesture_acts(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
-/* peers_lock held: the bond's settings, made if need be, every gesture on. */
+/* peers_lock held: the bond's settings, made if need be, every gesture off. */
 static struct gesture_peer *peer_for_bond(const struct shell *sh, const char *number)
 {
 	struct gesture_peer *peer;
@@ -1218,7 +1286,8 @@ static struct gesture_peer *peer_for_bond(const struct shell *sh, const char *nu
 		if (!free->used) {
 			memset(free, 0, sizeof(*free));
 			bt_addr_le_copy(&free->addr, &addr);
-			free->used = 1;
+			free->used = USED;
+			free->off = ALL_OFF;
 			return free;
 		}
 	}
@@ -1271,34 +1340,6 @@ static int cmd_gesture_act(const struct shell *sh, size_t argc, char **argv)
 	control_changed(CHANGED_GESTURE);
 	acting_update();
 	return err;
-}
-
-/* A trigger's bit, or a gesture's: all its ways ("flick": flick-up, -down, -left, -right). */
-static uint32_t trigger_bits(const char *name)
-{
-	static const char *const ways[] = {
-		"up", "down", "left", "right", "clockwise", "anticlockwise",
-	};
-	size_t len = strlen(name);
-	uint32_t bits = 0;
-
-	for (int i = 0; i < TRIGGERS; i++) {
-		if (!triggers[i]) {
-			continue;
-		}
-		if (strcmp(triggers[i], name) == 0) {
-			return BIT(i);
-		}
-		if (strncmp(triggers[i], name, len) != 0 || triggers[i][len] != '-') {
-			continue;
-		}
-		ARRAY_FOR_EACH(ways, w) {
-			if (strcmp(&triggers[i][len + 1], ways[w]) == 0) {
-				bits |= BIT(i);
-			}
-		}
-	}
-	return bits;
 }
 
 static int set_on(const struct shell *sh, size_t argc, char **argv, bool on)
