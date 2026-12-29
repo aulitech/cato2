@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
-// Page layout: the sections are tabs, which the user puts in order; the console
+// Page layout: the sections are tabs, which the user puts in order, but for Help,
+// which a button in the top row opens in a panel over the page (helppanel.js); the console
 // lives in a drawer that docks to the left, right or bottom of the window, or
 // pops out into a window of its own. Everything chosen is remembered.
 
 import { backTo, nowAt } from "./back.js";
+import { initHelpPanel } from "./helppanel.js";
 
 const STORE_KEY = "cato-layout";
 const DOCKS = ["left", "bottom", "right"];
@@ -16,14 +18,14 @@ const $ = (id) => document.getElementById(id);
 
 // The tab that always comes first, when the role in use shows it: it cannot
 // be dragged, nor another put before it. General since web app 0.23.1
-// (Start, now Calibrate, before).
+// (Start, now Tune, before).
 const FIRST = "device";
 
 // Tabs that were renamed: a remembered order or tab follows the new name.
 // History went into Upgrade, as Other versions, and Upgrade into General
 // (web app 0.23.1).
 const RENAMED = { builds: "device", history: "device", firmware: "device" };
-// Tabs taken away, and the tab shown instead of one: Calibrate opens from the
+// Tabs taken away, and the tab shown instead of one: Tune opens from the
 // Pointer tab (web app 0.25.1); LED's blink pattern is on General (0.31.2).
 const REMOVED = { start: "pointer", blink: "device" };
 // Tabs made from a part of another: just after it, in an order remembered from before.
@@ -73,7 +75,8 @@ const DRAG_START = 6; // pixels a tab moves before it is being dragged, not clic
  */
 function initTabs(layout, persist) {
 	const container = $("controls");
-	const sections = [...container.querySelectorAll(":scope > .card")];
+	const cards = [...container.querySelectorAll(":scope > .card")];
+	const sections = cards.filter((card) => card.dataset.card !== "help"); // Help is no tab: helppanel.js
 	const tabbed = document.createElement("div");
 	const tablist = document.createElement("div");
 	const panels = document.createElement("div");
@@ -81,6 +84,7 @@ function initTabs(layout, persist) {
 	let live = true; // a board is connected: see setLive()
 	let bare = false; // this browser knows no Cato: see setBare()
 
+	initHelpPanel({ card: cards.find((card) => card.dataset.card === "help"), button: $("help-toggle") });
 	tabbed.id = "tabbed";
 	tablist.id = "tabs";
 	tablist.setAttribute("role", "tablist");
@@ -99,6 +103,8 @@ function initTabs(layout, persist) {
 	// keeps active then can be chosen (roles.js marks them), and a tab with
 	// news on it (its dot, "flagged", below).
 	const activeOffline = (tab) => tab.dataset.offline === "on" || tab.classList.contains("flagged");
+	// The one shown when none was chosen.
+	const firstShown = () => [...tablist.children].find((tab) => !tab.hidden);
 
 	/** by: "user" or "keys" if someone chose it (back.js), nothing if it shows by itself. */
 	function select(name, { focus = false, by = "" } = {}) {
@@ -168,7 +174,7 @@ function initTabs(layout, persist) {
 			}
 
 			const back = tabs.get(layout.tab);
-			const first = [...tablist.children].find((tab) => !tab.hidden);
+			const first = firstShown();
 
 			// Not one the role in use hides (roles.js).
 			if (back && !back.hidden) {
@@ -200,7 +206,7 @@ function initTabs(layout, persist) {
 	 * now if a Cato is connected, else the one that comes back with it.
 	 */
 	function home() {
-		const first = [...tablist.children].find((tab) => !tab.hidden);
+		const first = firstShown();
 
 		if (first) {
 			show(first.dataset.tab);
@@ -259,10 +265,10 @@ function initTabs(layout, persist) {
 		tab.setAttribute("aria-controls", `panel-${name}`);
 		tab.title = name === FIRST ? "Always the first tab" : "Drag to move this tab";
 		card.id = `panel-${name}`;
+		tabs.set(name, tab);
 		card.setAttribute("role", "tabpanel");
 		card.setAttribute("aria-labelledby", tab.id);
 		panels.append(card);
-		tabs.set(name, tab);
 
 		tab.addEventListener("keydown", (event) => {
 			const all = [...tablist.children].filter((one) => !one.hidden);

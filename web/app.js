@@ -30,6 +30,7 @@ import { initLayout } from "./layout.js";
 import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 import { showGuide } from "./guide.js";
+import { forgetUsed, moveUsed } from "./pointerfirst.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
 import { initGestures } from "./gestures.js";
@@ -60,7 +61,7 @@ window.mycatoFirstScreen.running({
 });
 
 // The page's own errors and warnings, the last PAGE_LOG_MAX of them, for the
-// console log a report (Help tab) can include.
+// console log a report (Help) can include.
 const PAGE_LOG_MAX = 500;
 const pageLog = [];
 
@@ -802,7 +803,7 @@ var helper = initHelper({
 	busy: () => state.busy,
 	// What a report holds, for MyCato's diagnostics (helper.js).
 	collect: () => collectDiagnostics(),
-	// Calibrate steps a helper begins run in Calibrate's window, opened.
+	// Tune steps a helper begins run in Tune's window, opened.
 	showStart: () => start.open(),
 	// The TV buttons kept on this page's Cato, for a helper's page (tvstore.js).
 	tvButtons: tv.store,
@@ -1149,12 +1150,17 @@ function called(id, other = "the Cato") {
  * next press there or until that Cato connects (quietCato()). A report has it
  * too, and an upgrade's log, as its dialog covers the page.
  *
- * @param about  the browser's id for the Cato, if it is about one
+ * @param about  the browser's id for the Cato, if it is about one: nothing is
+ *               said of one that has no tab any more, forgotten or reset meanwhile
  * @param during  () => whether it still holds, if it passes by itself
  */
 function sayCato(text, kind = "", { about = null, during = null } = {}) {
 	const note = $("cato-message");
 
+	if (about && !catoList.get(about)) {
+		noteLine(`Not said, its tab has gone: ${text}`);
+		return;
+	}
 	placeNote();
 	said = { about, during };
 	note.textContent = text;
@@ -1199,7 +1205,7 @@ function keepName(link) {
 	if (known) {
 		nameLink(link, known);
 	} else {
-		catoList.note(link.device.id, { name: link.name || undefined });
+		catoList.add(link.device.id, { name: link.name || undefined });
 	}
 }
 
@@ -1695,7 +1701,7 @@ async function lookBehind() {
 			} catch (err) {
 				if (err instanceof links.Refused && err.reason === "busy") {
 					behindBusyUntil.set(id, Date.now() + BUSY_BACKOFF_MS);
-				} else if (err instanceof links.Refused && err.reason === "unknown") {
+				} else if (err instanceof links.Refused && err.reason === "unknown" && catoList.get(id)) { // not just forgotten
 					catoList.note(id, { paused: true });
 					sayUnknown(id);
 				}
@@ -1982,6 +1988,7 @@ function moveCato(from, to) {
 	moveReadings(from, to);
 	moveBackupMark(from, to);
 	moveDriveName(from, to);
+	moveUsed(from, to);
 	tv.store.move(from, to);
 	if (lastCato() === from) {
 		rememberLastCato(to);
@@ -1990,6 +1997,9 @@ function moveCato(from, to) {
 		switchingTo = to;
 	}
 	catoList.move(from, to);
+	if (said?.about === from) {
+		said.about = to;
+	}
 	if (rememberedControl() === from) {
 		rememberControl(to);
 	}
@@ -2435,6 +2445,7 @@ async function forgetCato(done, target = null) {
 			// The board keeps it, then; it can be removed on the Connections tab.
 		}
 	}
+	letGoOfAttempt(id);
 	await keystore.remove(id);
 	if (cc) {
 		disconnect();
@@ -2443,9 +2454,7 @@ async function forgetCato(done, target = null) {
 	}
 	behind.get(id)?.close();
 	behind.delete(id);
-	catoList.remove(id);
-	knownDevices.delete(id);
-	tv.store.forget(id);
+	dropCato(id);
 	updateControls();
 	done(`${name === "the Cato" ? "Forgotten" : `${name} forgotten`}. Connecting again sets up a new key.`);
 	// Back to the Cato shown before, if it is still connected behind.
@@ -2455,6 +2464,22 @@ async function forgetCato(done, target = null) {
 		}
 		selectCato(before);
 	}
+}
+
+/** A Cato being connected to, behind, as it is forgotten or reset: that is given up. */
+function letGoOfAttempt(id) {
+	if (attempts.behind?.device.id === id) {
+		attempts.behind.close(false);
+	}
+}
+
+/** A Cato's tab goes, and all this browser keeps of it but its key: also what was said of it, such as to press its tab. */
+function dropCato(id) {
+	catoList.remove(id);
+	knownDevices.delete(id);
+	forgetUsed(id);
+	tv.store.forget(id);
+	quietCato(id);
 }
 
 /**
@@ -2580,7 +2605,7 @@ async function restoreConnection() {
 	watchBehind();
 	// The Cato remembered before there was a list of them.
 	if (rememberedControl() && !catoList.get(rememberedControl())) {
-		catoList.note(rememberedControl());
+		catoList.add(rememberedControl());
 	}
 	showCatos();
 	if (BLUETOOTH && !canList() && catoList.all().length) {
@@ -2684,10 +2709,9 @@ async function forgetDevice(link = state.cc) {
 		unlink();
 	}
 	if (id) {
+		letGoOfAttempt(id);
 		await keystore.remove(id).catch(() => {});
-		catoList.remove(id);
-		knownDevices.delete(id);
-		tv.store.forget(id);
+		dropCato(id);
 	}
 	if (!other) {
 		setStatus("disconnected", "Disconnected");

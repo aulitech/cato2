@@ -73,8 +73,8 @@ are when each decision was first made.
 | [61](0061-cato-settings-tab.md) | A Cato settings tab: every setting, read only, to copy or save | 2026-12-22 | MyCato | Accepted |
 | [62](0062-imu-fifo-and-smoothing.md) | Readings from the IMU's FIFO, and pointer smoothing | 2026-12-22 | Firmware and MyCato | Accepted |
 | [63](0063-pointer-calibration-from-recorded-turns.md) | Pointer calibration from the Cato's recorded turns | 2026-12-22 | Firmware and MyCato | Accepted (changed by [127](0127-the-pointer-has-one-name.md)) |
-| [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md), [99](0099-names-can-be-blank.md) |
-| [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted |
+| [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md), [99](0099-names-can-be-blank.md), [150](0150-tune-has-back-start-and-skip.md) |
+| [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted, changed by [149](0149-tune-before-the-pointers-first-use.md) |
 | [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted; added to by 133 |
 | [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
 | [68](0068-joystick-pointer.md) | A joystick pointer: tilt from rest sets the speed | 2026-12-22 | Firmware and MyCato | Accepted |
@@ -139,7 +139,7 @@ are when each decision was first made.
 | [127](0127-the-pointer-has-one-name.md) | The pointer has one name, and no other is taken | 2026-12-27 | firmware, MyCato, docs | Accepted; changes [63](0063-pointer-calibration-from-recorded-turns.md) |
 | [128](0128-a-cato-that-does-not-answer.md) | A Cato that does not answer is chosen again from its own tab, and a grey mark offers Forget | 2026-12-27 | MyCato | Accepted; changes [58](0058-several-catos.md), [79](0079-stop-and-switch-at-once.md), [116](0116-a-cato-is-recognised-by-its-key.md) and [117](0117-a-new-browser-waits-and-is-told-why.md) |
 | [129](0129-a-welcome-message-with-no-cato-known.md) | With no Cato known, a welcome message says how to connect the first one | 2026-12-28 | MyCato | Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md); added to by 131 and 134 |
-| [130](0130-the-user-guide-a-section-at-a-time.md) | The user guide shows a section at a time, with drawn pictures, and stays one Markdown file | 2026-12-28 | MyCato, Netlify Functions | Accepted |
+| [130](0130-the-user-guide-a-section-at-a-time.md) | The user guide shows a section at a time, with drawn pictures, and stays one Markdown file | 2026-12-28 | MyCato, Netlify Functions | Accepted; added to by 147 |
 | [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) | MyCato is off until its privacy box is ticked | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md); added to by 146 |
 | [132](0132-the-consoles-button-is-for-developers.md) | The console's button shows in Developer mode, or while the console does | 2026-12-28 | MyCato | Accepted |
 | [133](0133-a-tabs-content-is-a-centered-block.md) | A tab's content is a centered block, laid out by its own width | 2026-12-28 | MyCato | Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md) |
@@ -156,6 +156,12 @@ are when each decision was first made.
 | [144](0144-looking-for-gestures-can-be-paused.md) | Looking for gestures can be paused, and its counts reset | 2026-12-28 | MyCato | Accepted |
 | [145](0145-an-explanation-stays-as-it-was-left.md) | An explanation stays as it was left | 2026-12-28 | MyCato | Accepted; changes [77](0077-long-explanations-behind-info.md) |
 | [146](0146-the-policy-names-who-is-responsible.md) | The privacy policy names who is responsible, and MyCato asks again | 2026-12-28 | MyCato | Accepted; adds to [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) |
+| [147](0147-the-user-guide-opens-where-it-was-left.md) | The user guide opens where it was left, for a day | 2026-12-29 | MyCato | Accepted; adds to [130](0130-the-user-guide-a-section-at-a-time.md) |
+| [148](0148-help-floats-over-the-page.md) | Help floats over the page, and hides for a screenshot | 2026-12-29 | MyCato | Accepted |
+| [149](0149-tune-before-the-pointers-first-use.md) | Tune comes before the pointer's first use | 2026-12-29 | MyCato | Accepted; changes [65](0065-calibrate-from-the-pointer-tab.md) |
+| [150](0150-tune-has-back-start-and-skip.md) | Tune's steps have Back, Start and Skip | 2026-12-29 | MyCato | Accepted; changes [64](0064-calibrate-as-a-guided-setup.md) |
+| [151](0151-calibrate-is-called-tune.md) | Calibrate is called Tune | 2026-12-29 | MyCato, docs | Accepted |
+| [152](0152-the-pointers-settings-under-a-gear.md) | The pointer's settings fold away under a gear | 2026-12-29 | MyCato | Accepted |
 
 ## Adding a record
 

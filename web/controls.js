@@ -11,6 +11,11 @@ import { PAD_BUTTON_NAMES, PAD_TRIGGERS, padTriggerLabel, parsePad } from "./pad
 import { autoSave, cleanCatoName } from "./namefield.js";
 import { COLOURS, PATTERN_MAX, showPattern, swatch } from "./colours.js";
 import { cleanAscii } from "./textclean.js";
+import { isTuned, noteUsed, stepNeeded, wasUsed } from "./pointerfirst.js";
+import { parseStart } from "./start.js";
+import { GESTURE_ICONS } from "./gestures.js";
+
+const SETTINGS_OPEN_KEY = "cato-pointer-settings"; // "true": the Pointer tab's settings are unfolded
 
 const $ = (id) => document.getElementById(id);
 
@@ -1004,7 +1009,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 	// "hid peer" chooses the device the next hid commands are about, for
 	// everyone using the Cato at once. So that a command or a reading here is
-	// never about a device chosen in between (by Calibrate going through
+	// never about a device chosen in between (by Tune going through
 	// every device, say), everything here that chooses one, or acts on the one
 	// chosen, takes its turn. Inside a turn, loadHidNow(), not loadHid().
 	//
@@ -1117,26 +1122,164 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	})));
 
+	// The settings of the pointer and of the buttons on the screen fold away under
+	// a gear, and stay as they were left in this browser.
+	const gear = $("pointer-gear");
+
+	function unfold(open) {
+		gear.setAttribute("aria-expanded", String(open));
+		$("pointer-settings").hidden = !open;
+	}
+
+	/** The gear is there if there is anything under it. */
+	function showGear() {
+		gear.hidden = $("pointer-params").hidden && $("panel-params").hidden;
+	}
+
+	gear.innerHTML = GESTURE_ICONS.tune;
+	gear.addEventListener("click", () => {
+		const open = $("pointer-settings").hidden;
+
+		unfold(open);
+		try {
+			localStorage.setItem(SETTINGS_OPEN_KEY, String(open));
+		} catch {
+			// Remembered until reload only.
+		}
+	});
+	try {
+		unfold(localStorage.getItem(SETTINGS_OPEN_KEY) === "true");
+	} catch {
+		unfold(false);
+	}
+
 	// The pointer's movement goes in mouse reports: enabling it switches those on too.
 	let pointerOn = false; // as last read
+	let powering = false; // being switched: a second press meanwhile would switch it back
+	const noneToTake = new Set(); // devices for which no other had been tuned, to take over from, by Cato and address
 
-	$("pointer-power").addEventListener("click", () => act("pointer", () => withPeer(async () => {
-		// The firmware turns the game controller off as the pointer goes on.
+	const deviceKey = (hid) => `${cato()?.device?.id} ${hid.peer?.address}`;
+
+	/** Whether the pointer is still to be used for the first time with the device chosen, as far as can be told. */
+	const isFirstUse = (hid) => Boolean(hid.peer && hid.pointer) && !hid.pointer.on && !isTuned(hid.pointer) &&
+		(cato()?.remote || !wasUsed(cato()?.device?.id, hid.peer.address));
+
+	/** The steps of Tune that the Cato says are done; null if it does not say: nobody is kept from the pointer then. */
+	function stepsDone() {
+		return shell.run("start", { quiet: true }).then((lines) => parseStart(lines).done).catch(() => null);
+	}
+
+	/** Whether the Cato is to be tuned before the pointer is switched on for the device chosen. */
+	async function tuneFirst(hid) {
+		if (!isFirstUse(hid)) {
+			return false;
+		}
+		const done = await stepsDone();
+
+		return Boolean(done) && (!done.includes(stepNeeded(hid.pointer)) ||
+			noneToTake.has(deviceKey(hid)) || knownBonds.length === 1);
+	}
+
+	/**
+	 * A device paired after the Cato was tuned has settings made for nobody:
+	 * it gets those of another that has them. In a turn of withPeer().
+	 *
+	 * @returns  that device; null: there is none
+	 */
+	async function takeTuning(hid) {
+		const bonds = parseBonds(await shell.run("bonds", { quiet: true })).bonds.filter(({ index }) => index !== hid.peer.index);
+		let from = null;
+
 		try {
-			if (pointerOn) {
-				await shell.run("hid pointer off");
-			} else {
+			for (const bond of bonds) {
+				await shell.run(`hid peer ${bond.index}`, { quiet: true });
+				const other = parseHid(await shell.run("hid", { quiet: true }));
+
+				if (other.pointer && isTuned(other.pointer)) {
+					from = { bond, pointer: other.pointer };
+					break;
+				}
+				// Tuned for the joystick alone: only the side facing the screen is its own.
+				if (other.pointer && other.peer?.own && hid.pointer.joystick?.on) {
+					from ??= { bond, pointer: other.pointer };
+				}
+			}
+		} finally {
+			await shell.run(`hid peer ${hid.peer.index}`, { quiet: true });
+		}
+		if (from) {
+			await setPointer(from.pointer);
+			await shell.run(`hid pointer forward ${from.pointer.forward}`, { quiet: true });
+		}
+		return from?.bond ?? null;
+	}
+
+	/** Sets the chosen device's pointer: see setPointerAll(). */
+	async function setPointer({ speedX, speedY, accel = null, deadzone = null, smooth = null, floor = null, ceiling = null }) {
+		const run = (command) => shell.run(command, { quiet: true });
+
+		await run(`hid pointer speed ${speedX} ${speedY}`);
+		if (accel !== null) {
+			await run(`hid pointer accel ${accel}`);
+		}
+		if (deadzone !== null) {
+			await run(`hid pointer deadzone ${deadzone.toFixed(1)}`);
+		}
+		if (smooth !== null) {
+			await run(`hid pointer smooth ${smooth}`);
+		}
+		if (floor !== null && ceiling !== null) {
+			await run("hid pointer ceiling 0");
+			await run(`hid pointer floor ${floor}`);
+			await run(`hid pointer ceiling ${ceiling}`);
+		}
+	}
+
+	$("pointer-power").addEventListener("click", async () => {
+		if (powering) {
+			return;
+		}
+		powering = true;
+		const link = cato();
+		const said = [];
+
+		await act("pointer", () => withPeer(async () => {
+			// The firmware turns the game controller off as the pointer goes on.
+			try {
+				if (pointerOn) {
+					await shell.run("hid pointer off");
+					return;
+				}
 				// As the board has it now, which another MyCato may have changed.
-				if (!(await readHid()).enabled.includes("mouse")) {
+				const hid = await readHid();
+
+				if (await tuneFirst(hid)) {
+					return; // Tune shows in this button's place now
+				}
+				if (isFirstUse(hid) && await stepsDone()) {
+					const from = await takeTuning(hid);
+
+					if (!from) {
+						noneToTake.add(deviceKey(hid));
+						return;
+					}
+					said.push(`Pointer on, set as for ${describeBond(from)}. To set it for this device's own screen, ` +
+						"tune it again: the button is at the end of this tab.");
+				}
+				if (!hid.enabled.includes("mouse")) {
 					await shell.run("hid enable mouse");
 				}
 				await shell.run("hid pointer on");
+				if (hid.enabled.includes("gamepad")) {
+					said.push(`${said.length ? "" : "Pointer on. "}The game controller is now off for this device: ` +
+						"only one of them can be on.");
+				}
+			} finally {
+				await loadHidNow().catch(() => {});
 			}
-		} finally {
-			await loadHidNow().catch(() => {});
-		}
-	}), !pointerOn && padOn ? "Pointer on. The game controller is now off for this device: only one of them can be on."
-		: ""));
+		})).then((ok) => ok && said.length && cato() === link && message("pointer", said.join(" ")));
+		powering = false;
+	});
 
 	const pointerSpeed = () => `hid pointer speed ${$("pointer-speed-x").value} ${$("pointer-speed-y").value}`;
 
@@ -1431,12 +1574,22 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 
 		const rate = String(hid.rate);
+		const first = await tuneFirst(hid);
 
+		if (hid.pointer?.on && hid.peer && !cato()?.remote) {
+			noteUsed(cato()?.device?.id, hid.peer.address);
+		}
+		$("pointer-side").classList.toggle("first", first);
+		$("pointer-tune-first").hidden = $("pointer-first").hidden = !first;
+		$("pointer-power").hidden = !hid.pointer || first;
+		$("pointer-first-joystick").hidden = !hid.pointer?.joystick?.on;
+		$("pointer-again").hidden = !hid.pointer || first;
 		pointerSupported = Boolean(hid.pointer);
 		joystickSupported = Boolean(hid.pointer?.joystick);
 		// Shown, and set, on the orientation viewer.
 		onForward(hid.pointer ? hid.pointer.forward : null);
-		$("hid-pointer").hidden = !hid.pointer;
+		$("hid-pointer").hidden = $("pointer-params").hidden = !hid.pointer;
+		showGear();
 		// The Game controller tab goes by the pointer's joystick.
 		$("pad-settings").hidden = !hid.pointer?.joystick;
 		$("pad-none").hidden = Boolean(hid.pointer?.joystick);
@@ -1475,7 +1628,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			padOn = hid.enabled.includes("gamepad");
 			$("pointer-movement-row").hidden = !joy;
 			$("pointer-movement").value = joystick ? "joystick" : "turn";
-			for (const el of document.querySelectorAll("#hid-pointer .pointer-turn:not(#pointer-deadzone-warning)")) {
+			for (const el of document.querySelectorAll("#pointer-side .pointer-turn:not(#pointer-deadzone-warning)")) {
 				el.hidden = joystick || (el.id === "pointer-smooth-row" && hid.pointer.smooth === undefined);
 			}
 			if (joystick) {
@@ -1483,7 +1636,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			} else {
 				deadzoneWarning();
 			}
-			for (const el of document.querySelectorAll("#hid-pointer .pointer-joy")) {
+			for (const el of document.querySelectorAll("#pointer-side .pointer-joy")) {
 				el.hidden = !joy || !joystick;
 			}
 			for (const el of document.querySelectorAll("#pad-settings .pad-on")) {
@@ -1746,7 +1899,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		} catch (err) {
 			if (isMissing(err)) {
 				// Firmware from before the buttons.
-				$("mouse-panel").hidden = true;
+				$("mouse-panel").hidden = $("panel-params").hidden = true;
+				showGear();
 				panel = null;
 				panelPolling();
 				return;
@@ -1754,7 +1908,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			throw err;
 		}
 		panel = read;
-		$("mouse-panel").hidden = false;
+		$("mouse-panel").hidden = $("panel-params").hidden = false;
+		showGear();
 		let done = false;
 
 		if (panelSent && (!read.pending || read.pending.action !== panelSent.action)) {
@@ -2513,7 +2668,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
 		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
-		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES, cards: ["hid", "pointer"], load: loadHid },
+		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES | CHANGED.START, cards: ["hid", "pointer"], load: loadHid },
 		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },
 		{ topics: CHANGED.TAP, cards: ["pointer"], load: loadPanel },
 		// Snooze shows at the top (the Sleep button): read wherever the tab is.
@@ -2602,26 +2757,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		 * (deg/s), smooth (0 to 10), floor and ceiling (counts/s; with both,
 		 * the ceiling goes off first, so that the floor stays below it).
 		 */
-		async setPointerAll({ speedX, speedY, accel = null, deadzone = null, smooth = null, floor = null, ceiling = null }) {
-			const run = (command) => shell.run(command, { quiet: true });
-
-			await eachPeer(async () => {
-				await run(`hid pointer speed ${speedX} ${speedY}`);
-				if (accel !== null) {
-					await run(`hid pointer accel ${accel}`);
-				}
-				if (deadzone !== null) {
-					await run(`hid pointer deadzone ${deadzone.toFixed(1)}`);
-				}
-				if (smooth !== null) {
-					await run(`hid pointer smooth ${smooth}`);
-				}
-				if (floor !== null && ceiling !== null) {
-					await run("hid pointer ceiling 0");
-					await run(`hid pointer floor ${floor}`);
-					await run(`hid pointer ceiling ${ceiling}`);
-				}
-			});
+		async setPointerAll(settings) {
+			await eachPeer(() => setPointer(settings));
 		},
 		/** Sets, for every paired device, the board axis that points at the screen. */
 		async setForwardAll(axis) {
