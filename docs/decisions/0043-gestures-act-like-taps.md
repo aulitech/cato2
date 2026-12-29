@@ -1,8 +1,8 @@
 # 43. Gestures carry out the same actions as taps
 
 - **Status:** Accepted; changed by [140](0140-icons-follow-a-gestures-name.md) (**Does…** and **Tune…** are icons),
-  [141](0141-movements-have-a-tab-of-their-own.md) (movements have their own tab) and
-  [142](0142-tapper-alone-counts-taps.md) (no double tap)
+  [141](0141-movements-have-a-tab-of-their-own.md) (movements have their own tab),
+  [142](0142-tapper-alone-counts-taps.md) (no double tap) and [160](0160-every-gesture-starts-off.md) (each starts off)
 - **Date:** 2026-12-20
 - **Part:** firmware, MyCato
 - **Source:** firmware 0.19.1, web app 0.24.1

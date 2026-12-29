@@ -566,7 +566,7 @@ const tv = initTv({
 	pipeline,
 	busy: () => state.busy || state.upgradingAll,
 });
-const gestures = initGestures({ shell, cato: () => state.cc, actionControls: controls.actionControls, describeAction: controls.describeAction });
+const gestures = initGestures({ shell, cato: () => state.cc, controls });
 const profiles = initProfiles({ shell, eachPeer: controls.eachPeer, cato: () => state.cc, openTab: () => layout.openTab("profiles") });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    tvKept: tv.kept, version: self.MYCATO_VERSION });

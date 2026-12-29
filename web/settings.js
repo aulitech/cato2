@@ -165,7 +165,7 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 						title: deviceName(d.index, d.address),
 						rows: set.length
 							? set.map(([trigger, action]) => [TRIGGERS.get(trigger) || trigger,
-								`${describeAction(action)}${d.off.has(trigger) ? " (off)" : ""}`])
+								`${describeAction(action)}${d.on.has(trigger) ? "" : " (off)"}`])
 							: [["Actions", "None"]],
 					};
 				}),

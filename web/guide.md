@@ -974,7 +974,7 @@ While this tab shows, the Cato looks for gestures. When it sees one, that gestur
 Two icons come right after the name in each box:
 
 - **What it does**: gives the gesture an action. <!-- icon: gesture-does -->
-- **How easily**: makes it easier or harder to set off. <!-- icon: gesture-tune -->
+- **How easily**: makes it easier or harder to set off, the same for every device. <!-- icon: gesture-tune -->
 
 At the top of the tab:
 
@@ -1009,14 +1009,16 @@ Pointing somewhere and stopping is the same movement as **Look and hold**, so th
 
 Press the first icon after the gesture's name. <!-- icon: gesture-does -->
 
-For each paired device there is:
+A window opens, laid out as the Pointer tab:
 
-- **A switch,** just left of its name, that turns this gesture on or off for that device. Turning one off leaves the others working, and keeps what you chose for when you turn it back on.
-- **An action** for the gesture, or one for each way where it has a direction: up, down, left and right for flicks, double flicks and look and hold; left and right for head tilt and roll and hold; clockwise and anticlockwise for circles.
+1. Choose the paired device under **Device**. This does not change the device on the Pointer tab.
+2. Press the large button, such as **Enable Nod**. Every gesture starts off, for every device. The button's light is on while the gesture is on, and pressing it again turns the gesture off. That leaves the other devices as they are, and keeps what you chose for when you turn it back on.
+3. Choose an action for the gesture, or one for each way where it has a direction: up, down, left and right for flicks, double flicks and look and hold; left and right for head tilt and roll and hold; clockwise and anticlockwise for circles.
+4. Press **Done**. Nothing changes on your Cato until you do. You can choose for several devices first. **Cancel**, or Escape, leaves everything as it was.
 
 The actions are those of the [Tapper tab](#tapper-tab): a button's click, double-click or hold, the wheel, keys, a media control, sleep, or **Center joystick**.
 
-A gesture does its action on every connected device it is set for, at once. A box says what its gesture does, once it does something.
+A gesture does its action on every connected device it is set for, at once. Each box lists the actions its gesture does, one per line, with the device's name if you have paired several.
 
 ### Choose gestures you don't make by accident
 <!-- fold -->
@@ -1031,7 +1033,7 @@ A gesture does its action on every connected device it is set for, at once. A bo
 
 Press the gear after the gesture's name. <!-- icon: gesture-tune -->
 
-A large window opens with that gesture's settings. While it is open it says how many times the gesture has been seen and what the last one was, so you can try it as you go. **Done** (or Escape, or a click outside it) closes it.
+A window opens with that gesture's settings. They are the same for every device. While it is open it says how many times the gesture has been seen and what the last one was, so you can try it as you go. **Done** keeps your changes. **Cancel**, or Escape, puts the values back as they were when the window opened.
 
 - **If a gesture is missed,** make it easier: a lower speed, angle or size.
 - **If it shows when you did not mean it,** make it harder.
@@ -1050,7 +1052,7 @@ Each change is saved on the Cato and works at once. **Defaults**, at the top of 
 | Circle | **Circle speed** |
 | Head tilt, roll and hold | **Tilt angle** and **Roll and hold after** (a tilt kept longer is roll and hold) |
 
-Where gestures share a value, the window says which others it also changes.
+Where gestures share a value, its name tells you which others it also changes, when you point at it.
 
 ### Gestures and the game controller
 <!-- fold -->
@@ -1081,7 +1083,7 @@ The tab works as the [Gestures tab](#gestures-tab) does. While it shows, the Cat
 
 Press the first icon after its name. <!-- icon: gesture-does -->
 
-Each paired device has a switch and an action for it, as [for a gesture](#choose-what-a-gesture-does). A movement, too, does nothing while a hold or the wheel is under way. Steps act on every step.
+A window opens. Choose the device, turn the movement on for it, and choose an action, as [for a gesture](#choose-what-a-gesture-does). Every movement starts off. A movement, too, does nothing while a hold or the wheel is under way. Steps act on every step.
 
 ### Make a movement easier or harder
 

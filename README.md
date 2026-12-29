@@ -1127,13 +1127,16 @@ too: Tapper has two taps, so it went, and with it any action or game controller
 button it had. Its place in the saved settings stays empty.
 
 - `gesture acts` – each paired device and its actions, as `tap` lists them,
-  those set only, `-` before those switched off:
+  `-` before those switched off; one that is off with no action, as each
+  starts, is left out:
   `1  80:A9:97:09:B1:31 (public)  nod=click:left  -flick-left=keys:00:50`
 - `gesture act <bond> <trigger> <action>` – the action as `tap set` takes it
   (`none`, `click left`, `keys 00 28`, `consumer volup`, `sleep motion`...),
-  on once set.
+  done once it is on.
 - `gesture on|off <bond> <trigger>` – switch one action on or off, keeping
-  it; a gesture's name without its way (`flick`) switches all its ways.
+  it; a gesture's name without its way (`flick`) switches all its ways. Each
+  starts off. Until firmware 0.30.0 each started on: a gesture that had an
+  action then stays as it was.
 
 Detection runs only as needed: the motion stream while a connected device,
 its link encrypted, has a head gesture set and on, which runs the
