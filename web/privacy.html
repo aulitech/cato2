@@ -31,8 +31,17 @@ a { color: var(--accent); }
 <p class="note">Auli.Tech · <a href="https://cng.auli.tech">cng.auli.tech</a> · last updated 28 December 2026</p>
 
 <p>MyCato is the web app that sets up, controls and upgrades a Cato. This page says what it collects, why, where
-it goes and who can see it. In short: almost everything stays on your computer and your Cato, and nothing
-leaves them unless you send a problem report, invite a helper or turn on online backup.</p>
+it goes and who can see it. In short: almost everything stays on your computer and your Cato, and nothing about you
+or your Cato leaves them unless you sign in, send a problem report, invite a helper, turn on online backup, or turn on
+Developer mode.</p>
+
+<h2 id="who">Who we are</h2>
+<p>MyCato is run by Autonomous Living Technologies, Inc., known as Auli.Tech ("we" on this page).
+We decide what MyCato does with your data, and answer for it: in the words of the GDPR, we are its controller.</p>
+<ul>
+	<li><strong>Write to us:</strong> <a href="mailto:help@auli.tech">help@auli.tech</a>, about anything on this page.</li>
+	<li><strong>By post:</strong> Autonomous Living Technologies, Inc., 9135 Judicial Drive #3103, San Diego, CA 92122, USA</li>
+</ul>
 
 <h2 id="agreement">Your agreement</h2>
 <p>MyCato can only set up a Cato by reading it: how it moves, its battery, its settings, the names in it, and the sound
@@ -49,6 +58,8 @@ until you agree again or clear the site's data. Online backups and reports sent 
 delete the backups in the Archive tab first, and for reports see <a href="#choices">Your choices</a>.</p>
 <p><strong>For someone else.</strong> If you set up a Cato for another person, tick the box only if they agree, or if you
 may decide for them, as a parent may for a young child.</p>
+<p><strong>If you are under 16,</strong> ask a parent or guardian to read this page and tick the box, or to agree that you
+do. (Some countries set a lower age, down to 13.) The same goes for signing in, reports, helpers and online backup.</p>
 <p><strong>What is kept of your answer:</strong> its date and which version of this policy it was for, in your browser
 alone. A problem report has it too, if you include the configuration. If this policy changes in a way that matters,
 MyCato asks you again.</p>
@@ -120,7 +131,7 @@ that a report cannot claim addresses you do not have. Our server does not store 
 an <a href="#online-backup">online backup</a>. <strong>Sign out</strong>
 under Settings › Account removes them.</p>
 
-<h2>Problem reports</h2>
+<h2 id="reports">Problem reports</h2>
 <p>On the Help tab you can describe a problem or an idea, by speaking or typing, and send it to the team. You
 see everything before it is sent, and choose what goes with it.</p>
 <ul>
@@ -131,8 +142,9 @@ see everything before it is sent, and choose what goes with it.</p>
 		a summary of your setup (app version, browser, system, firmware), the end of the console log if you
 		include it, and any screenshots you include are sent to Anthropic's Claude to draft the report and
 		to check it against the user guide and the reports already on GitHub. Anthropic
-		does not use this to train its models, and keeps it only as its
-		<a href="https://www.anthropic.com/legal/privacy">privacy policy</a> describes.</li>
+		does not use this to train its models. It deletes it within 30 days as a rule, and keeps it longer only where
+		<a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">its rules</a>
+		say so, such as for misuse.</li>
 	<li><strong>What a report holds.</strong> The report as you approved it, your words and the transcript, and what
 		you chose to include: the recording, the configuration of the app and the Cato (which can name your
 		paired devices and their Bluetooth addresses), the console log, screenshots, and the email addresses you
@@ -149,6 +161,14 @@ see everything before it is sent, and choose what goes with it.</p>
 		the report's files in the private repository, where only the team can read it, to reply to you.</li>
 </ul>
 
+<h2 id="crashes">Crash logs in Developer mode</h2>
+<p>If you turn on Developer mode in Settings and are signed in, MyCato sends a Cato's crash log to our server by itself
+when it finds one. The server puts it on GitHub as a <strong>public</strong> issue, or as a comment on the issue about the
+same crash. It holds the technical log of the crash, the versions of the firmware and of MyCato, how long the Cato
+had been running, and a code worked out from the Cato's name and the log, so that a crash is counted once. The code
+does not show the name. Your name, your email address, your account and the time of the crash are not in it. Our server
+checks that you are signed in, and does not note who sent it. To stop this, turn Developer mode off or sign out.</p>
+
 <h2>Data from your Google or GitHub account</h2>
 <p>If you sign in with Google, MyCato receives your name and, if Google has verified it, your email address,
 through Google's <code>openid</code>, <code>email</code> and <code>profile</code> permissions. If you sign in with GitHub, it
@@ -160,6 +180,51 @@ are not used for advertising, not sold, and not shared with anyone outside Auli.
 you send (your name in the public report, and your email address kept privately for the team alone) and with a Cato's online backups
 (your name, to those who have that Cato or can find it), as described above. MyCato never receives access to your Google Drive,
 Gmail, contacts, repositories or anything else in your accounts.</p>
+
+<h2 id="grounds">What allows us to use it</h2>
+<p>The law in the European Union, the United Kingdom, Switzerland and some other places asks for a legal ground for each
+use of your data. Ours are these. The articles are those of the GDPR.</p>
+<ul>
+	<li><strong>Your Cato and this browser: your consent</strong>, given by ticking the box (Article 6(1)(a)), and your
+		explicit consent where it says something about your health (Article 9(2)(a)).</li>
+	<li><strong>Online backup and MyCato's diagnostics: your consent</strong>, given by turning each of them on, and your
+		explicit consent where it says something about your health (the same articles).</li>
+	<li><strong>Problem reports: your consent</strong>, given by choosing what goes in and sending it, and by pressing
+		<strong>Review with Claude</strong> for what Claude reads (the same articles).</li>
+	<li><strong>Helper sessions: to do what you ask of us</strong> (Article 6(1)(b)), whether you invite someone or join as a
+		helper, and your explicit consent, given by letting the helper in, where what they see says something about your
+		health.</li>
+	<li><strong>Signing in: to do what you ask of us</strong> (Article 6(1)(b)).</li>
+	<li><strong>Serving MyCato, and keeping it safe from misuse</strong>, for which our server sees your IP address, and
+		<strong>crash logs in Developer mode: our legitimate interest</strong> (Article 6(1)(f)) in a site that works, and
+		in finding the Cato's faults.</li>
+	<li><strong>Answering you when you use your rights: our duty under the law</strong> (Article 6(1)(c)).</li>
+</ul>
+<p>You can take back a consent at any time. That does not change what was done before. The parts above say how: for the box,
+in Settings; for online backup and the diagnostics, by turning them off; for a report, by asking us to delete it.</p>
+<p>You do not have to give us any of this. Without the box, MyCato stays off. Without the others, only that one part does
+not work. MyCato makes no decision about you by itself that has a legal effect or matters to you in a similar way.</p>
+
+<h2 id="where">Where in the world it goes</h2>
+<p>What stays on your Cato and in your browser stays where you are. What reaches us is kept and used in the
+<strong>United States</strong>, where we are, where our server runs (in Ohio, with Netlify) and where the companies we use
+are based. The law there may protect your data less than the law where you live. For data
+from the European Economic Area, the United Kingdom and Switzerland, this is what protects it with each company:</p>
+<ul>
+	<li><strong>Netlify</strong> (our server, helper invitations and online backups) and <strong>GitHub</strong> (reports, their
+		files and crash logs) state that they comply with the EU-US Data Privacy Framework, its UK extension and the Swiss-US
+		one, and use the European Commission's standard contractual clauses:
+		<a href="https://www.netlify.com/privacy/">Netlify's privacy statement</a>,
+		<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's</a>.</li>
+	<li><strong>Cloudflare</strong> (the relay for helper sessions, which passes on encrypted data) states the same, in
+		<a href="https://www.cloudflare.com/privacypolicy/">its privacy policy</a>.</li>
+	<li><strong>Anthropic</strong> (Claude's help with a report) uses the standard contractual clauses, with their UK and Swiss
+		additions, in <a href="https://www.anthropic.com/legal/data-processing-addendum">its data processing addendum</a>.</li>
+</ul>
+<p>A helper you invite may be in any country: what they see of your Cato goes to where they are. A public report can be read
+everywhere. When your browser itself talks to Google, GitHub, Microsoft or Cloudflare (to sign in, to write down your
+speech, or to find a way to a helper), they handle that under their own policies. For a copy of the clauses that protect
+your data, write to us.</p>
 
 <h2>How it is protected</h2>
 <ul>
@@ -183,17 +248,25 @@ Gmail, contacts, repositories or anything else in your accounts.</p>
 		whose they were.</li>
 	<li>Reports: for as long as they help us support you and improve MyCato and the Cato, or until you ask us to
 		delete them.</li>
-	<li>What Claude reads: Anthropic keeps it only as long as its privacy policy describes.</li>
+	<li>Crash logs: as long as the issue is on GitHub. They do not say whose Cato it was.</li>
+	<li>What Claude reads: 30 days at Anthropic as a rule, as <a href="#reports">above</a>.</li>
 	<li>Your agreement: in your browser until you take it back, or clear the site's data.</li>
 	<li>Everything else MyCato keeps stays in your browser until you clear the site's data.</li>
 </ul>
 
-<h2 id="choices">Your choices</h2>
-<p>To have a report deleted, or to ask what we hold about you, for a copy of it, or to have it corrected or deleted,
-write to <a href="mailto:help@auli.tech">help@auli.tech</a>. To take back your agreement, see
-<a href="#agreement">Your agreement</a>. If you think we have not looked after your data as the law where you live asks
-(such as the GDPR in Europe), you can also complain to the data protection authority there. We do not sell your
-information, use it for advertising, or share it with anyone other than the services named here.</p>
+<h2 id="choices">Your choices and rights</h2>
+<p>Wherever you live, you can write to <a href="mailto:help@auli.tech">help@auli.tech</a> to:</p>
+<ul>
+	<li>ask what we hold about you, and get a copy of it, also in a form that another service can read;</li>
+	<li>have it corrected or deleted, a report included;</li>
+	<li>ask us to stop using it for a while, or object to a use that rests on our legitimate interest;</li>
+	<li>take back a consent, where MyCato has no button for it. For the box, see <a href="#agreement">Your agreement</a>.</li>
+</ul>
+<p>It costs nothing, and we answer within a month. We may first ask for something that shows the data is yours. We can do
+nothing about what is only in your browser or on your Cato: that is in your hands.</p>
+<p>If you think we have not looked after your data as the law where you live asks (such as the GDPR in Europe), you can also
+complain to the data protection authority there. We do not sell your information, use it for advertising, or share it with
+anyone other than the services and people named here.</p>
 
 <p class="note"><a id="back" href="./">Back to MyCato</a></p>
 <script>

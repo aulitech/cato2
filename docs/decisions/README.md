@@ -140,10 +140,10 @@ are when each decision was first made.
 | [128](0128-a-cato-that-does-not-answer.md) | A Cato that does not answer is chosen again from its own tab, and a grey mark offers Forget | 2026-12-27 | MyCato | Accepted; changes [58](0058-several-catos.md), [79](0079-stop-and-switch-at-once.md), [116](0116-a-cato-is-recognised-by-its-key.md) and [117](0117-a-new-browser-waits-and-is-told-why.md) |
 | [129](0129-a-welcome-message-with-no-cato-known.md) | With no Cato known, a welcome message says how to connect the first one | 2026-12-28 | MyCato | Accepted; changes [117](0117-a-new-browser-waits-and-is-told-why.md); added to by 131 and 134 |
 | [130](0130-the-user-guide-a-section-at-a-time.md) | The user guide shows a section at a time, with drawn pictures, and stays one Markdown file | 2026-12-28 | MyCato, Netlify Functions | Accepted |
-| [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) | MyCato is off until its privacy box is ticked | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md) |
+| [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) | MyCato is off until its privacy box is ticked | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md); added to by 146 |
 | [132](0132-the-consoles-button-is-for-developers.md) | The console's button shows in Developer mode, or while the console does | 2026-12-28 | MyCato | Accepted |
 | [133](0133-a-tabs-content-is-a-centered-block.md) | A tab's content is a centered block, laid out by its own width | 2026-12-28 | MyCato | Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md) |
-| [134](0134-the-browsers-back-goes-through-what-was-shown.md) | The browser's Back goes through what was shown | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md) |
+| [134](0134-the-browsers-back-goes-through-what-was-shown.md) | The browser's Back goes through what was shown | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md); added to by 146 |
 | [135](0135-bluetooth-is-shut-down-before-the-cato-sleeps.md) | Bluetooth is shut down before the Cato sleeps | 2026-12-28 | Firmware | Accepted |
 | [136](0136-the-cato-says-when-and-why-it-started.md) | The Cato says when and why it last started | 2026-12-28 | Firmware, MyCato | Accepted; adds to [20](0020-watchdog-and-crash-log.md) |
 | [137](0137-how-many-steps-make-a-significant-motion-is-set-in-mycato.md) | How many steps make a significant motion is set in MyCato | 2026-12-28 | Firmware, MyCato | Accepted |
@@ -155,6 +155,7 @@ are when each decision was first made.
 | [143](0143-only-the-two-newest-releases-are-offered.md) | Only the two newest releases are offered | 2026-12-28 | MyCato, Tools | Accepted; changes [11](0011-build-variants-and-the-release-catalog.md) |
 | [144](0144-looking-for-gestures-can-be-paused.md) | Looking for gestures can be paused, and its counts reset | 2026-12-28 | MyCato | Accepted |
 | [145](0145-an-explanation-stays-as-it-was-left.md) | An explanation stays as it was left | 2026-12-28 | MyCato | Accepted; changes [77](0077-long-explanations-behind-info.md) |
+| [146](0146-the-policy-names-who-is-responsible.md) | The privacy policy names who is responsible, and MyCato asks again | 2026-12-28 | MyCato | Accepted; adds to [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) |
 
 ## Adding a record
 

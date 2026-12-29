@@ -1,6 +1,7 @@
 # 131. MyCato is off until its privacy box is ticked
 
-- **Status:** Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md)
+- **Status:** Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md); added to by
+  [146](0146-the-policy-names-who-is-responsible.md)
 - **Date:** 2026-12-28
 - **Part:** MyCato
 - **Source:** web app 0.36.4: web/firstscreen.js, web/index.html (`#agree-ask`, the classes "asking" and "shutting"),
