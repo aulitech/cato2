@@ -71,7 +71,6 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		dialog: $("tv-shortcut-dialog"),
 		title: $("tv-shortcut-title"),
 		name: $("tv-shortcut-name"),
-		logo: $("tv-shortcut-logo"),
 		logoChoices: $("tv-logo-choices"),
 		logoHint: $("tv-logo-hint"),
 		logoFind: $("tv-logo-find"),
