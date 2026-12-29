@@ -1835,19 +1835,21 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .page-body ul { padding-left: 18px; }
 .page-body li { margin-bottom: 4px; }
 .page-body a { color: var(--accent); }
-/* Tapper: each paired device's actions, one row per number of taps. */
-.tap-device + .tap-device { margin-top: 14px; }
+/* Tapper: the device's actions, one row per number of taps. Laid out as the Pointer tab. */
 .tap-action label { min-width: 4.5em; }
-#tap-settings, #tap-devices .tap-device { display: flex; flex-direction: column; gap: 8px; }
-#tap-settings[hidden] { display: none; }
-#tap-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 4px 24px; align-items: start; }
-#tap-devices .tap-device + .tap-device { margin-top: 0; }
+.tap-layout[hidden] { display: none; }
+.pointer-layout > #tap-side { flex: 0 1 264px; min-width: min(100%, 240px); }
+.pointer-layout > #tap-actions { flex: 0 1 380px; min-width: min(100%, 300px); gap: 8px; }
+/* One above the other: their left edges in line. */
+@container tab (max-width: 700px) {
+	.pointer-layout > #tap-side, .pointer-layout > #tap-actions { flex: 0 0 min(100%, 380px); }
+}
 /* No room for both lists of a row: the second under the first, not under the label. */
 @container tab (max-width: 370px) {
-	#tap-devices .tap-action { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); }
-	#tap-devices .tap-action > span { grid-column: 2; }
-	#tap-devices .tap-action > span:empty { display: none; }
-	#tap-devices .tap-action > select { justify-self: start; }
+	#tap-actions .tap-action { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); }
+	#tap-actions .tap-action > span { grid-column: 2; }
+	#tap-actions .tap-action > span:empty { display: none; }
+	#tap-actions .tap-action > select { justify-self: start; }
 }
 /* A key combination, as keycaps; the box takes one as it is pressed. */
 .keycaps {
@@ -1906,8 +1908,8 @@ dialog.ask button.danger { border-color: var(--error); background: var(--error);
 .pointer-layout > #pointer-side { flex: 0 1 264px; min-width: 240px; }
 /* What is set once, folded away under the gear. */
 .pointer-main button[hidden] { display: none; }
-#pointer-gear { padding: 10px; }
-#pointer-gear[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+.icon-button.settings-gear { padding: 10px; }
+.icon-button.settings-gear[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
 .pointer-settings { gap: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
 .pointer-settings h3 { margin: 0; font-size: 14px; }
 .pointer-layout > #mouse-panel { flex: 0 1 264px; gap: 10px; }
@@ -3051,7 +3053,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 								<span class="led" aria-hidden="true"></span>
 								<span id="pointer-power-label">Enable pointer</span>
 							</button>
-							<button id="pointer-gear" class="icon-button gesture-tool" type="button" data-read aria-expanded="false" aria-controls="pointer-settings" aria-label="Settings" data-tip="Settings" disabled hidden></button>
+							<button id="pointer-gear" class="icon-button gesture-tool settings-gear" type="button" data-read aria-expanded="false" aria-controls="pointer-settings" aria-label="Settings" data-tip="Settings" disabled hidden></button>
 						</div>
 						<p id="pointer-first" class="note" hidden>Needed once, before the pointer is first used with this device. It takes about 3 minutes, step by step.<span id="pointer-first-joystick" hidden> For Joystick, the first 3 of its 4 steps are enough.</span></p>
 						<div class="row pointer-joy" hidden>
@@ -3194,20 +3196,41 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<span id="tap-last" class="note" role="status"></span>
 			</div>
 			<div class="card-body">
+				<p class="note">Tap the Cato one to four times to make it act on the device you choose here. Choose what each number of taps does. While this tab shows, the Cato listens for taps, and the last ones show above, with the direction of each. The gear has the settings.</p>
 				<p id="tap-none" class="note" hidden></p>
-				<div id="tap-settings">
-					<p class="note">Tap the Cato one to four times. For each paired device, choose what each number of taps does. While this tab shows, the Cato listens for taps, and the last ones show above, with the direction of each.</p>
-					<div class="row">
-						<label for="tap-gap">Longest wait between taps</label>
-						<input id="tap-gap" class="digits4" type="number" min="100" max="1500" step="50" disabled>
-						<span class="note">ms</span>
+				<!-- As the Pointer tab: the device, on or off and the gear; beside them, what is used every day (controls.js). -->
+				<div id="tap-layout" class="pointer-layout tap-layout" hidden>
+					<div id="tap-side" class="card-body-group">
+						<div class="row" id="tap-peer-row" hidden>
+							<label for="tap-peer">Device</label>
+							<select id="tap-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+						</div>
+						<div class="row pointer-main">
+							<button id="tap-power" class="power" hidden aria-pressed="false" disabled>
+								<span class="led" aria-hidden="true"></span>
+								<span id="tap-power-label">Enable taps</span>
+							</button>
+							<button id="tap-gear" class="icon-button gesture-tool settings-gear" type="button" data-read aria-expanded="false" aria-controls="tap-settings" aria-label="Settings" data-tip="Settings" disabled></button>
+						</div>
+						<!-- Folded away under the gear. -->
+						<div id="tap-settings" class="card-body-group pointer-settings" hidden>
+							<section class="card-body-group" aria-labelledby="tap-params-title">
+								<h3 id="tap-params-title">How taps count</h3>
+								<p class="note">The same for every device.</p>
+								<div class="row">
+									<label for="tap-gap" class="tip" data-tip="The longest wait between two taps that count together. Shorter acts sooner; longer is easier to tap">Longest wait</label>
+									<input id="tap-gap" class="digits4" type="number" min="100" max="1500" step="50" disabled>
+									<span class="note">ms</span>
+								</div>
+								<div class="row">
+									<label for="tap-threshold" class="tip" data-tip="How hard a tap must be to count: 1 is the lightest touch, 31 the hardest knock">Hardness</label>
+									<input id="tap-threshold" class="digits4" type="number" min="1" max="31" disabled>
+									<span class="note">1 to 31</span>
+								</div>
+							</section>
+						</div>
 					</div>
-					<div class="row">
-						<label for="tap-threshold">How hard a tap must be</label>
-						<input id="tap-threshold" class="digits4" type="number" min="1" max="31" disabled>
-						<span class="note">1 (lightest) to 31 (hardest)</span>
-					</div>
-					<div id="tap-devices"></div>
+					<div id="tap-actions" class="card-body-group" role="group" aria-label="What taps do"></div>
 				</div>
 				<p class="message"></p>
 			</div>

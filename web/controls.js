@@ -15,7 +15,9 @@ import { isTuned, noteUsed, stepNeeded, wasUsed } from "./pointerfirst.js";
 import { parseStart } from "./start.js";
 import { GESTURE_ICONS } from "./gestures.js";
 
-const SETTINGS_OPEN_KEY = "cato-pointer-settings"; // "true": the Pointer tab's settings are unfolded
+// "true": the settings under the gear are unfolded, of the Pointer tab and of the Tapper tab
+const SETTINGS_OPEN_KEY = "cato-pointer-settings";
+const TAP_SETTINGS_OPEN_KEY = "cato-tapper-settings";
 
 const $ = (id) => document.getElementById(id);
 
@@ -1032,6 +1034,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	// settings and buttons of both are for it.
 	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
 		hidPeer = Number($(id).value);
+		tapPick = null; // the Tapper tab goes to it too
 		try {
 			await shell.run(`hid peer ${hidPeer}`);
 		} finally {
@@ -1077,6 +1080,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	const hidSwitches = {};
 	let knownBonds = []; // as last listed, for the choice of device
 	let hidPeer = null; // the number of the device the settings shown are for
+	let tapPick = null; // the address of the one chosen on the Tapper tab: null, the same one
 	let pointerSupported = false; // firmware before 0.27.2 has no "hid pointer"
 	let joystickSupported = false; // the joystick and game controller, likewise
 
@@ -1122,35 +1126,37 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	})));
 
-	// The settings of the pointer and of the buttons on the screen fold away under
-	// a gear, and stay as they were left in this browser.
-	const gear = $("pointer-gear");
+	/** Settings that fold away under a gear, and stay as they were left in this browser (kept under key). */
+	function foldUnder(gear, settings, key) {
+		const unfold = (open) => {
+			gear.setAttribute("aria-expanded", String(open));
+			settings.hidden = !open;
+		};
 
-	function unfold(open) {
-		gear.setAttribute("aria-expanded", String(open));
-		$("pointer-settings").hidden = !open;
-	}
+		gear.innerHTML = GESTURE_ICONS.tune;
+		gear.addEventListener("click", () => {
+			const open = settings.hidden;
 
-	/** The gear is there if there is anything under it. */
-	function showGear() {
-		gear.hidden = $("pointer-params").hidden && $("panel-params").hidden;
-	}
-
-	gear.innerHTML = GESTURE_ICONS.tune;
-	gear.addEventListener("click", () => {
-		const open = $("pointer-settings").hidden;
-
-		unfold(open);
+			unfold(open);
+			try {
+				localStorage.setItem(key, String(open));
+			} catch {
+				// Remembered until reload only.
+			}
+		});
 		try {
-			localStorage.setItem(SETTINGS_OPEN_KEY, String(open));
+			unfold(localStorage.getItem(key) === "true");
 		} catch {
-			// Remembered until reload only.
+			unfold(false);
 		}
-	});
-	try {
-		unfold(localStorage.getItem(SETTINGS_OPEN_KEY) === "true");
-	} catch {
-		unfold(false);
+	}
+
+	foldUnder($("pointer-gear"), $("pointer-settings"), SETTINGS_OPEN_KEY);
+	foldUnder($("tap-gear"), $("tap-settings"), TAP_SETTINGS_OPEN_KEY);
+
+	/** The Pointer tab's gear is there if there is anything under it. */
+	function showGear() {
+		$("pointer-gear").hidden = $("pointer-params").hidden && $("panel-params").hidden;
 	}
 
 	// The pointer's movement goes in mouse reports: enabling it switches those on too.
@@ -1545,6 +1551,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			hidPeer = hid.peer.index;
 		}
 
+		if (tapDevice()?.index !== tapShown) {
+			drawTapper(); // it goes with this one
+		}
 		for (const [id, row] of [["hid-peer", "hid-peer-row"], ["pointer-peer", "pointer-peer-row"], ["pad-peer", "pad-peer-row"]]) {
 			const select = $(id);
 
@@ -2388,6 +2397,18 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	// ----------------------------------------------------------- tapper ---
 
 	let tapSupported = true;
+	let tapState = null; // as last read: { devices: parseTap()'s, bonds: parseBonds()'s }
+	let tapShown; // the number of the device shown
+	let tapDrawn = ""; // what the lists were made from
+	let tapPowering = false; // being switched: a second press meanwhile would switch it back
+
+	/** The device shown: the one chosen here; else that of the Pointer tab, this computer, or the first. */
+	function tapDevice() {
+		const { devices = [], bonds = [] } = tapState ?? {};
+		const at = (index) => devices.find((device) => device.index === index);
+
+		return devices.find(({ address }) => address === tapPick) ?? at(hidPeer) ?? at(bonds.find(isMe)?.index) ?? devices[0];
+	}
 
 	/** What "tap" lists for an action, as this tab shows it: the kind, how, and its keys or control. */
 	function tapChoice(action) {
@@ -2422,6 +2443,16 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	}
 
+	/** The number the device has now: they shift when another is forgotten or paired, and a press must not reach another one. */
+	async function tapNumber({ address }) {
+		const now = parseTap(await shell.run("tap", { quiet: true })).devices.find((device) => device.address === address);
+
+		if (!now) {
+			throw new Error("That device is no longer paired.");
+		}
+		return now.index;
+	}
+
 	function tapActionControls(bond, taps, action) {
 		return actionControls({
 			id: `tap-kind-${bond.index}-${taps}`,
@@ -2429,8 +2460,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			action,
 			send: (args) => act("tapper", async () => {
 				try {
-					await shell.run(`tap set ${bond.index} ${taps} ${args}`);
+					await shell.run(`tap set ${await tapNumber(bond)} ${taps} ${args}`);
 				} finally {
+					tapDrawn = ""; // made again, also if it was refused
 					await loadTapper().catch(() => {});
 				}
 			}),
@@ -2545,7 +2577,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		} catch (err) {
 			if (isMissing(err)) {
 				tapSupported = false;
-				$("tap-settings").hidden = true;
+				tapState = null;
+				tapDrawn = "";
+				$("tap-layout").hidden = true;
 				$("tap-none").hidden = false;
 				$("tap-none").textContent = "This Cato's firmware has no Tapper. Upgrade it (General tab, Upgrade) to use this tab.";
 				$("tap-last").textContent = "";
@@ -2554,8 +2588,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			throw err;
 		}
 		tapSupported = true;
-		$("tap-settings").hidden = false;
-		$("tap-none").hidden = true;
 		$("tap-last").textContent = tap.last
 			? `Last: ${tap.last.count} tap${tap.last.count > 1 ? "s" : ""}, ` +
 			  `${tap.last.directions.map(tapDirection).join(" ")}, ${tap.last.agoSeconds} s ago`
@@ -2567,48 +2599,74 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			$("tap-threshold").value = tap.threshold;
 		}
 
-		// Each paired device, by the name it has on the Connections tab.
-		const names = new Map(parseBonds(await shell.run("bonds", { quiet: true })).bonds
-			.map((bond) => [bond.address, bond.name]));
-		const list = $("tap-devices");
-		const focused = document.activeElement?.closest?.("#tap-devices") ? document.activeElement.id : null;
+		// By the names they have on the Connections tab.
+		tapState = { devices: tap.devices, bonds: parseBonds(await shell.run("bonds", { quiet: true })).bonds };
+		drawTapper();
+	}
 
-		list.replaceChildren(...tap.devices.map((bond) => {
-			const box = document.createElement("div");
-			const head = document.createElement("div");
-			const on = Object.assign(document.createElement("input"), { type: "checkbox", checked: bond.on });
-			const onLabel = document.createElement("label");
-			const title = document.createElement("h3");
+	/** The device chosen, and what its taps do, as last read. */
+	function drawTapper() {
+		const list = $("tap-actions");
+		const device = tapDevice();
+		const known = tapState?.bonds.filter((bond) => tapState.devices.some(({ address }) => address === bond.address)) ?? [];
 
-			box.className = "tap-device";
-			head.className = "row";
-			title.className = "card-subhead";
-			title.textContent = names.get(bond.address) || bond.address;
-			on.id = `tap-on-${bond.index}`;
-			onLabel.htmlFor = on.id;
-			onLabel.textContent = "Taps act for this device";
-			on.addEventListener("change", () => act("tapper", async () => {
-				try {
-					await shell.run(`tap ${on.checked ? "on" : "off"} ${bond.index}`);
-				} finally {
-					await loadTapper().catch(() => {});
-				}
-			}));
-			head.append(on, onLabel);
-			box.append(title, head, ...bond.actions.map((action, i) => tapActionControls(bond, i + 1, action)));
-			return box;
-		}));
-		if (!tap.devices.length) {
-			list.replaceChildren(Object.assign(document.createElement("p"), {
-				className: "note", textContent: "No paired devices yet: pair one (Connections tab) to give taps something to do.",
-			}));
+		if (!tapState) {
+			return;
 		}
+		tapShown = device?.index;
+		$("tap-layout").hidden = !device;
+		$("tap-none").hidden = Boolean(device);
+		$("tap-none").textContent = "No paired devices yet: pair one (Connections tab) to give taps something to do.";
+		if (!device) {
+			tapDrawn = "";
+			list.replaceChildren();
+			return;
+		}
+		$("tap-power").hidden = false;
+		$("tap-power").setAttribute("aria-pressed", String(device.on));
+		$("tap-power-label").textContent = device.on ? "Disable taps" : "Enable taps";
+		// Read again at each tap: a list that is open, or keys being pressed, are left alone if nothing changed.
+		const from = JSON.stringify([device, known, joystickSupported, padLayouts, known.map((bond) => isTv(bond))]);
+
+		if (from === tapDrawn) {
+			return;
+		}
+		const focused = list.contains(document.activeElement) ? document.activeElement.id : null;
+
+		tapDrawn = from;
+		$("tap-peer-row").hidden = !known.length;
+		fillDevices($("tap-peer"), known);
+		$("tap-peer").value = String(device.index);
+		list.replaceChildren(...device.actions.map((action, i) => tapActionControls(device, i + 1, action)));
 		// Built afresh: the same control keeps the focus.
 		if (focused) {
 			$(focused)?.focus();
 		}
 		setEnabled(connected);
 	}
+
+	$("tap-peer").addEventListener("change", () => {
+		tapPick = tapState?.devices.find(({ index }) => index === Number($("tap-peer").value))?.address ?? null;
+		message("tapper");
+		drawTapper();
+	});
+
+	$("tap-power").addEventListener("click", async () => {
+		const device = tapDevice();
+
+		if (tapPowering || !device) {
+			return;
+		}
+		tapPowering = true;
+		await act("tapper", async () => {
+			try {
+				await shell.run(`tap ${device.on ? "off" : "on"} ${await tapNumber(device)}`);
+			} finally {
+				await loadTapper().catch(() => {});
+			}
+		});
+		tapPowering = false;
+	});
 
 	const tapSetting = (id, command, min, max) => $(id).addEventListener("change", () => act("tapper", async () => {
 		const value = Math.round(Number($(id).value));
@@ -2798,6 +2856,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			setEnabled(value);
 			if (!value) {
 				dropPatternDraft();
+				tapDrawn = "";
 			}
 			// Snooze, for the Sleep button, read once connected.
 			snoozeReader.stale = value;

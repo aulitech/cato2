@@ -919,7 +919,7 @@ Press any mouse button to unlock it.
 ### The buttons, or taps
 <!-- fold -->
 
-The buttons act for one device. Taps are different: they act for every connected device that has **Taps act for this device** ticked, each with its own actions. See the [Tapper tab](#tapper-tab).
+The buttons act for one device. Taps are different: they act for every connected device that has them enabled, each with its own actions. See the [Tapper tab](#tapper-tab).
 
 ## Tapper tab
 
@@ -927,8 +927,9 @@ Tap the Cato one to four times to make it click, press a key or control media, f
 
 ### Choose what taps do
 
-1. Find the paired device, and tick **Taps act for this device**. Each device has its own settings.
-2. For **1 tap**, **2 taps**, **3 taps** and **4 taps**, choose what each does.
+1. Choose the paired device under **Device**. Each has its own actions. Choosing it here does not change the device on the Pointer tab.
+2. Press **Enable taps**, so its light is on. Press it again, as **Disable taps**, to turn them off for that device.
+3. For **1 tap**, **2 taps**, **3 taps** and **4 taps**, choose what each does.
 
 - **Left button** or **Right button**: **Click**, **Double-click**, or **Hold until still**, which holds the button down while you move the pointer with the Cato (to drag), and lets go once the pointer has been still for a second.
 - **Middle button**: **Click**, **Double-click**, or **Wheel until still**: moving the Cato up and down scrolls, until it has been still for a second.
@@ -941,15 +942,17 @@ Tap the Cato one to four times to make it click, press a key or control media, f
 
 <!-- picture: taps | The Cato waits for another tap before it counts them. -->
 
-- **Longest wait between taps**: how long the Cato waits for another tap before it counts them, in milliseconds (100 to 1500). Shorter is quicker to act; longer is easier to tap.
-- **How hard a tap must be**: 1 is the lightest touch, 31 the hardest knock.
+Press the gear beside **Enable taps** for the two settings. They are the same for every device. MyCato remembers, in this browser, whether they were open. <!-- icon: pointer-settings -->
+
+- **Longest wait**: how long the Cato waits for another tap before it counts them, in milliseconds (100 to 1500). Shorter is quicker to act; longer is easier to tap.
+- **Hardness**: how hard a tap must be. 1 is the lightest touch, 31 the hardest knock.
 
 **To try it,** tap the Cato while this tab shows. The heading shows the last taps: how many, and the direction of each, such as **−Z** (a knock on the front) or **+X** (see [What X, Y and Z are](#what-x-y-and-z-are)). Use it to find a tap that counts reliably.
 
 ### When the Cato listens for taps
 <!-- fold -->
 
-Only while a device with Taps on is connected, or while this tab shows. Listening runs its motion sensor faster, which uses a little more battery.
+Only while a device with taps enabled is connected, or while this tab shows. Listening runs its motion sensor faster, which uses a little more battery.
 
 ### Taps and the game controller
 <!-- fold -->
