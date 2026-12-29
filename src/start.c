@@ -104,13 +104,7 @@ static int hex_digit(char c)
 	     : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
 }
 
-/*
- * The name as typed, into name: the shell takes printable ASCII only, so
- * anything else (UTF-8 above all) comes as %XX, a byte each, and "%" as %25.
- * False if it is too long, an escape is broken, or it has what would break
- * the quotes it is shown in, or control characters.
- */
-static bool name_decode(const char *in, char name[START_NAME_MAX + 1])
+bool name_decode(const char *in, char *name, size_t max)
 {
 	size_t n = 0;
 
@@ -128,7 +122,7 @@ static bool name_decode(const char *in, char name[START_NAME_MAX + 1])
 			in += 2;
 		}
 		if (byte < 0x20 || byte == 0x7f || byte == '"' || byte == '\\' ||
-		    n == START_NAME_MAX) {
+		    n == max) {
 			return false;
 		}
 		name[n++] = (char)byte;
@@ -142,7 +136,7 @@ static int set_name(const struct shell *sh, char *to, const char *key, size_t ar
 	char name[START_NAME_MAX + 1];
 	int err;
 
-	if (!name_decode(argc > 1 ? argv[1] : "", name)) {
+	if (!name_decode(argc > 1 ? argv[1] : "", name, START_NAME_MAX)) {
 		shell_error(sh, "A name is at most %d bytes (characters beyond ASCII as %%XX), without "
 				"quotes, backslashes or control characters", START_NAME_MAX);
 		return -EINVAL;

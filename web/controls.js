@@ -233,12 +233,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 	// ------------------------------------------------------------ helpers ---
 
-	// The bond that is the TV (tv.js), if any. The board says which bonds are
+	// The bonds that are TVs (tv.js), if any. The board says which bonds are
 	// connected, not which one this page uses, so a connected bond is taken
-	// to be this device unless it is the TV, which has its own connection.
-	let tvAddress = null;
-	const isMe = (bond) => bond.connected && bond.address !== tvAddress;
-	const isTv = (bond) => bond.address === tvAddress;
+	// to be this device unless it is a TV, which has its own connection.
+	let tvs = [];
+	const isTv = (bond) => tvs.includes(bond.address);
+	const isMe = (bond) => bond.connected && !isTv(bond);
 
 	/** A paired device, by its name; without one, by its address in Developer mode and its number otherwise. */
 	/** The mark for a device connected now (as a rule, the one MyCato runs on): a laptop, in the brand's muted colour. */
@@ -2784,10 +2784,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 				}
 			});
 		},
-		/** The bond that is the TV, by address, or null: see isMe(). */
-		setTv(address) {
-			if (address !== tvAddress) {
-				tvAddress = address;
+		/** The bonds that are TVs, by address: see isMe(). */
+		setTvs(addresses) {
+			if (addresses.join() !== tvs.join()) {
+				tvs = addresses;
 				if (connected) {
 					act("bonds", loadBonds);
 				}

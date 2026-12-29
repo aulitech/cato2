@@ -102,8 +102,25 @@ enum changed_topic {
 	CHANGED_TAP = BIT(10),
 	CHANGED_GESTURE = BIT(11), /* a gesture seen while watching (gesture.c) */
 	CHANGED_START = BIT(12),   /* the Start tab's names and steps (start.c) */
+	CHANGED_PROFILES = BIT(13), /* the profiles, or the one in use (profile.c) */
 };
 void control_changed(uint32_t topics);
+
+/*
+ * profile.c: whether this paired device gets HID reports: it is in the profile
+ * in use, or none is. Any context. hid_profile_changed() (hid.c), after a
+ * change: what a device no longer in it holds down is let go.
+ */
+bool profile_allows(const bt_addr_le_t *addr);
+void hid_profile_changed(void);
+
+/*
+ * start.c: a name as typed, into name, of at most max bytes and a NUL: the
+ * shell takes printable ASCII only, so anything else (UTF-8 above all) comes
+ * as %XX, a byte each, and "%" as %25. False if it is too long, an escape is
+ * broken, or it has quotes, backslashes or control characters.
+ */
+bool name_decode(const char *in, char *name, size_t max);
 /* (CHANGED_TAP: a tap gesture detected, or the Tapper settings changed.) */
 
 /* control.c: the Cato was shaken during a key setup (hid_shake_watch()). */
@@ -383,6 +400,13 @@ static inline bool tv_pairing_open(void) { return false; }
 
 /* main.c: advertise again with what is to be advertised now. Any context. */
 void app_advertising_update(void);
+/*
+ * main.c: the devices connected on the usual identity, HOSTS_MAX at most. Not
+ * MyCato's, nor the connection objects that advertising holds, which
+ * bt_conn_foreach() has too.
+ */
+#define HOSTS_MAX 4
+int hosts_connected(void);
 
 /*
  * stale.c: a device failed to encrypt (its pairing is gone here): logged with

@@ -48,6 +48,8 @@ const FILES = [
 	"invitation.js",
 	"history.js",
 	"helppanel.js",
+	"taborder.js",
+	"profiles.js",
 	"pointerfirst.js",
 	"report.js",
 	"account.js",

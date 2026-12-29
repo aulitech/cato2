@@ -484,11 +484,6 @@ static void find_bond(const struct bt_bond_info *info, void *user_data)
 	}
 }
 
-static void count_conn(struct bt_conn *conn, void *user_data)
-{
-	(*(int *)user_data)++;
-}
-
 static int cmd_tv(const struct shell *sh, size_t argc, char **argv)
 {
 	bt_addr_le_t addr;
@@ -619,7 +614,6 @@ static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 	unsigned long seconds = PAIR_S_DEFAULT;
 	bt_addr_le_t addr;
 	int bonds = 0;
-	int conns = 0;
 	int err = 0;
 
 	if (argc == 2 && strcmp(argv[1], "stop") == 0) {
@@ -642,10 +636,9 @@ static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 			    CONFIG_BT_MAX_PAIRED);
 		return -ENOMEM;
 	}
-	bt_conn_foreach(BT_CONN_TYPE_LE, count_conn, &conns);
-	if (conns >= CONFIG_BT_MAX_CONN) {
-		shell_error(sh, "All %d connections are in use: disconnect a device first",
-			    CONFIG_BT_MAX_CONN);
+	if (hosts_connected() >= HOSTS_MAX) {
+		shell_error(sh, "%d devices are connected, the most at a time. Turn Bluetooth off on "
+				"one of them first", HOSTS_MAX);
 		return -EBUSY;
 	}
 
@@ -775,6 +768,8 @@ static int parse_target(const struct shell *sh, size_t argc, char **argv, size_t
 
 static int report_error(const struct shell *sh, int err)
 {
+	bt_addr_le_t addr;
+
 	switch (err) {
 	case 0:
 		return 0;
@@ -788,6 +783,10 @@ static int report_error(const struct shell *sh, int err)
 		shell_error(sh, "The TV is connected but not listening to the Cato's keys yet");
 		break;
 	case -EPERM:
+		if (tv_get(&addr) && !profile_allows(&addr)) {
+			shell_error(sh, "The TV is not in the profile in use (see \"profile\")");
+			break;
+		}
 		shell_error(sh, "The consumer or keyboard report is off for the TV: "
 			    "choose it again with tv peer <number>");
 		break;

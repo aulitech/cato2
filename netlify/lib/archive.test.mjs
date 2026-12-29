@@ -97,6 +97,27 @@ test("another number, another site's key, or another site is refused", () => {
 	assert.throws(() => open(made({ siteIndex: 9 })), /another site/);
 });
 
+test("as much as a Cato can send is taken: ten devices, each with all settings", () => {
+	const size = 10240; // SIZE_MAX_B in src/backup.c
+	const start = Buffer.concat([Buffer.from([1]), Buffer.alloc(8, 1), Buffer.alloc(16, 7), Buffer.alloc(8, 3), text("0.29.1"), text("standard")]);
+	const parts = [start];
+
+	for (let left = size - start.length, i = 0; left > 0; i++) {
+		const name = `gesture/peer/${String(i).padStart(2, "0")}`;
+		const value = Math.min(220, left - 3 - name.length);
+
+		// The last one takes what is left, unless that is too little for one.
+		const length = left - 3 - name.length - value < 40 ? left - 3 - name.length : value;
+
+		parts.push(Buffer.from([name.length, length & 0xff, length >> 8]), Buffer.from(name), Buffer.alloc(length, i));
+		left -= 3 + name.length + length;
+	}
+	const contents = Buffer.concat(parts);
+
+	assert.equal(contents.length, size);
+	assert.equal(open(made({ contents })).entries.length, (parts.length - 1) / 3);
+});
+
 test("too short, too long, or cut short inside is refused", () => {
 	assert.throws(() => open(Buffer.alloc(0)), /length/);
 	assert.throws(() => open(Buffer.alloc(82, 1)), /length/);

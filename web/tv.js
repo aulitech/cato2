@@ -18,7 +18,13 @@
 // before that there was one for the Cato, in that file, and it still goes for a
 // device that has none of its own. While pairing is open the brand to choose is
 // that of the TV to come; the remote's buttons go on being the TV's there is.
+//
+// Several TVs (web app 0.38.2, decision 156): the Cato has one TV at a time that
+// the remote is for ("tv peer"), and a paired device that has a brand is a TV too.
+// They are listed with radio buttons. So that one stays in the list when another
+// is chosen, it is given the brand shown for it if it has none of its own.
 
+import { ask } from "./dialog.js";
 import { isMissing, parseBonds } from "./shell.js";
 import { CHANGED } from "./links.js";
 import { initTvShortcuts } from "./tvshortcuts.js";
@@ -155,17 +161,18 @@ export const brandName = (id) => BRANDS[id]?.name ?? id;
 
 /**
  * @param shell  ShellRunner
- * @param onTv   (address or null) => void: the bond that is the TV, so that
- *               the other tabs do not take it for this device
+ * @param onTvs  (addresses) => void: the bonds that are TVs, so that the
+ *               other tabs do not take them for this device
  * @param onKept () => void: the app buttons changed, or the brand for the whole Cato
  * @param kept   how to reach the Cato shown, and what is kept on it: initTvStore()'s
  *               cato, last, run, pipeline and busy
  */
-export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
+export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 	const ui = {
 		card: document.querySelector('[data-card="tv"]'),
 		state: $("tv-state"),
-		peer: $("tv-peer"),
+		list: $("tv-list"),
+		other: $("tv-other"),
 		pair: $("tv-pair"),
 		brand: $("tv-brand"),
 		brandLabel: $("tv-brand-label"),
@@ -185,6 +192,9 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 	let supported = true;
 	let status = null; // the last parseTv()
 	let bonds = [];
+	let listOf = null; // the Cato they were read from: a press on its list is not for another
+	let branded = []; // the paired devices that have a brand: parseBrands()
+	let told = ""; // the TVs the other tabs were told of
 	let held = null; // { target, button, timer }
 	// Changes made here. Until the Cato has answered, and has been read once more after that, what is shown is what
 	// was chosen, and the remote is not used for a TV whose brand it does not know: what was read before does not count.
@@ -192,7 +202,8 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 	let reads = 0;
 	let fresh = 0; // the first read to count
 	let choosing = null; // the brand chosen: { id, next }
-	let switching = false; // another TV was chosen
+	let switching = false; // another TV was chosen, or none...
+	let chosen = null; // ...the address of that one
 	let pollTimer = null;
 	// The board says what changed (firmware 0.9.4): no looking now and then,
 	// but while pairing is open. stale: something changed while out of view.
@@ -256,12 +267,13 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		const ready = available && supported;
 		const connected = !switching && Boolean(status && status.tv && status.tv.connected);
 
-		ui.peer.disabled = !ready;
 		ui.pair.disabled = !ready;
+		drawTvs(ready);
 		ui.brand.value = shownBrand();
 		ui.brand.disabled = !ready || switching || !status || !(status.brands || store.can());
 		ui.brandLabel.textContent = coming() && status.tv ? "New TV's brand" : "Brand";
-		ui.pair.textContent = status && status.pairingLeft ? `Stop pairing (${status.pairingLeft} s)` : "Pair a TV…";
+		ui.pair.textContent = status && status.pairingLeft ? `Stop pairing (${status.pairingLeft} s)`
+			: tvs().length ? "Pair another TV…" : "Pair a TV…";
 		for (const button of ui.pad.querySelectorAll("button[data-tv]")) {
 			const target = brand().keys[button.dataset.tv];
 
@@ -287,6 +299,77 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		}
 	}
 
+	const tvName = (bond) => bond.name || `Device ${bond.index}`;
+	/** The paired devices that are TVs, in the order of the Connections tab. */
+	const tvs = () => (status ? bonds.filter(({ address }) => address === status.tv?.address ||
+		branded.some((one) => one.address === address)) : []);
+
+	/** A TV's line: a radio button, what is known of it, and a cross. Made once, then kept, so that it stays under the pointer. */
+	function rowFor(address) {
+		const have = [...ui.list.children].find((row) => row.dataset.address === address);
+
+		if (have) {
+			return have;
+		}
+		const row = document.createElement("div");
+		const label = document.createElement("label");
+		const radio = Object.assign(document.createElement("input"), { type: "radio", name: "tv-chosen", value: address });
+		const words = document.createElement("span");
+		const cross = document.createElement("button");
+
+		row.className = "tv-one";
+		row.dataset.address = address;
+		label.className = "tv-pick";
+		words.className = "tv-words";
+		words.append(document.createElement("strong"), Object.assign(document.createElement("span"), { className: "note" }));
+		label.append(radio, words);
+		cross.type = "button";
+		cross.className = "icon-button tv-not";
+		cross.dataset.tip = "Not a TV";
+		cross.innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ' +
+			'aria-hidden="true" focusable="false"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></svg>';
+		radio.addEventListener("change", () => choose(address));
+		cross.addEventListener("click", () => leaveOut(address));
+		row.append(label, cross);
+		return row;
+	}
+
+	function drawTvs(ready) {
+		const list = tvs();
+		const rows = list.map(({ address }) => rowFor(address));
+		const others = bonds.filter((bond) => status && !list.includes(bond));
+
+		if (rows.length !== ui.list.children.length || rows.some((row, i) => row !== ui.list.children[i])) {
+			ui.list.replaceChildren(...rows);
+		}
+		ui.list.hidden = !rows.length;
+		for (const [i, bond] of list.entries()) {
+			const row = rows[i];
+			const [name, note] = row.querySelectorAll(".tv-words > *");
+			const radio = row.querySelector("input");
+			const cross = row.querySelector(".tv-not");
+			const now = bond.address === status.tv?.address;
+			const id = now ? tvBrand() : branded.find((one) => one.address === bond.address)?.brand;
+
+			name.textContent = tvName(bond);
+			note.textContent = `${brandName(id)} · ${(now ? status.tv.connected : bond.connected) ? "connected" : "not connected"}`;
+			radio.checked = bond.address === (switching ? chosen : status.tv?.address);
+			radio.disabled = cross.disabled = !ready;
+			cross.setAttribute("aria-label", `${tvName(bond)} is not a TV`);
+			row.classList.toggle("in-use", radio.checked);
+		}
+		// Not while it is open: it would close.
+		const options = [new Option("Use a paired device…", ""), ...others.map((bond) => new Option(tvName(bond), bond.address))];
+		const same = options.length === ui.other.options.length &&
+			options.every((option, i) => option.text === ui.other.options[i].text && option.value === ui.other.options[i].value);
+
+		if (!same) {
+			ui.other.replaceChildren(...options);
+		}
+		ui.other.hidden = !others.length;
+		ui.other.disabled = !ready;
+	}
+
 	// ---------------------------------------------------------- the board ---
 
 	async function load() {
@@ -300,20 +383,25 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		loading = true;
 		stale = false;
 		const read = ++reads;
+		const link = kept.cato();
 
 		try {
 			const lines = await shell.run("tv", { quiet: true });
 			const { bonds: paired } = parseBonds(await shell.run("bonds", { quiet: true }));
+			const says = parseTv(lines);
+			const brands = says.brands ? parseBrands(await shell.run("tv brand", { quiet: true })) : [];
 
 			supported = true;
-			if (changing || read < fresh) {
+			if (changing || read < fresh || kept.cato() !== link) {
 				stale = true;
 				return;
 			}
 			bonds = paired;
+			listOf = link;
+			branded = brands;
 			choosing = null;
 			switching = false;
-			showStatus(parseTv(lines));
+			showStatus(says);
 		} catch (err) {
 			if (!changing && read >= fresh) {
 				status = switching && status ? { ...status, tv: null } : status; // which it is, is not known
@@ -347,17 +435,19 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		status = next;
 		if (wasPairing && !status.pairingLeft) {
 			if (status.tv && status.tv.address !== before) {
-				sayTv(`Paired: ${status.tv.name || "the new device"} is the TV.`);
+				sayTv(`Paired: ${status.tv.name || "the new device"}. The remote is for it now.`);
 			} else {
 				sayTv("Pairing closed: no TV paired.");
 			}
 		}
-		ui.peer.replaceChildren(new Option("None", "none"), ...bonds.map((bond) => new Option(
-			bond.name || bond.address, String(bond.index))));
-		ui.peer.value = status.tv ? String(status.tv.index) : "none";
 		if ((status.tv && status.tv.address) !== before) {
 			shortcuts?.stop(); // the rest of its steps is not for another TV
-			onTv(status.tv ? status.tv.address : null);
+		}
+		const all = tvs().map(({ address }) => address);
+
+		if (all.join() !== told) {
+			told = all.join();
+			onTvs(all);
 		}
 		if (status.tv && status.tv.connected && !status.tv.listening) {
 			message("The TV is connected but has not started listening to the Cato yet. " +
@@ -382,10 +472,22 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		}
 	}
 
-	/** A command that changes what the Cato says of the TV, and then what it says. */
-	async function change(command, done = "") {
+	/**
+	 * Commands that change what the Cato says of its TVs, one after the other until one fails, and then what it
+	 * says. All go to the Cato shown at the press. first: what is best done before them, if it can be.
+	 */
+	async function change(commands, { done = "", first = async () => [] } = {}) {
+		const link = kept.cato();
+		let went = true;
+
 		changing++;
-		if (await run(command, { say: sayTv }) && done) {
+		for (const command of await first().catch(() => [])) {
+			await run(command, { link, say: () => {} });
+		}
+		for (const command of [commands].flat()) {
+			went &&= await run(command, { link, say: sayTv });
+		}
+		if (went && done && kept.cato() === link) {
 			sayTv(done);
 		}
 		changing--;
@@ -393,10 +495,24 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		await load();
 	}
 
-	/** For the Cato shown now: not sent if another is by the time its turn comes. */
-	async function run(command, { quiet = false, say = message } = {}) {
-		const link = kept.cato();
+	/**
+	 * The brand shown for the TV there is, where it has none of its own (paired before firmware 0.28.1, or never
+	 * chosen): with it, it stays among the TVs when another is chosen.
+	 */
+	async function keepListed() {
+		const { tv, brands } = status ?? {};
 
+		if (!tv || !brands || brands.tv) {
+			return [];
+		}
+		if (!store.can()) {
+			await store.sync(); // the brand for the whole Cato is in there
+		}
+		return store.can() ? [`tv brand ${known()} ${tv.index}`] : [];
+	}
+
+	/** For the Cato shown now: not sent if another is by the time its turn comes. */
+	async function run(command, { quiet = false, say = message, link = kept.cato() } = {}) {
 		try {
 			await shell.run(command, { quiet, timeout: 6000, when: () => kept.cato() === link });
 			return true;
@@ -408,15 +524,63 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		}
 	}
 
-	ui.peer.addEventListener("change", async () => {
-		const to = ui.peer.value;
-
+	/** Before another TV, or none: what is under way for this one ends, and the remote waits. */
+	async function leave(to) {
 		sayTv();
 		shortcuts.stop();
 		switching = true;
+		chosen = to;
 		update();
 		await release();
-		await change(`tv peer ${to}`);
+	}
+
+	/** The remote is for this one now. A paired device that was no TV becomes one, with the brand shown. */
+	async function choose(address) {
+		const bond = bonds.find((one) => one.address === address);
+
+		if (!bond || !status || !available || kept.cato() !== listOf) {
+			update();
+			return;
+		}
+		const first = keepListed; // of the TV there is
+		const next = !status.tv && status.brands ? nextBrand() : null;
+		const listed = tvs().includes(bond) || !status.brands;
+
+		await leave(address);
+		await change([`tv peer ${bond.index}`, ...(listed ? [] : [`tv brand ${next ?? known()} ${bond.index}`])], { first });
+	}
+
+	/** It stays paired, but is no TV any more: once the user says so. */
+	async function leaveOut(address) {
+		const link = kept.cato();
+		// As it is now: which one it is, and whether it is chosen, may change while the question is open.
+		const listed = () => available && kept.cato() === link && link === listOf && tvs().find((one) => one.address === address);
+		const name = listed() && tvName(listed());
+
+		if (!name || !await ask(`Take ${name} off the list of TVs?\n\nIt stays paired with the Cato, but its brand is forgotten.` +
+			(status.tv?.address === address ? " The remote is for no TV then, until you choose one." : ""),
+		{ action: "Take it off", still: () => Boolean(listed()) }) || !listed()) {
+			return;
+		}
+		const bond = listed();
+		const now = status.tv?.address === address;
+		const forget = status.brands ? [`tv brand none ${bond.index}`] : [];
+
+		if (now) {
+			await leave(null);
+		} else {
+			sayTv();
+		}
+		await change([...(now ? ["tv peer none"] : []), ...forget]);
+	}
+
+	ui.other.addEventListener("change", () => {
+		const address = ui.other.value;
+
+		ui.other.value = "";
+		if (address) {
+			choose(address);
+		}
 	});
 
 	/** Where to find the Cato on the TV that is to pair: by the brand chosen for it. */
@@ -429,7 +593,10 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 		if (status && status.pairingLeft) {
 			await change("tv pair stop");
 		} else {
-			await change("tv pair", pairingText(true));
+			// The new one's brand is this one's until another is chosen: so that it has one, whichever pairs.
+			const next = status?.brands && !status.tv && !status.brands.next ? [`tv brand ${nextBrand()} next`] : [];
+
+			await change([...next, "tv pair"], { done: pairingText(true), first: keepListed });
 		}
 	});
 
@@ -636,6 +803,8 @@ export function initTv({ shell, onTv, onKept = () => {}, ...kept }) {
 				switching = false;
 				if (!connected) {
 					status = null;
+					bonds = [];
+					branded = [];
 					choosing = null;
 					supported = true;
 					message();

@@ -38,6 +38,7 @@ MyCato runs in a web browser, on a computer or on an Android phone or tablet. Fo
 | Name the Cato, or change its colours | [General tab](#general-tab) |
 | Pair it with a computer, phone or TV, or remove one | [Connections tab](#connections-tab) |
 | Install new firmware | [Upgrade](#upgrade) |
+| Choose which devices the Cato works with, such as at work or at home | [Profiles tab](#profiles-tab) |
 | Keep a backup, in case the Cato is lost or reset | [Archive tab](#archive-tab) |
 | Have someone help you from somewhere else | [Helper sessions](#helper-sessions) |
 | Record from its microphone | [Mic tab](#mic-tab) |
@@ -137,7 +138,7 @@ Rest the pointer on a button to see what it does.
 
 One tab shows at a time: press a tab's name to show it. If the tabs do not all fit, the row scrolls sideways.
 
-You can drag a tab sideways to change the order. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab.
+You can drag a tab sideways to change the order, or [use the handles on the Roles tab](#put-the-tabs-in-order), which need no dragging. General is always the first tab. When MyCato connects to a different Cato from last time, it shows the first tab.
 
 **While no Cato is connected,** most tabs are hidden. General (for Upgrade) and Archive (to find a Cato's online backups) still work, and so does Roles when Developer mode is on. While the welcome message shows, open them from the menu; your browser's **Back** button brings the message back. Upgrade has a button in it. Help, in the top row, is always there.
 
@@ -733,9 +734,9 @@ Each version comes in a few **builds**. The one on your Cato is marked **On the 
 
 The computers, phones and TVs paired with the Cato.
 
-<!-- picture: links | The Cato remembers five devices, and is connected to up to four at once. MyCato has a link of its own. -->
+<!-- picture: links | The Cato remembers ten devices, and is connected to up to four at once. MyCato has a link of its own. -->
 
-The Cato remembers up to five devices. Up to four of them can be connected at the same time, and MyCato beside them.
+The Cato remembers up to ten devices (five before firmware 0.29.1). Up to four of them can be connected at the same time, and MyCato beside them. If four are connected, another one has to wait: turn Bluetooth off on one of the four to make room.
 
 ### Your devices
 
@@ -1160,11 +1161,19 @@ The Cato can be your TV's remote control. It pairs with the TV as a Bluetooth ke
 
 1. Press **Pair a TV…**
 2. Choose the TV's **Brand**. The tab says, right below, where to find the TV's Bluetooth menu.
-3. Within two minutes, open that menu on the TV and choose the Cato. The first device that pairs becomes the TV.
+3. Within two minutes, open that menu on the TV and choose the Cato. The remote is for this TV now.
 
-Or, if the TV is already paired, choose it under **TV**.
+If the TV is already paired, choose it from **Use a paired device…** instead.
 
-**If you have more than one TV,** each keeps its own brand. Choose a TV under **TV**, and the remote is that TV's. This needs firmware 0.28.1; before that, all of them have the same brand.
+### More than one TV
+
+Press **Pair another TV…** and follow the same steps. The tab lists your TVs, each with its brand and whether it is connected.
+
+- **To use another TV,** press its line. The remote is for one TV at a time.
+- **Each TV keeps its own brand.** The **Brand** below the list is that of the TV you chose. This needs firmware 0.28.1.
+- **If a device in the list is not a TV,** press the cross beside it, then **Take it off**. It stays paired.
+
+Your Cato can be paired with ten devices in all, computers, phones and TVs together, and four can be connected at the same time: see [Connections tab](#connections-tab).
 
 ### Use the remote
 
@@ -1253,6 +1262,33 @@ On the Cato. Every computer and phone you use with it shows the same app buttons
 A change goes to the Cato about a second after you make it, and its light changes colours for a moment. If the Cato disconnects before that, the change goes to it when it is back, unless the buttons were changed on another computer or phone meanwhile: then those count, and the tab says so.
 
 **Before MyCato 0.35.2,** each browser kept app buttons of its own. If the Cato has none yet, this browser's go to it by themselves when you open this tab. If it already has others, from another computer or phone, the tab asks which to keep: **Use this browser's** or **Keep the Cato's**. The others are deleted.
+
+## Profiles tab
+
+A profile is a set of your paired devices, such as the computer and tablet at work. While a profile is in use, only its devices get anything from your Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others stay connected, and get nothing.
+
+### Choose a profile
+
+Press the profile you want. One is in use at a time. **All devices** is always there: with it, every paired device gets what you set up for it.
+
+If a profile leaves out a computer whose pointer your Cato moves, MyCato asks first. The pointer there stops at once, so to change it back you need another mouse, or MyCato on another device.
+
+While a profile leaves out a device, the tabs for the pointer, taps, gestures, game controller and TV say so at the top.
+
+### Make or change a profile
+
+1. Press **+** below the list, and type a name.
+2. Tick the devices that belong to it.
+
+To change a profile later, press the gear beside it. To delete it, open the gear and press the bin. If it was in use, **All devices** takes its place.
+
+A device can be in more than one profile. There is room for 8 profiles.
+
+### New devices
+
+A device you pair while a profile is in use joins that profile. A device you forget leaves every profile.
+
+Profiles are kept on the Cato, so they are the same from every browser. They need firmware 0.29.1 or later.
 
 ## Archive tab
 
@@ -1677,8 +1713,29 @@ These three can't be changed. [Help](#help) is always there, whatever the role.
 
 The Roles tab shows with **Developer mode** on (under Settings).
 
-1. Press **Add role**, and give it a name.
-2. Choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**.
+1. In **Role**, choose the role that comes closest to what you want.
+2. Press **+**. The new role starts like that one, which stays as it is.
+3. Type a name for it.
+4. Choose for each tab: **Hidden**, **Read only** or **Read and write**, and whether it is **Active only when connected**.
+5. Tick **Console** if the role should have it.
+
+Each change counts at once: there is nothing to save. To put the role in use, choose it under **Settings**.
+
+### Change or delete a role
+
+Choose it in **Role**, and change what you like. To delete it, press the bin beside its name.
+
+### Put the tabs in order
+
+On the Roles tab, each tab's name has a handle before it, with six dots. Use it in one of three ways:
+
+- **Press it, then press the row where the tab goes.** The tab takes that place. To leave it where it is, press its handle again.
+- **Drag it** up or down.
+- **With the keyboard,** go to the handle and press the up or down arrow.
+
+The order changes at once, for every role, in this browser. General is always first.
+
+To put the tabs back in the order they came in, press the round arrow above the handles. It shows only when the order is another.
 
 ## Console
 
