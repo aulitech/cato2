@@ -6,12 +6,17 @@
 // gestures. While either tab shows, the Cato watches for them ("gesture
 // watch", renewed); each one it sees is logged there, and it says so
 // (CHANGED.GESTURE), when the log is read again ("gesture"). After the name in
-// each box are two icons: what it does for each paired device, the same
-// actions as Tapper's ("gesture acts", "gesture act", "gesture on|off";
-// firmware 0.19.1), and how easily it is set off ("gesture set").
+// each box are two icons: what it does for the paired device chosen there, the
+// same actions as Tapper's, laid out as the Pointer tab ("gesture acts",
+// "gesture act", "gesture on|off"; firmware 0.19.1), and how easily it is set
+// off, which is the same for every device ("gesture set"). What is chosen for a
+// device is sent at Done; how easily is set at once, to try it, and Cancel puts
+// it back.
 
 import { CHANGED } from "./links.js";
-import { isMissing, parseBonds } from "./shell.js";
+import { inProfile } from "./inprofile.js";
+import { Cancelled, isMissing, parseBonds } from "./shell.js";
+import { waitFor } from "./waiting.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -107,8 +112,9 @@ export function triggersOf(gesture) {
 
 /**
  * "gesture acts" (firmware 0.19.1): each paired device and the actions it has,
- * others none, "-" before those switched off:
+ * "-" before those switched off:
  * "1  80:A9:97:09:B1:31 (public)  nod=click:left  -flick-left=keys:00:50".
+ * One left out is off, with no action, as each starts (firmware 0.30.1).
  */
 export function parseActs(lines) {
 	return lines.filter((line) => line.trim()).map((line) => {
@@ -118,7 +124,7 @@ export function parseActs(lines) {
 			throw new Error("The Cato's gesture actions were not understood");
 		}
 		const actions = {};
-		const off = new Set();
+		const on = new Set();
 
 		for (const pair of m[3].trim().split(/\s+/).filter(Boolean)) {
 			const [name, text] = pair.split("=");
@@ -126,11 +132,11 @@ export function parseActs(lines) {
 			const [kind, ...rest] = text.split(":");
 
 			actions[trigger] = { kind, value: rest.join(":") };
-			if (name.startsWith("-")) {
-				off.add(trigger);
+			if (!name.startsWith("-")) {
+				on.add(trigger);
 			}
 		}
-		return { index: Number(m[1]), address: m[2], actions, off };
+		return { index: Number(m[1]), address: m[2], actions, on };
 	});
 }
 
@@ -197,11 +203,11 @@ export function parseTune(line) {
 /**
  * @param shell           the ShellRunner
  * @param cato            () => the link of the Cato shown, or null
- * @param actionControls  Tapper's action row (controls.js)
- * @param describeAction  an action in a few words (controls.js)
+ * @param controls        controls.js's: Tapper's action row, an action in a few words, and lists of devices
  * @returns { setAvailable(connected, busy), changed(mask) }
  */
-export function initGestures({ shell, cato, actionControls, describeAction }) {
+export function initGestures({ shell, cato, controls, makeRoom = () => {} }) {
+	const { actionControls, describeAction } = controls;
 	/** One tab: its parts on the page, and what was seen of its own. */
 	const makeTab = (name, id) => ({
 		name,
@@ -323,11 +329,11 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 			const name = document.createElement("span");
 			const count = document.createElement("span");
 			const last = document.createElement("p");
-			const does = Object.assign(document.createElement("p"), { className: "gesture-does" });
-			const doesOpen = tool("does", `Choose what ${gesture.name} does`, () => openActs(gesture));
+			const does = Object.assign(document.createElement("ul"), { className: "gesture-does" });
+			const doesOpen = tool("does", `Choose what ${gesture.name} does`, () => openPage(gesture));
 			const inBox = gesture.tunes.filter((id) => TUNES[id].says);
 			const tuneOpen = gesture.tunes.length > inBox.length
-				? tool("tune", `Make ${gesture.name} easier or harder to set off`, () => openTune(gesture)) : null;
+				? tool("tune", `Make ${gesture.name} easier or harder to set off`, () => openPage(gesture, true)) : null;
 
 			el.className = "gesture-tile";
 			el.dataset.gesture = gesture.id;
@@ -348,106 +354,165 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 		place.innerHTML = GESTURE_ICONS[place.dataset.gestureIcon]; // in the tabs' own text
 	}
 
-	// The dialog of a box's first icon: what one gesture does, for each paired device.
-	const actsDialog = {
-		el: $("gesture-act-dialog"),
-		title: $("gesture-act-title"),
-		how: $("gesture-act-how"),
-		devices: $("gesture-act-devices"),
-		note: $("gesture-act-note"),
-		done: $("gesture-act-done"),
+	// The window of one gesture: for its first icon the device, whether it is
+	// on there, and what it does there; for its gear how easily it is set off.
+	const page = {
+		el: $("gesture-dialog"),
+		title: $("gesture-title"),
+		how: $("gesture-how"),
+		seen: $("gesture-seen"),
+		does: $("gesture-does"),
+		side: $("gesture-side"),
+		peer: $("gesture-act-peer"),
+		power: $("gesture-power"),
+		powerLabel: $("gesture-power-label"),
+		settings: $("gesture-settings"),
+		fields: $("gesture-fields"),
+		tuneNote: $("gesture-tune-note"),
+		actions: $("gesture-actions"),
+		actNote: $("gesture-act-note"),
+		hint: $("gesture-act-hint"),
+		done: $("gesture-done"),
+		cancel: $("gesture-cancel"),
 	};
+	let shown = null; // the gesture in it
 	let acts = null; // as the Cato last said, each device with its name; null: not read
 	let actsSupported = true;
 	let actsLoading = null;
 	let actsAgain = false;
-	let showingActs = null; // the gesture in the dialog
+	let peersDrawn = ""; // what the list of devices was made from
+	let actsDrawn = ""; // and the window's actions
+	let sending = false; // Done or Cancel is on its way: nothing else is taken meanwhile
+	let cancelled = false; // a number still being typed is let go, not set
+	// Chosen in the window and not sent until Done: device address -> { acts: trigger -> { args, action }, on }.
+	const drafts = new Map();
+	// The settings changed in the window, as they were before: Cancel puts them back.
+	const before = new Map();
 
-	function actsSay(text, isError = false) {
-		actsDialog.note.textContent = text;
-		actsDialog.note.classList.toggle("error", isError);
+	function sayIn(note, text = "", isError = false) {
+		note.textContent = text;
+		note.classList.toggle("error", isError);
 	}
 
-	/** Each box's line: what its gesture does, where switched on. */
-	function showDoes() {
+	const say = (text, isError) => sayIn(page.tuneNote, text, isError);
+	const actsSay = (text, isError) => sayIn(page.actNote, text, isError);
+
+	/** Those in the profile in use: gestures do nothing on the others. */
+	const usable = () => (acts ?? []).filter(({ address }) => inProfile(address));
+
+	/** The device shown in the window. */
+	const chosen = () => controls.firstDevice(usable());
+
+	const draftOf = ({ address }) => {
+		if (!drafts.has(address)) {
+			drafts.set(address, { acts: new Map(), on: undefined });
+		}
+		return drafts.get(address);
+	};
+
+	/** What an action's words ("click left") read back as (parseActs()). */
+	const asAction = (args) => {
+		const [kind, ...rest] = args.split(" ");
+
+		return { kind, value: kind === "keys" ? `${rest[0]}:${rest.slice(1).join(",")}` : rest.join(" ") };
+	};
+
+	/** Whether a gesture is on for a device: one of its ways is. */
+	const actsFor = (gesture, device) => triggersOf(gesture).some(({ id }) => device.on.has(id));
+
+	/** Each box's lines, one for each action that is on; and the window. */
+	function showActs() {
 		for (const gesture of GESTURES) {
 			const tile = tiles.get(gesture.id);
 			const parts = [];
 
 			tile.doesOpen.hidden = !actsSupported;
-			for (const device of (actsSupported && acts) || []) {
+			for (const device of usable()) {
 				for (const trigger of triggersOf(gesture)) {
 					const action = device.actions[trigger.id];
 
-					if (action && action.kind !== "none" && !device.off.has(trigger.id)) {
+					if (action && action.kind !== "none" && device.on.has(trigger.id)) {
 						parts.push(`${gesture.ways ? `${trigger.label}: ` : ""}${describeAction(action)}` +
-							(acts.length > 1 ? ` (${device.name})` : ""));
+							(usable().length > 1 ? ` (${device.name})` : ""));
 					}
 				}
 			}
-			tile.does.textContent = parts.length ? parts.join("; ") : "";
+			tile.does.replaceChildren(...parts.map((text) => Object.assign(document.createElement("li"), { textContent: text })));
 			tile.does.hidden = !parts.length;
+		}
+		if (shown && !page.does.hidden) {
+			showPage(shown, chosen());
 		}
 	}
 
-	/** The dialog's devices, built afresh; the same control keeps the focus. */
-	function renderActs(gesture) {
-		const focused = actsDialog.devices.contains(document.activeElement) ? document.activeElement.id : null;
+	/** What the window's actions are made from: with what is chosen in it. */
+	const drawnFrom = (gesture, device) => JSON.stringify([gesture.id, acts && (device ? [device.address, device.index,
+		triggersOf(gesture).map(({ id }) => drafts.get(device.address)?.acts.get(id)?.args ?? device.actions[id] ?? null)] : 0), available]);
 
-		actsDialog.title.textContent = `${gesture.name}: what it does`;
-		actsDialog.how.textContent = gesture.ways
-			? `${gesture.how} Directions follow the pointer's forward direction (Orientation panel).`
-			: gesture.how;
-		if (!acts) {
-			actsDialog.devices.replaceChildren();
+	/** The window's device, its button, and its actions, made again only if they changed. The same control keeps the focus. */
+	function showPage(gesture, device) {
+		const draft = device && drafts.get(device.address);
+		const on = Boolean(device) && (draft?.on ?? actsFor(gesture, device));
+		// A list that is open is left alone if nothing changed.
+		const peers = JSON.stringify(usable().map((one) => [one.index, one.address, one.name, one.connected, controls.isTv(one)]));
+
+		if (peers !== peersDrawn) {
+			peersDrawn = peers;
+			controls.fillDevices(page.peer, usable());
+		}
+		page.peer.value = String(device?.index ?? "");
+		page.peer.disabled = !available;
+		page.side.hidden = !device;
+		page.power.disabled = !available;
+		page.power.setAttribute("aria-pressed", String(on));
+		page.powerLabel.textContent = `${on ? "Disable" : "Enable"} ${gesture.name}`;
+		page.hint.textContent = on
+			? "It does nothing while a hold or the wheel is under way, so dragging or scrolling with your head does not set it off."
+			: `It is off for this device: press Enable ${gesture.name} to use what you choose here.`;
+
+		const from = drawnFrom(gesture, device);
+
+		if (from === actsDrawn) {
 			return;
 		}
-		if (!acts.length) {
-			actsDialog.devices.replaceChildren(Object.assign(document.createElement("p"), {
+		const focused = page.actions.contains(document.activeElement) ? document.activeElement.id : null;
+
+		actsDrawn = from;
+		page.hint.hidden = !device;
+		if (!device) {
+			page.actions.replaceChildren(...(acts ? [Object.assign(document.createElement("p"), {
 				className: "note", textContent: "No paired devices yet: pair one (Connections tab), and choose here what it does there.",
-			}));
+			})] : []));
 			return;
 		}
-		actsDialog.devices.replaceChildren(...acts.map((device) => {
-			const box = document.createElement("div");
-			const head = document.createElement("div");
-			// On while none of the gesture's ways is off; it switches them all.
-			const isOn = triggersOf(gesture).every((trigger) => !device.off.has(trigger.id));
-			const on = Object.assign(document.createElement("input"), {
-				type: "checkbox", role: "switch", className: "switch", checked: isOn, id: `gesture-on-${device.index}`,
-				title: isOn ? `${gesture.name} acts for this device: press to switch it off, keeping its action`
-					: `${gesture.name} does nothing for this device: press to switch it on`,
-			});
-			const title = Object.assign(document.createElement("label"), {
-				htmlFor: on.id, className: "gesture-act-device", textContent: device.name,
-			});
-			const single = !gesture.ways;
-
-			box.className = "tap-device gesture-act-box";
-			head.className = "gesture-act-head";
-			on.addEventListener("change", () => sendAct(`gesture ${on.checked ? "on" : "off"} ${device.index} ${gesture.id}`));
-			head.append(on, title);
-			box.append(head, ...triggersOf(gesture).map((trigger) => {
-				const row = actionControls({
-					id: `gesture-act-${device.index}-${trigger.id}`,
-					name: single ? `${gesture.name} for ${device.name}` : trigger.label,
-					action: device.actions[trigger.id] || { kind: "none", value: "" },
-					send: (args) => sendAct(`gesture act ${device.index} ${trigger.id} ${args}`),
-				});
-
-				// One action: the title says whose; its label is for screen readers only.
-				row.classList.toggle("single", single);
-				return row;
-			}));
-			return box;
-		}));
-		for (const control of actsDialog.devices.querySelectorAll("input, select, button")) {
+		page.actions.replaceChildren(...triggersOf(gesture).map((trigger) => actionControls({
+			id: `gesture-act-${trigger.id}`,
+			name: trigger.label,
+			bare: !gesture.ways,
+			action: draft?.acts.get(trigger.id)?.action ?? device.actions[trigger.id] ?? { kind: "none", value: "" },
+			send: (args) => {
+				if (sending || shown !== gesture) {
+					return;
+				}
+				draftOf(device).acts.set(trigger.id, { args, action: asAction(args) });
+				actsSay("");
+				actsDrawn = drawnFrom(gesture, device); // its controls show it already
+			},
+		})));
+		for (const control of page.actions.querySelectorAll("input, select, button")) {
 			control.disabled = !available;
 		}
 		if (focused) {
 			$(focused)?.focus();
 		}
 	}
+
+	/** Whether this Cato has something to set for the gesture; yes until it has said what. */
+	const canTune = (gesture) => {
+		const ids = gesture.tunes.filter((id) => !TUNES[id].says);
+
+		return ids.length > 0 && (!Object.keys(lastTune).length || ids.some((id) => lastTune[id] !== undefined));
+	};
 
 	/** The actions, read again; one asked for while a read is under way follows it. */
 	function loadActs() {
@@ -461,10 +526,13 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 
 			try {
 				const found = parseActs(await run("gesture acts", link));
-				const names = new Map(parseBonds(await run("bonds", link)).bonds
-					.map((bond) => [bond.address, bond.name]));
+				const bonds = new Map(parseBonds(await run("bonds", link)).bonds.map((bond) => [bond.address, bond]));
 
-				list = found.map((device) => ({ ...device, name: names.get(device.address) || device.address }));
+				list = found.map((device) => ({
+					...device,
+					name: bonds.get(device.address)?.name || device.address,
+					connected: Boolean(bonds.get(device.address)?.connected),
+				}));
 			} catch (err) {
 				// Firmware before 0.19.1: gestures do nothing.
 				if (cato() === link && !isMissing(err)) {
@@ -476,10 +544,7 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 			}
 			acts = list;
 			actsSupported = Boolean(list);
-			showDoes();
-			if (showingActs) {
-				renderActs(showingActs);
-			}
+			showActs();
 		})().finally(() => {
 			actsLoading = null;
 			if (actsAgain) {
@@ -492,59 +557,195 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 		return actsLoading;
 	}
 
-	async function sendAct(command) {
-		actsSay("");
-		try {
-			await run(command);
-		} catch (err) {
-			actsSay(err.message, true);
-		} finally {
-			await loadActs().catch(() => {});
+	/**
+	 * Sends command(number) for a device: by the number it has now, looked up by
+	 * its address. They shift when another is forgotten or paired, and it must
+	 * not reach another one. A command of null: nothing to send.
+	 */
+	async function sendAct(address, command, link) {
+		const now = parseActs(await run("gesture acts", link)).find((device) => device.address === address);
+
+		if (!now) {
+			drafts.delete(address); // there is nothing left to set
+			throw new Error("That device is no longer paired.");
+		}
+		const line = command(now);
+
+		if (line) {
+			await run(line, link);
 		}
 	}
 
-	function openActs(gesture) {
-		showingActs = gesture;
-		actsSay("");
-		renderActs(gesture);
-		actsDialog.el.showModal();
-		actsDialog.done.focus();
-		loadActs().catch((err) => actsSay(err.message, true));
+	/** Sends what was chosen in the window. Each is forgotten once sent, so that Done again sends the rest. */
+	async function sendDrafts(gesture) {
+		const link = cato();
+		let sent = 0;
+
+		try {
+			for (const [address, draft] of drafts) {
+				const turn = async () => {
+					if (draft.on !== undefined) {
+						await sendAct(address, (now) => actsFor(gesture, now) === draft.on ? null
+							: `gesture ${draft.on ? "on" : "off"} ${now.index} ${gesture.id}`, link);
+						sent++;
+						draft.on = undefined;
+					}
+				};
+
+				// Off before its actions change, on after: none of them acts half set.
+				if (draft.on === false) {
+					await turn();
+				}
+				for (const [trigger, { args }] of draft.acts) {
+					await sendAct(address, ({ index }) => `gesture act ${index} ${trigger} ${args}`, link);
+					sent++;
+					draft.acts.delete(trigger);
+				}
+				await turn();
+				drafts.delete(address);
+			}
+		} catch (err) {
+			throw new Error(sent && drafts.size ? `${err.message} Part of it is set: press Done to send the rest.` : err.message);
+		}
 	}
 
-	actsDialog.done.addEventListener("click", () => actsDialog.el.close());
-	// A click on the backdrop, outside the box, closes it too.
-	actsDialog.el.addEventListener("click", (event) => {
-		if (event.target === actsDialog.el) {
-			const box = actsDialog.el.getBoundingClientRect();
+	/** Puts back the settings changed in the window. All of them: one may still be on its way. */
+	async function putBack() {
+		const link = cato();
 
-			if (event.clientX < box.left || event.clientX > box.right ||
-			    event.clientY < box.top || event.clientY > box.bottom) {
-				actsDialog.el.close();
+		for (const [id, value] of [...before]) {
+			await setTune(id, value, link);
+			before.delete(id);
+		}
+	}
+
+	/** Done or Cancel: work(), then the window closes; if it fails, it says why and stays. */
+	async function leave(work, tellIn) {
+		const link = cato();
+		const gesture = shown;
+
+		if (sending || !gesture) {
+			return;
+		}
+		sending = true;
+		page.done.disabled = page.cancel.disabled = page.does.inert = page.settings.inert = true;
+		tellIn("");
+		try {
+			await waitFor(() => work(gesture));
+			if (shown === gesture) {
+				page.el.close();
+			}
+		} catch (err) {
+			if (shown === gesture && cato() === link) {
+				tellIn(err instanceof Cancelled && drafts.size ? "Cancelled. Press Done to send the rest." : err.message, true);
+			}
+		} finally {
+			sending = cancelled = false;
+			page.done.disabled = page.cancel.disabled = page.does.inert = page.settings.inert = false;
+			if (page.el.open) {
+				page.done.focus();
 			}
 		}
-	});
-	actsDialog.el.addEventListener("close", () => {
-		showingActs = null;
-		actsDialog.devices.replaceChildren();
-	});
-
-	// The dialog of the gear: one gesture's values, large, with what is seen of it meanwhile.
-	const dialog = {
-		el: $("gesture-tune-dialog"),
-		title: $("gesture-tune-title"),
-		how: $("gesture-tune-how"),
-		seen: $("gesture-tune-seen"),
-		fields: $("gesture-tune-fields"),
-		note: $("gesture-tune-note"),
-		done: $("gesture-tune-done"),
-	};
-	let tuning = null; // the gesture in the dialog
-
-	function say(text, isError = false) {
-		dialog.note.textContent = text;
-		dialog.note.classList.toggle("error", isError);
 	}
+
+	const done = () => {
+		if (!page.settings.hidden) {
+			before.clear(); // they are set as they are changed
+			page.el.close();
+		} else if (!drafts.size) {
+			page.el.close();
+		} else {
+			leave(async (gesture) => {
+				try {
+					await sendDrafts(gesture);
+				} finally {
+					actsDrawn = ""; // made again, also if it was refused
+					await loadActs().catch(() => {});
+				}
+			}, actsSay);
+		}
+	};
+	const cancel = () => {
+		if (sending) {
+			return;
+		}
+		cancelled = true;
+		drafts.clear();
+		if (before.size) {
+			leave(putBack, say);
+		} else {
+			page.el.close();
+		}
+	};
+
+	/** Opens a gesture's window: what it does or, tune, how easily it is set off, which is no device's own. */
+	function openPage(gesture, tune = false) {
+		shown = gesture;
+		actsDrawn = "";
+		inputs.clear();
+		drafts.clear();
+		before.clear();
+		cancelled = false;
+		page.title.textContent = tune ? `${gesture.name}: how easily it is set off` : gesture.name;
+		page.does.hidden = tune;
+		page.settings.hidden = !tune;
+		page.how.textContent = gesture.ways && !tune
+			? `${gesture.how} Directions follow the pointer's forward direction (Orientation panel).`
+			: gesture.how;
+		page.fields.replaceChildren(...(tune ? tuneFields(gesture) : []));
+		page.actions.replaceChildren();
+		say("");
+		actsSay("");
+		showSeen();
+		showActs();
+		page.el.showModal();
+		page.done.focus();
+		if (!tune) {
+			loadActs().catch((err) => actsSay(err.message, true));
+		}
+	}
+
+	page.peer.addEventListener("change", () => {
+		const device = acts?.find(({ index }) => index === Number(page.peer.value));
+
+		controls.noteDevice(device);
+		actsSay("");
+		showActs();
+		makeRoom(device?.address, { note: page.actNote });
+	});
+	page.power.addEventListener("click", () => {
+		const device = chosen();
+
+		if (sending || !device || !shown) {
+			return;
+		}
+		const draft = draftOf(device);
+
+		draft.on = !(draft.on ?? actsFor(shown, device));
+		actsSay("");
+		showPage(shown, device);
+	});
+	page.done.addEventListener("click", done);
+	page.cancel.addEventListener("click", cancel);
+	// Escape, and the browser's Back. A click outside the window does nothing.
+	page.el.addEventListener("cancel", (event) => {
+		event.preventDefault();
+		cancel();
+	});
+	page.el.addEventListener("close", () => {
+		if (page.el.open) {
+			return; // said late: another gesture's window is open by now
+		}
+		shown = null;
+		actsDrawn = "";
+		inputs.clear();
+		drafts.clear();
+		if (before.size && available && !sending) {
+			putBack().catch(() => {}); // closed by the browser itself: Escape twice
+		}
+		page.fields.replaceChildren();
+		page.actions.replaceChildren();
+	});
 
 	/** Sets one value, and shows them all as the Cato then says them. */
 	async function setTune(id, value, link = cato()) {
@@ -555,21 +756,16 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 		}
 	}
 
-	/** The fields for a gesture's values. */
+	/** The fields for a gesture's values; one with a slider in the box is there only. */
 	function tuneFields(gesture) {
 		const fields = [];
 
-		for (const id of gesture.tunes) {
+		for (const id of gesture.tunes.filter((id) => !TUNES[id].says)) {
 			const tune = TUNES[id];
-			const field = document.createElement("div");
-			const label = document.createElement("label");
-			const line = document.createElement("div");
+			const row = Object.assign(document.createElement("div"), { className: "row" });
+			const label = Object.assign(document.createElement("label"), { className: "tip", textContent: tune.label });
 			const unit = Object.assign(document.createElement("span"), { className: "note", textContent: tune.unit });
 			const others = sharedBy(id, gesture);
-			const hint = Object.assign(document.createElement("p"), {
-				className: "note gesture-hint",
-				textContent: tune.hint + (others.length ? ` Also changes ${others.join(", ")}.` : ""),
-			});
 			let input;
 
 			if (tune.levels) {
@@ -579,19 +775,16 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 				}
 			} else {
 				input = Object.assign(document.createElement("input"), {
-					type: "number", min: tune.min, max: tune.max, step: tune.step,
+					type: "number", className: "digits4", min: tune.min, max: tune.max, step: tune.step,
 				});
 			}
 			input.id = `gesture-tune-${gesture.id}-${id}`;
 			input.dataset.tune = id;
 			input.disabled = !available;
 			label.htmlFor = input.id;
-			label.textContent = tune.label;
-			line.className = "gesture-tune-line";
-			line.append(input, unit);
-			field.className = "gesture-tune-field";
-			field.append(label, line, hint);
-			fields.push(field);
+			label.dataset.tip = tune.hint + (others.length ? ` Also changes ${others.join(", ")}` : "");
+			row.append(label, input, unit);
+			fields.push(row);
 			if (!inputs.has(id)) {
 				inputs.set(id, []);
 			}
@@ -601,6 +794,9 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 			}
 
 			input.addEventListener("change", async () => {
+				if (cancelled) {
+					return;
+				}
 				const value = Math.round(Number(input.value));
 				say("");
 				if (!tune.levels && !(value >= tune.min && value <= tune.max)) {
@@ -610,11 +806,16 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 					}
 					return;
 				}
+				if (!before.has(id) && lastTune[id] !== undefined) {
+					before.set(id, lastTune[id]);
+				}
 				try {
-					await setTune(id, value);
+					await waitFor(() => setTune(id, value));
 					say(others.length ? `Also set for ${others.join(", ")}.` : "");
 				} catch (err) {
-					say(err.message, true);
+					if (!(err instanceof Cancelled)) {
+						say(err.message, true);
+					}
 					// Unless it has been moved on since: that is sent in its turn.
 					if (lastTune[id] !== undefined && Number(input.value) === value) {
 						input.value = String(lastTune[id]);
@@ -627,67 +828,32 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 	}
 
 	function showSeen(flashIt = false) {
-		if (!tuning) {
+		if (!shown) {
 			return;
 		}
-		const tile = tiles.get(tuning.id);
-		const times = counts.get(tuning.id) || 0;
+		const tile = tiles.get(shown.id);
+		const times = counts.get(shown.id) || 0;
 		const last = tile?.last.textContent;
 
-		dialog.seen.textContent = tile?.tab.paused ? "Paused. To try it, press Start at the top of the tab."
+		page.seen.textContent = tile?.tab.paused ? "Paused. To try it, press Start at the top of the tab."
 			: times ? `Seen ${times} time${times === 1 ? "" : "s"}${last ? `. Last: ${last}` : ""}.`
 				: "Not seen yet. Try it while this is open.";
 		if (flashIt) {
-			dialog.seen.classList.remove("seen");
-			void dialog.seen.offsetWidth;
-			dialog.seen.classList.add("seen");
-			clearTimeout(dialog.timer);
-			dialog.timer = setTimeout(() => dialog.seen.classList.remove("seen"), FLASH_MS);
+			page.seen.classList.remove("seen");
+			void page.seen.offsetWidth;
+			page.seen.classList.add("seen");
+			clearTimeout(page.timer);
+			page.timer = setTimeout(() => page.seen.classList.remove("seen"), FLASH_MS);
 		}
 	}
 
-	function openTune(gesture) {
-		tuning = gesture;
-		inputs.clear();
-		dialog.title.textContent = `Tune: ${gesture.name}`;
-		dialog.how.textContent = gesture.how;
-		dialog.fields.replaceChildren(...tuneFields(gesture));
-		say("");
-		showSeen();
-		dialog.el.showModal();
-		dialog.done.focus();
-	}
-
-	dialog.done.addEventListener("click", () => dialog.el.close());
-	// A click on the backdrop, outside the box, closes it too.
-	dialog.el.addEventListener("click", (event) => {
-		if (event.target === dialog.el) {
-			const box = dialog.el.getBoundingClientRect();
-
-			if (event.clientX < box.left || event.clientX > box.right ||
-			    event.clientY < box.top || event.clientY > box.bottom) {
-				dialog.el.close();
-			}
-		}
-	});
-	dialog.el.addEventListener("close", () => {
-		tuning = null;
-		inputs.clear();
-		dialog.fields.replaceChildren();
-	});
-
-	/** The gear only where this Cato has something to tune; everywhere until it has said what. */
+	/** The gears, where there is something to set. */
 	function offerTune() {
-		const known = Object.keys(lastTune).length > 0;
-
 		for (const gesture of GESTURES) {
 			const { tuneOpen } = tiles.get(gesture.id);
 
 			if (tuneOpen) {
-				tuneOpen.hidden = known && !gesture.tunes.some((id) => lastTune[id] !== undefined);
-				if (tuneOpen.hidden && tuning === gesture) {
-					dialog.el.close(); // another Cato is shown now
-				}
+				tuneOpen.hidden = !canTune(gesture);
 			}
 		}
 	}
@@ -726,17 +892,19 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 
 		tuneMessage(tab);
 		try {
-			const { tune } = parseGesture(await run("gesture", link));
-			const changed = ids.filter((id) => tune && tune[id] !== undefined && tune[id] !== TUNES[id].def);
+			await waitFor(async () => {
+				const { tune } = parseGesture(await run("gesture", link));
+				const changed = ids.filter((id) => tune && tune[id] !== undefined && tune[id] !== TUNES[id].def);
 
-			for (const id of changed) {
-				await setTune(id, TUNES[id].def, link);
-			}
+				for (const id of changed) {
+					await setTune(id, TUNES[id].def, link);
+				}
+			});
 			if (cato() === link) {
 				tuneMessage(tab, "Back to the defaults.");
 			}
 		} catch (err) {
-			if (cato() === link) {
+			if (cato() === link && !(err instanceof Cancelled)) {
 				tuneMessage(tab, err.message, true);
 			}
 		}
@@ -812,7 +980,7 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 				tile.count.textContent = String(counts.get(event.name));
 				tile.last.textContent = event.detail;
 				flash(tile);
-				if (tuning?.id === event.name) {
+				if (shown?.id === event.name) {
 					showSeen(true);
 				}
 			}
@@ -918,6 +1086,8 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 		tab.pause.classList.toggle("paused", tab.paused);
 	}
 
+	window.addEventListener("tvs-changed", showActs);
+	window.addEventListener("profile-devices", showActs);
 	window.addEventListener("tab-shown", watching);
 	document.addEventListener("visibilitychange", watching);
 
@@ -951,10 +1121,12 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 			forget(tab);
 			try {
 				// The Cato's log too, which is both tabs': the other keeps its own on the page.
-				await run("gesture clear", link);
+				await waitFor(() => run("gesture clear", link));
 				await load();
 			} catch (err) {
-				message(err.message, true, tab);
+				if (!(err instanceof Cancelled)) {
+					message(err.message, true, tab);
+				}
 			}
 		});
 	}
@@ -964,6 +1136,10 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 		changed(mask) {
 			if ((mask & CHANGED.GESTURE) && available && inView()) {
 				load();
+			}
+			// Paired, forgotten, renamed: the boxes, and the choice of device.
+			if ((mask & CHANGED.BONDS) && available && inView()) {
+				loadActs().catch(() => {});
 			}
 		},
 		/** Whether the link may be used: connected, and not busy with an upgrade. */
@@ -978,9 +1154,6 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 			}
 			for (const tile of tiles.values()) {
 				tile.doesOpen.disabled = !available;
-			}
-			for (const control of actsDialog.devices.querySelectorAll("input, select, button")) {
-				control.disabled = !available;
 			}
 			for (const list of inputs.values()) {
 				for (const input of list) {
@@ -1002,9 +1175,8 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 					tuneMessage(tab);
 				}
 				offerTune();
-				showDoes();
-				if (actsDialog.el.open) {
-					actsDialog.el.close();
+				if (page.el.open) {
+					page.el.close();
 				}
 			} else if ((cato()?.device?.id ?? "") !== counted) {
 				// Another Cato: what the one before did goes. A helper's page has no id for its own.
@@ -1012,6 +1184,7 @@ export function initGestures({ shell, cato, actionControls, describeAction }) {
 				tabs.forEach(forget);
 			}
 			showSliders();
+			showActs();
 			if (available !== was) {
 				if (!available && renewTimer) {
 					clearInterval(renewTimer);

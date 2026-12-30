@@ -723,6 +723,14 @@ static bool send_lock_take(void)
  */
 static atomic_t reports_down[CONFIG_BT_MAX_CONN];
 
+/* Per connection, when it was last sent a report, or was made: the uptime in ms, 32 bits of it. */
+static atomic_t used_at[CONFIG_BT_MAX_CONN];
+
+uint32_t hid_unused_ms(struct bt_conn *conn)
+{
+	return k_uptime_get_32() - (uint32_t)atomic_get(&used_at[bt_conn_index(conn)]);
+}
+
 /* Whether a report says that something is held down; a movement or a sensor's says nothing of it. */
 static bool report_holds(uint8_t index, const uint8_t *data, uint8_t len)
 {
@@ -772,6 +780,7 @@ static int send_to(struct bt_conn *conn, uint8_t index, const uint8_t *data, uin
 						   report_route[index].index, data, len, NULL);
 		}
 		if (err == 0) {
+			atomic_set(&used_at[bt_conn_index(conn)], (atomic_val_t)k_uptime_get_32());
 			atomic_set_bit_to(&reports_down[bt_conn_index(conn)], index,
 					  report_holds(index, data, len));
 		}
@@ -949,6 +958,7 @@ static int hids_queue(struct bt_conn *conn, bool join)
 
 int hid_connected(struct bt_conn *conn)
 {
+	atomic_set(&used_at[bt_conn_index(conn)], (atomic_val_t)k_uptime_get_32());
 	return hids_queue(conn, true);
 }
 

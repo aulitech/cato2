@@ -16,6 +16,9 @@
 
 import { backTo, nowAt } from "./back.js";
 import { ask } from "./dialog.js";
+import { Cancelled } from "./shell.js";
+import { NO_STOP, Stop } from "./stop.js";
+import { waitFor } from "./waiting.js";
 import { dateOf, day, field, iconButton, lineOf, lineWith, personLine, post, stamp, whoIs } from "./archiveparts.js";
 
 const $ = (id) => document.getElementById(id);
@@ -59,6 +62,7 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 	let opened = null; // one of those catos, as the site calls it
 	let last = null; // the last one opened, for the browser's Forward
 	let busy = false;
+	let stop = NO_STOP; // Cancel, of the button at work
 	let made = null; // what the lists were last made from
 
 	function say(text, error = false) {
@@ -201,13 +205,14 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 
 	/** Asks the site, which answers with what can be found then. Throws if it was not done. */
 	async function request(action, more = {}) {
-		const user = await account.fresh().catch(() => account.get());
+		const its = stop;
+		const user = await its.race(account.fresh().catch(() => account.get()));
 
 		if (!user) {
 			throw new Error("Sign in again."); // signed out meanwhile
 		}
 		try {
-			const answer = await post({ action, ...more, account: user.token });
+			const answer = await post({ action, ...more, account: user.token }, its);
 
 			if (whoIs(account.get()) !== whoIs(user)) {
 				throw new Error("The sign-in has changed meanwhile."); // the answer is not for this one
@@ -229,13 +234,28 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 		busy = true;
 		say("");
 		render();
+		const its = new Stop();
+		let work = null;
+
+		stop = its;
 		try {
-			await task();
+			await waitFor(() => (work = task()), { card: "archive", text: "Waiting for the online backups…", cancel: () => its.cancel() });
 		} catch (err) {
+			if (err instanceof Cancelled) {
+				await work.catch(() => {});
+				stop = NO_STOP;
+				if (found) {
+					await request("find").catch(() => {});
+					say("Cancelled. What was already sent may have been done: the list shows how it is now.");
+				}
+				return;
+			}
+			stop = NO_STOP;
 			const isNew = err.status === 404 && await request("find").then(() => true, () => false);
 
 			say(isNew ? "This has changed meanwhile. The list shows how it is now." : err.message, true);
 		} finally {
+			stop = NO_STOP;
 			busy = false;
 			render();
 		}

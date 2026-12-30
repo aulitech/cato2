@@ -28,6 +28,8 @@
 
 import { aside, guideForTab, guideInHelp, helpShows, helpWindow } from "./helppanel.js";
 import { SITE } from "./native.js";
+import { Cancelled } from "./shell.js";
+import { NO_STOP, Stop } from "./stop.js";
 import { cleanLine, cleanText } from "./textclean.js";
 
 const $ = (id) => document.getElementById(id);
@@ -87,7 +89,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 		"review", "reviewNote", "draft", "kind", "title", "summary", "steps", "bugFields", "expected", "actual",
 		"description", "questions", "update", "incAudio", "incConfig", "viewConfig", "incLog", "viewLog",
 		"incShots", "shot", "shotAdd", "shotFile", "shots", "emails", "where", "send", "progress", "result",
-		"message", "preview", "previewTitle", "previewBody", "checks", "guide",
+		"message", "reviewCancel", "sendCancel", "preview", "previewTitle", "previewBody", "checks", "guide",
 	].map((name) => [name, $(`help-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)]));
 
 	// The layout gives the card an id of its own (layout.js).
@@ -136,8 +138,37 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 		update();
 	}
 
-	async function api(name, body) {
-		const user = await account.fresh();
+	const CONTROLS = "button, input, select, textarea, audio, a";
+
+	/**
+	 * Claude, or the site, is waited for: Help takes no input but Cancel, the button
+	 * given, until the returned function is called (stop.js).
+	 */
+	function waitWith(button) {
+		const stop = new Stop(button);
+		const still = [];
+		const hold = (part) => {
+			for (const child of part.children) {
+				if (child.contains(button)) {
+					hold(child);
+				} else if (!child.inert && (child.matches(CONTROLS) || child.querySelector(CONTROLS))) {
+					child.inert = true;
+					still.push(child);
+				}
+			}
+		};
+
+		hold(ui.text.closest(".help-step").parentElement);
+		return [stop, () => {
+			stop.end();
+			for (const child of still) {
+				child.inert = false;
+			}
+		}];
+	}
+
+	async function api(name, body, stop = NO_STOP) {
+		const user = await stop.race(account.fresh());
 
 		if (!user) {
 			throw new Error("Sign in first (Settings › Account).");
@@ -146,8 +177,12 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({ ...body, account: user.token }),
+			signal: stop.signal,
+		}).catch((err) => {
+			stop.check(); // Cancelled, then
+			throw err;
 		});
-		const data = await response.json().catch(() => ({}));
+		const data = await stop.race(response.json().catch(() => ({})));
 
 		if (response.status === 401) {
 			account.expired();
@@ -456,8 +491,10 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 		ui.review.disabled = true;
 		ui.update.disabled = true;
 		ui.reviewNote.textContent = "Claude is reading it…";
+		const [stop, done] = waitWith(ui.reviewCancel);
+
 		try {
-			const facts = await collect();
+			const facts = await stop.race(collect());
 			const { draft, checks: found } = await api("report-assist", {
 				text,
 				spoken: Boolean(spoken.trim()),
@@ -466,7 +503,7 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 				setup: facts.setup,
 				log: ui.incLog.checked ? facts.consoleText.slice(-8000) : "",
 				screenshots: ui.incShots.checked ? shots.slice(0, 3) : [],
-			});
+			}, stop);
 
 			if (attempt === reviewing) {
 				showDraft(draft);
@@ -474,10 +511,11 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 			}
 		} catch (err) {
 			if (attempt === reviewing) {
-				ui.reviewNote.textContent = "";
-				message(err.message, true);
+				ui.reviewNote.textContent = err instanceof Cancelled ? "Cancelled." : "";
+				message(err instanceof Cancelled ? "" : err.message, true);
 			}
 		} finally {
+			done();
 			if (attempt === reviewing) {
 				update();
 			}
@@ -698,14 +736,17 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 		update();
 		const id = reportId();
 		const files = [];
+		const sent = []; // of those, what the site has, or may have
+		const [stop, done] = waitWith(ui.sendCancel);
 		let facts;
 
 		try {
-			facts = await collect();
+			facts = await stop.race(collect());
 		} catch (err) {
+			done();
 			sending = false;
 			update();
-			message(`Not sent: ${err.message}`, true);
+			message(err instanceof Cancelled ? "Cancelled. Nothing was sent." : `Not sent: ${err.message}`, true);
 			return;
 		}
 
@@ -735,8 +776,12 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 				setProgress(i, total, `Sending ${file.label.toLowerCase()}…`);
 				const data = file.dataUrl ? file.dataUrl.split(",")[1] : await base64(file.blob);
 
-				await api("report-upload", { reportId: id, name: file.name, contentType: file.type, data });
+				stop.check();
+				sent.push(file.label.charAt(0).toLowerCase() + file.label.slice(1));
+				await api("report-upload", { reportId: id, name: file.name, contentType: file.type, data }, stop);
 			}
+			stop.check();
+			stop.can(false); // the report itself: once it is asked for, it may be made
 			setProgress(files.length, total, "Making the report…");
 			const emails = [...ui.emails.querySelectorAll("input:checked")].map((box) => box.value);
 			const made = await api("report-submit", {
@@ -754,8 +799,11 @@ export function initReport({ account, collect, onConfig = () => {} }) {
 			showResult(made);
 		} catch (err) {
 			ui.state.textContent = "";
-			message(`Not sent: ${err.message}`, true);
+			message(!(err instanceof Cancelled) ? `Not sent: ${err.message}`
+				: `Cancelled. No report was made.${sent.length ? ` AULI may already have, and keep: ${sent.join(", ")}.` : ""}`, true);
+			ui.message.scrollIntoView({ block: "nearest" });
 		} finally {
+			done();
 			sending = false;
 			ui.progress.hidden = true;
 			update();

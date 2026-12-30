@@ -92,7 +92,7 @@ const PART_CHARS = 60000; // a large answer goes in pieces: one message too larg
 
 // Commands that change nothing on the Cato: a helper may run them without control.
 const READS = [
-	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^hid$/, /^control keys$/, /^blink$/,
+	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^bonds pair$/, /^bonds call$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
 	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^start$/, /^crash$/, /^profile$/,
 	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^uptime$/, /^control$/, /^button$/, /^backup$/, /^free$/,
@@ -118,6 +118,8 @@ const ASK_USER = [
 // change one of them. A command not here needs a role with the console.
 const COMMAND_TABS = [
 	[/^name\b/, ["device"]], [/^blink\b/, ["device"]], [/^imu\b/, ["imu"]],
+	// Asked by every list of devices (room.js).
+	[/^bonds call\b/, ["bonds", "hid", "pointer", "tapper", "gestures", "movement", "gamepad", "tv"]],
 	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid pointer (joystick|center)\b/, ["pointer", "gamepad"]], [/^hid pointer\b/, ["pointer"]],
 	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]], [/^pad\b/, ["gamepad"]],
 	[/^hid (enable|disable)\b/, ["hid", "pointer"]],
@@ -430,10 +432,10 @@ class RemoteLink {
 
 	/**
 	 * The user's TV buttons, which their page keeps on the Cato (tvstore.js,
-	 * forHelper()); changed first, if next says how.
+	 * forHelper()); changed first, if next says how. tv: of which TV, by its key there.
 	 */
-	async tvButtons(next = null) {
-		const message = { t: "tvButtons", next, term: this.session.control.term };
+	async tvButtons(next = null, tv = undefined) {
+		const message = { t: "tvButtons", next, tv, term: this.session.control.term };
 
 		if (JSON.stringify(message).length > PART_CHARS) {
 			throw new Error("That is too much for a helper session. Make fewer changes at once.");
@@ -1260,7 +1262,7 @@ export function initHelper(deps) {
 	}
 
 	/** The helper's page asks for the TV buttons kept on the Cato; changed first, if next says how. */
-	async function hostTvButtons(s, { id, next, term }) {
+	async function hostTvButtons(s, { id, next, tv, term }) {
 		const change = Boolean(next);
 		const answer = (error) => {
 			if (change) {
@@ -1278,7 +1280,7 @@ export function initHelper(deps) {
 		}
 		s.tvAsked = true; // the answer says how they are: no need to say that they changed
 		try {
-			const { mark, ...kept } = await deps.tvButtons.forHelper(next, may);
+			const { mark, ...kept } = await deps.tvButtons.forHelper(next, may, tv);
 
 			if (session === s) {
 				if (change) {

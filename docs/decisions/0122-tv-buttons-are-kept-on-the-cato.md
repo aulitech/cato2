@@ -1,6 +1,7 @@
 # 122. The TV tab's app buttons and brand are kept on the Cato
 
-- **Status:** Accepted; changes [46](0046-tv-app-buttons.md); the brand changed by [139](0139-each-tv-keeps-its-own-brand.md)
+- **Status:** Accepted; changes [46](0046-tv-app-buttons.md); the brand changed by [139](0139-each-tv-keeps-its-own-brand.md),
+  the buttons by [162](0162-each-tv-has-its-own-app-buttons.md)
 - **Date:** 2026-12-27
 - **Part:** MyCato
 - **Source:** web/tvstore.js, web/transfer.js, web/tvshortcuts.js, web/tv.js, web/helper.js (web app 0.35.2)

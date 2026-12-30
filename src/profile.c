@@ -5,9 +5,25 @@
  * Profiles tab. One is in use, or none, which is every device. A paired device
  * that is not in the profile in use gets no HID report: no pointer, keys, game
  * controller or sensors, no TV button, tap or gesture (hid.c asks
- * profile_allows() for each report). It stays paired and connected.
+ * profile_allows() for each report). It stays paired, and connected while there
+ * is room (firmware 0.30.3): of the HOSTS_MAX places there are, one is kept free
+ * for as long as a device of the profile is missing. When it is taken and one is
+ * still missing, the other that was used least recently is let go. And while
+ * only that place is left, the radio answers the profile's missing devices and
+ * nobody else (profile_answers(), main.c): the others get no answer, as if the
+ * Cato were out of reach, and go on waiting. To be connected and let go at once,
+ * again and again, as in 0.30.2, made a TV give up. A new device pairs then with
+ * "bonds pair". One that was let go is called by name once it is wanted again.
  *
- * A device that pairs while a profile is in use joins it: it is paired to be
+ * A profile takes HOSTS_MAX devices, as many as are connected at once.
+ *
+ * With every device in use nobody goes first, and a fifth waits for a place. One
+ * that the user chooses gets it with "bonds call" (firmware 0.30.4), in the place
+ * of a device the user agreed to let go: for WANT_MS only the chosen one is
+ * answered, or the other would be back first. If it doesn't come, that one is
+ * called back.
+ *
+ * A device that pairs while a profile is in use joins it, if it has room: it is paired to be
  * used, and one paired again, to mend a broken link, would else stay silent.
  *
  * Kept in the settings: "profile/<slot>" is struct profile, "profile/on" the
@@ -20,6 +36,7 @@
 #include <string.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
+#include <zephyr/bluetooth/hci.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
@@ -55,6 +72,17 @@ static bool only; /* a profile is in use */
 static uint8_t allowed_count;
 static bt_addr_le_t allowed[CONFIG_BT_MAX_PAIRED];
 
+/* "bonds call": the device that is to connect, and the one let go for it. Under allowed_lock. */
+static struct {
+	bool on;
+	bool called;       /* by name; then it is waited for */
+	bool letting;      /* drop is about to be disconnected: it gets nothing any more */
+	uint8_t turn;      /* which call it is */
+	bt_addr_le_t addr;
+	bt_addr_le_t drop;
+	int64_t until;
+} want;
+
 bool profile_allows(const bt_addr_le_t *addr)
 {
 	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
@@ -63,6 +91,7 @@ bool profile_allows(const bt_addr_le_t *addr)
 	for (int i = 0; !yes && i < allowed_count; i++) {
 		yes = bt_addr_le_eq(&allowed[i], addr);
 	}
+	yes = yes && !(want.letting && bt_addr_le_eq(&want.drop, addr));
 	k_spin_unlock(&allowed_lock, key);
 	return yes;
 }
@@ -89,9 +118,447 @@ static void allowed_update(void)
 	k_spin_unlock(&allowed_lock, key);
 }
 
+/* ------------------------------------------ places for the profile in use --- */
+
+#define ROOM_WAIT_MS  500  /* what a device holds down is let go first (hid.c) */
+#define ROOM_RETRY_MS 5000 /* an upgrade or a file is under way: looked at again */
+#define SETTLE_MS     1000 /* a device is still encrypting its link: looked at again */
+/* Between two that are let go while anyone may connect: they come straight back. */
+#define OPEN_GAP_MS   6000
+#define OPEN_DROPS    4    /* at most, while pairing is open */
+#define WANT_MS       30000 /* how long the place is kept for a device the user chose */
+
+/* Who is connected on the usual identity, by the profile in use. */
+struct census {
+	bool only;            /* a profile is in use */
+	int hosts;            /* all of them, MyCato not among them */
+	int settling;         /* of those, with a link that isn't encrypted yet */
+	int others;           /* paired, and not in the profile */
+	struct bt_conn *idle; /* of the others, the one used least recently, with a reference */
+	int bonds;
+	uint8_t count;        /* of who[]: the profile's devices, then those of them not connected */
+	bt_addr_le_t who[CONFIG_BT_MAX_PAIRED];
+};
+
+/* The devices let go to make room, to be called back once they are wanted again. Under allowed_lock. */
+static uint8_t gone_count;
+static bt_addr_le_t gone[CONFIG_BT_MAX_PAIRED];
+
+/* Of the time that pairing is open: how many were let go. And when the last one was, at any time. */
+static atomic_t open_drops;
+static int64_t dropped_at = -OPEN_GAP_MS; /* on the system work queue */
+
+/* With allowed_lock held. */
+static void gone_forget(const bt_addr_le_t *addr)
+{
+	for (int i = 0; i < gone_count; i++) {
+		if (bt_addr_le_eq(&gone[i], addr)) {
+			gone[i] = gone[--gone_count];
+			return;
+		}
+	}
+}
+
+static void count_one(struct bt_conn *conn, void *data)
+{
+	struct census *census = data;
+	struct bt_conn_info info;
+	k_spinlock_key_t key;
+
+	if (control_owns(conn) || bt_conn_get_info(conn, &info) != 0 ||
+	    info.state != BT_CONN_STATE_CONNECTED) {
+		return;
+	}
+	census->hosts++;
+	census->settling += bt_conn_get_security(conn) < BT_SECURITY_L2;
+	key = k_spin_lock(&allowed_lock);
+	gone_forget(info.le.dst);
+	if (want.on && bt_addr_le_eq(&want.addr, info.le.dst)) {
+		want.on = false; /* it has come */
+	}
+	k_spin_unlock(&allowed_lock, key);
+
+	for (int i = 0; i < census->count; i++) {
+		if (bt_addr_le_eq(&census->who[i], info.le.dst)) {
+			census->who[i] = census->who[--census->count];
+			return;
+		}
+	}
+	if (!census->only || !bt_le_bond_exists(info.id, info.le.dst)) {
+		return;
+	}
+	census->others++;
+	if (census->idle == NULL || hid_unused_ms(conn) > hid_unused_ms(census->idle)) {
+		if (census->idle != NULL) {
+			bt_conn_unref(census->idle);
+		}
+		census->idle = bt_conn_ref(conn);
+	}
+}
+
+static void count_bond(const struct bt_bond_info *info, void *data)
+{
+	(*(int *)data)++;
+}
+
+/* Ends with who[] being the profile's devices that are missing. To be released. */
+static void take_census(struct census *census)
+{
+	k_spinlock_key_t key;
+
+	memset(census, 0, sizeof(*census));
+	key = k_spin_lock(&allowed_lock);
+	census->only = only;
+	census->count = allowed_count;
+	memcpy(census->who, allowed, sizeof(census->who));
+	k_spin_unlock(&allowed_lock, key);
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, count_one, census);
+	for (int i = 0; i < census->count;) {
+		if (bt_le_bond_exists(BT_ID_DEFAULT, &census->who[i])) {
+			i++;
+		} else {
+			census->who[i] = census->who[--census->count];
+		}
+	}
+	bt_foreach_bond(BT_ID_DEFAULT, count_bond, &census->bonds);
+}
+
+static void release_census(struct census *census)
+{
+	if (census->idle != NULL) {
+		bt_conn_unref(census->idle);
+		census->idle = NULL;
+	}
+}
+
+/*
+ * Whether the radio can tell the listed devices from others. It knows a device
+ * that changes its address by its key, and has room for BT_CTLR_RL_SIZE of
+ * those keys; with more bonds than that the stack does it, after connecting.
+ */
+static bool can_list(const struct census *census)
+{
+	return census->bonds <= CONFIG_BT_CTLR_RL_SIZE && census->count <= CONFIG_BT_CTLR_FAL_SIZE;
+}
+
+/* A place is to be made: all are taken, and a device of the profile, or a new one, has none. */
+static bool needs_place(const struct census *census)
+{
+	return census->others > 0 && census->hosts >= HOSTS_MAX &&
+	       (census->count > 0 || pairing_open());
+}
+
+/* The last place is kept for those of the profile that are missing: only they are answered. */
+static bool keeps_place(const struct census *census)
+{
+	return census->only && census->count > 0 && census->hosts == HOSTS_MAX - 1 &&
+	       !pairing_open() && can_list(census);
+}
+
+/* Disconnects a device to make room. It is called back once it is wanted again. */
+static bool let_go(struct bt_conn *conn)
+{
+	const bt_addr_le_t *addr = bt_conn_get_dst(conn);
+	k_spinlock_key_t key;
+
+	if (bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN) != 0) {
+		return false;
+	}
+	key = k_spin_lock(&allowed_lock);
+	gone_forget(addr);
+	if (gone_count < ARRAY_SIZE(gone)) {
+		gone[gone_count++] = *addr;
+	}
+	k_spin_unlock(&allowed_lock, key);
+	dropped_at = k_uptime_get();
+	return true;
+}
+
+static void room_handler(struct k_work *work)
+{
+	struct k_work_delayable *again = k_work_delayable_from_work(work);
+	struct census census;
+	int64_t left = 0;
+
+	take_census(&census);
+	if (!needs_place(&census)) {
+		goto out;
+	}
+	if (link_mcumgr_active()) {
+		k_work_reschedule(again, K_MSEC(ROOM_RETRY_MS));
+		goto out;
+	}
+	/* A new device may be pairing, and one of the profile's may yet fail: not for nothing. */
+	if (census.settling > 0) {
+		k_work_reschedule(again, K_MSEC(SETTLE_MS));
+		goto out;
+	}
+	if (pairing_open() || !can_list(&census)) {
+		left = dropped_at + OPEN_GAP_MS - k_uptime_get();
+		if (pairing_open() && atomic_get(&open_drops) >= OPEN_DROPS) {
+			goto out;
+		}
+	}
+	if (left > 0) {
+		k_work_reschedule(again, K_MSEC(left));
+		goto out;
+	}
+	LOG_INF("Disconnecting a device: its place is for %s",
+		pairing_open() ? "a new one" : "the profile in use");
+	if (let_go(census.idle)) {
+		atomic_inc(&open_drops);
+	}
+	/* The next one, if another place is needed, goes once this one is taken. */
+out:
+	release_census(&census);
+}
+
+static K_WORK_DELAYABLE_DEFINE(room_work, room_handler);
+
+/* "bonds call": ROOM_WAIT_MS after it the other is let go; and its time is up. */
+static void want_handler(struct k_work *work)
+{
+	struct k_work_delayable *again = k_work_delayable_from_work(work);
+	struct census census;
+	struct bt_conn *conn = NULL;
+	bool on;
+	bool letting;
+	uint8_t turn;
+	bt_addr_le_t drop;
+	int64_t left;
+	k_spinlock_key_t key;
+
+	take_census(&census);
+	key = k_spin_lock(&allowed_lock);
+	left = want.until - k_uptime_get();
+	want.on = want.on && left > 0;
+	on = want.on;
+	letting = want.letting;
+	turn = want.turn;
+	drop = want.drop;
+	k_spin_unlock(&allowed_lock, key);
+
+	if (letting) {
+		/* Not if a place has come free, or an upgrade has begun: it stays, and gets reports again. */
+		if (on && census.hosts >= HOSTS_MAX && !link_mcumgr_active()) {
+			conn = bt_conn_lookup_addr_le(BT_ID_DEFAULT, &drop);
+		}
+		if (conn != NULL) {
+			LOG_INF("Disconnecting a device: its place is for one that was chosen");
+			(void)let_go(conn);
+			bt_conn_unref(conn);
+		}
+		key = k_spin_lock(&allowed_lock);
+		if (want.turn == turn) {
+			want.letting = false;
+		}
+		k_spin_unlock(&allowed_lock, key);
+		hid_profile_changed();
+	}
+	if (on) {
+		k_work_schedule(again, K_MSEC(left)); /* a new call has its own time already */
+	}
+	release_census(&census);
+	app_advertising_update();
+}
+
+static K_WORK_DELAYABLE_DEFINE(want_work, want_handler);
+
+/* Whether the place is for the device that was chosen, and how it is reached. */
+static bool answers_wanted(const struct census *census, struct answers *to)
+{
+	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+	const bool on = want.on && k_uptime_get() < want.until;
+	const bool called = want.called;
+	const bt_addr_le_t addr = want.addr;
+
+	k_spin_unlock(&allowed_lock, key);
+	if (!on || !profile_allows(&addr) || !bt_le_bond_exists(BT_ID_DEFAULT, &addr)) {
+		return false;
+	}
+	/* Called by name nobody else is answered either: over and over, where there is no list. */
+	to->call = !called || !can_list(census);
+	if (!to->call && census->hosts < HOSTS_MAX - 1) {
+		return false; /* there is room for the others too */
+	}
+	to->count = 1;
+	to->who[0] = addr;
+	return true;
+}
+
+int profile_call(const bt_addr_le_t *addr, const bt_addr_le_t *drop)
+{
+	struct room room;
+	bool full;
+	k_spinlock_key_t key;
+
+	if (!profile_allows(addr)) {
+		return -EPERM;
+	}
+	if (hosts_has(addr)) {
+		return -EALREADY;
+	}
+	if (pairing_open()) {
+		return -EBUSY;
+	}
+	profile_room(&room);
+	full = room.hosts >= HOSTS_MAX;
+	if (full && (drop == NULL || !hosts_has(drop))) {
+		return -ENOSPC;
+	}
+	if (full && link_mcumgr_active()) {
+		return -EAGAIN;
+	}
+	key = k_spin_lock(&allowed_lock);
+	want.turn++;
+	want.on = true;
+	want.called = false;
+	want.letting = full;
+	want.addr = *addr;
+	if (full) {
+		want.drop = *drop;
+	}
+	want.until = k_uptime_get() + WANT_MS;
+	k_spin_unlock(&allowed_lock, key);
+
+	hid_profile_changed(); /* what it holds down is let go first */
+	k_work_reschedule(&want_work, K_MSEC(full ? ROOM_WAIT_MS : 0));
+	return 0;
+}
+
+/* Puts a device in its place in who[], by how long ago it was used. */
+static void rank_one(struct bt_conn *conn, void *data)
+{
+	struct room *room = data;
+	struct bt_conn_info info;
+	uint32_t unused_ms;
+	int at;
+
+	if (control_owns(conn) || bt_conn_get_info(conn, &info) != 0 ||
+	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2 ||
+	    !bt_le_bond_exists(info.id, info.le.dst) || room->count >= ARRAY_SIZE(room->who)) {
+		return;
+	}
+	unused_ms = hid_unused_ms(conn);
+	for (at = room->count++; at > 0 && room->who[at - 1].unused_ms < unused_ms; at--) {
+		room->who[at] = room->who[at - 1];
+	}
+	room->who[at].addr = *info.le.dst;
+	room->who[at].unused_ms = unused_ms;
+}
+
+void profile_room(struct room *room)
+{
+	struct census census;
+	k_spinlock_key_t key;
+
+	memset(room, 0, sizeof(*room));
+	take_census(&census);
+	room->hosts = census.hosts;
+	release_census(&census);
+	bt_conn_foreach(BT_CONN_TYPE_LE, rank_one, room);
+
+	key = k_spin_lock(&allowed_lock);
+	if (want.on && k_uptime_get() < want.until) {
+		room->calling = true;
+		room->called = want.addr;
+		room->left_ms = (uint32_t)(want.until - k_uptime_get());
+	}
+	k_spin_unlock(&allowed_lock, key);
+}
+
+/* One of those let go that gets reports again, is paired, and is not connected: called by name. */
+static bool call_one(const struct census *census, bt_addr_le_t *addr)
+{
+	bt_addr_le_t who[CONFIG_BT_MAX_PAIRED];
+	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+	int count = gone_count;
+
+	memcpy(who, gone, sizeof(who));
+	k_spin_unlock(&allowed_lock, key);
+
+	for (int i = 0; i < count; i++) {
+		if (profile_allows(&who[i]) && bt_le_bond_exists(BT_ID_DEFAULT, &who[i])) {
+			*addr = who[i];
+			return true;
+		}
+	}
+	return false;
+}
+
+void profile_called(const bt_addr_le_t *addr)
+{
+	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+
+	gone_forget(addr);
+	if (want.on && bt_addr_le_eq(&want.addr, addr)) {
+		want.called = true;
+	}
+	k_spin_unlock(&allowed_lock, key);
+}
+
+void profile_answers(struct answers *to)
+{
+	struct census census;
+
+	memset(to, 0, sizeof(*to));
+	take_census(&census);
+	if (needs_place(&census)) {
+		/* If it isn't to be looked at already. */
+		k_work_schedule(&room_work, K_MSEC(ROOM_WAIT_MS));
+	}
+	to->full = census.hosts >= HOSTS_MAX;
+	if (to->full || pairing_open()) {
+		/* Nobody, or anybody. */
+	} else if (answers_wanted(&census, to)) {
+		/* The one that was chosen. */
+	} else if (call_one(&census, &to->who[0])) {
+		to->call = true;
+		to->count = 1;
+	} else if (keeps_place(&census)) {
+		to->count = census.count;
+		memcpy(to->who, census.who, census.count * sizeof(to->who[0]));
+	}
+	release_census(&census);
+}
+
+bool profile_shuts_out(void)
+{
+	struct census census;
+	bool out;
+
+	take_census(&census);
+	out = keeps_place(&census) || (census.others > 0 && census.hosts >= HOSTS_MAX);
+	release_census(&census);
+	return out;
+}
+
+bool profile_can_make_room(void)
+{
+	struct census census;
+	bool can;
+
+	take_census(&census);
+	can = census.others > 0;
+	release_census(&census);
+	return can;
+}
+
+void profile_pairing_opened(void)
+{
+	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+
+	want.on = false; /* the place is for a new one now */
+	k_spin_unlock(&allowed_lock, key);
+	atomic_set(&open_drops, 0);
+}
+
 /* A change that may be to who gets reports: what goes by it looks again. */
 static void changed(void)
 {
+	/* Who is answered, and whether a place is to be made (profile_answers()). */
+	app_advertising_update();
 	hid_profile_changed();
 	tap_detection_update();
 	gesture_acting_update();
@@ -125,13 +592,16 @@ static int find(const struct profile *profile, const bt_addr_le_t *addr)
 	return -1;
 }
 
-/* With lock held. -ENOSPC if it is full: it holds as many as can be paired. */
+/*
+ * With lock held. -ENOSPC if it is full: it takes as many as are connected at
+ * once. One stored by firmware before 0.30.3 may have more, and keeps them.
+ */
 static int join(struct profile *profile, const bt_addr_le_t *addr)
 {
 	if (find(profile, addr) >= 0) {
 		return 0;
 	}
-	if (profile->count >= ARRAY_SIZE(profile->who)) {
+	if (profile->count >= HOSTS_MAX) {
 		return -ENOSPC;
 	}
 	bt_addr_le_copy(&profile->who[profile->count++], addr);
@@ -224,7 +694,9 @@ static void paired_handler(struct k_work *work)
 			allowed_update();
 		}
 		k_mutex_unlock(&lock);
-		if (err) {
+		if (err == -ENOSPC) {
+			LOG_INF("The profile in use is full: the new device is not in it");
+		} else if (err) {
 			LOG_WRN("Could not add the new device to the profile in use (err %d)", err);
 		}
 		changed();
@@ -447,6 +919,10 @@ static int set_device(const struct shell *sh, size_t argc, char **argv, bool in)
 	if (!profile) {
 		return no_such(sh, argv[1]);
 	}
+	if (err == -ENOSPC && in) {
+		shell_error(sh, "A profile has room for %d devices. Take one out first", HOSTS_MAX);
+		return err;
+	}
 	changed();
 	return saved(sh, err);
 }
@@ -514,7 +990,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(profile_cmds,
 		      cmd_use, 2, 0),
 	SHELL_CMD_ARG(add, NULL, "<name>: a new one, with no devices yet", cmd_add, 2, 0),
 	SHELL_CMD_ARG(name, NULL, "<number> <name>", cmd_name, 3, 0),
-	SHELL_CMD_ARG(with, NULL, "<number> <device>: adds a device, by its number in \"bonds\"",
+	SHELL_CMD_ARG(with, NULL, "<number> <device>: adds a device, by its number in \"bonds\"; four at most",
 		      cmd_with, 3, 1),
 	SHELL_CMD_ARG(without, NULL, "<number> <device>: takes a device out", cmd_without, 3, 1),
 	SHELL_CMD_ARG(remove, NULL, "<number>: if it was in use, every device gets reports again",

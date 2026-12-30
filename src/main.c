@@ -134,13 +134,99 @@ static void count_secured(struct bt_conn *conn, void *data)
 	}
 }
 
+/* How long one device is called by name, and how often: slowly enough for the Admin Link beside it. */
+#define CALL_MS 3000
+
+static void call_over(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(call_work, call_over);
+/* Whom the advertising that runs answers; adv_runs: cleared by a connection, which ends it. */
+static struct answers answers;
+static atomic_t adv_runs;
+
+/* That one has not come: the others again. */
+static void call_over(struct k_work *work)
+{
+	if (answers.call) {
+		profile_called(&answers.who[0]);
+		k_work_submit(&adv_work);
+	}
+}
+
+static bool same_answers(const struct answers *a, const struct answers *b)
+{
+	return a->call == b->call && a->count == b->count &&
+	       memcmp(a->who, b->who, a->count * sizeof(a->who[0])) == 0;
+}
+
+/* The radio's list of whom to answer. Only while no advertising goes by it. */
+static int list_answers(const struct answers *to)
+{
+	int err = bt_le_filter_accept_list_clear();
+
+	for (int i = 0; !err && i < to->count; i++) {
+		err = bt_le_filter_accept_list_add(&to->who[i]);
+	}
+	return err;
+}
+
+/* Starts it for these, or changes the data of the one that runs for them. */
+static int advertise(const struct answers *to, const struct bt_data *ad, size_t n,
+		     const struct bt_data *scan)
+{
+	struct bt_le_adv_param param = *BT_LE_ADV_CONN_FAST_2;
+	int err = -EINVAL;
+
+	if (to->call) {
+		param.options |= BT_LE_ADV_OPT_DIR_MODE_LOW_DUTY;
+		param.interval_min = BT_GAP_ADV_FAST_INT_MIN_1;
+		param.interval_max = BT_GAP_ADV_FAST_INT_MAX_1;
+		param.peer = &to->who[0];
+		n = 0;
+	} else if (to->count > 0) {
+		param.options |= BT_LE_ADV_OPT_FILTER_CONN;
+	}
+
+	/* Twice: one may be running that adv_runs does not know of, or have just ended. */
+	for (int i = 0; i < 2; i++) {
+		const bool known = atomic_get(&adv_runs) && same_answers(to, &answers);
+
+		if (!known) {
+			if (atomic_get(&adv_runs) || i > 0) {
+				(void)bt_le_adv_stop();
+				atomic_clear(&adv_runs);
+			}
+			if (to->count > 0 && !to->call) {
+				err = list_answers(to);
+				if (err) {
+					continue;
+				}
+			}
+		}
+		err = bt_le_adv_start(&param, n ? ad : NULL, n, n ? scan : NULL, n ? ARRAY_SIZE(sd) : 0);
+		if (err == -EALREADY && known) {
+			err = n ? bt_le_adv_update_data(ad, n, scan, ARRAY_SIZE(sd)) : 0;
+		}
+		if (!err) {
+			answers = *to;
+			atomic_set(&adv_runs, 1);
+			return 0;
+		}
+		if (err != -EALREADY) {
+			return err;
+		}
+	}
+	return err;
+}
+
 static void adv_work_handler(struct k_work *work)
 {
+	static struct answers to; /* off the work queue's stack; it runs once at a time */
 	struct bt_data ad[AD_MAX];
 	size_t n = build_ad(ad);
 	const bool tv = tv_pairing_open();
 	const struct bt_data *scan = tv ? sd_tv : sd;
 	int secured = 0;
+	bool same;
 	int err;
 
 #if defined(CONFIG_BT_DEVICE_APPEARANCE_DYNAMIC)
@@ -151,22 +237,39 @@ static void adv_work_handler(struct k_work *work)
 #endif
 
 	/*
-	 * Four devices at most: the other connections are MyCato's (control.c).
+	 * Four devices at most: the other connections are MyCato's (control.c). And
+	 * with a profile in use, at times only for some (profile.c).
 	 */
-	const bool full = hosts_connected() >= HOSTS_MAX;
+	profile_answers(&to);
 
 	/* Here, on every connection change: the LED is dimmer while any device is connected. */
 	bt_conn_foreach(BT_CONN_TYPE_LE, count_secured, &secured);
 	blink_connected(secured > 0);
-	if (full) {
+	same = atomic_get(&adv_runs) && same_answers(&to, &answers);
+	if (!to.call || !same) {
+		(void)k_work_cancel_delayable(&call_work);
+	}
+	if (to.full) {
 		(void)bt_le_adv_stop();
+		atomic_clear(&adv_runs);
 		blink_advertising(false);
 		return;
 	}
 
-	err = bt_le_adv_start(BT_LE_ADV_CONN_FAST_2, ad, n, scan, ARRAY_SIZE(sd));
-	if (err == -EALREADY) {
-		err = bt_le_adv_update_data(ad, n, scan, ARRAY_SIZE(sd));
+	err = advertise(&to, ad, n, scan);
+	if (err && err != -ENOMEM && to.count > 0) {
+		/* Better anyone than nobody; one that can't be called is not called again. */
+		LOG_WRN("Could not answer only some devices (err %d)", err);
+		if (to.call) {
+			profile_called(&to.who[0]);
+			k_work_submit(&adv_work);
+		}
+		to.call = false;
+		to.count = 0;
+		err = advertise(&to, ad, n, scan);
+	}
+	if (!err && to.call) {
+		k_work_schedule(&call_work, K_MSEC(CALL_MS)); /* no longer, if it runs already */
 	}
 	/* The LED shows the pattern while devices can find the board (blink.c). */
 	blink_advertising(!err || err == -EALREADY);
@@ -235,6 +338,7 @@ static void connected(struct bt_conn *conn, uint8_t err)
 
 	/* A connection to the usual identity ends its advertising; adv_work starts it again. */
 	if (!control_owns(conn)) {
+		atomic_clear(&adv_runs);
 		blink_advertising(false);
 	}
 

@@ -25,8 +25,12 @@
 // is chosen, it is given the brand shown for it if it has none of its own.
 
 import { ask } from "./dialog.js";
-import { isMissing, parseBonds } from "./shell.js";
+import { debouncer } from "./debounce.js";
+import { inProfile } from "./inprofile.js";
+import { Cancelled, isMissing, parseBonds } from "./shell.js";
 import { CHANGED } from "./links.js";
+import { mostRecent, noteRecent } from "./recent.js";
+import { waitFor } from "./waiting.js";
 import { initTvShortcuts } from "./tvshortcuts.js";
 import { initTvStore } from "./tvstore.js";
 import { cleanAscii } from "./textclean.js";
@@ -37,6 +41,9 @@ const $ = (id) => document.getElementById(id);
 const HOLD_RENEW_MS = 1500;
 const POLL_MS = 4000;
 const PAIR_POLL_MS = 1500;
+const GO_MS = 400; // for the profile and the TV both to be read, see goToRecent()
+// A second press on these undoes the first (debounce.js).
+const UNDOES = ["power", "mute", "playpause"];
 
 // What each button sends, by brand: a consumer control (name or number, as
 // "tv" takes it) or "key <key>". null: the brand has no such button.
@@ -167,12 +174,12 @@ export const brandName = (id) => BRANDS[id]?.name ?? id;
  * @param kept   how to reach the Cato shown, and what is kept on it: initTvStore()'s
  *               cato, last, run, pipeline and busy
  */
-export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
+export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, ...kept }) {
 	const ui = {
 		card: document.querySelector('[data-card="tv"]'),
-		state: $("tv-state"),
 		list: $("tv-list"),
 		other: $("tv-other"),
+		outside: $("tv-outside"),
 		pair: $("tv-pair"),
 		brand: $("tv-brand"),
 		brandLabel: $("tv-brand-label"),
@@ -233,8 +240,16 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		ui.pairMessage.classList.toggle("error", isError);
 	}
 
+	/** Whether the Cato shown has said which TV its remote is for. */
+	const tvKnown = () => Boolean(status && !status.lost && kept.cato() && listOf === kept.cato());
+
 	// What is kept in the Cato's file: the app buttons, and a brand for the whole Cato.
-	const store = initTvStore({ ...kept, say: sayKept, onChange: () => {
+	const store = initTvStore({ ...kept, say: sayKept,
+		tv: () => (switching ? { address: chosen, sure: false }
+			: tvKnown() ? { address: status.tv?.address ?? null, sure: true }
+			: { address: undefined, sure: false }),
+		several: () => !tvKnown() || tvs().length > 1,
+		paired: () => bonds.map(({ address }) => address), onChange: () => {
 		update();
 		onKept();
 	} });
@@ -286,17 +301,6 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		}
 		ui.pairHelp.textContent = BRANDS[shownBrand()].pair;
 		shortcuts?.update();
-
-		if (!available) {
-			ui.state.textContent = "";
-		} else if (!supported) {
-			ui.state.textContent = "";
-		} else if (!status || !status.tv) {
-			ui.state.textContent = status && status.pairingLeft ? "Pairing…" : "No TV";
-		} else {
-			ui.state.textContent = `${status.tv.name || "TV"} · ` +
-				(status.tv.listening ? "connected" : status.tv.connected ? "connecting" : "not connected");
-		}
 	}
 
 	const tvName = (bond) => bond.name || `Device ${bond.index}`;
@@ -328,21 +332,26 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		cross.dataset.tip = "Not a TV";
 		cross.innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ' +
 			'aria-hidden="true" focusable="false"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></svg>';
-		radio.addEventListener("change", () => choose(address));
+		radio.addEventListener("change", () => pick(address));
 		cross.addEventListener("click", () => leaveOut(address));
 		row.append(label, cross);
 		return row;
 	}
 
 	function drawTvs(ready) {
-		const list = tvs();
+		// Those in the profile in use: the others get nothing.
+		const list = tvs().filter(({ address }) => inProfile(address));
+		const outside = tvs().find(({ address }) => address === status.tv?.address && !inProfile(address));
 		const rows = list.map(({ address }) => rowFor(address));
-		const others = bonds.filter((bond) => status && !list.includes(bond));
+		const others = bonds.filter((bond) => status && inProfile(bond.address) && !list.includes(bond));
 
 		if (rows.length !== ui.list.children.length || rows.some((row, i) => row !== ui.list.children[i])) {
 			ui.list.replaceChildren(...rows);
 		}
 		ui.list.hidden = !rows.length;
+		ui.outside.hidden = !outside;
+		ui.outside.textContent = outside
+			? `The remote is for ${tvName(outside)}, which is not in this profile: its buttons do nothing.` : "";
 		for (const [i, bond] of list.entries()) {
 			const row = rows[i];
 			const [name, note] = row.querySelectorAll(".tv-words > *");
@@ -352,7 +361,8 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 			const id = now ? tvBrand() : branded.find((one) => one.address === bond.address)?.brand;
 
 			name.textContent = tvName(bond);
-			note.textContent = `${brandName(id)} · ${(now ? status.tv.connected : bond.connected) ? "connected" : "not connected"}`;
+			note.textContent = `${brandName(id)} · ${now && status.tv.connected && !status.tv.listening ? "connecting"
+				: (now ? status.tv.connected : bond.connected) ? "connected" : "not connected"}`;
 			radio.checked = bond.address === (switching ? chosen : status.tv?.address);
 			radio.disabled = cross.disabled = !ready;
 			cross.setAttribute("aria-label", `${tvName(bond)} is not a TV`);
@@ -404,7 +414,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 			showStatus(says);
 		} catch (err) {
 			if (!changing && read >= fresh) {
-				status = switching && status ? { ...status, tv: null } : status; // which it is, is not known
+				status = switching && status ? { ...status, tv: null, lost: true } : status; // which it is, is not known
 				choosing = null;
 				switching = false;
 			}
@@ -449,11 +459,16 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 			told = all.join();
 			onTvs(all);
 		}
+		if (status.tv && inProfile(status.tv.address)) {
+			noteRecent(recentOf(), status.tv.address, "tv");
+		}
+		store.turned();
 		if (status.tv && status.tv.connected && !status.tv.listening) {
 			message("The TV is connected but has not started listening to the Cato yet. " +
 				"If this lasts, pair it again.");
 		}
 		update();
+		goToRecent();
 	}
 
 	// While pairing is open the TV is looked for often; otherwise now and
@@ -481,12 +496,18 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		let went = true;
 
 		changing++;
-		for (const command of await first().catch(() => [])) {
-			await run(command, { link, say: () => {} });
-		}
-		for (const command of [commands].flat()) {
-			went &&= await run(command, { link, say: sayTv });
-		}
+		await waitFor(async (wait) => {
+			for (const command of await first().catch(() => [])) {
+				if (!wait.given) {
+					await run(command, { link, say: () => {} });
+				}
+			}
+			for (const command of [commands].flat()) {
+				went &&= !wait.given && await run(command, { link, say: sayTv });
+			}
+		}, { card: "tv" }).catch(() => {
+			went = false; // given up: what the Cato has is read below
+		});
 		if (went && done && kept.cato() === link) {
 			sayTv(done);
 		}
@@ -517,7 +538,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 			await shell.run(command, { quiet, timeout: 6000, when: () => kept.cato() === link });
 			return true;
 		} catch (err) {
-			if (available && kept.cato() === link) {
+			if (available && kept.cato() === link && !(err instanceof Cancelled)) {
 				say(err.message, true);
 			}
 			return false;
@@ -550,6 +571,44 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		await change([`tv peer ${bond.index}`, ...(listed ? [] : [`tv brand ${next ?? known()} ${bond.index}`])], { first });
 	}
 
+	/** It was chosen by a press: it is also connected, if there is room or the user makes some. */
+	async function pick(address) {
+		await choose(address);
+		if (status?.tv?.address === address) {
+			makeRoom(address, { note: ui.pairMessage, card: "tv" });
+		}
+	}
+
+	const recentOf = () => (kept.cato()?.remote ? "helper" : kept.cato()?.device?.id);
+	let goingTimer = null;
+	let wentTo = null; // the last one gone to by itself, from which: once, should the Cato refuse it
+
+	/**
+	 * The remote is for a TV outside the profile in use, where its buttons do nothing: it goes to the one used
+	 * last of those in the profile, or to the only one. A moment later, as the profile and the TV are read
+	 * one after the other: both have to be as they are now.
+	 */
+	function goToRecent() {
+		clearTimeout(goingTimer);
+		goingTimer = setTimeout(async () => {
+			const from = status?.tv?.address;
+
+			if (!from || inProfile(from)) {
+				wentTo = from ? null : wentTo;
+				return;
+			}
+			const list = tvs().filter(({ address }) => inProfile(address));
+			const to = mostRecent(recentOf(), list, "tv") ?? (list.length === 1 ? list[0] : null);
+			const way = `${from} ${to?.address}`;
+
+			if (to && way !== wentTo && available && supported && visible() && tvKnown() && !kept.cato().remote &&
+			    !changing && !switching && !loading && !held && !status.pairingLeft) {
+				wentTo = way;
+				await choose(to.address);
+			}
+		}, GO_MS);
+	}
+
 	/** It stays paired, but is no TV any more: once the user says so. */
 	async function leaveOut(address) {
 		const link = kept.cato();
@@ -579,7 +638,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 
 		ui.other.value = "";
 		if (address) {
-			choose(address);
+			pick(address);
 		}
 	});
 
@@ -659,19 +718,25 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		}
 	}
 
+	const twice = debouncer();
+	/** A button of the remote, for the TV it is for now: on another TV it is another press. */
+	const which = (button) => `${kept.cato()?.device?.id} ${status?.tv?.address} ${button.dataset.tv}`;
+	const counts = (button, event) => twice.counts(which(button), event.timeStamp, UNDOES.includes(button.dataset.tv));
+
 	for (const button of ui.pad.querySelectorAll("button[data-tv]")) {
 		button.addEventListener("pointerdown", (event) => {
 			const target = brand().keys[button.dataset.tv];
 
-			if (event.button !== 0 || button.disabled || !target) {
+			if (event.button !== 0 || button.disabled || !target || !counts(button, event)) {
 				return;
 			}
 			button.setPointerCapture(event.pointerId);
 			press(target, button);
 		});
 		for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-			button.addEventListener(type, () => {
+			button.addEventListener(type, (event) => {
 				if (held && held.button === button) {
+					twice.ended(which(button), event.timeStamp);
 					release();
 				}
 			});
@@ -680,7 +745,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		button.addEventListener("click", (event) => {
 			const target = brand().keys[button.dataset.tv];
 
-			if (event.detail === 0 && target) {
+			if (event.detail === 0 && target && counts(button, event)) {
 				run(`tv tap ${target}`, { quiet: true });
 			}
 		});
@@ -696,6 +761,11 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 			load();
 		}
 	});
+	window.addEventListener("profile-devices", () => {
+		update();
+		goToRecent();
+	});
+	window.addEventListener("tab-shown", goToRecent);
 	window.addEventListener("tab-shown", () => {
 		if (stale && available && visible()) {
 			load();
@@ -759,7 +829,9 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		}
 	});
 
-	shortcuts = initTvShortcuts({ run, brand, buttons: padButtons, ready: sendable, message, store, sayKept });
+	shortcuts = initTvShortcuts({ run, brand, buttons: padButtons, ready: sendable, message, store, sayKept,
+		// Whose the app buttons are, where there are several TVs.
+		whose: () => (tvs().length > 1 && status?.tv ? tvName(bonds.find(({ address }) => address === status.tv.address) ?? status.tv) : "") });
 	update();
 
 	return {
@@ -769,6 +841,9 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		 * its own and the names of the app buttons; null if that cannot be read.
 		 */
 		async kept() {
+			if (!status) {
+				await load(); // whose they are
+			}
 			if (!store.can()) {
 				await store.sync();
 			}

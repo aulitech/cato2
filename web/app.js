@@ -21,7 +21,7 @@ import { initBuffers } from "./buffers.js";
 import { initSleepMenu } from "./sleepmenu.js";
 import { initBattery, moveReadings } from "./battery.js";
 import { initFace } from "./face.js";
-import { isMissing, parseControlKeys, runOnLink, ShellError, ShellRunner } from "./shell.js";
+import { Cancelled, isMissing, parseControlKeys, runOnLink, ShellError, ShellRunner } from "./shell.js";
 import * as smp from "./smp.js";
 import * as usb from "./usb.js";
 import * as links from "./links.js";
@@ -31,9 +31,13 @@ import { initRoles } from "./roles.js";
 import { initMenu } from "./menu.js";
 import { showGuide } from "./guide.js";
 import { forgetUsed, moveUsed } from "./pointerfirst.js";
+import { forgetRecent, moveRecent } from "./recent.js";
+import { initRoom } from "./room.js";
+import { Stop } from "./stop.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
 import { initProfiles } from "./profiles.js";
+import { onGiveUp } from "./waiting.js";
 import { initGestures } from "./gestures.js";
 import { initSettings } from "./settings.js";
 import { initStart } from "./start.js";
@@ -491,8 +495,11 @@ initTextClean();
 // MyCato open in another tab or window too: said in the top bar.
 initPages({ note: $("pages-note") });
 initTopMessages({ bar: document.querySelector("body > header"), messages: document.querySelector(".top-messages") });
+// Before the lists of devices, which use it (room.js).
+const makeRoom = initRoom({ shell, cato: () => state.cc });
 const controls = initControls({
 	shell,
+	makeRoom,
 	onForward: (axis) => orientation.showForward(axis),
 	onSnooze: (snoozing, takesSteps) => sleepMenu.setSnoozing(snoozing, takesSteps),
 	onFactoryReset: forgetDevice,
@@ -555,6 +562,7 @@ const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({
 	shell,
+	makeRoom,
 	onTvs: (addresses) => controls.setTvs(addresses),
 	// The app buttons are kept in a file on the Cato (tvstore.js).
 	onKept: () => helper?.tvChanged(),
@@ -566,12 +574,23 @@ const tv = initTv({
 	pipeline,
 	busy: () => state.busy || state.upgradingAll,
 });
-const gestures = initGestures({ shell, cato: () => state.cc, actionControls: controls.actionControls, describeAction: controls.describeAction });
-const profiles = initProfiles({ shell, eachPeer: controls.eachPeer, cato: () => state.cc, openTab: () => layout.openTab("profiles") });
+const gestures = initGestures({ shell, cato: () => state.cc, controls, makeRoom });
+const profiles = initProfiles({ shell, eachPeer: controls.eachPeer, cato: () => state.cc });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    tvKept: tv.kept, version: self.MYCATO_VERSION });
 const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name, "user"),
 	cato: () => state.cc?.device?.id });
+// Cancel, while the Cato shown is waited for (waiting.js): what it was asked is given
+// up, and the tabs read again what it has, as some of it may have been done.
+onGiveUp(() => {
+	const all = Object.values(links.CHANGED).reduce((mask, topic) => mask | topic, 0);
+
+	shell.cancel();
+	for (const part of [controls, tv, gestures, profiles, start]) {
+		part.changed(all);
+	}
+});
+
 // ------------------------------------------------------- Help: reports ---
 
 /** The board's console as the page shows it, the upgrade log and the page's own log. */
@@ -1992,6 +2011,7 @@ function moveCato(from, to) {
 	moveBackupMark(from, to);
 	moveDriveName(from, to);
 	moveUsed(from, to);
+	moveRecent(from, to);
 	tv.store.move(from, to);
 	if (lastCato() === from) {
 		rememberLastCato(to);
@@ -2481,6 +2501,7 @@ function dropCato(id) {
 	catoList.remove(id);
 	knownDevices.delete(id);
 	forgetUsed(id);
+	forgetRecent(id);
 	tv.store.forget(id);
 	quietCato(id);
 }
@@ -3251,14 +3272,17 @@ function setProgress(fraction, text) {
  * in step: those in flight are let land, and sending carries on from where
  * the board says it is. That also resumes a partial upload.
  */
-async function uploadImage(image) {
+async function uploadImage(image, stop) {
 	const sha = new Uint8Array(await crypto.subtle.digest("SHA-256", image));
 	// As large as the board takes: write() splits a packet into as many
 	// writes as the link needs, and the board reassembles them.
-	const packetSize = await tuneLink();
+	const packetSize = await stop.race(tuneLink());
 	const depth = state.depth;
 
 	const run = async () => {
+		stop.check();
+		// Cancelled: what is in flight is not waited for. What the Cato has of the image is of no use to it, nor harm.
+		const listening = stop.onCancel(() => dropFlight(new Cancelled()));
 		const started = performance.now();
 		const flight = []; // { end, response }, in the order sent
 		let next = 0; // where the next request starts
@@ -3271,6 +3295,7 @@ async function uploadImage(image) {
 		assembler.reset();
 		try {
 			while (done < image.length) {
+				stop.check();
 				// The first request goes alone: it starts the upload, and
 				// its answer says where a partial one resumes.
 				while (flight.length < (done === 0 ? 1 : depth) && next < image.length) {
@@ -3319,6 +3344,7 @@ async function uploadImage(image) {
 					    `${Math.round((done / image.length) * 100)}% · ${rate.toFixed(1)} kB/s`);
 			}
 		} finally {
+			listening();
 			dropFlight(new Error("Upload stopped"));
 		}
 	};
@@ -3424,16 +3450,17 @@ async function upgrade(firmware) {
 	// How long it took, said in the log: the upload, and all of it.
 	const started = performance.now();
 	const secondsSince = (from) => (performance.now() - from) / 1000;
+	const stop = new Stop($("upgrade-cancel"));
 
 	try {
 		log(`Uploading version ${firmware.version}…`);
 		setProgress(0, "0%");
-		await logLinks();
+		await stop.race(logLinks());
 		const uploadStarted = performance.now();
 		const tx = state.cc?.txStats;
 		const txBefore = tx ? { ...tx } : null;
 
-		await uploadImage(firmware.image);
+		await uploadImage(firmware.image, stop);
 		if (tx) {
 			const frames = tx.frames - txBefore.frames;
 			const each = (ms) => (frames ? ms / frames : 0).toFixed(1);
@@ -3448,14 +3475,16 @@ async function upgrade(firmware) {
 
 		log(`Upload complete: ${(firmware.image.length / 1024).toFixed(0)} kB in ` +
 		    `${uploadSeconds.toFixed(1)} s (${(firmware.image.length / 1024 / Math.max(uploadSeconds, 0.1)).toFixed(1)} kB/s).`, "detail");
-		await logLinkStats();
+		await stop.race(logLinkStats());
 
-		const uploaded = (await refreshSlots()).find((image) => image.slot === 1);
+		const uploaded = (await stop.race(refreshSlots())).find((image) => image.slot === 1);
 
 		if (!uploaded) {
 			throw new Error("The uploaded image does not appear in the standby slot");
 		}
 
+		stop.check();
+		stop.can(false); // marked, the Cato installs it when it next restarts, whatever happens here
 		await request(smp.OP_WRITE, smp.GROUP_IMAGE, smp.IMAGE_STATE,
 			      { hash: uploaded.hash, confirm: false });
 		log("Image marked for a test boot. Resetting the Cato…");
@@ -3487,9 +3516,15 @@ async function upgrade(firmware) {
 					"the new one. Upgrading over USB will get it there.");
 		}
 	} catch (err) {
-		log(err.message, "error");
-		setProgress(0, "Failed");
+		if (err instanceof Cancelled) {
+			log("Cancelled. Nothing was installed: the Cato keeps the firmware it has.");
+			setProgress(0, "Cancelled");
+		} else {
+			log(err.message, "error");
+			setProgress(0, "Failed");
+		}
 	} finally {
+		stop.end();
 		state.expectDisconnect = false;
 		state.busy = false;
 		updateControls();
@@ -3917,9 +3952,17 @@ async function downloadUsbFirmware(build = state.latest) {
 let usbAttempt = 0; // counts presses, so that an overtaken wait can tell
 let sawLegacyDrive = false; // AULI_CATO was seen during this upgrade: a legacy Cato's first
 
+let usbStop = null; // Cancel, for the attempt under way
+let usbCancelled = 0; // the last attempt cancelled
+let usbEntered = 0; // the last attempt that put the Cato in update mode
+const LEAVE_UPDATE_MODE = "Cancelled. The Cato is in update mode, without Bluetooth: press its white button once to leave it.";
+
 function usbBusy(busy) {
 	if (busy) {
 		usbAttempt++;
+		usbStop?.end();
+		usbStop = new Stop($("upgrade-cancel"));
+		usbStop.onCancel(cancelUsb);
 	}
 	state.busy = busy;
 	updateControls();
@@ -3940,8 +3983,24 @@ function usbResume() {
 
 function usbRelease(attempt) {
 	if (attempt === usbAttempt) {
+		usbStop?.end();
 		usbBusy(false);
 	}
+}
+
+/**
+ * Cancel, until the firmware is being written. What the attempt waits for finds
+ * that it is not the latest any more, and ends. If the Cato is asked into update
+ * mode at this very moment, enterUpdateMode() says so once it is known.
+ */
+function cancelUsb() {
+	const attempt = usbAttempt++;
+
+	usbCancelled = attempt;
+	usbStop.end();
+	ui.usbDrive.hidden = true;
+	showUsbResult(usbEntered === attempt ? LEAVE_UPDATE_MODE : "Cancelled. Nothing was installed.");
+	usbBusy(false);
 }
 
 // What the drive is for, once it appears: set by the press that started it,
@@ -3996,9 +4055,13 @@ async function enterUpdateMode(attempt) {
 		const outcome = await askUpdateMode();
 
 		if (attempt !== usbAttempt) {
+			if (outcome === "reset" && usbCancelled === attempt && usbAttempt === attempt + 1) {
+				showUsbResult(LEAVE_UPDATE_MODE);
+			}
 			return false;
 		}
 		if (outcome === "reset") {
+			usbEntered = attempt;
 			setStatus("connecting", "Cato in update mode");
 			return true;
 		}
@@ -4067,6 +4130,9 @@ async function upgradeOverUsb() {
 		const drives = await usableDrives(true);
 		const mounted = await usb.mountedDrive(drives);
 
+		if (mine !== usbAttempt) {
+			return;
+		}
 		if (mounted) {
 			await installFromDrive(mounted);
 			return;
@@ -4088,6 +4154,9 @@ async function upgradeOverUsb() {
 		}
 		await waitForUpdateDrive(drives);
 	} catch (err) {
+		if (mine !== usbAttempt) {
+			return;
+		}
 		ui.usbDrive.hidden = false;
 		showUsbResult(`Could not upgrade over USB (${err.message}). ${doubleTapText()} Then press ` +
 			      "Choose the drive and pick it.", "error");
@@ -4166,6 +4235,9 @@ async function chooseUpdateDrive() {
 			showUsbResult(otherDriveText(picked.drive.name), "error");
 		}
 	} catch (err) {
+		if (mine !== usbAttempt) {
+			return;
+		}
 		ui.usbDrive.hidden = false;
 		showUsbResult(`Could not ${usbJob === "revert" ? "revert" : "install the firmware"} (${err.message}). ` +
 			      "Press Choose the drive to try again.", "error");
@@ -4186,8 +4258,15 @@ async function installFromDrive(drive) {
 
 	// The build this install is of, from here to its end.
 	const build = state.latest;
+	const mine = usbAttempt;
+
+	usbEntered = mine; // its drive is there
 	const bytes = await downloadUsbFirmware(build);
 
+	if (mine !== usbAttempt) {
+		return; // cancelled
+	}
+	usbStop.can(false); // half written, the Cato would have no firmware
 	showUsbResult("Installing firmware, please wait. Leave the Cato plugged in.");
 	ui.upgradeProgress.hidden = false;
 	try {
@@ -4242,6 +4321,9 @@ async function revertOnDrive(drive) {
 	ui.usbDrive.hidden = true;
 	showUsbResult(`Downloading the legacy firmware ${RECOVERY_VERSION}…`);
 
+	const mine = usbAttempt;
+
+	usbEntered = mine;
 	const response = await download(RECOVERY_FILE, RECOVERY_FILE);
 
 	if (!response.ok) {
@@ -4253,7 +4335,10 @@ async function revertOnDrive(drive) {
 	if (!usb.isUf2(bytes)) {
 		throw new Error(`${RECOVERY_FILE} is not a firmware file`);
 	}
-
+	if (mine !== usbAttempt) {
+		return; // cancelled
+	}
+	usbStop.can(false);
 	showUsbResult("Reverting. Leave the Cato plugged in.");
 	ui.upgradeProgress.hidden = false;
 	try {
@@ -4318,6 +4403,9 @@ async function revertOverUsb() {
 		const drives = await usableDrives(true);
 		let drive = await usb.mountedDrive(drives);
 
+		if (mine !== usbAttempt) {
+			return;
+		}
 		if (!drive && linked()) {
 			await updateModeThenDrive(drives, mine);
 			return;
@@ -4336,6 +4424,9 @@ async function revertOverUsb() {
 		}
 		await revertOnDrive(drive);
 	} catch (err) {
+		if (mine !== usbAttempt) {
+			return;
+		}
 		showUsbResult(err.name === "AbortError"
 			? "Nothing was chosen: the Cato was not changed."
 			: `Could not revert (${err.message}). The Cato was not changed if it is still ` +

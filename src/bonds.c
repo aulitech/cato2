@@ -309,6 +309,48 @@ BT_CONN_CB_DEFINE(bond_conn_callbacks) = {
 	.security_changed = security_changed,
 };
 
+/*
+ * "bonds pair": anyone may connect for a while, also while the profile in use
+ * keeps the last place for its own devices (profile.c). Until pair_until, or
+ * the first device that pairs.
+ */
+#define PAIR_S     120
+#define PAIR_S_MIN 10
+#define PAIR_S_MAX 300
+
+static K_MUTEX_DEFINE(pair_lock); /* opened, closed and timed as one: else it could stay open for good */
+static atomic_t pair_open;
+static int64_t pair_until;
+static void pair_over(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(pair_work, pair_over);
+
+bool pairing_open(void)
+{
+	return atomic_get(&pair_open) || tv_pairing_open();
+}
+
+/* only_late: not if it was opened anew just as its time was up. */
+static void pair_close(bool only_late)
+{
+	bool was = false;
+
+	k_mutex_lock(&pair_lock, K_FOREVER);
+	if (!only_late || k_uptime_get() >= pair_until) {
+		was = atomic_cas(&pair_open, 1, 0);
+		(void)k_work_cancel_delayable(&pair_work);
+	}
+	k_mutex_unlock(&pair_lock);
+	if (was) {
+		app_advertising_update();
+		control_changed(CHANGED_BONDS);
+	}
+}
+
+static void pair_over(struct k_work *work)
+{
+	pair_close(true);
+}
+
 static enum bt_security_err pairing_accept(struct bt_conn *conn,
 					   const struct bt_conn_pairing_feat *const feat)
 {
@@ -336,6 +378,7 @@ static void pairing_complete(struct bt_conn *conn, bool bonded)
 	/* The bond exists only now, after the link was encrypted. */
 	if (bonded) {
 		peer_name_request(conn);
+		pair_close(false);
 	}
 }
 
@@ -407,7 +450,7 @@ struct bond_walk {
 	bool have_found;
 };
 
-static bool is_connected(const bt_addr_le_t *addr)
+bool hosts_has(const bt_addr_le_t *addr)
 {
 	struct bt_conn *conn = bt_conn_lookup_addr_le(BT_ID_DEFAULT, addr);
 	struct bt_conn_info info;
@@ -440,7 +483,7 @@ static void walk_bond(const struct bt_bond_info *info, void *user_data)
 
 	bt_addr_le_to_str(&info->addr, addr, sizeof(addr));
 	shell_print(walk->sh, "%d  %s%s%s%s%s", walk->index, addr,
-		    is_connected(&info->addr) ? "  (connected)" : "",
+		    hosts_has(&info->addr) ? "  (connected)" : "",
 		    named ? "  \"" : "", named ? named->name : "", named ? "\"" : "");
 }
 
@@ -573,12 +616,154 @@ static int cmd_bonds_broken(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+/*
+ * "bonds pair" alone says how it is, for MyCato's Connections tab (shell.js,
+ * parsePairing()): "pairing on" (anyone may connect), "pairing closed" (only the
+ * missing devices of the profile in use may) or "pairing open, 100 s left".
+ */
+static int cmd_bonds_pair(const struct shell *sh, size_t argc, char **argv)
+{
+	unsigned long seconds = PAIR_S;
+	int err = 0;
+
+	if (argc == 1) {
+		if (atomic_get(&pair_open)) {
+			shell_print(sh, "pairing open, %d s left",
+				    (int)MAX((pair_until - k_uptime_get() + 999) / 1000, 0));
+		} else {
+			shell_print(sh, "pairing %s", !pairing_open() && profile_shuts_out() ? "closed" : "on");
+		}
+		return 0;
+	}
+	if (strcmp(argv[1], "stop") == 0) {
+		pair_close(false);
+		return 0;
+	}
+	if (strcmp(argv[1], "start") != 0) {
+		seconds = shell_strtoul(argv[1], 10, &err);
+		if (err || seconds < PAIR_S_MIN || seconds > PAIR_S_MAX) {
+			shell_error(sh, "Give start, stop, or how long to stay open, %d to %d seconds",
+				    PAIR_S_MIN, PAIR_S_MAX);
+			return -EINVAL;
+		}
+	}
+	if (bond_count() >= CONFIG_BT_MAX_PAIRED) {
+		shell_error(sh, "All %d bonds are in use. Remove one first (bonds remove <number>)",
+			    CONFIG_BT_MAX_PAIRED);
+		return -ENOMEM;
+	}
+	if (hosts_connected() >= HOSTS_MAX && !profile_can_make_room()) {
+		shell_error(sh, "%d devices are connected, the most at a time. Turn Bluetooth off on "
+				"one of them first", HOSTS_MAX);
+		return -EBUSY;
+	}
+	k_mutex_lock(&pair_lock, K_FOREVER);
+	pair_until = k_uptime_get() + seconds * 1000;
+	k_work_reschedule(&pair_work, K_SECONDS(seconds));
+	profile_pairing_opened();
+	atomic_set(&pair_open, 1);
+	k_mutex_unlock(&pair_lock);
+	app_advertising_update();
+	control_changed(CHANGED_BONDS);
+	shell_print(sh, "Pairing open for %lu s: choose the Cato in the device's Bluetooth settings",
+		    seconds);
+	return 0;
+}
+
+/*
+ * The next device typed, taken off the arguments: its number, or its address
+ * and "public" or "random", which stays its own if a bond is removed meanwhile.
+ */
+static bool next_device(const struct shell *sh, size_t *argc, char ***argv, bt_addr_le_t *addr)
+{
+	char **at = *argv;
+	const bool typed = strchr(at[0], ':') != NULL;
+	const size_t words = typed ? 2 : 1;
+
+	if (*argc < words || (typed ? bt_addr_le_from_str(at[0], at[1], addr) != 0 || !is_bonded(addr)
+				    : !bonds_address(atoi(at[0]), addr))) {
+		shell_error(sh, "No such paired device (see \"bonds\")");
+		return false;
+	}
+	*argc -= words;
+	*argv += words;
+	return true;
+}
+
+/*
+ * "bonds call" alone, for MyCato (shell.js, parseRoom()): how many are connected,
+ * each with how long it has been unused, the longest first, then the one being
+ * called, if one is.
+ */
+static int cmd_bonds_call(const struct shell *sh, size_t argc, char **argv)
+{
+	char text[BT_ADDR_LE_STR_LEN];
+	bt_addr_le_t addr;
+	bt_addr_le_t drop;
+	struct room room;
+	bool drops;
+	int err;
+
+	argc--;
+	argv++;
+	if (argc == 0) {
+		profile_room(&room);
+		shell_print(sh, "%d of %d connected", room.hosts, HOSTS_MAX);
+		for (int i = 0; i < room.count; i++) {
+			bt_addr_le_to_str(&room.who[i].addr, text, sizeof(text));
+			shell_print(sh, "%s  unused %u s", text, room.who[i].unused_ms / 1000);
+		}
+		if (room.calling) {
+			bt_addr_le_to_str(&room.called, text, sizeof(text));
+			shell_print(sh, "calling %s, %u s left", text, (room.left_ms + 999) / 1000);
+		}
+		return 0;
+	}
+	if (!next_device(sh, &argc, &argv, &addr)) {
+		return -ENOENT;
+	}
+	drops = argc > 0;
+	if (drops && !next_device(sh, &argc, &argv, &drop)) {
+		return -ENOENT;
+	}
+	err = profile_call(&addr, drops ? &drop : NULL);
+	switch (err) {
+	case 0:
+		shell_print(sh, "Calling the device");
+		break;
+	case -EALREADY:
+		shell_print(sh, "The device is connected");
+		return 0;
+	case -EPERM:
+		shell_error(sh, "The device is not in the profile in use (see \"profile\")");
+		break;
+	case -EBUSY:
+		shell_error(sh, "Pairing is open: a new device is waited for");
+		break;
+	case -ENOSPC:
+		shell_error(sh, "%d devices are connected, the most at a time. Give a connected one to disconnect "
+				"for it", HOSTS_MAX);
+		break;
+	default:
+		shell_error(sh, "An upgrade or a file transfer is under way. Try again after it");
+		break;
+	}
+	return err;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(bonds_cmds,
 	SHELL_CMD_ARG(broken, NULL, "[clear]  Devices whose pairing with this Cato is gone, "
 		      "which keep trying to connect: forget the Cato on each",
 		      cmd_bonds_broken, 1, 1),
+	SHELL_CMD_ARG(call, NULL, "[<device> [<device>]]  Let a paired device connect, in the place of the "
+		      "second if all are taken (each its number, or its address and public or random); "
+		      "alone: who is connected, the one used least recently first",
+		      cmd_bonds_call, 1, 4),
 	SHELL_CMD_ARG(name, NULL, "<number> [name]  Name a bonded device, or take its name away",
 		      cmd_bonds_name, 2, SHELL_OPT_ARG_CHECK_SKIP),
+	SHELL_CMD_ARG(pair, NULL, "[start|stop|<seconds>]  Let any device connect for a while, to pair, "
+		      "when the profile in use keeps the last place for its own; alone: how it is",
+		      cmd_bonds_pair, 1, 1),
 	SHELL_CMD_ARG(remove, NULL, "<number|all>  Forget a bonded device, or all of them",
 		      cmd_bonds_remove, 2, 0),
 	SHELL_SUBCMD_SET_END

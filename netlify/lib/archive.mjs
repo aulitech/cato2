@@ -289,7 +289,9 @@ export function tvOf(sent) {
 	if (!Array.isArray(list?.buttons)) {
 		throw new HttpError(400, "Not a list of TV buttons.");
 	}
-	const pictures = [...new Set(list.buttons.map((button) => button?.picture))].filter((crc) => /^[0-9a-f]{8}$/.test(crc));
+	// Those of the TVs that have their own too (web/tvstore.js).
+	const buttons = [list.buttons, ...Object.values(list.tvs ?? {})].filter(Array.isArray).flat();
+	const pictures = [...new Set(buttons.map((button) => button?.picture))].filter((crc) => /^[0-9a-f]{8}$/.test(crc));
 
 	for (const crc of pictures.filter((one) => Object.hasOwn(sent.pictures ?? {}, one))) {
 		size += fileOf(crc, sent.pictures[crc], PICTURE_MAX).length;

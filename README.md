@@ -601,9 +601,27 @@ Cato_1A2B:~$ bonds
   when it encrypts again or has not tried for 10 minutes, and the list starts
   afresh at each restart. MyCato's
   Connections tab shows it as **Broken links** (firmware 0.9.3 and later)
+- `bonds call [<device> [<device>]]` – let a paired device connect now (firmware
+  0.30.4). If four are connected already, the second one given is disconnected
+  for it; without one it is refused. For 30 s only the one called is answered,
+  first by name (directed advertising), then by the radio's list; if it doesn't
+  come, the other is called back. Each device is its number in the list, or its
+  address and `public` or `random`. Alone it says `4 of 4 connected`, then each
+  with how long ago it was sent a report or connected, the longest first
+  (`<address>  unused 3605 s`), and, while one is called, `calling <address>,
+  28 s left`. MyCato asks with it before it connects a fifth
+  device (`web/room.js`,
+  [decision 169](docs/decisions/0169-a-chosen-device-gets-the-place-of-another.md))
+- `bonds pair [start|stop|<10-300>]` – while the last free connection is kept
+  for the devices of the profile in use, let any device connect, to pair: for
+  two minutes, or that many seconds, or until one has paired. Alone it says
+  `pairing on` (any may connect), `pairing closed` or `pairing open, 95 s
+  left`. MyCato's Connections tab has it as **Pair a new device** (firmware
+  0.30.3)
 
 New devices may always pair while a slot is free (firmware 0.8.1 and later:
-the `bonds pairing` switch is gone). The Cato has no display or buttons, so
+the `bonds pairing` switch is gone), except while the last connection is kept
+for a profile's devices (`bonds pair`, above). The Cato has no display or buttons, so
 pairing only encrypts the link: it cannot check who is pairing. With all ten
 slots in use, remove a bond before pairing another device. Up to four devices can be connected at the same time, and
 MyCato beside them on the Admin Link, which needs no bond.
@@ -966,8 +984,21 @@ replace those in `prj.conf` with your own.
 
 A profile is a named set of paired devices (`src/profile.c`, firmware 0.29.1). While one is in use, only its devices get
 HID reports: pointer, keys, consumer control, sensors, the 6D position, the game controller, TV buttons, and what taps and
-gestures do. The others stay paired and connected, and get nothing. One is in use at a time, or none, which is every
+gestures do. The others stay paired, and get nothing. One is in use at a time, or none, which is every
 device. What a device holds down when it is left out (a button, a key) is let go first.
+
+While a device of the profile in use is missing, one of the four connections is kept free for it (firmware 0.30.3). Half a
+second after a change, if all four are taken, the device outside the profile that was sent a report longest ago is
+disconnected; during an upgrade or a file transfer, once it is over. When the place is filled and another is still missing,
+one more goes. While only that place is left, the radio answers the profile's missing devices and nobody else (its filter
+accept list): the others get no answer, as if the Cato were out of reach, and go on waiting. A device that was
+disconnected is called by name (directed advertising, 3 s at a time) once it is wanted again. MyCato's Admin Link has an
+address of its own, without the list, and doesn't count.
+
+The list holds eight devices, and recognises those whose address changes only while at most eight are paired. With more
+paired it isn't used: any may connect, and one outside the profile is let go every 6 s while a place is needed. A new
+device can't connect while the list is used, so `bonds pair` opens the Cato to any
+([decision 163](docs/decisions/0163-only-the-profiles-devices-are-answered.md)).
 
 | Command | What it does |
 |---|---|
@@ -975,14 +1006,17 @@ device. What a device holds down when it is left out (a button, a key) is let go
 | `profile use <number>`, `profile use all` | puts one in use, or none |
 | `profile add <name>` | a new one, with no devices (`added <number>`); there is room for 8 |
 | `profile name <number> <name>` | renames it: up to 31 bytes, characters beyond ASCII as `%XX` |
-| `profile with <number> <device>` | adds a device, by its number in `bonds`, or its address and `public` or `random` |
+| `profile with <number> <device>` | adds a device (four at most, firmware 0.30.3), by its number in `bonds`, or its address and `public` or `random` |
 | `profile without <number> <device>` | takes one out |
 | `profile remove <number>` | deletes it; if it was in use, every device gets reports again |
 
-A device that pairs while a profile is in use joins it, also one paired again to mend a broken link. A forgotten one leaves
-every profile. They are kept under `profile/` in the settings, so an online backup has them and a factory reset clears
+A profile takes four devices, as many as are connected at once; one with more, from earlier firmware, keeps them. A device
+that pairs while a profile is in use joins it if it has room, also one paired again to mend a broken link. A forgotten one
+leaves every profile. They are kept under `profile/` in the settings, so an online backup has them and a factory reset clears
 them. MyCato's Profiles tab shows them (`web/profiles.js`), and asks before it leaves out a connected device whose pointer
-is on ([decision 155](docs/decisions/0155-profiles-choose-who-gets-reports.md)).
+is on ([decision 155](docs/decisions/0155-profiles-choose-who-gets-reports.md)). The tabs with a list of devices have the
+profile at their top, and only its devices in their lists (`web/inprofile.js`,
+[decision 164](docs/decisions/0164-the-profile-is-chosen-on-each-tab.md)).
 
 ### Taps
 
@@ -1127,13 +1161,16 @@ too: Tapper has two taps, so it went, and with it any action or game controller
 button it had. Its place in the saved settings stays empty.
 
 - `gesture acts` – each paired device and its actions, as `tap` lists them,
-  those set only, `-` before those switched off:
+  `-` before those switched off; one that is off with no action, as each
+  starts, is left out:
   `1  80:A9:97:09:B1:31 (public)  nod=click:left  -flick-left=keys:00:50`
 - `gesture act <bond> <trigger> <action>` – the action as `tap set` takes it
   (`none`, `click left`, `keys 00 28`, `consumer volup`, `sleep motion`...),
-  on once set.
+  done once it is on.
 - `gesture on|off <bond> <trigger>` – switch one action on or off, keeping
-  it; a gesture's name without its way (`flick`) switches all its ways.
+  it; a gesture's name without its way (`flick`) switches all its ways. Each
+  starts off. Until firmware 0.30.0 each started on: a gesture that had an
+  action then stays as it was.
 
 Detection runs only as needed: the motion stream while a connected device,
 its link encrypted, has a head gesture set and on, which runs the

@@ -20,6 +20,7 @@
 
 import { ShellError } from "./shell.js";
 import * as smp from "./smp.js";
+import { NO_STOP } from "./stop.js";
 
 const MOUNT = "/lfs/";
 const PART = ".part";
@@ -115,9 +116,9 @@ function uploadPosition(reply) {
  * @param pipeline   (task) => runs a transfer that keeps several requests in
  *                   flight on it, see pipeline() in app.js
  * @param connected  () => whether it is still there, to tidy up on
- * @returns { store(name, bytes, { progress, checking }), fetch(name, { progress }) }:
+ * @returns { store(name, bytes, { progress, checking, stop }), fetch(name, { progress, stop }) }:
  *          progress(done, total, started) as it goes, checking() once all is
- *          sent. fetch gives the file's bytes, or null if it kept changing.
+ *          sent; stop: its Cancel (stop.js), until then. fetch gives the file's bytes, or null if it kept changing.
  */
 export function transfers({ run, pipeline, connected }) {
 	/*
@@ -128,7 +129,7 @@ export function transfers({ run, pipeline, connected }) {
 	 * it only says in version 2 of the protocol), and sending carries on from
 	 * there.
 	 */
-	function send(name, bytes, progress) {
+	function send(name, bytes, progress, stop) {
 		const path = MOUNT + name + PART;
 
 		return pipeline(async ({ packetSize, depth, send: sendRequest }) => {
@@ -140,6 +141,7 @@ export function transfers({ run, pipeline, connected }) {
 			let stalled = 0;
 
 			while (done < bytes.length) {
+				stop.check();
 				while (flight.length < (done === 0 ? 1 : depth) && next < bytes.length) {
 					const fields = { off: next, name: path };
 
@@ -162,7 +164,7 @@ export function transfers({ run, pipeline, connected }) {
 				}
 
 				const { end, response } = flight.shift();
-				const reply = await answer(response);
+				const reply = await stop.race(answer(response));
 				let position = reply ? uploadPosition(reply) : null;
 
 				if (reply && position === null) {
@@ -177,7 +179,7 @@ export function transfers({ run, pipeline, connected }) {
 					// Out of step. The answers still to come say where the
 					// Cato ends up.
 					for (const later of flight.splice(0)) {
-						const after = await answer(later.response);
+						const after = await stop.race(answer(later.response));
 
 						position = (after && uploadPosition(after)) ?? position;
 					}
@@ -234,8 +236,8 @@ export function transfers({ run, pipeline, connected }) {
 		}
 	}
 
-	async function fetchOnce(name, progress) {
-		const { size, crc } = parseCrc(await run(`files crc ${name}`, { quiet: true }));
+	async function fetchOnce(name, progress, stop) {
+		const { size, crc } = parseCrc(await stop.race(run(`files crc ${name}`, { quiet: true })));
 		const bytes = new Uint8Array(size);
 
 		if (size === 0) {
@@ -257,6 +259,7 @@ export function transfers({ run, pipeline, connected }) {
 			let done = 0;
 
 			while (done < size) {
+				stop.check();
 				while (flight.length < (pieceSize ? depth : 1) && next < size) {
 					flight.push({
 						off: next,
@@ -267,7 +270,7 @@ export function transfers({ run, pipeline, connected }) {
 				}
 
 				const { off, response } = flight.shift();
-				const piece = await answer(response);
+				const piece = await stop.race(answer(response));
 
 				if (!piece) {
 					return false; // passed over by the Cato
@@ -302,9 +305,11 @@ export function transfers({ run, pipeline, connected }) {
 	}
 
 	return {
-		async store(name, bytes, { progress = () => {}, checking = () => {} } = {}) {
+		async store(name, bytes, { progress = () => {}, checking = () => {}, stop = NO_STOP } = {}) {
 			try {
-				await send(name, bytes, progress);
+				await send(name, bytes, progress, stop);
+				stop.check();
+				stop.can(false); // the Cato checks it and puts it in place, at a stroke
 				checking();
 				// The Cato compares, and only then puts the file in place.
 				await commit(name, bytes.length, crcText(bytes));
@@ -313,10 +318,10 @@ export function transfers({ run, pipeline, connected }) {
 				throw err;
 			}
 		},
-		async fetch(name, { progress = () => {} } = {}) {
+		async fetch(name, { progress = () => {}, stop = NO_STOP } = {}) {
 			// A file replaced while it was on its way does not match the
 			// checksum taken first: one more go, from the start.
-			return await fetchOnce(name, progress) || await fetchOnce(name, progress);
+			return await fetchOnce(name, progress, stop) || await fetchOnce(name, progress, stop);
 		},
 	};
 }

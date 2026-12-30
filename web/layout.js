@@ -98,7 +98,6 @@ function initTabs(layout, persist) {
 	tablist.setAttribute("role", "tablist");
 	tablist.setAttribute("aria-label", "Sections");
 	panels.id = "panels";
-	panels.append($("profile-note")); // above the tab open, when it has something to say (profiles.js)
 	panels.append($("welcome")); // shows there with no Cato known and no tab open (index.html)
 	tabbed.append(tablist, panels);
 	container.append(tabbed);

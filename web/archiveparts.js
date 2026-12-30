@@ -5,14 +5,18 @@
 // dates and names are written, and lists of a backup or a person a line.
 
 import { SITE } from "./native.js";
+import { Cancelled } from "./shell.js";
+import { NO_STOP } from "./stop.js";
 
 const API = `${SITE}/api/archive`;
 const ANSWER_MS = 30_000; // for the site to answer: longer than it may work on a request
 
-/** The site's answer to one request (archiveAction() in netlify/lib/archive.mjs), or an error that says why, with its status. */
-export async function post(body) {
+/** The site's answer to one request (archiveAction() in netlify/lib/archive.mjs), or an error that says why, with its status. stop: its Cancel (stop.js), or none. */
+export async function post(body, stop = NO_STOP) {
+	stop.check();
 	const abort = new AbortController(); // AbortSignal.timeout() is not in iOS 15
 	const timer = setTimeout(() => abort.abort(), ANSWER_MS);
+	const listening = stop.onCancel(() => abort.abort());
 	let response = null;
 	let data = null;
 
@@ -25,6 +29,10 @@ export async function post(body) {
 		// said below
 	}
 	clearTimeout(timer);
+	listening();
+	if (stop.given) {
+		throw new Cancelled();
+	}
 	if (!data && abort.signal.aborted) {
 		throw new Error("The site did not answer in time");
 	}
