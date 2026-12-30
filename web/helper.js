@@ -92,7 +92,7 @@ const PART_CHARS = 60000; // a large answer goes in pieces: one message too larg
 
 // Commands that change nothing on the Cato: a helper may run them without control.
 const READS = [
-	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^bonds pair$/, /^hid$/, /^control keys$/, /^blink$/,
+	/^version$/, /^name$/, /^bonds$/, /^bonds broken$/, /^bonds pair$/, /^bonds call$/, /^hid$/, /^control keys$/, /^blink$/,
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
 	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^start$/, /^crash$/, /^profile$/,
 	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^uptime$/, /^control$/, /^button$/, /^backup$/, /^free$/,
@@ -118,6 +118,8 @@ const ASK_USER = [
 // change one of them. A command not here needs a role with the console.
 const COMMAND_TABS = [
 	[/^name\b/, ["device"]], [/^blink\b/, ["device"]], [/^imu\b/, ["imu"]],
+	// Asked by every list of devices (room.js).
+	[/^bonds call\b/, ["bonds", "hid", "pointer", "tapper", "gestures", "movement", "gamepad", "tv"]],
 	[/^(bonds|control keys)\b/, ["bonds"]], [/^hid pointer (joystick|center)\b/, ["pointer", "gamepad"]], [/^hid pointer\b/, ["pointer"]],
 	[/^hid peer\b/, ["hid", "pointer", "gamepad"]], [/^hid (enable|disable) gamepad\b/, ["hid", "gamepad"]], [/^pad\b/, ["gamepad"]],
 	[/^hid (enable|disable)\b/, ["hid", "pointer"]],

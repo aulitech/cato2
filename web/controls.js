@@ -231,7 +231,7 @@ const TAP_WATCH_S = 60;
 const TAP_WATCH_RENEW_MS = 45000;
 
 export function initControls({ shell, onName, onForward, onFactoryReset, confirmReset, onLive, onSnooze = () => {},
-	onPattern = () => {}, controlKeyId = () => null, cato = () => null }) {
+	onPattern = () => {}, controlKeyId = () => null, cato = () => null, makeRoom = () => {} }) {
 	const cards = document.querySelectorAll("#controls .card:not([data-card='roles'], [data-card='mic'], [data-card='tv'], [data-card='help'], [data-card='start'])");
 	let connected = false;
 	let liveTimer = null;
@@ -285,13 +285,17 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	const describeBond = (bond) => bond.name ||
 		(document.body.classList.contains("developer") ? bond.address : `paired device ${bond.index}`);
 
-	function message(card, text = "", isError = false) {
+	function noteOf(card) {
 		// The card's own line, not one of a part with its own (General's names, Upgrade).
 		// On the General tab each part has one, just under it: "name", "blink",
 		// "device" (the buttons) and "crash".
-		const el = document.querySelector(`[data-message="${card}"]`) ??
+		return document.querySelector(`[data-message="${card}"]`) ??
 			document.querySelector(`[data-card="${card}"] .message:not([id], [data-message])`) ??
 			document.querySelector(`[data-card="${card}"] .message`);
+	}
+
+	function message(card, text = "", isError = false) {
+		const el = noteOf(card);
 
 		el.textContent = text;
 		el.classList.toggle("error", isError);
@@ -1097,17 +1101,23 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 	// The device chosen here or on the Pointer tab is the same one: the
 	// settings and buttons of both are for it.
-	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
-		hidPeer = Number($(id).value);
-		choosingPeer = true; // read just below
-		noteDevice(knownBonds.find(({ index }) => index === hidPeer));
-		choosingPeer = false;
-		try {
-			await shell.run(`hid peer ${hidPeer}`);
-		} finally {
-			await loadHidNow().catch(() => {});
+	const peerChoice = (id, card) => $(id).addEventListener("change", async () => {
+		const chosen = knownBonds.find(({ index }) => index === Number($(id).value));
+
+		if (await act(card, () => withPeer(async () => {
+			hidPeer = Number($(id).value);
+			choosingPeer = true; // read just below
+			noteDevice(knownBonds.find(({ index }) => index === hidPeer));
+			choosingPeer = false;
+			try {
+				await shell.run(`hid peer ${hidPeer}`);
+			} finally {
+				await loadHidNow().catch(() => {});
+			}
+		}))) {
+			makeRoom(chosen?.address, { note: noteOf(card), card });
 		}
-	})));
+	});
 
 	peerChoice("hid-peer", "hid");
 	peerChoice("pointer-peer", "pointer");
@@ -2748,9 +2758,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	});
 	$("tap-peer").addEventListener("change", () => {
-		noteDevice(tapState?.devices.find(({ index }) => index === Number($("tap-peer").value)));
+		const chosen = tapState?.devices.find(({ index }) => index === Number($("tap-peer").value));
+
+		noteDevice(chosen);
 		message("tapper");
 		drawTapper();
+		makeRoom(chosen?.address, { note: noteOf("tapper"), card: "tapper" });
 	});
 
 	$("tap-power").addEventListener("click", async () => {

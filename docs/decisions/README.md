@@ -178,6 +178,7 @@ are when each decision was first made.
 | [166](0166-no-input-while-the-cato-is-waited-for.md) | No input while the Cato is waited for, and Cancel | 2026-12-30 | MyCato | Accepted |
 | [167](0167-cancel-for-what-takes-long.md) | Cancel for what takes long, until it would do harm | 2026-12-30 | MyCato | Accepted |
 | [168](0168-lists-start-on-the-device-used-last.md) | Lists of devices start on the one used last | 2026-12-30 | MyCato | Accepted; changes [164](0164-the-profile-is-chosen-on-each-tab.md) |
+| [169](0169-a-chosen-device-gets-the-place-of-another.md) | A chosen device gets the place of another, which the user picks | 2026-12-30 | Firmware, MyCato | Accepted |
 
 ## Adding a record
 

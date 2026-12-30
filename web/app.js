@@ -32,6 +32,7 @@ import { initMenu } from "./menu.js";
 import { showGuide } from "./guide.js";
 import { forgetUsed, moveUsed } from "./pointerfirst.js";
 import { forgetRecent, moveRecent } from "./recent.js";
+import { initRoom } from "./room.js";
 import { Stop } from "./stop.js";
 import { initMic } from "./mic.js";
 import { initTv } from "./tv.js";
@@ -494,8 +495,11 @@ initTextClean();
 // MyCato open in another tab or window too: said in the top bar.
 initPages({ note: $("pages-note") });
 initTopMessages({ bar: document.querySelector("body > header"), messages: document.querySelector(".top-messages") });
+// Before the lists of devices, which use it (room.js).
+const makeRoom = initRoom({ shell, cato: () => state.cc });
 const controls = initControls({
 	shell,
+	makeRoom,
 	onForward: (axis) => orientation.showForward(axis),
 	onSnooze: (snoozing, takesSteps) => sleepMenu.setSnoozing(snoozing, takesSteps),
 	onFactoryReset: forgetDevice,
@@ -558,6 +562,7 @@ const FIRMWARE_DIR = `https://raw.githubusercontent.com/${REPO}/firmware/`;
 
 const tv = initTv({
 	shell,
+	makeRoom,
 	onTvs: (addresses) => controls.setTvs(addresses),
 	// The app buttons are kept in a file on the Cato (tvstore.js).
 	onKept: () => helper?.tvChanged(),
@@ -569,7 +574,7 @@ const tv = initTv({
 	pipeline,
 	busy: () => state.busy || state.upgradingAll,
 });
-const gestures = initGestures({ shell, cato: () => state.cc, controls });
+const gestures = initGestures({ shell, cato: () => state.cc, controls, makeRoom });
 const profiles = initProfiles({ shell, eachPeer: controls.eachPeer, cato: () => state.cc });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    tvKept: tv.kept, version: self.MYCATO_VERSION });

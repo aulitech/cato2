@@ -453,6 +453,22 @@ export function parsePairing(lines) {
 }
 
 /**
+ * The reply to "bonds call" (firmware 0.30.4):
+ *   4 of 4 connected
+ *   4F:21:9C:0A:77:E3 (random)  unused 3605 s          the one used least recently first
+ *   calling 1C:77:54:01:0B:22 (public), 28 s left      if one is
+ * who: [{ address, unused }], calling: an address, or null. Null from earlier firmware, which lists the bonds.
+ */
+export function parseRoom(lines) {
+	const head = /^(\d+) of (\d+) connected$/.exec(lines[0] || "");
+	const calling = /^calling (\S+ \(\w+\)), \d+ s left$/.exec(lines.at(-1) || "");
+	const who = lines.map((line) => /^(\S+ \(\w+\))  unused (\d+) s$/.exec(line)).filter(Boolean)
+		.map(([, address, unused]) => ({ address, unused: Number(unused) }));
+
+	return head ? { connected: Number(head[1]), most: Number(head[2]), who, calling: calling?.[1] ?? null } : null;
+}
+
+/**
  * The reply to "bonds broken" (firmware 0.9.3): devices whose pairing with
  * the board is gone though they still have theirs, so they keep trying to
  * connect, newest first, then the count:

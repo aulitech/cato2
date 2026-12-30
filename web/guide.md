@@ -752,7 +752,7 @@ The computers, phones and TVs paired with the Cato.
 
 <!-- picture: links | The Cato remembers ten devices, and is connected to up to four at once. MyCato has a link of its own. -->
 
-The Cato remembers up to ten devices (five before firmware 0.29.1). Up to four of them can be connected at the same time, and MyCato beside them. If four are connected, another one has to wait: turn Bluetooth off on one of the four to make room.
+The Cato remembers up to ten devices (five before firmware 0.29.1). Up to four of them can be connected at the same time, and MyCato beside them. If four are connected, another one has to wait: see [Connect a fifth device](#connect-a-fifth-device).
 
 ### Your devices
 
@@ -760,6 +760,19 @@ The Cato remembers up to ten devices (five before firmware 0.29.1). Up to four o
 - **To name one,** type in its name box, up to 14 characters, a name you will recognise. Each device has a number and a name.
 - **The one connected now,** as a rule the one you are using, is marked with a small laptop icon (point at it: **Connected**), here and in every list of devices. A TV is marked **TV**.
 - **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again.
+
+### Connect a fifth device
+<!-- fold -->
+
+When four devices are connected, choose the one you want in any list of devices: on the **Pointer**, **Tapper**, **Game controller**, **TV** or **HID** tab, or for a gesture or movement.
+
+1. MyCato asks which of the four is to make room. The one your Cato used least recently is at the top, and already chosen. Below each name is how long it has not been used. To let another one go, press it.
+2. Press **Disconnect**: the button names the device. Your Cato lets go of that one, and calls the device you chose. For half a minute no other device can take the place.
+3. If the device does not come, MyCato says so, and your Cato calls the other one back. See that the device is on and near, or connect to the Cato in its Bluetooth settings.
+
+**Cancel** leaves the connections as they are. You can still change the settings of the device you chose.
+
+This is with **All devices** in use, and needs firmware 0.30.4. With another [profile](#profiles-tab) in use, your Cato makes room for its devices by itself.
 
 ### Broken links
 <!-- fold -->

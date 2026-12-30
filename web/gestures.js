@@ -206,7 +206,7 @@ export function parseTune(line) {
  * @param controls        controls.js's: Tapper's action row, an action in a few words, and lists of devices
  * @returns { setAvailable(connected, busy), changed(mask) }
  */
-export function initGestures({ shell, cato, controls }) {
+export function initGestures({ shell, cato, controls, makeRoom = () => {} }) {
 	const { actionControls, describeAction } = controls;
 	/** One tab: its parts on the page, and what was seen of its own. */
 	const makeTab = (name, id) => ({
@@ -706,9 +706,12 @@ export function initGestures({ shell, cato, controls }) {
 	}
 
 	page.peer.addEventListener("change", () => {
-		controls.noteDevice(acts?.find(({ index }) => index === Number(page.peer.value)));
+		const device = acts?.find(({ index }) => index === Number(page.peer.value));
+
+		controls.noteDevice(device);
 		actsSay("");
 		showActs();
+		makeRoom(device?.address, { note: page.actNote });
 	});
 	page.power.addEventListener("click", () => {
 		const device = chosen();

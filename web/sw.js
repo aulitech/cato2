@@ -55,6 +55,7 @@ const FILES = [
 	"waiting.js",
 	"pointerfirst.js",
 	"recent.js",
+	"room.js",
 	"stop.js",
 	"report.js",
 	"account.js",

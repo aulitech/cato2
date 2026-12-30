@@ -13,6 +13,9 @@
 #include <zephyr/bluetooth/uuid.h>
 
 struct bt_conn;
+
+/* The devices connected at once on the usual identity, at most (main.c). */
+#define HOSTS_MAX 4
 struct bt_hids_rep;
 
 /*
@@ -131,6 +134,25 @@ void profile_called(const bt_addr_le_t *addr);
 bool profile_shuts_out(void);
 /* Whether a device that is not in it is connected, and could be let go. */
 bool profile_can_make_room(void);
+/*
+ * profile.c, for "bonds call": lets a paired device connect now, in the place of
+ * drop if all are taken. 0, or -EALREADY (it is connected), -EPERM (not in the
+ * profile in use), -EBUSY (pairing is open), -ENOSPC (all are taken, and drop is
+ * NULL or not connected) or -EAGAIN (an upgrade or a file is under way).
+ */
+int profile_call(const bt_addr_le_t *addr, const bt_addr_le_t *drop);
+struct room {
+	int hosts;          /* connected, of HOSTS_MAX */
+	int count;          /* of who[]: those that are paired and ready */
+	struct {
+		bt_addr_le_t addr;
+		uint32_t unused_ms; /* hid_unused_ms() */
+	} who[HOSTS_MAX];   /* the one used least recently first */
+	bool calling;       /* a device is being called: */
+	bt_addr_le_t called;
+	uint32_t left_ms;
+};
+void profile_room(struct room *room);
 /* Pairing is being opened, for a TV (tv.c) or any device (bonds.c): until then for these too. */
 void profile_pairing_opened(void);
 bool pairing_open(void); /* bonds.c: for either */
@@ -431,8 +453,9 @@ void app_advertising_update(void);
  * MyCato's, nor the connection objects that advertising holds, which
  * bt_conn_foreach() has too.
  */
-#define HOSTS_MAX 4
 int hosts_connected(void);
+/* bonds.c: whether this paired device is one of them. */
+bool hosts_has(const bt_addr_le_t *addr);
 
 /*
  * stale.c: a device failed to encrypt (its pairing is gone here): logged with
