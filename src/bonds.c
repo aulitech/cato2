@@ -450,7 +450,7 @@ struct bond_walk {
 	bool have_found;
 };
 
-static bool is_connected(const bt_addr_le_t *addr)
+bool hosts_has(const bt_addr_le_t *addr)
 {
 	struct bt_conn *conn = bt_conn_lookup_addr_le(BT_ID_DEFAULT, addr);
 	struct bt_conn_info info;
@@ -483,7 +483,7 @@ static void walk_bond(const struct bt_bond_info *info, void *user_data)
 
 	bt_addr_le_to_str(&info->addr, addr, sizeof(addr));
 	shell_print(walk->sh, "%d  %s%s%s%s%s", walk->index, addr,
-		    is_connected(&info->addr) ? "  (connected)" : "",
+		    hosts_has(&info->addr) ? "  (connected)" : "",
 		    named ? "  \"" : "", named ? named->name : "", named ? "\"" : "");
 }
 
@@ -670,10 +670,95 @@ static int cmd_bonds_pair(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+/*
+ * The next device typed, taken off the arguments: its number, or its address
+ * and "public" or "random", which stays its own if a bond is removed meanwhile.
+ */
+static bool next_device(const struct shell *sh, size_t *argc, char ***argv, bt_addr_le_t *addr)
+{
+	char **at = *argv;
+	const bool typed = strchr(at[0], ':') != NULL;
+	const size_t words = typed ? 2 : 1;
+
+	if (*argc < words || (typed ? bt_addr_le_from_str(at[0], at[1], addr) != 0 || !is_bonded(addr)
+				    : !bonds_address(atoi(at[0]), addr))) {
+		shell_error(sh, "No such paired device (see \"bonds\")");
+		return false;
+	}
+	*argc -= words;
+	*argv += words;
+	return true;
+}
+
+/*
+ * "bonds call" alone, for MyCato (shell.js, parseRoom()): how many are connected,
+ * each with how long it has been unused, the longest first, then the one being
+ * called, if one is.
+ */
+static int cmd_bonds_call(const struct shell *sh, size_t argc, char **argv)
+{
+	char text[BT_ADDR_LE_STR_LEN];
+	bt_addr_le_t addr;
+	bt_addr_le_t drop;
+	struct room room;
+	bool drops;
+	int err;
+
+	argc--;
+	argv++;
+	if (argc == 0) {
+		profile_room(&room);
+		shell_print(sh, "%d of %d connected", room.hosts, HOSTS_MAX);
+		for (int i = 0; i < room.count; i++) {
+			bt_addr_le_to_str(&room.who[i].addr, text, sizeof(text));
+			shell_print(sh, "%s  unused %u s", text, room.who[i].unused_ms / 1000);
+		}
+		if (room.calling) {
+			bt_addr_le_to_str(&room.called, text, sizeof(text));
+			shell_print(sh, "calling %s, %u s left", text, (room.left_ms + 999) / 1000);
+		}
+		return 0;
+	}
+	if (!next_device(sh, &argc, &argv, &addr)) {
+		return -ENOENT;
+	}
+	drops = argc > 0;
+	if (drops && !next_device(sh, &argc, &argv, &drop)) {
+		return -ENOENT;
+	}
+	err = profile_call(&addr, drops ? &drop : NULL);
+	switch (err) {
+	case 0:
+		shell_print(sh, "Calling the device");
+		break;
+	case -EALREADY:
+		shell_print(sh, "The device is connected");
+		return 0;
+	case -EPERM:
+		shell_error(sh, "The device is not in the profile in use (see \"profile\")");
+		break;
+	case -EBUSY:
+		shell_error(sh, "Pairing is open: a new device is waited for");
+		break;
+	case -ENOSPC:
+		shell_error(sh, "%d devices are connected, the most at a time. Give a connected one to disconnect "
+				"for it", HOSTS_MAX);
+		break;
+	default:
+		shell_error(sh, "An upgrade or a file transfer is under way. Try again after it");
+		break;
+	}
+	return err;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(bonds_cmds,
 	SHELL_CMD_ARG(broken, NULL, "[clear]  Devices whose pairing with this Cato is gone, "
 		      "which keep trying to connect: forget the Cato on each",
 		      cmd_bonds_broken, 1, 1),
+	SHELL_CMD_ARG(call, NULL, "[<device> [<device>]]  Let a paired device connect, in the place of the "
+		      "second if all are taken (each its number, or its address and public or random); "
+		      "alone: who is connected, the one used least recently first",
+		      cmd_bonds_call, 1, 4),
 	SHELL_CMD_ARG(name, NULL, "<number> [name]  Name a bonded device, or take its name away",
 		      cmd_bonds_name, 2, SHELL_OPT_ARG_CHECK_SKIP),
 	SHELL_CMD_ARG(pair, NULL, "[start|stop|<seconds>]  Let any device connect for a while, to pair, "

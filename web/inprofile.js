@@ -11,6 +11,9 @@ let addresses = null; // of the profile's devices; null: "All devices", or not k
 /** Whether a paired device is in the profile in use, by its address as "bonds" has it. */
 export const inProfile = (address) => !addresses || addresses.includes(address);
 
+/** Whether no profile is in use, as far as is known. */
+export const everyDevice = () => !addresses;
+
 /** Whether a device paired now would not join the profile in use. */
 export const profileFull = () => Boolean(addresses) && addresses.length >= PROFILE_DEVICES;
 

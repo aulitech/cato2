@@ -174,7 +174,7 @@ export const brandName = (id) => BRANDS[id]?.name ?? id;
  * @param kept   how to reach the Cato shown, and what is kept on it: initTvStore()'s
  *               cato, last, run, pipeline and busy
  */
-export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
+export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, ...kept }) {
 	const ui = {
 		card: document.querySelector('[data-card="tv"]'),
 		list: $("tv-list"),
@@ -332,7 +332,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		cross.dataset.tip = "Not a TV";
 		cross.innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ' +
 			'aria-hidden="true" focusable="false"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></svg>';
-		radio.addEventListener("change", () => choose(address));
+		radio.addEventListener("change", () => pick(address));
 		cross.addEventListener("click", () => leaveOut(address));
 		row.append(label, cross);
 		return row;
@@ -571,6 +571,14 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 		await change([`tv peer ${bond.index}`, ...(listed ? [] : [`tv brand ${next ?? known()} ${bond.index}`])], { first });
 	}
 
+	/** It was chosen by a press: it is also connected, if there is room or the user makes some. */
+	async function pick(address) {
+		await choose(address);
+		if (status?.tv?.address === address) {
+			makeRoom(address, { note: ui.pairMessage, card: "tv" });
+		}
+	}
+
 	const recentOf = () => (kept.cato()?.remote ? "helper" : kept.cato()?.device?.id);
 	let goingTimer = null;
 	let wentTo = null; // the last one gone to by itself, from which: once, should the Cato refuse it
@@ -630,7 +638,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, ...kept }) {
 
 		ui.other.value = "";
 		if (address) {
-			choose(address);
+			pick(address);
 		}
 	});
 

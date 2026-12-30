@@ -601,6 +601,17 @@ Cato_1A2B:~$ bonds
   when it encrypts again or has not tried for 10 minutes, and the list starts
   afresh at each restart. MyCato's
   Connections tab shows it as **Broken links** (firmware 0.9.3 and later)
+- `bonds call [<device> [<device>]]` – let a paired device connect now (firmware
+  0.30.4). If four are connected already, the second one given is disconnected
+  for it; without one it is refused. For 30 s only the one called is answered,
+  first by name (directed advertising), then by the radio's list; if it doesn't
+  come, the other is called back. Each device is its number in the list, or its
+  address and `public` or `random`. Alone it says `4 of 4 connected`, then each
+  with how long ago it was sent a report or connected, the longest first
+  (`<address>  unused 3605 s`), and, while one is called, `calling <address>,
+  28 s left`. MyCato asks with it before it connects a fifth
+  device (`web/room.js`,
+  [decision 169](docs/decisions/0169-a-chosen-device-gets-the-place-of-another.md))
 - `bonds pair [start|stop|<10-300>]` – while the last free connection is kept
   for the devices of the profile in use, let any device connect, to pair: for
   two minutes, or that many seconds, or until one has paired. Alone it says
