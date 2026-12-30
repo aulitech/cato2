@@ -1315,9 +1315,30 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 .profile-device > input { flex: none; width: 18px; height: 18px; margin: 0; }
 #profile-add { padding: 10px; }
 #profile-add[data-tip]:hover::after, #profile-add[data-tip]:focus-visible::after { left: 0; right: auto; }
-.profile-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 13px; border: 1px solid var(--border); border-block: none; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
-.profile-note[hidden] { display: none; }
-#tabbed.offline .profile-note { display: none; }
+.profile-choice { order: -1; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 9em; } /* the left end of a tab's top row */
+.profile-choice[hidden], #tabbed.offline :is(.profile-choice, .profile-says), .profile-says:empty { display: none; }
+.profile-choice label { color: var(--muted); font-size: 12px; }
+.profile-choice select { flex: 0 1 auto; min-width: 0; max-width: 16em; text-overflow: ellipsis; }
+.card-head:has(> .profile-choice:not([hidden])) { flex-wrap: wrap; justify-content: flex-start; box-sizing: border-box; min-height: 45px; padding-block: 4px; } /* as high on every tab */
+/* What is between the profile and the (i) is in the middle; on a phone the buttons are on a line of their own. */
+#panels > .card > .card-head > .profile-choice:not([hidden]) ~ :is(h2 + *, .info-button) { margin-inline-start: auto; }
+#panels > .card > .card-head > .profile-choice:not([hidden]) ~ .note { margin-inline-end: 0; }
+@media (max-width: 480px) {
+	.card-head:has(> .gesture-tool) > .profile-choice:not([hidden]) { flex: 1 0 calc(100% - 44px); }
+	.card-head:has(> .gesture-tool) > .profile-choice:not([hidden]) ~ .info-button { order: -1; }
+	.card-head > .profile-choice:not([hidden]) ~ .gesture-tool + .small { margin-inline-end: auto; }
+}
+.profile-says { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.profile-says.error { color: var(--error); }
+/* What is waited for, with Cancel, right below what was pressed (waiting.js). */
+#waiting { position: fixed; z-index: 1050; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 6px 6px 6px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; box-shadow: 0 4px 16px rgb(0 0 0 / 25%); }
+#waiting button { flex: none; min-height: 34px; padding: 6px 14px; }
+/* ...and of what takes long, beside its progress (stop.js). */
+#files-cancel { margin-top: 10px; }
+#help-send-cancel, #help-review-cancel { margin-inline-start: 12px; }
+.card[data-waiting] > .card-body { opacity: .55; }
+[data-waiting] { cursor: progress; }
+.card.profile-empty > .card-body { display: none; } /* settings for no device */
 /* The handles that put the tabs in order (taborder.js). */
 .role-tab { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .row-handle, .row-handle-none, .role-tab > .field-reset { flex: none; box-sizing: border-box; width: 34px; height: 34px; }
@@ -1764,7 +1785,7 @@ dialog.upgrade-dialog { width: min(640px, calc(100vw - 32px)); }
 dialog.upgrade-dialog[open] { display: flex; flex-direction: column; }
 dialog.upgrade-dialog .upgrade-section { overflow-y: auto; min-height: 0; }
 .upgrade-foot { justify-content: flex-end; padding: 0 16px 16px; }
-#upgrade-done { min-height: 44px; min-width: 96px; }
+#upgrade-done, #upgrade-cancel { min-height: 44px; min-width: 96px; }
 #upgrade-close { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
 #upgrade-close svg { width: 20px; height: 20px; }
 #upgrade-close:disabled, #upgrade-done:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -2735,8 +2756,6 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<p id="cato-message" class="message" role="status" hidden></p>
 	</nav>
 	<main id="controls">
-		<!-- Whom the profile in use leaves out, on the tabs of what the Cato sends (profiles.js). -->
-		<div id="profile-note" class="profile-note" role="status" hidden><span id="profile-note-text"></span><button id="profile-note-open" class="small" type="button">Profiles</button></div>
 		<!-- With no Cato known (app.js, showWelcome()), in the place of the tabs and +, until a tab is opened (layout.js). -->
 		<section id="welcome" class="welcome" aria-labelledby="welcome-title" inert>
 			<h2 id="welcome-title">Welcome to MyCato</h2>
@@ -2946,8 +2965,12 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 					</tbody>
 				</table>
 				<div class="row spread">
-					<span class="note">New devices may always pair; up to four are connected at once.</span>
+					<span id="bonds-may" class="note">New devices may always pair; up to four are connected at once.</span>
 					<button id="bonds-remove-all" class="small danger" disabled>Remove all</button>
+				</div>
+				<div id="bonds-pair-row" class="row spread" hidden>
+					<span id="bonds-pair-note" class="note" role="status"></span>
+					<button id="bonds-pair" type="button">Pair a new device</button>
 				</div>
 				<div id="broken" hidden>
 					<h3 class="card-subhead">Broken links <span id="broken-summary" class="note"></span></h3>
@@ -3347,6 +3370,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<div id="files-progress" hidden>
 					<progress id="files-progress-bar" max="1" value="0"></progress>
 					<div id="files-progress-text" class="note"></div>
+					<button id="files-cancel" type="button" data-own-state hidden>Cancel</button>
 				</div>
 				<p class="note">
 					Files kept on the Cato's own storage, for the firmware
@@ -3485,10 +3509,10 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<section class="card" data-card="tv">
 			<div class="card-head">
 				<h2>TV</h2>
-				<span id="tv-state" class="note"></span>
 			</div>
 			<div class="card-body">
 				<div id="tv-list" class="tv-list" role="radiogroup" aria-label="TV the remote is for" hidden></div>
+				<p id="tv-outside" class="note" role="status" hidden></p>
 				<div class="row">
 					<button id="tv-pair" disabled>Pair a TV…</button>
 					<select id="tv-other" aria-label="Use a paired device as a TV" hidden></select>
@@ -3600,7 +3624,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<section class="card" data-card="profiles">
 			<div class="card-head"><h2>Profiles</h2></div>
 			<div class="card-body">
-				<p class="note">A profile is a set of your paired devices, such as the computer and tablet at work. While one is in use, only its devices get anything from the Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others get nothing. If the profile's devices need their places among the four connections, they are also disconnected, the least recently used first. Press a profile to use it. Its gear opens its name and devices. A device you pair while a profile is in use joins it.</p>
+				<p class="note">A profile is a set of your paired devices, such as the computer and tablet at work. While one is in use, only its devices get anything from the Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others get nothing. One of the four connections is kept free for the profile's devices, and the others may be disconnected for it, the least recently used first. Press a profile to use it. Its gear opens its name and devices, up to four. A device you pair while a profile is in use joins it, if it has room.</p>
 				<p id="profiles-none" class="note" hidden>Profiles need firmware 0.29.1 or later: press Upgrade on the General tab.</p>
 				<div id="profiles-body" class="card-body-group" hidden>
 					<div id="profiles-list" class="profiles" role="radiogroup" aria-label="Profile in use">
@@ -3612,6 +3636,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 							</div>
 							<p id="profile-name-message" class="message" role="status"></p>
 							<div id="profile-devices" class="profile-devices" role="group" aria-label="Devices in it"></div>
+							<p id="profile-full" class="note" role="status" hidden>A profile has room for four devices. Untick one to choose another.</p>
 						</div>
 					</div>
 					<div class="row"><button id="profile-add" class="icon-button" type="button" aria-label="Add a profile" data-tip="Add a profile"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button></div>
@@ -3680,7 +3705,8 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 					<h3><span class="help-num">2</span> Make it clear, with Claude</h3>
 					<div class="row">
 						<button id="help-review" class="primary" type="button">Review with Claude</button>
-						<span id="help-review-note" class="note grow"></span>
+						<span id="help-review-note" class="note"></span>
+						<button id="help-review-cancel" type="button" hidden>Cancel</button>
 					</div>
 					<div id="help-draft" class="help-draft" hidden>
 						<div id="help-checks" class="help-checks" hidden></div>
@@ -3738,6 +3764,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 
 				<div class="row">
 					<button id="help-send" class="primary" type="button" disabled>Send report</button>
+					<button id="help-send-cancel" type="button" hidden>Cancel</button>
 					<progress id="help-progress" hidden></progress>
 				</div>
 				<p id="help-result" class="help-result" hidden></p>
@@ -4016,7 +4043,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 
 		<p class="note">Settings and paired devices are kept.</p>
 	</div>
-	<div class="row upgrade-foot"><button id="upgrade-done" type="button">Close</button></div>
+	<div class="row upgrade-foot"><button id="upgrade-cancel" class="decline" type="button" hidden>Cancel</button><button id="upgrade-done" type="button">Close</button></div>
 </dialog>
 <dialog id="ask" class="ask" aria-labelledby="ask-question" aria-describedby="ask-details">
 	<h2><span id="ask-question"></span></h2>

@@ -601,9 +601,16 @@ Cato_1A2B:~$ bonds
   when it encrypts again or has not tried for 10 minutes, and the list starts
   afresh at each restart. MyCato's
   Connections tab shows it as **Broken links** (firmware 0.9.3 and later)
+- `bonds pair [start|stop|<10-300>]` – while the last free connection is kept
+  for the devices of the profile in use, let any device connect, to pair: for
+  two minutes, or that many seconds, or until one has paired. Alone it says
+  `pairing on` (any may connect), `pairing closed` or `pairing open, 95 s
+  left`. MyCato's Connections tab has it as **Pair a new device** (firmware
+  0.30.3)
 
 New devices may always pair while a slot is free (firmware 0.8.1 and later:
-the `bonds pairing` switch is gone). The Cato has no display or buttons, so
+the `bonds pairing` switch is gone), except while the last connection is kept
+for a profile's devices (`bonds pair`, above). The Cato has no display or buttons, so
 pairing only encrypts the link: it cannot check who is pairing. With all ten
 slots in use, remove a bond before pairing another device. Up to four devices can be connected at the same time, and
 MyCato beside them on the Admin Link, which needs no bond.
@@ -969,12 +976,18 @@ HID reports: pointer, keys, consumer control, sensors, the 6D position, the game
 gestures do. The others stay paired, and get nothing. One is in use at a time, or none, which is every
 device. What a device holds down when it is left out (a button, a key) is let go first.
 
-The profile in use also has one of the four connections kept for each of its devices, there or not (firmware 0.30.2). The
-other devices share what is left. Half a second after a change, those too many are disconnected, the one that was sent a
-report longest ago first; during an upgrade or a file transfer, once it is over. A paired one that comes back while there
-is no place for it is turned away as it connects. It may try again at once, for as long as it is near: each try takes a
-little radio time. MyCato's Admin Link doesn't count, and a device that isn't paired yet is let in, to pair
-([decision 161](docs/decisions/0161-a-profile-makes-room-for-its-devices.md)).
+While a device of the profile in use is missing, one of the four connections is kept free for it (firmware 0.30.3). Half a
+second after a change, if all four are taken, the device outside the profile that was sent a report longest ago is
+disconnected; during an upgrade or a file transfer, once it is over. When the place is filled and another is still missing,
+one more goes. While only that place is left, the radio answers the profile's missing devices and nobody else (its filter
+accept list): the others get no answer, as if the Cato were out of reach, and go on waiting. A device that was
+disconnected is called by name (directed advertising, 3 s at a time) once it is wanted again. MyCato's Admin Link has an
+address of its own, without the list, and doesn't count.
+
+The list holds eight devices, and recognises those whose address changes only while at most eight are paired. With more
+paired it isn't used: any may connect, and one outside the profile is let go every 6 s while a place is needed. A new
+device can't connect while the list is used, so `bonds pair` opens the Cato to any
+([decision 163](docs/decisions/0163-only-the-profiles-devices-are-answered.md)).
 
 | Command | What it does |
 |---|---|
@@ -982,14 +995,17 @@ little radio time. MyCato's Admin Link doesn't count, and a device that isn't pa
 | `profile use <number>`, `profile use all` | puts one in use, or none |
 | `profile add <name>` | a new one, with no devices (`added <number>`); there is room for 8 |
 | `profile name <number> <name>` | renames it: up to 31 bytes, characters beyond ASCII as `%XX` |
-| `profile with <number> <device>` | adds a device, by its number in `bonds`, or its address and `public` or `random` |
+| `profile with <number> <device>` | adds a device (four at most, firmware 0.30.3), by its number in `bonds`, or its address and `public` or `random` |
 | `profile without <number> <device>` | takes one out |
 | `profile remove <number>` | deletes it; if it was in use, every device gets reports again |
 
-A device that pairs while a profile is in use joins it, also one paired again to mend a broken link. A forgotten one leaves
-every profile. They are kept under `profile/` in the settings, so an online backup has them and a factory reset clears
+A profile takes four devices, as many as are connected at once; one with more, from earlier firmware, keeps them. A device
+that pairs while a profile is in use joins it if it has room, also one paired again to mend a broken link. A forgotten one
+leaves every profile. They are kept under `profile/` in the settings, so an online backup has them and a factory reset clears
 them. MyCato's Profiles tab shows them (`web/profiles.js`), and asks before it leaves out a connected device whose pointer
-is on ([decision 155](docs/decisions/0155-profiles-choose-who-gets-reports.md)).
+is on ([decision 155](docs/decisions/0155-profiles-choose-who-gets-reports.md)). The tabs with a list of devices have the
+profile at their top, and only its devices in their lists (`web/inprofile.js`,
+[decision 164](docs/decisions/0164-the-profile-is-chosen-on-each-tab.md)).
 
 ### Taps
 

@@ -5,13 +5,16 @@
 // type in the console and shows the board's own reply or error.
 
 import { ask } from "./dialog.js";
-import { isMissing, parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePanel, parseTap, ShellError } from "./shell.js";
+import { inProfile, profileFull } from "./inprofile.js";
+import { isMissing, parseBlink, parseBonds, parseBroken, parseControlKeys, parseHid, parseImu, parseImuRead, parsePairing, parsePanel, parseTap, ShellError, Cancelled } from "./shell.js";
+import { waitFor } from "./waiting.js";
 import { CHANGED } from "./links.js";
 import { PAD_BUTTON_NAMES, PAD_TRIGGERS, padTriggerLabel, parsePad } from "./padbuttons.js";
 import { autoSave, cleanCatoName } from "./namefield.js";
 import { COLOURS, PATTERN_MAX, showPattern, swatch } from "./colours.js";
 import { cleanAscii } from "./textclean.js";
 import { isTuned, noteUsed, stepNeeded, wasUsed } from "./pointerfirst.js";
+import { mostRecent, noteRecent } from "./recent.js";
 import { parseStart } from "./start.js";
 import { GESTURE_ICONS } from "./gestures.js";
 
@@ -317,19 +320,20 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	 * Runs one card action, reporting the Cato's error message if it fails.
 	 * Says nothing once another Cato is shown: it is not about that one.
 	 */
-	async function act(card, action, done = "") {
+	async function act(card, action, done = "", { waits = true } = {}) {
 		const at = cato()?.device?.id;
 		const same = () => cato()?.device?.id === at;
 
 		message(card);
 		try {
-			await action();
+			// The parts of the General tab have messages of their own.
+			await (waits ? waitFor(action, { card: ["name", "blink", "crash"].includes(card) ? "device" : card }) : action());
 			if (same()) {
 				message(card, done);
 			}
 			return true;
 		} catch (err) {
-			if (connected && same()) {
+			if (connected && same() && !(err instanceof Cancelled)) {
 				message(card, err.message, true);
 			}
 			return false;
@@ -931,6 +935,67 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		await loadBroken();
 	}));
 
+	// ------------------------------------- a new device, with a profile in use ---
+
+	// While the Cato keeps its last place for the profile's own devices, no other
+	// can connect, so none can pair: then a button opens it to any for two minutes
+	// (firmware 0.30.3). At other times any may, and there is no button.
+	let pairing = null; // { link, open, until }
+	let pairingTimer = null;
+
+	function drawPairing() {
+		const mine = pairing?.link === cato() ? pairing : null;
+
+		clearTimeout(pairingTimer);
+		$("bonds-pair-row").hidden = !mine;
+		$("bonds-may").textContent = mine ? "Up to four devices are connected at once."
+			: "New devices may always pair; up to four are connected at once.";
+		if (!mine) {
+			return;
+		}
+		$("bonds-pair").textContent = mine.open ? "Stop" : "Pair a new device";
+		$("bonds-pair-note").textContent = !mine.open
+			? "New devices can't connect now: the last place is for the profile in use."
+			: "Choose the Cato in the new device's Bluetooth settings." +
+				(profileFull() ? " The profile in use is full: the device will not be in it." : "");
+		if (mine.open) {
+			// The Cato says so when it is over; this is for a link that was away then.
+			pairingTimer = setTimeout(() => act("bonds", loadPairing), Math.max(mine.until - performance.now(), 0) + 1500);
+		}
+	}
+
+	async function loadPairing() {
+		const link = cato();
+		let now = null;
+
+		try {
+			now = parsePairing(await shell.run("bonds pair", { quiet: true, when: () => cato() === link }));
+		} catch (err) {
+			if (!isMissing(err)) {
+				throw err;
+			}
+		}
+		if (cato() === link) {
+			pairing = link && now && now.state !== "on"
+				? { link, open: now.state === "open", until: performance.now() + now.left * 1000 } : null;
+			drawPairing();
+		}
+	}
+
+	$("bonds-pair").addEventListener("click", () => {
+		const { link, open } = pairing ?? {};
+
+		if (link && link === cato()) {
+			act("bonds", async () => {
+				try {
+					await shell.run(`bonds pair ${open ? "stop" : "start"}`, { quiet: true, when: () => cato() === link });
+				} finally {
+					await loadPairing().catch(() => {});
+				}
+			});
+		}
+	});
+
 	// ------------------------------------------------------- MyCato keys ---
 
 	async function removeKey(key) {
@@ -1034,7 +1099,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	// settings and buttons of both are for it.
 	const peerChoice = (id, card) => $(id).addEventListener("change", () => act(card, () => withPeer(async () => {
 		hidPeer = Number($(id).value);
-		tapPick = null; // the Tapper tab goes to it too
+		choosingPeer = true; // read just below
+		noteDevice(knownBonds.find(({ index }) => index === hidPeer));
+		choosingPeer = false;
 		try {
 			await shell.run(`hid peer ${hidPeer}`);
 		} finally {
@@ -1080,7 +1147,16 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	const hidSwitches = {};
 	let knownBonds = []; // as last listed, for the choice of device
 	let hidPeer = null; // the number of the device the settings shown are for
-	let tapPick = null; // the address of the one chosen on the Tapper tab: null, the same one
+	let choosingPeer = false; // it is being chosen
+	// Those the tabs' lists offer: the ones in the profile in use.
+	const usable = () => knownBonds.filter(({ address }) => inProfile(address));
+	// Which of them a list starts on: the one used last (recent.js), whichever tab it was
+	// chosen on; before any was, the Pointer tab's, this computer, or the first.
+	const recentOf = () => (cato()?.remote ? "helper" : cato()?.device?.id);
+	const lastUsed = (bonds) => mostRecent(recentOf(), bonds);
+	const firstOf = (bonds) => lastUsed(bonds) ?? bonds.find(({ index }) => index === hidPeer) ?? bonds.find(isMe) ?? bonds[0];
+	const firstUsable = () => firstOf(usable());
+	const noteDevice = (bond) => noteRecent(recentOf(), bond?.address);
 	let pointerSupported = false; // firmware before 0.27.2 has no "hid pointer"
 	let joystickSupported = false; // the joystick and game controller, likewise
 
@@ -1421,7 +1497,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			}
 			devices = null; // before firmware 0.21.1
 		}
-		const bond = hidPeer || (knownBonds.find(isMe) || knownBonds[0])?.index || null;
+		const bond = hidPeer || firstUsable()?.index || null;
 		const device = devices?.find((d) => d.index === bond) ?? null;
 
 		padLayouts = Boolean(devices);
@@ -1464,7 +1540,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			if (!(err instanceof ShellError) || !/hid peer/.test(err.message)) {
 				throw err;
 			}
-			await shell.run(`hid peer ${(knownBonds.find(isMe) ||
+			await shell.run(`hid peer ${(firstUsable() || knownBonds.find(isMe) ||
 						     knownBonds[0] || { index: 1 }).index}`);
 			return parseHid(await shell.run("hid"));
 		}
@@ -1538,13 +1614,14 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		let hid = await readHid();
 
 		if (hid.peer) {
-			const mine = knownBonds.find(isMe);
-			const wanted = hidPeer || (mine && mine.index);
-
+			const may = (index) => usable().some((bond) => bond.index === index);
 			// Someone else may have chosen another device since (in a helper
-			// session, the other page: then followed).
-			if (!followPeer && wanted && wanted !== hid.peer.index &&
-			    knownBonds.some((bond) => bond.index === wanted)) {
+			// session, the other page: then followed). One that is not in the
+			// profile in use gives way to one that is.
+			const wanted = followPeer && may(hid.peer.index) ? hid.peer.index : lastUsed(usable())?.index ?? (may(hidPeer) ? hidPeer
+				: usable().find(isMe)?.index ?? (may(hid.peer.index) ? hid.peer.index : usable()[0]?.index));
+
+			if (wanted && wanted !== hid.peer.index) {
 				await shell.run(`hid peer ${wanted}`);
 				hid = parseHid(await shell.run("hid"));
 			}
@@ -1558,17 +1635,18 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			const select = $(id);
 
 			$(row).hidden = !hid.peer;
-			fillDevices(select, hid.peer ? knownBonds : []);
+			fillDevices(select, hid.peer ? usable() : []);
 			if (hid.peer) {
 				select.value = String(hid.peer.index);
 			}
 		}
 
 		{
-			const others = hid.peer ? knownBonds.filter((bond) => bond.index !== hid.peer.index) : [];
 			const select = $("pointer-sync");
-
 			const follows = hid.pointer?.sync ?? null;
+			// One it is synced with stays, in the profile or not: else it could not be let go.
+			const others = hid.peer ? knownBonds.filter((bond) => bond.index !== hid.peer.index && (inProfile(bond.address) ||
+				bond.index === follows || hid.pointer?.syncedWith?.includes(bond.index))) : [];
 			const warning = $("pointer-sync-warning");
 
 			// Whom this device follows, should the rest of its group not have come through.
@@ -1953,7 +2031,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	}
 
 	// The device the buttons act for: as for the HID tab's buttons.
-	const panelBond = () => hidPeer || (knownBonds.find(isMe) || knownBonds[0])?.index;
+	const panelBond = () => hidPeer || firstUsable()?.index;
 
 	// Clicks here are the action's own (see above): once the guard is over, until done.
 	const panelIgnoring = () => {
@@ -2016,7 +2094,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 				// From "move" to "keep still" when the guard ends.
 				setTimeout(panelShow, guardMs + 50);
 			}
-		});
+		}, "", { waits: false }); // the button lights while it waits, and pressing it again calls it off
 	}
 
 	/*
@@ -2387,6 +2465,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		await act("imu", loadImu);
 		await act("bonds", loadBonds);
 		await act("bonds", loadBroken);
+		await act("bonds", loadPairing);
 		await act("bonds", loadKeys);
 		await act("hid", loadHid);
 		await act("tapper", loadTapper);
@@ -2402,12 +2481,13 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	let tapDrawn = ""; // what the lists were made from
 	let tapPowering = false; // being switched: a second press meanwhile would switch it back
 
-	/** The device shown: the one chosen here; else that of the Pointer tab, this computer, or the first. */
+	/** The device shown: see firstOf(). */
 	function tapDevice() {
-		const { devices = [], bonds = [] } = tapState ?? {};
+		const { devices: all = [], bonds = [] } = tapState ?? {};
+		const devices = all.filter(({ address }) => inProfile(address));
 		const at = (index) => devices.find((device) => device.index === index);
 
-		return devices.find(({ address }) => address === tapPick) ?? at(hidPeer) ?? at(bonds.find(isMe)?.index) ?? devices[0];
+		return lastUsed(devices) ?? at(hidPeer) ?? at(bonds.find(isMe)?.index) ?? devices[0];
 	}
 
 	/** What "tap" lists for an action, as this tab shows it: the kind, how, and its keys or control. */
@@ -2614,7 +2694,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	function drawTapper() {
 		const list = $("tap-actions");
 		const device = tapDevice();
-		const known = tapState?.bonds.filter((bond) => tapState.devices.some(({ address }) => address === bond.address)) ?? [];
+		const known = tapState?.bonds.filter((bond) => inProfile(bond.address) && tapState.devices.some(({ address }) => address === bond.address)) ?? [];
 
 		if (!tapState) {
 			return;
@@ -2652,8 +2732,23 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	}
 
 	window.addEventListener("tvs-changed", drawTapper);
+	const devicesChanged = () => {
+		const reader = readers.find(({ load }) => load === loadHid);
+
+		drawTapper();
+		drawPairing();
+		reader.stale = true;
+		reread(reader);
+	};
+
+	window.addEventListener("profile-devices", devicesChanged);
+	window.addEventListener("recent-device", ({ detail }) => {
+		if (detail === "device" && !choosingPeer) {
+			devicesChanged();
+		}
+	});
 	$("tap-peer").addEventListener("change", () => {
-		tapPick = tapState?.devices.find(({ index }) => index === Number($("tap-peer").value))?.address ?? null;
+		noteDevice(tapState?.devices.find(({ index }) => index === Number($("tap-peer").value)));
 		message("tapper");
 		drawTapper();
 	});
@@ -2732,8 +2827,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		{ topics: CHANGED.IMU, cards: ["imu"], load: loadImu },
 		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
+		{ topics: CHANGED.BONDS | CHANGED.DEVICES | CHANGED.PROFILES, cards: ["bonds"], load: loadPairing },
 		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
-		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES | CHANGED.START, cards: ["hid", "pointer"], load: loadHid },
+		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES | CHANGED.START, cards: ["hid", "pointer", "gamepad"], load: loadHid },
 		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },
 		{ topics: CHANGED.TAP, cards: ["pointer"], load: loadPanel },
 		// Snooze shows at the top (the Sleep button): read wherever the tab is.
@@ -2780,8 +2876,10 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		describeAction,
 		/** Fills a Device list with these bonds: see fillDevices() above. */
 		fillDevices,
-		/** Of these bonds, the one a tab shows until another is chosen on it: the Pointer tab's, this computer, or the first. */
-		firstDevice: (bonds) => bonds.find(({ index }) => index === hidPeer) ?? bonds.find(isMe) ?? bonds[0],
+		/** Of these bonds, the one a list of devices starts on: the one used last. See firstOf() above. */
+		firstDevice: firstOf,
+		/** One was chosen in a list: the other lists go to it too. */
+		noteDevice,
 		isTv,
 		/** The board says these topics changed (a mask of links.CHANGED). */
 		changed(mask) {

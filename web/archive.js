@@ -56,7 +56,9 @@
 // answer, with nothing changed; the TV buttons cannot be changed from here meanwhile.
 
 import { CHANGED } from "./links.js";
-import { isMissing, ShellError } from "./shell.js";
+import { Cancelled, isMissing, ShellError } from "./shell.js";
+import { NO_STOP, Stop } from "./stop.js";
+import { waitFor } from "./waiting.js";
 import { ask } from "./dialog.js";
 import { initFind } from "./archivefind.js";
 import { dateOf, iconButton, lineOf, lineWith, personLine, personName, post, stamp, when, whoIs } from "./archiveparts.js";
@@ -205,6 +207,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 	let available = false;
 	let acting = null; // the link of the Cato a button here is at work on
 	let work = null; // that work, or the last there was: a promise
+	let stop = NO_STOP; // its Cancel
 
 	const waiting = new Set(); // asked at each sign-in or sign-out; false: no longer needed
 
@@ -357,11 +360,12 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 
 	/** One request that needs the Cato's proof. Signed in, it is about backups from before a factory reset too. */
 	async function withProof(link, action, more = {}, user = undefined) {
-		const signedIn = user === undefined ? await account.fresh().catch(() => account.get()) : user;
-		const { number, site } = await post({ action: "number" });
-		const message = parseSealed(await run(link, `backup seal ${site} ${number}`, { timeout: SEAL_MS }));
+		const its = acting === link ? stop : NO_STOP; // not of what is done by itself
+		const signedIn = user === undefined ? await its.race(account.fresh().catch(() => account.get())) : user;
+		const { number, site } = await post({ action: "number" }, its);
+		const message = parseSealed(await its.race(run(link, `backup seal ${site} ${number}`, { timeout: SEAL_MS })));
 
-		return { ...await post({ action, number, message, ...more, ...(signedIn && { account: signedIn.token }) }), to: whoIs(signedIn) };
+		return { ...await post({ action, number, message, ...more, ...(signedIn && { account: signedIn.token }) }, its), to: whoIs(signedIn) };
 	}
 
 	async function readStatus(link) {
@@ -507,16 +511,21 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 	}
 
 	/** Does something with a Cato's backups: nothing else is done with any meanwhile, nor is one made by itself. */
-	function workOn(link, task) {
+	function workOn(link, task, its = NO_STOP) {
 		acting = link;
+		stop = its;
 		render();
 		work = (async () => {
 			try {
 				// A backup being made by itself ends first.
-				await cardOf(link).running;
+				await stop.race(cardOf(link).running ?? Promise.resolve());
 				return await task(link, cardOf(link));
 			} finally {
+				if (stop.given) {
+					cardOf(link).backups = null; // what was sent may have been done: read again
+				}
 				acting = null;
+				stop = NO_STOP;
 				render();
 			}
 		})();
@@ -531,11 +540,36 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 			return;
 		}
 		say(link, "");
+		const its = new Stop();
+
 		try {
-			await workOn(link, task);
+			// The Cato and the site are waited for: Cancel is as for the short waits (waiting.js),
+			// until the Cato is to restart with what was sent (restartAs()).
+			await waitFor((wait) => {
+				its.can = (may) => {
+					its.may = may;
+					if (!may) {
+						wait.over?.();
+					}
+				};
+				return workOn(link, task, its);
+			}, { card: "archive", text: "Waiting for the online backups…", cancel: () => its.cancel() });
 		} catch (err) {
-			say(link, err.message, true);
+			if (!(err instanceof Cancelled)) {
+				say(link, err.message, true);
+				return;
+			}
+			await sayCancelled(link);
 		}
+	}
+
+	/** After Cancel: what was sent may have been done, so the tab says so, and shows how it is. */
+	async function sayCancelled(link) {
+		say(link, "Cancelling…");
+		await work.catch(() => {}); // what was under way ends first
+		cardOf(link).failed = false;
+		say(link, "Cancelled. What was already sent may have been done: this shows how it is now.");
+		await list(link, true);
 	}
 
 	async function choose(link, choice) {
@@ -546,7 +580,14 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 	async function turnOn(link) {
 		await choose(link, "on");
 		say(link, "Backing up…");
-		await save(link);
+		try {
+			await save(link);
+		} catch (err) {
+			if (err instanceof Cancelled) {
+				await choose(link, "off"); // it would be backed up by itself all the same
+			}
+			throw err;
+		}
 		say(link, "Backed up.");
 	}
 
@@ -715,16 +756,22 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 			return Boolean(answer) && isHere();
 		}
 		const deletes = answer === "delete";
+		const its = new Stop();
 		const doing = workOn(link, async () => {
 			await (deletes ? erase(link, card) : save(link));
 			if (!deletes && !isNoted(card)) {
 				throw new Error("You are no longer signed in, so you could not restore it. Sign in again.");
 			}
 			return "done";
-		}).catch((err) => err);
+		}, its).catch((err) => err);
 		const done = await ask(deletes ? "Deleting its online backups…\n\nThe Cato is reset once they are deleted. Cancel, and it is not reset."
 			: "Backing up…\n\nThe Cato is reset once its backup is made. Cancel, and it is not reset.", { action: null, until: doing });
 
+		if (!done) {
+			its.cancel();
+			sayCancelled(link).catch(() => {}); // on the tab: the reset's window is closed
+			return false;
+		}
 		if (done instanceof Error) {
 			if (deletes) {
 				say(link, `The online backups could not be deleted: ${done.message}`, true);
@@ -772,6 +819,8 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 		try {
 			tv = await swap();
 			await send();
+			stop.check();
+			stop.can(false);
 			await tv.commit();
 			await restartWith(link, command, { ...said, tv });
 		} catch (err) {
@@ -821,6 +870,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 
 		await restartAs(link, "backup restore", { undo: false, at, of, its, paired: pairingChanged(what.changes, "added", "changed") }, () => tvButtons.putBack(link, tv, `${at} ${mark}`), async () => {
 			for (let from = 0; from < bytes.length; from += PIECE) {
+				stop.check();
 				await run(link, `backup put ${from} ${btoa(bytes.slice(from, from + PIECE))}`);
 			}
 		});

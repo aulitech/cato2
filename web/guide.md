@@ -330,6 +330,16 @@ Nothing pairs with it, so it works on Windows without restarting Chrome, and it 
 
 Everything goes this way: upgrades, files, the console, the 3D orientation, the battery gauge, which side is up, and the microphone. Over USB, MyCato only installs firmware (see [Upgrade](#upgrade)).
 
+### While MyCato waits for the Cato
+
+After you press or change something, that tab or window takes nothing more until your Cato has answered. That is usually quicker than you notice.
+
+If it takes longer than half a second, a message shows right below what you pressed: **Waiting for the Cato to answer…** Press **Cancel** to stop waiting. What was not sent yet is not sent. Your Cato may have done the rest already, so the tab is read again and shows what the Cato really has.
+
+You can open other tabs meanwhile. The remote's buttons and the mouse buttons on the **Pointer** tab don't wait.
+
+What takes longer has a **Cancel** too: an upgrade, a file, an online backup, a report and a search for logos. When it is too late to stop safely, **Cancel** turns grey or goes away.
+
 ## On a phone or tablet
 
 MyCato runs on phones and tablets, and the Cato can be used with them. The two are separate: see [Phones and tablets](#phones-and-tablets).
@@ -650,6 +660,8 @@ This shows while a connected Cato can take the new firmware this way. **Press it
 
 If the new firmware does not start properly, the Cato goes back to the old one.
 
+**To stop,** press **Cancel**, at the left end of the window's bottom row. The Cato keeps the firmware it has. Once all of it has arrived and the Cato is about to install it, it can no longer be stopped.
+
 With Developer mode on, the log below also shows how the transfer went: the frames and request sizes, the speed, and how long the Cato took to come back. A report from Help always includes them.
 
 ### Upgrade over USB
@@ -669,6 +681,8 @@ It is for a Cato that cannot take the Bluetooth upgrade, or that MyCato cannot c
 1. Press **Upgrade over USB**, and plug the Cato into this computer with a USB cable that carries data if MyCato asks. MyCato puts the Cato into update mode itself, and installs the firmware as soon as its drive appears.
 2. The first time on a computer, press **Choose the drive** when the drive named **AULI-UPDAT** appears, pick it, and allow access. After that MyCato finds it by itself.
 3. The Cato restarts with the new firmware, and MyCato reconnects to it.
+
+**To stop,** press **Cancel** before MyCato begins to write the firmware. If the Cato is in update mode by then, it has no Bluetooth: press its white button once to leave it. MyCato says so.
 
 ### When only USB will do
 <!-- fold -->
@@ -698,6 +712,8 @@ This shows in the Upgrade window while MyCato is connected to two Catos or more.
 **To start,** press **Upgrade all N Catos**, and keep them near this computer. MyCato sends the firmware to one Cato after another, the one shown first: the computer has one radio, so sending to several at the same time is no faster and loses links. Each Cato restarts and installs it while the next one receives it, so several take far less time than one after another by hand. MyCato reconnects to each: a Cato that is back from its restart is connected to again once the upload under way has ended.
 
 **If something goes wrong:** when a Cato's link drops while it receives, MyCato waits for it to come back and goes on from where it got to, once. A Cato that fails, or is out of reach, does not stop the others. Each Cato's line says how it went, and what to do. The log below the buttons says how each went, and how far a failed one got; a report from Help includes it.
+
+**To stop,** press **Cancel**. The Catos that have not got all of the new firmware keep the one they have. Those already restarting go on to their end.
 
 **Meanwhile** you can't change Cato, and the other upgrade buttons wait. **Upgrade over Bluetooth**, above, still upgrades only the Cato shown.
 
@@ -740,7 +756,7 @@ The Cato remembers up to ten devices (five before firmware 0.29.1). Up to four o
 
 ### Your devices
 
-- **To pair a new one,** choose the Cato in that device's own Bluetooth settings. New devices may always pair with the Cato, as long as a place is free. For a phone or tablet, see [Use the Cato with a phone or tablet](#use-the-cato-with-a-phone-or-tablet).
+- **To pair a new one,** choose the Cato in that device's own Bluetooth settings. New devices may always pair with the Cato, as long as a place is free. If a **Pair a new device** button shows below the list, press it first: the last place is being kept for the devices of the [profile](#profiles-tab) in use. You then have two minutes, and other devices may be disconnected meanwhile to make room. For a phone or tablet, see [Use the Cato with a phone or tablet](#use-the-cato-with-a-phone-or-tablet).
 - **To name one,** type in its name box, up to 14 characters, a name you will recognise. Each device has a number and a name.
 - **The one connected now,** as a rule the one you are using, is marked with a small laptop icon (point at it: **Connected**), here and in every list of devices. A TV is marked **TV**.
 - **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again.
@@ -837,7 +853,8 @@ If the pointer creeps by itself, let the Cato rest still for a second or two: it
 ### Each device has its own settings
 <!-- fold -->
 
-- **Device** is the paired device the settings and buttons are for; each has its own. It is the same choice as **Settings for** on the HID tab: changing one changes the other.
+- **Device** is the paired device the settings and buttons are for; each has its own.
+- **Every list of devices starts on the one you used last,** if it is in the [profile](#profiles-tab) in use. So a device you choose here is chosen on the Tapper, Game controller and HID tabs too, and for gestures and movements. If it is not in the profile, the lists start on the one you used before it. The TV tab keeps to its own TVs.
 - **Sync**, under the gear, keeps this device's pointer settings and another's the same: speed, acceleration, dead zone, directions and where the screen is, but not whether the pointer is enabled. Choosing a device copies its settings here. From then on, a change on either device changes both, and any other device synced with them. While synced, a warning under Sync names the devices a change here also changes. Choose **None** to stop syncing this device.
 - The buttons and modifier keys are not synced. Guard, Idle and Focus are the same for every device.
 
@@ -927,7 +944,7 @@ Tap the Cato one to four times to make it click, press a key or control media, f
 
 ### Choose what taps do
 
-1. Choose the paired device under **Device**. Each has its own actions. Choosing it here does not change the device on the Pointer tab.
+1. Choose the paired device under **Device**. Each has its own actions. The list starts on the device you used last, on any tab.
 2. Press **Enable taps**, so its light is on. Press it again, as **Disable taps**, to turn them off for that device.
 3. For **1 tap**, **2 taps**, **3 taps** and **4 taps**, choose what each does.
 
@@ -1011,7 +1028,7 @@ Press the first icon after the gesture's name. <!-- icon: gesture-does -->
 
 A window opens, laid out as the Pointer tab:
 
-1. Choose the paired device under **Device**. This does not change the device on the Pointer tab.
+1. Choose the paired device under **Device**. The list starts on the device you used last, on any tab.
 2. Press the large button, such as **Enable Nod**. Every gesture starts off, for every device. The button's light is on while the gesture is on, and pressing it again turns the gesture off. That leaves the other devices as they are, and keeps what you chose for when you turn it back on.
 3. Choose an action for the gesture, or one for each way where it has a direction: up, down, left and right for flicks, double flicks and look and hold; left and right for head tilt and roll and hold; clockwise and anticlockwise for circles.
 4. Press **Done**. Nothing changes on your Cato until you do. You can choose for several devices first. **Cancel**, or Escape, leaves everything as it was.
@@ -1110,7 +1127,7 @@ Makes the Cato also a game controller, for games and apps that take one. It need
 
 ### Switch it on
 
-1. Under **Device**, choose the paired device it is for. Each has its own setting; it is the same choice as on the Pointer tab.
+1. Under **Device**, choose the paired device it is for. Each has its own setting. The list starts on the device you used last, on any tab.
 2. Press **Enable game controller**. Its light is lit while it is on. **Disable game controller**, the same button, turns it off.
 3. Tilt your head to move its stick: the further you tilt from where your head rests, the further the stick goes.
 
@@ -1196,6 +1213,8 @@ Your Cato can be paired with ten devices in all, computers, phones and TVs toget
 
 Its buttons work like your TV remote's. A button is held down on the TV for as long as you hold it, so volume and scrolling repeat.
 
+A second press on the same button by mistake, right after the first, does nothing. To press it twice on purpose, wait a moment: a quarter of a second, or just over half a second for power, mute, play/pause and the app buttons.
+
 **For anything the buttons miss,** use the boxes below the remote: **Consumer control** sends any media key by name or number, and **Key** sends any keyboard key.
 
 ### Which TVs it works with
@@ -1260,6 +1279,8 @@ Steps can open a show as well as an app: Home, Search, the show's name, Enter, t
 
 The name itself comes first: the app, the show (with its network and year, as several share a name) or the film (with its director and year). Apple's store lacks some films, such as Toy Story.
 
+A search can take some seconds: **Cancel** ends it.
+
 MyCato's server does the search, so neither Apple nor TVmaze sees you, and the picture you choose is kept with the button, on the Cato.
 
 ### Where the app buttons are kept
@@ -1283,24 +1304,28 @@ Press the profile you want. One is in use at a time. **All devices** is always t
 
 If a profile leaves out a computer whose pointer your Cato moves, MyCato asks first. The pointer there stops at once, so to change it back you need another mouse, or MyCato on another device.
 
-While a profile leaves out a device, the tabs for the pointer, taps, gestures, game controller and TV say so at the top.
+You can also choose it under **Profile** at the top of the **Pointer**, **Tapper**, **Gestures**, **Movement**, **Game controller**, **TV** and **HID** tabs. It shows there once you have made a profile. The lists of devices on those tabs have only the devices of the profile in use. To set up another device, choose a profile with it, or **All devices**.
+
+If the TV your remote is for is not in the profile, the **TV** tab changes to the profile's TV when you open it: the one you used last, or the only one. If it can't tell which, it says so, and its buttons do nothing until you choose a TV.
 
 ### Places for its devices
 
-Your Cato is connected to at most four devices at once. The profile in use has a place for each of its devices, up to four, even for one that is switched off or away.
+Your Cato is connected to at most four devices at once. While a device of the profile in use is missing, one of the four places is kept free for it. Only the profile's devices can connect to that place.
 
-The other devices share the places that are left. If there are too few, your Cato disconnects the ones it has used least recently. Until you choose another profile, it turns them away when they try to come back. MyCato itself always stays connected.
+If all four places are taken, your Cato disconnects one device that is not in the profile: the one it has used least recently. When the place is filled and another of the profile's devices is still missing, it disconnects one more. MyCato itself always stays connected.
 
-For example, you have four devices connected and choose a profile with two others. The two devices used least recently are disconnected, and the profile's two can connect.
+For example, you have four devices connected and choose a profile with two others. The device used least recently is disconnected, and the profile's first can connect. Then the same happens for its second.
 
-When you choose **All devices**, or a profile with room for them, most devices come back by themselves. If one does not, connect to the Cato from its Bluetooth settings.
+When you choose **All devices**, or a profile with the disconnected device in it, your Cato calls that device back. If it does not come, connect to the Cato from its Bluetooth settings.
 
-This needs firmware 0.30.2. Before it, the others stay connected.
+If more than eight devices are paired, your Cato cannot keep the place for the profile's devices alone. Others may take it, and are disconnected again after some seconds.
+
+This needs firmware 0.30.3.
 
 ### Make or change a profile
 
 1. Press **+** below the list, and type a name.
-2. Tick the devices that belong to it.
+2. Tick the devices that belong to it, up to four: as many as can be connected at once.
 
 To change a profile later, press the gear beside it. To delete it, open the gear and press the bin. If it was in use, **All devices** takes its place.
 
@@ -1308,9 +1333,9 @@ A device can be in more than one profile. There is room for 8 profiles.
 
 ### New devices
 
-A device you pair while a profile is in use joins that profile. A device you forget leaves every profile.
+A device you pair while a profile is in use joins that profile, if it has fewer than four devices. If it is full, the new device gets nothing until you make room for it or choose another profile. A device you forget leaves every profile.
 
-To pair a device again that is not in the profile in use, choose **All devices** first. Otherwise your Cato may turn it away.
+While the last place is kept for the profile's devices, a new device cannot find your Cato. Press **Pair a new device** on the **Connections** tab first: see [Your devices](#your-devices).
 
 Profiles are kept on the Cato, so they are the same from every browser. They need firmware 0.29.1 or later.
 
@@ -1335,12 +1360,14 @@ Once backup is on, MyCato makes one by itself about half a minute after you chan
 - **Delete all online backups** (a bin with lines). They cannot be brought back. The Cato keeps its settings. <!-- icon: backup-erase -->
 - **Undo the last restore** (a curved arrow), there after a restore. <!-- icon: backup-undo -->
 
+While MyCato waits for the online backups, a message shows with **Cancel**. What was sent before you press it may have been done, so the list is read again.
+
 Below them is the list, one line for each backup: its date, the Cato's name, the wearer's name, how many settings it holds, and the firmware. If backup is off, press **Look for online backups** to see them.
 
 ### Restore a backup
 
 1. Press the clock at the start of its line. MyCato says what will change, and asks. <!-- icon: restore -->
-2. Keep this Cato shown until it restarts, a few seconds later. Its devices then disconnect for up to a minute.
+2. Keep this Cato shown until it restarts, a few seconds later. Its devices then disconnect for up to a minute. You can **Cancel** until the Cato puts the backup in place.
 3. After a factory reset, a Mac may not connect again by itself: press **Connect** beside the Cato in the Mac's Bluetooth settings. If that fails, forget the Cato there and pair it again.
 
 The bin at the end of a line deletes that backup. <!-- icon: delete -->
@@ -1467,7 +1494,7 @@ First, sign in with GitHub or Google: under **Settings**, in **Account**.
 1. **Describe it.** Press **Record** and say what happened; your words are written into the box as you speak. Or type in the box. Or both.
 2. **Review with Claude.** Claude reads what you said, checks it against this user guide and against reports already sent, and writes a draft. Change anything you like in it.
 3. **What to send.** Choose what goes with the report. **View** shows exactly what a file holds.
-4. **Send report.** You get a link to the report.
+4. **Send report.** You get a link to the report. **Cancel**, beside it, stops while the files are being sent: no report is made. AULI keeps the files that had already arrived, and MyCato names them.
 
 ### What others can see
 
@@ -1669,7 +1696,7 @@ HID is how the Cato acts as a mouse, a keyboard and more for a computer, phone o
 
 ### What the Cato is to a device
 
-**Settings for** chooses which paired device you are setting up. Under **Reports the Cato sends**, tick what the Cato is to that device. Everything is off until you tick it.
+**Settings for** chooses which paired device you are setting up. It starts on the device you used last, on any tab. Under **Reports the Cato sends**, tick what the Cato is to that device. Everything is off until you tick it.
 
 - **Mouse**
 - **Keyboard**
@@ -1700,7 +1727,7 @@ The Cato has about 1.1 MB of storage of its own for files. This tab shows the fi
 
 File names on the Cato can use only letters, numbers, dots, dashes and underscores, up to 40 characters. Anything else in a name becomes an underscore.
 
-A file is checked when it arrives, and only then put in place, so a transfer that is cut short never spoils the file that was there.
+A file is checked when it arrives, and only then put in place, so a transfer that is cut short never spoils the file that was there. **Cancel**, below the progress, stops one.
 
 Only one transfer runs at a time: if another device is sending a file, the Cato says it is busy. Wait and try again.
 

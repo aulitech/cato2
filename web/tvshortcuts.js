@@ -24,11 +24,14 @@
 // move right and delete (below). Moves are kept as they are made. A press anywhere else
 // (or Escape, or Edit again) ends edit mode.
 
+import { debouncer } from "./debounce.js";
 import { ask } from "./dialog.js";
 import { allLogos, buttonLogo, goodImage, imageLogo, showLogo, suggestLogos } from "./applogos.js";
 import { SITE } from "./native.js";
+import { Cancelled } from "./shell.js";
 import { cleanAscii, cleanLine } from "./textclean.js";
 import { BUTTONS_MAX, defaultApps, isDefault, NAME_MAX, newId, stepProblem, STEPS_MAX, TEXT_MAX, WAIT_MAX_S, WAIT_MIN_S } from "./tvstore.js";
+import { waitFor as waitWithCancel } from "./waiting.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -92,6 +95,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 	let running = null; // { id, stopped }: the shortcut running now
 	let drawn = ""; // what the list was last built of
 	let editing = null; // { id (null: new), steps: [...] }: the editor's draft
+	const twice = debouncer();
 	// Edit mode: { chosen (an id or null) }; null when not editing.
 	let arranging = null;
 
@@ -224,7 +228,16 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 			}
 			if (!arranging) {
 				go.disabled = mine ? false : !can || Boolean(running);
-				go.addEventListener("click", () => (mine ? stop() : play(shortcut)));
+				// Pressed twice by mistake: not stopped at once, nor run twice. By its id, as the button is made anew.
+				go.addEventListener("click", (event) => {
+					if (twice.counts(`${store.of()} ${shortcut.id}`, event.timeStamp, true)) {
+						if (mine) {
+							stop();
+						} else {
+							play(shortcut);
+						}
+					}
+				});
 				group.append(go);
 				return group;
 			}
@@ -547,9 +560,11 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		let found = null;
 		let next = null;
 		let problem = "";
+		const abort = new AbortController();
 
 		try {
-			const response = await fetch(`${SITE}/api/logo-search?${new URLSearchParams({ q, country: storeCountry(), from: String(from) })}`);
+			const response = await waitWithCancel(() => fetch(`${SITE}/api/logo-search?${new URLSearchParams({ q, country: storeCountry(), from: String(from) })}`,
+				{ signal: abort.signal }), { text: "Looking on the web…", cancel: () => abort.abort() });
 			const body = await response.json().catch(() => ({}));
 
 			if (response.ok && Array.isArray(body.results)) {
@@ -565,8 +580,8 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 			} else {
 				problem = body.error || `The search answered ${response.status}.`;
 			}
-		} catch {
-			problem = "MyCato could not reach the search. Check the internet connection.";
+		} catch (err) {
+			problem = err instanceof Cancelled ? "Cancelled." : "MyCato could not reach the search. Check the internet connection.";
 		}
 		draftNow.finding = false;
 		// The editor was closed, or opened on another, meanwhile: nothing to show.

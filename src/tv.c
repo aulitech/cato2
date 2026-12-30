@@ -636,7 +636,7 @@ static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 			    CONFIG_BT_MAX_PAIRED);
 		return -ENOMEM;
 	}
-	if (hosts_connected() >= HOSTS_MAX) {
+	if (hosts_connected() >= HOSTS_MAX && !profile_can_make_room()) {
 		shell_error(sh, "%d devices are connected, the most at a time. Turn Bluetooth off on "
 				"one of them first", HOSTS_MAX);
 		return -EBUSY;
@@ -652,6 +652,7 @@ static int cmd_pair(const struct shell *sh, size_t argc, char **argv)
 
 	pair_until = k_uptime_get() + seconds * 1000;
 	k_work_reschedule(&pair_end_work, K_SECONDS(seconds));
+	profile_pairing_opened();
 	atomic_set(&pair_open, 1);
 	app_advertising_update();
 	shell_print(sh, "Pairing open for %lu s: pair from the TV's Bluetooth menu now", seconds);

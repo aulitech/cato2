@@ -8,15 +8,17 @@
 // someone else's, and that is reported, not retried blindly.
 
 import { ask } from "./dialog.js";
-import { isMissing } from "./shell.js";
+import { Cancelled, isMissing } from "./shell.js";
+import { Stop } from "./stop.js";
 import { parseList, roomFor, transfers } from "./transfer.js";
+import { waitFor } from "./waiting.js";
 
 const $ = (id) => document.getElementById(id);
 
 const NAME_MAX = 40; // as in src/files.c
 
-/** Thrown to leave an action the user decided against: not a failure. */
-class Cancelled extends Error {}
+/** A question answered with No: nothing was begun, so nothing is said. */
+class Declined extends Cancelled {}
 
 /** Whether the board takes this as a file's name. */
 export function nameValid(name) {
@@ -87,6 +89,21 @@ export function initFiles({ shell, exclusive, pipeline, busy }) {
 					   `${(done / 1024 / seconds).toFixed(1)} kB/s`);
 	}
 
+	/** A transfer, with Cancel beside its progress until task(stop) has it off. */
+	async function withCancel(what, name, task) {
+		const stop = new Stop($("files-cancel"));
+
+		showProgress(0, `${what} ${name}…`);
+		stop.onCancel(() => showProgress($("files-progress-bar").value, "Cancelling…"));
+		try {
+			return await task(stop);
+		} catch (err) {
+			throw stop.given ? new Cancelled() : err;
+		} finally {
+			stop.end();
+		}
+	}
+
 	/** What went wrong, in the user's terms. */
 	function explain(err) {
 		if (/\(rc 10\)/.test(err.message)) {
@@ -143,7 +160,7 @@ export function initFiles({ shell, exclusive, pipeline, busy }) {
 	}
 
 	/** Runs one of the tab's actions with the link reserved, and reports how it went. */
-	async function act(task, done = "") {
+	async function act(task, done = "", cancelled = "") {
 		say();
 		try {
 			await exclusive(async () => {
@@ -158,7 +175,7 @@ export function initFiles({ shell, exclusive, pipeline, busy }) {
 			say(done);
 		} catch (err) {
 			if (err instanceof Cancelled) {
-				say();
+				say(connected && !(err instanceof Declined) ? cancelled : "");
 			} else if (connected) {
 				say(explain(err), true);
 			} else {
@@ -198,22 +215,26 @@ export function initFiles({ shell, exclusive, pipeline, busy }) {
 
 				if (!await ask(`${question}\n\n${details}`,
 					       { action: existing ? "Replace" : "Send", danger: Boolean(existing) })) {
-					throw new Cancelled();
+					throw new Declined();
 				}
 			}
 
-			await transfer.store(name, new Uint8Array(await file.arrayBuffer()), {
-				progress: (...at) => transferProgress(`Sending ${name}`, ...at),
+			const bytes = new Uint8Array(await file.arrayBuffer());
+
+			await withCancel("Sending", name, (stop) => transfer.store(name, bytes, {
+				progress: (...at) => stop.given || transferProgress(`Sending ${name}`, ...at),
 				checking: () => showProgress(1, `Checking ${name}…`),
-			});
-		}, `${name} is on the Cato.`);
+				stop,
+			}));
+		}, `${name} is on the Cato.`, "Cancelled. The Cato's files are as they were.");
 	}
 
 	// ------------------------------------------------------------ fetch ---
 
 	async function downloadFile(name) {
 		await act(async () => {
-			const bytes = await transfer.fetch(name, { progress: (...at) => transferProgress(`Fetching ${name}`, ...at) });
+			const bytes = await withCancel("Fetching", name, (stop) => transfer.fetch(name,
+				{ progress: (...at) => stop.given || transferProgress(`Fetching ${name}`, ...at), stop }));
 
 			if (!bytes) {
 				throw new Error(`${name} kept changing on the Cato while it was being ` +
@@ -226,7 +247,7 @@ export function initFiles({ shell, exclusive, pipeline, busy }) {
 			link.download = name;
 			link.click();
 			setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-		}, `${name} was downloaded.`);
+		}, `${name} was downloaded.`, "Cancelled. Nothing was downloaded.");
 	}
 
 	// ----------------------------------------------------------- remove ---
@@ -236,7 +257,8 @@ export function initFiles({ shell, exclusive, pipeline, busy }) {
 			       { action: "Delete", danger: true })) {
 			return;
 		}
-		await act(() => shell.run(`files rm ${name}`), `${name} was deleted.`);
+		await act(() => waitFor(() => shell.run(`files rm ${name}`), { card: "files" }), `${name} was deleted.`,
+			"Cancelled. The list shows what the Cato has.");
 	}
 
 	// --------------------------------------------------------------- UI ---

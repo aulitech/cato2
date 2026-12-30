@@ -11,6 +11,8 @@
 // there. Playing, saving and loading need no board.
 
 import { ask } from "./dialog.js";
+import { Cancelled } from "./shell.js";
+import { waitFor } from "./waiting.js";
 
 export const AUDIO_SERVICE = "7c3b0010-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
 const AUDIO_STREAM = "7c3b0011-5f1e-4c8a-9d2e-3a6b8f1c2d4e";
@@ -383,9 +385,13 @@ export function initMic({ shell, enqueue }) {
 
 		message();
 		try {
-			await shell.run(`mic gain ${db}`);
+			await waitFor(() => shell.run(`mic gain ${db}`), { card: "mic" });
 		} catch (err) {
-			message(err.message, true);
+			if (err instanceof Cancelled) {
+				readGain(connection); // as the Cato has it
+			} else {
+				message(err.message, true);
+			}
 		}
 	});
 

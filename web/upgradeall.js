@@ -41,7 +41,8 @@
 // the same way.
 
 import * as smp from "./smp.js";
-import { runOnLink, ShellError } from "./shell.js";
+import { Cancelled, runOnLink, ShellError } from "./shell.js";
+import { Stop } from "./stop.js";
 import * as usb from "./usb.js";
 
 const SMP_TIMEOUT_MS = 10000;
@@ -302,7 +303,10 @@ class Mcumgr {
  * 0 to 1 while it uploads, kind "ok", "warn" or "error" when it ends.
  */
 class CatoUpgrade {
-	constructor({ id, name, hooks, firmware, say, turn, overUsb = null }) {
+	constructor({ id, name, hooks, firmware, say, turn, stop, onStoppable, overUsb = null }) {
+		this.stop = stop; // Cancel, for all of them (stop.js)
+		this.stoppable = true; // whether it ends this one now; onStoppable() is told when that changes
+		this.onStoppable = onStoppable;
 		this.turn = turn; // () => a promise of release(): uploads take turns
 		// null for Bluetooth, or { turn, drives, file, name, only, run, offer, stuck } (start()).
 		this.overUsb = overUsb;
@@ -316,6 +320,24 @@ class CatoUpgrade {
 		this.step = "starting";
 		this.sent = 0; // bytes the Cato has said it has
 		this.tuned = null; // { packetSize, depth }
+	}
+
+	/** From here Cancel ends this one, or no longer does. */
+	canStop(may) {
+		if (may !== this.stoppable) {
+			this.stoppable = may;
+			this.onStoppable();
+		}
+	}
+
+	/** A turn of its own, given back at once if it comes after Cancel. */
+	async take(turn) {
+		try {
+			return await this.stop.race(turn);
+		} catch (err) {
+			turn.then((release) => release(), () => {});
+			throw err;
+		}
 	}
 
 	link() {
@@ -351,7 +373,7 @@ class CatoUpgrade {
 	async upload() {
 		const image = this.firmware.image;
 		this.step = "asking for the link's sizes";
-		const { packetSize, depth } = await this.tune();
+		const { packetSize, depth } = await this.stop.race(this.tune());
 		const started = performance.now();
 
 		this.tuned = { packetSize, depth };
@@ -363,8 +385,11 @@ class CatoUpgrade {
 
 		this.sha ??= new Uint8Array(await crypto.subtle.digest("SHA-256", image));
 		this.say("Preparing its flash…", 0);
+		const listening = this.stop.onCancel(() => this.mcumgr.drop(new Cancelled()));
+
 		try {
 			while (done < image.length) {
+				this.stop.check();
 				while (flight.length < (done === 0 ? 1 : depth) && next < image.length) {
 					const seq = this.hooks.nextSeq();
 					const chunk = smp.encodeUploadChunk(image, this.sha, next, seq, packetSize);
@@ -411,6 +436,7 @@ class CatoUpgrade {
 					done / image.length);
 			}
 		} finally {
+			listening();
 			this.mcumgr.drop(new Error("Upload stopped"));
 		}
 	}
@@ -500,8 +526,12 @@ class CatoUpgrade {
 				if (link && link !== old && !link.closed) {
 					return null;
 				}
+				if (offered && this.stop.given) {
+					throw new Error("Cancelled, but it is in update mode, without Bluetooth: press its white button once to leave it");
+				}
 				if (!offered && (!drives.length || Date.now() >= offerAt)) {
 					offered = true;
+					this.canStop(true); // only a press can go on now
 					this.say(`Press Choose the drive and pick ${usb.DRIVE_NAMES}.`, null);
 					offer((picked) => {
 						drives.push(picked); // for the next Cato too
@@ -512,6 +542,7 @@ class CatoUpgrade {
 			}
 		} finally {
 			offer(null);
+			this.canStop(false);
 		}
 		throw new Error("Its drive did not appear. Press its white button once to leave update mode, " +
 			"then upgrade it over Bluetooth");
@@ -537,13 +568,16 @@ class CatoUpgrade {
 
 		try {
 			this.say("Waiting for its turn over USB…", null);
-			release = await this.overUsb.turn();
+			release = await this.take(this.overUsb.turn());
 			let bytes;
 
 			this.step = "downloading the USB firmware";
 			try {
-				bytes = await file();
+				bytes = await this.stop.race(file());
 			} catch (err) {
+				if (err instanceof Cancelled) {
+					throw err;
+				}
 				return notBegun(err.message.replace(/\.$/, ""));
 			}
 			// Another Cato's drive could not be told from this one's.
@@ -557,12 +591,15 @@ class CatoUpgrade {
 			if (!await onComputer((command) => this.overUsb.run(command))) {
 				return notBegun("it is not plugged into a computer any more");
 			}
+			this.stop.check();
+			this.canStop(false); // in update mode, it needs its firmware to go on
 			this.say("Putting it in update mode…", null);
 			this.step = "putting it in update mode";
 			const old = this.link();
 
 			asked = true;
 			if (!await this.enterUpdateMode()) {
+				this.canStop(true);
 				return notBegun("it did not go into update mode");
 			}
 			inUpdateMode = true;
@@ -572,6 +609,7 @@ class CatoUpgrade {
 
 			if (!drive) {
 				inUpdateMode = false;
+				this.canStop(true);
 				return notBegun("it left update mode");
 			}
 
@@ -606,6 +644,9 @@ class CatoUpgrade {
 			this.say(`Done over USB: version ${running.version}.`, 1, "ok");
 			return "ok";
 		} catch (err) {
+			if (err instanceof Cancelled) {
+				return this.cancelled();
+			}
 			const why = err.message.replace(/\.$/, "");
 
 			// Whatever went wrong, the Cato is as it was: Bluetooth can still do it.
@@ -628,22 +669,25 @@ class CatoUpgrade {
 		let release = null;
 
 		try {
+			this.stop.check();
 			this.say("Waiting for its turn to upload…", 0);
-			release = await this.turn();
+			release = await this.take(this.turn());
 			// A Cato back from its restart waits for the upload to end before it
 			// is connected to: on a radio kept busy its new link would soon drop,
 			// which can leave Chrome unable to reach it (links.js, letGo()).
-			this.radio = await this.hooks.radioTurn();
+			this.radio = await this.take(this.hooks.radioTurn());
 			this.mcumgr.attach(this.link());
 			this.uploadStarted = performance.now();
 			await this.uploadOrRetry();
 			this.uploadSeconds = (performance.now() - this.uploadStarted) / 1000;
 			this.step = "marking the image for a test boot";
-			const uploaded = (await this.images()).find((image) => image.slot === 1);
+			const uploaded = (await this.stop.race(this.images())).find((image) => image.slot === 1);
 
 			if (!uploaded?.hash) {
 				throw new Error("The uploaded firmware is not in its standby slot");
 			}
+			this.stop.check();
+			this.canStop(false); // marked, it installs it when it next restarts
 			await this.mcumgr.request(smp.OP_WRITE, smp.GROUP_IMAGE, smp.IMAGE_STATE,
 						  { hash: uploaded.hash, confirm: false });
 			this.say("Restarting to install it…", 1);
@@ -674,6 +718,9 @@ class CatoUpgrade {
 			}
 			throw new Error(`It is still on its previous firmware: it did not take ${version}. Upgrade it over USB`);
 		} catch (err) {
+			if (err instanceof Cancelled) {
+				return this.cancelled();
+			}
 			const why = err.message.replace(/\.$/, "");
 			const size = this.firmware.image.length;
 			const far = this.step === "uploading" ? ` at ${Math.round((this.sent / size) * 100)}%` : "";
@@ -686,6 +733,11 @@ class CatoUpgrade {
 			release?.();
 			this.mcumgr.detach();
 		}
+	}
+
+	cancelled() {
+		this.say("Cancelled: it keeps the firmware it has.", null);
+		return "cancelled";
 	}
 
 	freeRadio() {
@@ -701,7 +753,7 @@ class CatoUpgrade {
 		try {
 			await this.upload();
 		} catch (err) {
-			if (/refused/.test(err.message)) {
+			if (err instanceof Cancelled || /refused/.test(err.message)) {
 				throw err;
 			}
 			this.retried = err.message;
@@ -715,17 +767,18 @@ class CatoUpgrade {
 
 			this.mcumgr.detach();
 			for (;;) {
+				this.stop.check();
 				const link = this.hooks.linkOf(this.id);
 
 				if (link && !link.closed && (link !== old || !old.closed)) {
-					this.radio = await this.hooks.radioTurn();
+					this.radio = await this.take(this.hooks.radioTurn());
 					this.mcumgr.attach(this.link());
 					break;
 				}
 				if (Date.now() >= deadline) {
 					throw new Error(`${err.message}, and it did not come back`);
 				}
-				await sleep(1000);
+				await this.stop.race(sleep(1000));
 			}
 			await this.upload();
 		}
@@ -1013,7 +1066,14 @@ export function initUpgradeAll(hooks) {
 		const stuck = { any: false }; // one was left in update mode
 		let usbFile = null; // downloaded once
 		const file = () => (usbFile ??= hooks.usbFile(latest));
+		// Cancel ends those not yet installing; the others go on to their end.
+		const stop = new Stop($("upgrade-cancel"));
+		const upgrades = new Set();
+		const showStop = () => stop.can([...upgrades].some(({ stoppable }) => stoppable));
 
+		stop.onCancel(() => {
+			summary.textContent = "Cancelled. Those already restarting go on to their end…";
+		});
 		await Promise.all(ready.map(async (cato) => {
 			const { item, text, bar, drive } = rows.get(cato.id);
 			let chosen = null; // told the drive picked with the row's button
@@ -1042,6 +1102,8 @@ export function initUpgradeAll(hooks) {
 				hooks,
 				firmware: latest.firmware,
 				turn,
+				stop,
+				onStoppable: showStop,
 				overUsb: cato.usb ? {
 					turn: usbTurn,
 					drives,
@@ -1064,7 +1126,11 @@ export function initUpgradeAll(hooks) {
 					item.dataset.kind = kind || "";
 				},
 			});
+			upgrades.add(upgrade);
 			const result = await upgrade.run();
+
+			upgrades.delete(upgrade);
+			showStop();
 			const how = upgrade.tuned
 				? ` Requests of ${upgrade.tuned.packetSize} bytes, ${upgrade.tuned.depth} at a time` +
 					(upgrade.uploadSeconds ? `; upload ${upgrade.uploadSeconds.toFixed(1)} s.` : ".")
@@ -1074,25 +1140,31 @@ export function initUpgradeAll(hooks) {
 				hooks.log?.(`${cato.name}: its upload stopped once (${upgrade.retried}) and was tried again.`, "warn");
 			}
 			hooks.log?.(`${cato.name}: ${result === "error" ? upgrade.failure : `${text.textContent}`}`,
-				result === "error" ? "error" : result === "warn" ? "warn" : "ok");
+				{ error: "error", warn: "warn", cancelled: "" }[result] ?? "ok");
 			if (how) {
 				hooks.log?.(`${cato.name}:${how}`, "detail");
 			}
 			results.push({ id: cato.id, result });
 			ended++;
-			summary.textContent = ended < ready.length ? `${ended} of ${ready.length} done…` : "";
+			if (!stop.given) {
+				summary.textContent = ended < ready.length ? `${ended} of ${ready.length} done…` : "";
+			}
 		}));
+		stop.end();
 		running = false;
 		hooks.setRunning(false);
 		const good = results.filter((r) => r.result === "ok").length;
 		const failed = results.filter((r) => r.result === "error").length;
+		const cancelled = results.filter((r) => r.result === "cancelled").length;
 
-		summary.textContent = failed
+		summary.textContent = cancelled
+			? `Cancelled: ${good} of ${ready.length} upgraded${failed ? `; ${failed} failed (said beside it)` : ""}.`
+			: failed
 			? `${good} of ${ready.length} upgraded; ${failed} failed (said beside it).`
 			: `${ready.length === 2 ? "Both" : ready.length === 1 ? "It is" : `All ${ready.length}`} upgraded to ${called(latest)}.`;
 		button.disabled = false;
 		useUsb.disabled = false;
-		hooks.done(results.filter((r) => r.result !== "error").map((r) => r.id));
+		hooks.done(results.filter((r) => r.result === "ok" || r.result === "warn").map((r) => r.id));
 	}
 
 	button.addEventListener("click", start);

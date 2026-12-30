@@ -5,14 +5,19 @@
  * Profiles tab. One is in use, or none, which is every device. A paired device
  * that is not in the profile in use gets no HID report: no pointer, keys, game
  * controller or sensors, no TV button, tap or gesture (hid.c asks
- * profile_allows() for each report). It stays paired, and connected if there is
- * room: of the HOSTS_MAX places there are, the profile in use has one kept for
- * each of its devices, there or not (firmware 0.30.2). If the others have more
- * than what is left, those used least recently are disconnected, and a paired
- * one that comes back is turned away as it connects (profile_refuses()). A
- * device that is not paired yet is not: it is let in to pair, and then joins.
+ * profile_allows() for each report). It stays paired, and connected while there
+ * is room (firmware 0.30.3): of the HOSTS_MAX places there are, one is kept free
+ * for as long as a device of the profile is missing. When it is taken and one is
+ * still missing, the other that was used least recently is let go. And while
+ * only that place is left, the radio answers the profile's missing devices and
+ * nobody else (profile_answers(), main.c): the others get no answer, as if the
+ * Cato were out of reach, and go on waiting. To be connected and let go at once,
+ * again and again, as in 0.30.2, made a TV give up. A new device pairs then with
+ * "bonds pair". One that was let go is called by name once it is wanted again.
  *
- * A device that pairs while a profile is in use joins it: it is paired to be
+ * A profile takes HOSTS_MAX devices, as many as are connected at once.
+ *
+ * A device that pairs while a profile is in use joins it, if it has room: it is paired to be
  * used, and one paired again, to mend a broken link, would else stay silent.
  *
  * Kept in the settings: "profile/<slot>" is struct profile, "profile/on" the
@@ -99,106 +104,268 @@ static void allowed_update(void)
 
 #define ROOM_WAIT_MS  500  /* what a device holds down is let go first (hid.c) */
 #define ROOM_RETRY_MS 5000 /* an upgrade or a file is under way: looked at again */
-#define REFUSED_LOG_MS (60 * 1000)
+#define SETTLE_MS     1000 /* a device is still encrypting its link: looked at again */
+/* Between two that are let go while anyone may connect: they come straight back. */
+#define OPEN_GAP_MS   6000
+#define OPEN_DROPS    4    /* at most, while pairing is open */
 
-/* How many devices that are not in the profile in use may be connected. */
-static int others_max(void)
-{
-	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
-	int room = only ? HOSTS_MAX - MIN(allowed_count, HOSTS_MAX) : HOSTS_MAX;
-
-	k_spin_unlock(&allowed_lock, key);
-	return room;
-}
-
-/* Connected and paired, but not in the profile in use; not MyCato's Admin Link. */
-static bool is_other(struct bt_conn *conn)
-{
-	struct bt_conn_info info;
-
-	return !control_owns(conn) && bt_conn_get_info(conn, &info) == 0 &&
-	       info.state == BT_CONN_STATE_CONNECTED && !profile_allows(info.le.dst) &&
-	       bt_le_bond_exists(info.id, info.le.dst);
-}
-
-struct others {
-	int count;
-	struct bt_conn *idle; /* the one used least recently, with a reference */
+/* Who is connected on the usual identity, by the profile in use. */
+struct census {
+	bool only;            /* a profile is in use */
+	int hosts;            /* all of them, MyCato not among them */
+	int settling;         /* of those, with a link that isn't encrypted yet */
+	int others;           /* paired, and not in the profile */
+	struct bt_conn *idle; /* of the others, the one used least recently, with a reference */
+	int bonds;
+	uint8_t count;        /* of who[]: the profile's devices, then those of them not connected */
+	bt_addr_le_t who[CONFIG_BT_MAX_PAIRED];
 };
 
-static void look_at(struct bt_conn *conn, void *data)
-{
-	struct others *others = data;
+/* The devices let go to make room, to be called back once they are wanted again. Under allowed_lock. */
+static uint8_t gone_count;
+static bt_addr_le_t gone[CONFIG_BT_MAX_PAIRED];
 
-	if (!is_other(conn)) {
+/* Of the time that pairing is open: how many were let go. And when the last one was, at any time. */
+static atomic_t open_drops;
+static int64_t dropped_at = -OPEN_GAP_MS; /* on the system work queue */
+
+/* With allowed_lock held. */
+static void gone_forget(const bt_addr_le_t *addr)
+{
+	for (int i = 0; i < gone_count; i++) {
+		if (bt_addr_le_eq(&gone[i], addr)) {
+			gone[i] = gone[--gone_count];
+			return;
+		}
+	}
+}
+
+static void count_one(struct bt_conn *conn, void *data)
+{
+	struct census *census = data;
+	struct bt_conn_info info;
+	k_spinlock_key_t key;
+
+	if (control_owns(conn) || bt_conn_get_info(conn, &info) != 0 ||
+	    info.state != BT_CONN_STATE_CONNECTED) {
 		return;
 	}
-	others->count++;
-	if (others->idle == NULL || hid_unused_ms(conn) > hid_unused_ms(others->idle)) {
-		if (others->idle != NULL) {
-			bt_conn_unref(others->idle);
+	census->hosts++;
+	census->settling += bt_conn_get_security(conn) < BT_SECURITY_L2;
+	key = k_spin_lock(&allowed_lock);
+	gone_forget(info.le.dst);
+	k_spin_unlock(&allowed_lock, key);
+
+	for (int i = 0; i < census->count; i++) {
+		if (bt_addr_le_eq(&census->who[i], info.le.dst)) {
+			census->who[i] = census->who[--census->count];
+			return;
 		}
-		others->idle = bt_conn_ref(conn);
 	}
+	if (!census->only || !bt_le_bond_exists(info.id, info.le.dst)) {
+		return;
+	}
+	census->others++;
+	if (census->idle == NULL || hid_unused_ms(conn) > hid_unused_ms(census->idle)) {
+		if (census->idle != NULL) {
+			bt_conn_unref(census->idle);
+		}
+		census->idle = bt_conn_ref(conn);
+	}
+}
+
+static void count_bond(const struct bt_bond_info *info, void *data)
+{
+	(*(int *)data)++;
+}
+
+/* Ends with who[] being the profile's devices that are missing. To be released. */
+static void take_census(struct census *census)
+{
+	k_spinlock_key_t key;
+
+	memset(census, 0, sizeof(*census));
+	key = k_spin_lock(&allowed_lock);
+	census->only = only;
+	census->count = allowed_count;
+	memcpy(census->who, allowed, sizeof(census->who));
+	k_spin_unlock(&allowed_lock, key);
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, count_one, census);
+	for (int i = 0; i < census->count;) {
+		if (bt_le_bond_exists(BT_ID_DEFAULT, &census->who[i])) {
+			i++;
+		} else {
+			census->who[i] = census->who[--census->count];
+		}
+	}
+	bt_foreach_bond(BT_ID_DEFAULT, count_bond, &census->bonds);
+}
+
+static void release_census(struct census *census)
+{
+	if (census->idle != NULL) {
+		bt_conn_unref(census->idle);
+		census->idle = NULL;
+	}
+}
+
+/*
+ * Whether the radio can tell the listed devices from others. It knows a device
+ * that changes its address by its key, and has room for BT_CTLR_RL_SIZE of
+ * those keys; with more bonds than that the stack does it, after connecting.
+ */
+static bool can_list(const struct census *census)
+{
+	return census->bonds <= CONFIG_BT_CTLR_RL_SIZE && census->count <= CONFIG_BT_CTLR_FAL_SIZE;
+}
+
+/* A place is to be made: all are taken, and a device of the profile, or a new one, has none. */
+static bool needs_place(const struct census *census)
+{
+	return census->others > 0 && census->hosts >= HOSTS_MAX &&
+	       (census->count > 0 || pairing_open());
+}
+
+/* The last place is kept for those of the profile that are missing: only they are answered. */
+static bool keeps_place(const struct census *census)
+{
+	return census->only && census->count > 0 && census->hosts == HOSTS_MAX - 1 &&
+	       !pairing_open() && can_list(census);
 }
 
 static void room_handler(struct k_work *work)
 {
-	if (link_mcumgr_active()) {
-		k_work_reschedule(k_work_delayable_from_work(work), K_MSEC(ROOM_RETRY_MS));
-		return;
-	}
-	/* One at a time, each by how things are by then: one that is let go is no longer counted. */
-	for (int i = 0; i < CONFIG_BT_MAX_CONN; i++) {
-		struct others others = { 0 };
-		bool drop;
+	struct k_work_delayable *again = k_work_delayable_from_work(work);
+	struct census census;
+	int64_t left = 0;
 
-		bt_conn_foreach(BT_CONN_TYPE_LE, look_at, &others);
-		if (others.idle == NULL) {
-			return;
-		}
-		drop = others.count > others_max();
-		if (drop) {
-			LOG_INF("Disconnecting a device: its place is for the profile in use");
-			(void)bt_conn_disconnect(others.idle, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-		}
-		bt_conn_unref(others.idle);
-		if (!drop) {
-			return;
+	take_census(&census);
+	if (!needs_place(&census)) {
+		goto out;
+	}
+	if (link_mcumgr_active()) {
+		k_work_reschedule(again, K_MSEC(ROOM_RETRY_MS));
+		goto out;
+	}
+	/* A new device may be pairing, and one of the profile's may yet fail: not for nothing. */
+	if (census.settling > 0) {
+		k_work_reschedule(again, K_MSEC(SETTLE_MS));
+		goto out;
+	}
+	if (pairing_open() || !can_list(&census)) {
+		left = dropped_at + OPEN_GAP_MS - k_uptime_get();
+		if (pairing_open() && atomic_get(&open_drops) >= OPEN_DROPS) {
+			goto out;
 		}
 	}
+	if (left > 0) {
+		k_work_reschedule(again, K_MSEC(left));
+		goto out;
+	}
+	LOG_INF("Disconnecting a device: its place is for %s",
+		pairing_open() ? "a new one" : "the profile in use");
+	if (bt_conn_disconnect(census.idle, BT_HCI_ERR_REMOTE_USER_TERM_CONN) == 0) {
+		const bt_addr_le_t *addr = bt_conn_get_dst(census.idle);
+		k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+
+		gone_forget(addr);
+		if (gone_count < ARRAY_SIZE(gone)) {
+			gone[gone_count++] = *addr;
+		}
+		k_spin_unlock(&allowed_lock, key);
+		dropped_at = k_uptime_get();
+		atomic_inc(&open_drops);
+	}
+	/* The next one, if another place is needed, goes once this one is taken. */
+out:
+	release_census(&census);
 }
 
 static K_WORK_DELAYABLE_DEFINE(room_work, room_handler);
 
-/* In the connected callback only: one connection at a time. */
-bool profile_refuses(struct bt_conn *conn)
+/* One of those let go that gets reports again, is paired, and is not connected: called by name. */
+static bool call_one(const struct census *census, bt_addr_le_t *addr)
 {
-	static int64_t said = -REFUSED_LOG_MS;
-	struct others others = { 0 };
+	bt_addr_le_t who[CONFIG_BT_MAX_PAIRED];
+	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+	int count = gone_count;
 
-	if (!is_other(conn)) {
-		return false;
+	memcpy(who, gone, sizeof(who));
+	k_spin_unlock(&allowed_lock, key);
+
+	for (int i = 0; i < count; i++) {
+		if (profile_allows(&who[i]) && bt_le_bond_exists(BT_ID_DEFAULT, &who[i])) {
+			*addr = who[i];
+			return true;
+		}
 	}
-	bt_conn_foreach(BT_CONN_TYPE_LE, look_at, &others); /* this one too */
-	if (others.idle != NULL) {
-		bt_conn_unref(others.idle);
+	return false;
+}
+
+void profile_called(const bt_addr_le_t *addr)
+{
+	k_spinlock_key_t key = k_spin_lock(&allowed_lock);
+
+	gone_forget(addr);
+	k_spin_unlock(&allowed_lock, key);
+}
+
+void profile_answers(struct answers *to)
+{
+	struct census census;
+
+	memset(to, 0, sizeof(*to));
+	take_census(&census);
+	if (needs_place(&census)) {
+		/* If it isn't to be looked at already. */
+		k_work_schedule(&room_work, K_MSEC(ROOM_WAIT_MS));
 	}
-	if (others.count <= others_max()) {
-		return false;
+	to->full = census.hosts >= HOSTS_MAX;
+	if (to->full || pairing_open()) {
+		/* Nobody, or anybody. */
+	} else if (call_one(&census, &to->who[0])) {
+		to->call = true;
+		to->count = 1;
+	} else if (keeps_place(&census)) {
+		to->count = census.count;
+		memcpy(to->who, census.who, census.count * sizeof(to->who[0]));
 	}
-	/* It tries again at once, for as long as it is near. */
-	if (k_uptime_get() - said >= REFUSED_LOG_MS) {
-		said = k_uptime_get();
-		LOG_INF("Turned a device away: its place is for the profile in use");
-	}
-	return true;
+	release_census(&census);
+}
+
+bool profile_shuts_out(void)
+{
+	struct census census;
+	bool out;
+
+	take_census(&census);
+	out = keeps_place(&census) || (census.others > 0 && census.hosts >= HOSTS_MAX);
+	release_census(&census);
+	return out;
+}
+
+bool profile_can_make_room(void)
+{
+	struct census census;
+	bool can;
+
+	take_census(&census);
+	can = census.others > 0;
+	release_census(&census);
+	return can;
+}
+
+void profile_pairing_opened(void)
+{
+	atomic_set(&open_drops, 0);
 }
 
 /* A change that may be to who gets reports: what goes by it looks again. */
 static void changed(void)
 {
-	k_work_reschedule(&room_work, K_MSEC(ROOM_WAIT_MS));
+	/* Who is answered, and whether a place is to be made (profile_answers()). */
+	app_advertising_update();
 	hid_profile_changed();
 	tap_detection_update();
 	gesture_acting_update();
@@ -232,13 +399,16 @@ static int find(const struct profile *profile, const bt_addr_le_t *addr)
 	return -1;
 }
 
-/* With lock held. -ENOSPC if it is full: it holds as many as can be paired. */
+/*
+ * With lock held. -ENOSPC if it is full: it takes as many as are connected at
+ * once. One stored by firmware before 0.30.3 may have more, and keeps them.
+ */
 static int join(struct profile *profile, const bt_addr_le_t *addr)
 {
 	if (find(profile, addr) >= 0) {
 		return 0;
 	}
-	if (profile->count >= ARRAY_SIZE(profile->who)) {
+	if (profile->count >= HOSTS_MAX) {
 		return -ENOSPC;
 	}
 	bt_addr_le_copy(&profile->who[profile->count++], addr);
@@ -331,7 +501,9 @@ static void paired_handler(struct k_work *work)
 			allowed_update();
 		}
 		k_mutex_unlock(&lock);
-		if (err) {
+		if (err == -ENOSPC) {
+			LOG_INF("The profile in use is full: the new device is not in it");
+		} else if (err) {
 			LOG_WRN("Could not add the new device to the profile in use (err %d)", err);
 		}
 		changed();
@@ -554,6 +726,10 @@ static int set_device(const struct shell *sh, size_t argc, char **argv, bool in)
 	if (!profile) {
 		return no_such(sh, argv[1]);
 	}
+	if (err == -ENOSPC && in) {
+		shell_error(sh, "A profile has room for %d devices. Take one out first", HOSTS_MAX);
+		return err;
+	}
 	changed();
 	return saved(sh, err);
 }
@@ -621,7 +797,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(profile_cmds,
 		      cmd_use, 2, 0),
 	SHELL_CMD_ARG(add, NULL, "<name>: a new one, with no devices yet", cmd_add, 2, 0),
 	SHELL_CMD_ARG(name, NULL, "<number> <name>", cmd_name, 3, 0),
-	SHELL_CMD_ARG(with, NULL, "<number> <device>: adds a device, by its number in \"bonds\"",
+	SHELL_CMD_ARG(with, NULL, "<number> <device>: adds a device, by its number in \"bonds\"; four at most",
 		      cmd_with, 3, 1),
 	SHELL_CMD_ARG(without, NULL, "<number> <device>: takes a device out", cmd_without, 3, 1),
 	SHELL_CMD_ARG(remove, NULL, "<number>: if it was in use, every device gets reports again",
