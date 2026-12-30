@@ -82,6 +82,13 @@ function checkTurn(command, when) {
 	}
 }
 
+/** What was asked of the Cato was given up (ShellRunner.cancel()): not a fault, and nothing to say. */
+export class Cancelled extends Error {
+	constructor() {
+		super("Cancelled.");
+	}
+}
+
 export class ShellRunner {
 	/**
 	 * @param send     async (string) => void, writes to the board
@@ -93,6 +100,7 @@ export class ShellRunner {
 		this.decoder = new TextDecoder();
 		this.active = null;
 		this.queue = Promise.resolve();
+		this.asked = new Set(); // () => gives one up: those not answered yet
 		// In a helper's page (helper.js): (command, { quiet, timeout, fire })
 		// => Promise<lines>, run by the user's page on its Cato instead.
 		this.via = null;
@@ -162,8 +170,45 @@ export class ShellRunner {
 	 * asked once the command's turn has come: false, and it is not sent
 	 * (another Cato is shown by then).
 	 */
-	run(command, { quiet = false, timeout = 4000, when = null } = {}) {
-		const check = () => checkTurn(command, when);
+	run(command, options = {}) {
+		let given = false;
+		let stop = null;
+		const up = new Promise((resolve, reject) => {
+			stop = () => {
+				given = true;
+				reject(new Cancelled());
+			};
+		});
+		const answer = this.take(command, options, () => {
+			if (given) {
+				throw new Cancelled(); // not sent
+			}
+		});
+
+		this.asked.add(stop);
+		const result = Promise.race([answer, up]).finally(() => this.asked.delete(stop));
+
+		result.catch(() => {}); // not everyone who asks waits for the answer
+		return result;
+	}
+
+	/**
+	 * Gives up all that was asked and not answered: what was not sent is not, and
+	 * the reply to what was still ends its turn, so that the next command does not
+	 * take it for its own. Those who asked get Cancelled.
+	 */
+	cancel() {
+		for (const stop of [...this.asked]) {
+			stop();
+		}
+	}
+
+	/** run(), in its turn, to its end. */
+	take(command, { quiet = false, timeout = 4000, when = null }, still) {
+		const check = () => {
+			still();
+			checkTurn(command, when);
+		};
 
 		if (this.via) {
 			const via = this.via;
@@ -394,6 +439,17 @@ export function parsePanel(lines) {
 			? { action: pending[1], modifiers: parseInt(pending[2] || "0", 16), phase: pending[3] }
 			: null,
 	};
+}
+
+/**
+ * The reply to "bonds pair" (firmware 0.30.3): { state: "on" (any device may
+ * connect), "closed" (only those of the profile in use) or "open" (any, for a
+ * while), left: the seconds of it }. Null from earlier firmware, which lists the bonds.
+ */
+export function parsePairing(lines) {
+	const match = lines.length === 1 && /^pairing (?:(on|closed)|open, (\d+) s left)$/.exec(lines[0]);
+
+	return match ? { state: match[1] ?? "open", left: Number(match[2] ?? 0) } : null;
 }
 
 /**

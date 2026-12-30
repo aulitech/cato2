@@ -1,6 +1,6 @@
 # 161. A profile makes room for its devices
 
-- **Status:** Accepted; changes [155](0155-profiles-choose-who-gets-reports.md) and [157](0157-ten-paired-devices-four-at-once.md)
+- **Status:** Replaced by [163](0163-only-the-profiles-devices-are-answered.md); changes [155](0155-profiles-choose-who-gets-reports.md) and [157](0157-ten-paired-devices-four-at-once.md)
 - **Date:** 2026-12-29
 - **Part:** Firmware, MyCato
 - **Source:** firmware 0.30.2: src/profile.c (`room_handler()`, `profile_refuses()`), src/hid.c (`hid_unused_ms()`), src/main.c

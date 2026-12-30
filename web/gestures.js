@@ -14,7 +14,9 @@
 // it back.
 
 import { CHANGED } from "./links.js";
-import { isMissing, parseBonds } from "./shell.js";
+import { inProfile } from "./inprofile.js";
+import { Cancelled, isMissing, parseBonds } from "./shell.js";
+import { waitFor } from "./waiting.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -378,7 +380,6 @@ export function initGestures({ shell, cato, controls }) {
 	let actsSupported = true;
 	let actsLoading = null;
 	let actsAgain = false;
-	let pick = null; // the address of the device chosen there: null, see controls.firstDevice()
 	let peersDrawn = ""; // what the list of devices was made from
 	let actsDrawn = ""; // and the window's actions
 	let sending = false; // Done or Cancel is on its way: nothing else is taken meanwhile
@@ -396,8 +397,11 @@ export function initGestures({ shell, cato, controls }) {
 	const say = (text, isError) => sayIn(page.tuneNote, text, isError);
 	const actsSay = (text, isError) => sayIn(page.actNote, text, isError);
 
+	/** Those in the profile in use: gestures do nothing on the others. */
+	const usable = () => (acts ?? []).filter(({ address }) => inProfile(address));
+
 	/** The device shown in the window. */
-	const chosen = () => acts?.find(({ address }) => address === pick) ?? controls.firstDevice(acts ?? []);
+	const chosen = () => controls.firstDevice(usable());
 
 	const draftOf = ({ address }) => {
 		if (!drafts.has(address)) {
@@ -423,13 +427,13 @@ export function initGestures({ shell, cato, controls }) {
 			const parts = [];
 
 			tile.doesOpen.hidden = !actsSupported;
-			for (const device of acts ?? []) {
+			for (const device of usable()) {
 				for (const trigger of triggersOf(gesture)) {
 					const action = device.actions[trigger.id];
 
 					if (action && action.kind !== "none" && device.on.has(trigger.id)) {
 						parts.push(`${gesture.ways ? `${trigger.label}: ` : ""}${describeAction(action)}` +
-							(acts.length > 1 ? ` (${device.name})` : ""));
+							(usable().length > 1 ? ` (${device.name})` : ""));
 					}
 				}
 			}
@@ -450,11 +454,11 @@ export function initGestures({ shell, cato, controls }) {
 		const draft = device && drafts.get(device.address);
 		const on = Boolean(device) && (draft?.on ?? actsFor(gesture, device));
 		// A list that is open is left alone if nothing changed.
-		const peers = JSON.stringify((acts ?? []).map((one) => [one.index, one.address, one.name, one.connected, controls.isTv(one)]));
+		const peers = JSON.stringify(usable().map((one) => [one.index, one.address, one.name, one.connected, controls.isTv(one)]));
 
 		if (peers !== peersDrawn) {
 			peersDrawn = peers;
-			controls.fillDevices(page.peer, acts ?? []);
+			controls.fillDevices(page.peer, usable());
 		}
 		page.peer.value = String(device?.index ?? "");
 		page.peer.disabled = !available;
@@ -627,13 +631,13 @@ export function initGestures({ shell, cato, controls }) {
 		page.done.disabled = page.cancel.disabled = page.does.inert = page.settings.inert = true;
 		tellIn("");
 		try {
-			await work(gesture);
+			await waitFor(() => work(gesture));
 			if (shown === gesture) {
 				page.el.close();
 			}
 		} catch (err) {
 			if (shown === gesture && cato() === link) {
-				tellIn(err.message, true);
+				tellIn(err instanceof Cancelled && drafts.size ? "Cancelled. Press Done to send the rest." : err.message, true);
 			}
 		} finally {
 			sending = cancelled = false;
@@ -702,7 +706,7 @@ export function initGestures({ shell, cato, controls }) {
 	}
 
 	page.peer.addEventListener("change", () => {
-		pick = acts?.find(({ index }) => index === Number(page.peer.value))?.address ?? null;
+		controls.noteDevice(acts?.find(({ index }) => index === Number(page.peer.value)));
 		actsSay("");
 		showActs();
 	});
@@ -803,10 +807,12 @@ export function initGestures({ shell, cato, controls }) {
 					before.set(id, lastTune[id]);
 				}
 				try {
-					await setTune(id, value);
+					await waitFor(() => setTune(id, value));
 					say(others.length ? `Also set for ${others.join(", ")}.` : "");
 				} catch (err) {
-					say(err.message, true);
+					if (!(err instanceof Cancelled)) {
+						say(err.message, true);
+					}
 					// Unless it has been moved on since: that is sent in its turn.
 					if (lastTune[id] !== undefined && Number(input.value) === value) {
 						input.value = String(lastTune[id]);
@@ -883,17 +889,19 @@ export function initGestures({ shell, cato, controls }) {
 
 		tuneMessage(tab);
 		try {
-			const { tune } = parseGesture(await run("gesture", link));
-			const changed = ids.filter((id) => tune && tune[id] !== undefined && tune[id] !== TUNES[id].def);
+			await waitFor(async () => {
+				const { tune } = parseGesture(await run("gesture", link));
+				const changed = ids.filter((id) => tune && tune[id] !== undefined && tune[id] !== TUNES[id].def);
 
-			for (const id of changed) {
-				await setTune(id, TUNES[id].def, link);
-			}
+				for (const id of changed) {
+					await setTune(id, TUNES[id].def, link);
+				}
+			});
 			if (cato() === link) {
 				tuneMessage(tab, "Back to the defaults.");
 			}
 		} catch (err) {
-			if (cato() === link) {
+			if (cato() === link && !(err instanceof Cancelled)) {
 				tuneMessage(tab, err.message, true);
 			}
 		}
@@ -1076,6 +1084,7 @@ export function initGestures({ shell, cato, controls }) {
 	}
 
 	window.addEventListener("tvs-changed", showActs);
+	window.addEventListener("profile-devices", showActs);
 	window.addEventListener("tab-shown", watching);
 	document.addEventListener("visibilitychange", watching);
 
@@ -1109,10 +1118,12 @@ export function initGestures({ shell, cato, controls }) {
 			forget(tab);
 			try {
 				// The Cato's log too, which is both tabs': the other keeps its own on the page.
-				await run("gesture clear", link);
+				await waitFor(() => run("gesture clear", link));
 				await load();
 			} catch (err) {
-				message(err.message, true, tab);
+				if (!(err instanceof Cancelled)) {
+					message(err.message, true, tab);
+				}
 			}
 		});
 	}

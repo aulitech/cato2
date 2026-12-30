@@ -28,6 +28,8 @@
 // and again when chosen, so it is always the newest build.
 
 import { renderNotes } from "./notes.js";
+import { Cancelled } from "./shell.js";
+import { waitFor } from "./waiting.js";
 
 const $ = (id) => document.getElementById(id);
 // Arrows to the corners: show larger.
@@ -489,7 +491,8 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 
 		message(`Downloading ${label}…`);
 		try {
-			const response = await fetch(base + variant.dfu, { cache: "no-cache" });
+			const response = await waitFor(() => fetch(base + variant.dfu, { cache: "no-cache" }),
+				{ text: `Downloading ${label}…`, cancel: () => choosing++ });
 
 			if (!response.ok) {
 				throw new Error(response.status === 404
@@ -525,6 +528,8 @@ export function initHistory({ repo, mirror, loadFirmware, chooseBuild, installin
 		} catch (err) {
 			if (attempt === choosing) {
 				message(`${label} could not be chosen: ${err.message}.`, true);
+			} else if (err instanceof Cancelled && attempt === choosing - 1) {
+				message("Cancelled.");
 			}
 		}
 	}

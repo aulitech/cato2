@@ -114,12 +114,30 @@ void control_changed(uint32_t topics);
 bool profile_allows(const bt_addr_le_t *addr);
 void hid_profile_changed(void);
 /*
- * profile.c: whether a device that has just connected is to be turned away: it
- * is paired, not in the profile in use, and its place is kept for one that is.
- * hid_unused_ms() (hid.c): how long ago a connection was last sent a report,
- * or was made: who goes first where a profile needs places.
+ * profile.c: whom the usual identity is to answer now, by the profile in use and
+ * who is connected. count 0: anyone; else only who[], or, with call, the one it
+ * is to call by name for a moment (profile_called(), once that is over). Makes
+ * a place for the profile's devices if they need one. On the system work queue.
  */
-bool profile_refuses(struct bt_conn *conn);
+struct answers {
+	bool full; /* nobody: HOSTS_MAX are connected */
+	bool call;
+	uint8_t count;
+	bt_addr_le_t who[CONFIG_BT_MAX_PAIRED];
+};
+void profile_answers(struct answers *to);
+void profile_called(const bt_addr_le_t *addr);
+/* Whether a new device can't connect because of the profile in use, unless pairing is open. */
+bool profile_shuts_out(void);
+/* Whether a device that is not in it is connected, and could be let go. */
+bool profile_can_make_room(void);
+/* Pairing is being opened, for a TV (tv.c) or any device (bonds.c): until then for these too. */
+void profile_pairing_opened(void);
+bool pairing_open(void); /* bonds.c: for either */
+/*
+ * hid.c: how long ago a connection was last sent a report, or was made: who
+ * goes first where a profile needs places.
+ */
 uint32_t hid_unused_ms(struct bt_conn *conn);
 
 /*

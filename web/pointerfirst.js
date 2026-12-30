@@ -28,7 +28,7 @@ export function stepNeeded(pointer) {
 }
 
 /** A short code for a paired device: its Bluetooth address itself is not kept. */
-function codeOf(address) {
+export function codeOf(address) {
 	let hash = 0x811c9dc5;
 
 	for (const char of address) {

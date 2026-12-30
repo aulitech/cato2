@@ -24,6 +24,8 @@
 // from firmware 0.28.1 how many the Cato takes.
 
 import { ask } from "./dialog.js";
+import { Cancelled } from "./shell.js";
+import { waitFor } from "./waiting.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -187,9 +189,9 @@ export function initSleepMenu({ shell, cato = () => null }) {
 		say("");
 		show();
 		try {
-			await action();
+			await waitFor(action);
 		} catch (err) {
-			if (connected) {
+			if (connected && !(err instanceof Cancelled)) {
 				say(err.message, true);
 			}
 		} finally {

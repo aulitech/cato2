@@ -46,7 +46,8 @@
 
 import { CHANGED } from "./links.js";
 import { rotationMatrix } from "./orientation.js";
-import { isMissing, parseHid, ShellError } from "./shell.js";
+import { Cancelled, isMissing, parseHid, ShellError } from "./shell.js";
+import { waitFor } from "./waiting.js";
 import { decodeDump, fitPointer, parseRecord } from "./pointerfit.js";
 import { autoSave, cleanPersonName } from "./namefield.js";
 
@@ -554,13 +555,15 @@ export function initStart({ shell, orientation, controls, showTab = () => {}, ca
 					if (problem) {
 						throw new Error(problem);
 					}
-					await shell.run(name ? `start ${field} "${nameArgument(name)}"` : `start ${field}`, { quiet: true, when: same });
-					if (field === "user") {
-						await shell.run(name ? "start done names" : "start done names off", { quiet: true, when: same });
-					}
+					await waitFor(async () => {
+						await shell.run(name ? `start ${field} "${nameArgument(name)}"` : `start ${field}`, { quiet: true, when: same });
+						if (field === "user") {
+							await shell.run(name ? "start done names" : "start done names off", { quiet: true, when: same });
+						}
+					}, { card: "device" });
 					await load();
 				} catch (err) {
-					if (same()) {
+					if (same() && !(err instanceof Cancelled)) {
 						say(field, available ? err.message : "The Cato disconnected. Connect it and try again.", true);
 					}
 					throw err;
