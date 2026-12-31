@@ -5,10 +5,10 @@
 // that is not in the profile in use gets nothing from the Cato: no pointer,
 // keys, taps, gestures, game controller, sensors or TV buttons.
 //
-// A radio button puts a profile in use; the gear beside it opens its name and
-// its devices below it, in use or not. A change counts at once. The tabs with
-// a list of devices have the profile at their top too, in a list, and only its
-// devices in theirs (inprofile.js).
+// The one in use is chosen in the top bar, beside the Cato, on every tab. The
+// Profiles tab makes, changes and deletes them: a gear opens a profile's name and
+// its devices below it, in use or not. A change counts at once. The lists of
+// devices on the other tabs have only those of the profile in use (inprofile.js).
 //
 // A profile can leave out the very computer that is worked with the Cato's
 // pointer: that is asked about first, since what is under the pointer can't be
@@ -26,7 +26,7 @@ import { waitFor } from "./waiting.js";
 const NAME_BYTES = 31; // as in src/profile.c
 const ALL = "all";
 const SETTLE_MS = 400; // after + or a gear, a second press by mistake is none
-// The tabs with a list of devices, or of what each does: the profile is chosen at their top too.
+// The tabs with a list of devices, or of what each does: they go by the profile in use.
 const PICKING = ["pointer", "tapper", "gestures", "movement", "gamepad", "tv", "hid"];
 
 const $ = (id) => document.getElementById(id);
@@ -71,6 +71,10 @@ export function initProfiles({ shell, eachPeer, cato }) {
 		nameMessage: $("profile-name-message"),
 		devices: $("profile-devices"),
 		full: $("profile-full"),
+		empty: $("profiles-empty"),
+		choice: $("profile-choice"),
+		now: $("profile-now"),
+		says: $("profile-says"),
 	};
 	let available = false;
 	let generation = 0; // counts the Catos: a reply for the last one is not shown
@@ -111,29 +115,24 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			return have;
 		}
 		const row = document.createElement("div");
-		const label = document.createElement("label");
-		const radio = Object.assign(document.createElement("input"), { type: "radio", name: "profile-in-use", value: String(number) });
+		const pick = document.createElement("div");
 		const words = document.createElement("span");
+		const gear = document.createElement("button");
 
 		row.className = "profile";
 		row.dataset.number = number;
-		label.className = "profile-pick";
+		pick.className = "profile-pick";
 		words.className = "profile-words";
 		words.append(document.createElement("strong"), Object.assign(document.createElement("span"), { className: "note" }));
-		label.append(radio, words);
-		row.append(label);
-		radio.addEventListener("change", () => use(number));
-		if (number !== ALL) {
-			const gear = document.createElement("button");
-
-			gear.type = "button";
-			gear.className = "icon-button profile-gear";
-			gear.dataset.read = ""; // to look at in a role that only reads the tab
-			gear.setAttribute("aria-controls", "profile-edit");
-			gear.innerHTML = GESTURE_ICONS.tune;
-			gear.addEventListener("click", () => unfold(number));
-			row.append(gear);
-		}
+		pick.append(words);
+		pick.addEventListener("click", () => unfold(number)); // as its gear, which the keyboard has
+		gear.type = "button";
+		gear.className = "icon-button profile-gear";
+		gear.dataset.read = ""; // to look at in a role that only reads the tab
+		gear.setAttribute("aria-controls", "profile-edit");
+		gear.innerHTML = GESTURE_ICONS.tune;
+		gear.addEventListener("click", () => unfold(number));
+		row.append(pick, gear);
 		return row;
 	}
 
@@ -141,7 +140,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 		ui.none.hidden = !missing;
 		ui.body.hidden = missing || !state;
 		if (state) {
-			const rows = [ALL, ...state.profiles.map((profile) => profile.number)].map(rowFor);
+			const rows = state.profiles.map((profile) => rowFor(profile.number));
 
 			for (const row of [...ui.list.querySelectorAll(":scope > .profile")]) {
 				if (!rows.includes(row)) {
@@ -165,11 +164,12 @@ export function initProfiles({ shell, eachPeer, cato }) {
 				drawRow(row);
 			}
 			ui.edit.hidden = open === null;
+			ui.empty.hidden = rows.length > 0;
 			drawEdit();
 			ui.add.disabled = !available || state.profiles.length >= state.room;
 			ui.add.dataset.tip = state.profiles.length >= state.room ? `The Cato has room for ${state.room}` : "Add a profile";
 		}
-		drawChoices();
+		drawChoice();
 		// The lists of devices on the other tabs go by it.
 		setProfileDevices(state && profileAt(state.inUse) ? [...profileAt(state.inUse).devices] : null);
 	}
@@ -177,23 +177,17 @@ export function initProfiles({ shell, eachPeer, cato }) {
 	function drawRow(row) {
 		const profile = profileAt(Number(row.dataset.number));
 		const [name, devices] = row.querySelectorAll(".profile-words > *");
-		const radio = row.querySelector("input");
 		const gear = row.querySelector(".profile-gear");
-		const title = profile ? profile.name : "All devices";
+		const inUse = state.inUse === profile.number;
+		const on = profile.number === open;
 
-		name.textContent = title;
-		devices.textContent = !profile ? "Every paired device"
-			: devicesOf(profile).map(deviceName).join(", ") || "No devices yet";
-		radio.checked = state.inUse === (profile ? profile.number : ALL);
-		radio.disabled = !available;
-		row.classList.toggle("in-use", radio.checked);
-		if (gear) {
-			const on = profile.number === open;
-
-			gear.setAttribute("aria-expanded", String(on));
-			gear.setAttribute("aria-label", `Settings of ${title}`);
-			gear.dataset.tip = on ? "Close" : "Name and devices";
-		}
+		name.textContent = profile.name;
+		devices.textContent = devicesOf(profile).map(deviceName).join(", ") || "No devices yet";
+		row.classList.toggle("in-use", inUse);
+		row.setAttribute("aria-current", String(inUse));
+		gear.setAttribute("aria-expanded", String(on));
+		gear.setAttribute("aria-label", `Settings of ${profile.name}${inUse ? ", in use" : ""}`);
+		gear.dataset.tip = on ? "Close" : "Name and devices";
 	}
 
 	function drawEdit() {
@@ -238,47 +232,31 @@ export function initProfiles({ shell, eachPeer, cato }) {
 		}
 	}
 
-	/** At the top of each tab with a list of devices: the profile in use, and another to choose. Nothing before there is one. */
-	function drawChoices() {
+	/** In the top bar: the profile in use, and the others to choose. Nothing before there is one. */
+	function drawChoice() {
 		const profile = state && profileAt(state.inUse);
 		const none = Boolean(profile && state.bonds.length && !devicesOf(profile).length);
+		const options = state ? [[ALL, "All devices"], ...state.profiles.map(({ number, name }) => [String(number), name])] : [];
+
+		// Not while it is open for nothing: it would close.
+		if (JSON.stringify(options) !== ui.now.dataset.drawn) {
+			ui.now.dataset.drawn = JSON.stringify(options);
+			ui.now.replaceChildren(...options.map(([value, name]) => new Option(name, value)));
+		}
+		ui.choice.hidden = options.length < 2;
+		ui.now.value = String(state?.inUse ?? ALL);
 		// The Profiles tab may be the user's, and not the helper's or the role's.
-		const may = available && document.querySelector('.card[data-card="profiles"]').dataset.access === "write";
-
-		for (const { card, row, select, says } of choices) {
-			const options = state ? [[ALL, "All devices"], ...state.profiles.map(({ number, name }) => [String(number), name])] : [];
-
-			// Not while it is open for nothing: it would close.
-			if (JSON.stringify(options) !== select.dataset.drawn) {
-				select.dataset.drawn = JSON.stringify(options);
-				select.replaceChildren(...options.map(([value, name]) => new Option(name, value)));
-			}
-			row.hidden = options.length < 2;
-			select.value = String(state?.inUse ?? ALL);
-			select.disabled = !may || card.dataset.access !== "write";
+		ui.now.disabled = !available || document.querySelector('.card[data-card="profiles"]').dataset.access !== "write";
+		for (const tab of PICKING) {
 			// The TV tab stays: a TV can be paired there, and joins.
-			card.classList.toggle("profile-empty", none && card.dataset.card !== "tv");
-			if (!says.classList.contains("error")) {
-				says.textContent = none ? "This profile has no devices yet: add them on the Profiles tab." : "";
-			}
+			document.querySelector(`.card[data-card="${tab}"]`).classList.toggle("profile-empty", none && tab !== "tv");
+		}
+		if (!ui.says.classList.contains("error")) {
+			ui.says.textContent = none && PICKING.includes(showing()) ? "This profile has no devices yet: add them on the Profiles tab." : "";
 		}
 	}
 
-	const choices = PICKING.map((tab) => {
-		const card = document.querySelector(`.card[data-card="${tab}"]`);
-		const row = Object.assign(document.createElement("div"), { className: "profile-choice", hidden: true });
-		const select = Object.assign(document.createElement("select"), { id: `profile-of-${tab}`, disabled: true });
-		const label = Object.assign(document.createElement("label"), { htmlFor: select.id, textContent: "Profile" });
-		const says = Object.assign(document.createElement("p"), { className: "profile-says" });
-
-		row.dataset.ownState = ""; // controls.js leaves it alone
-		says.setAttribute("role", "status");
-		select.addEventListener("change", () => use(select.value === ALL ? ALL : Number(select.value), says));
-		row.append(label, select);
-		card.querySelector(":scope > .card-head").prepend(row);
-		card.querySelector(":scope > .card-head").after(says);
-		return { card, row, select, says };
-	});
+	ui.now.addEventListener("change", () => use(ui.now.value === ALL ? ALL : Number(ui.now.value)));
 
 	// ----------------------------------------------------------- reading ---
 
@@ -311,7 +289,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 
 	function load() {
 		if (!available || document.hidden || busy || (missing && !state)) {
-			drawChoices();
+			drawChoice();
 			return;
 		}
 		if (loading) {
@@ -340,7 +318,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 	 * the Cato that was shown at the press. Then the list is read again: it shows what
 	 * the Cato has, whether that worked or not.
 	 */
-	async function act(work, where = ui.message) {
+	async function act(work, { where = ui.message, bar = false } = {}) {
 		const mine = generation;
 		const link = cato();
 		const same = () => mine === generation && cato() === link;
@@ -355,7 +333,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			await waitFor(async () => {
 				await loading;
 				await work((command) => shell.run(command, { quiet: true, when: same }), same);
-			}, { card: showing() });
+			}, bar ? { text: "Changing the profile…", also: document.querySelector("#panels > .card.open") } : { card: showing() });
 		} catch (err) {
 			if (same() && !(err instanceof Cancelled)) {
 				say(err.message, true, where);
@@ -363,7 +341,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 		}
 		busy = false;
 		if (same()) {
-			await read().catch((err) => say(`Could not read the profiles: ${err.message}`, true));
+			await read().catch((err) => say(`Could not read the profiles: ${err.message}`, true, where));
 		}
 	}
 
@@ -388,8 +366,8 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			"or MyCato on another device.", { action, danger: true, still: same });
 	}
 
-	/** says: where to tell what went wrong. */
-	function use(number, says) {
+	/** Chosen in the top bar: what goes wrong is said right below it. */
+	function use(number) {
 		const profile = profileAt(number);
 
 		act(async (send, same) => {
@@ -399,7 +377,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			if (await mayLeaveOut(newly, { title: `Use the profile ${profile?.name}?`, action: "Use it", same })) {
 				await send(`profile use ${number}`);
 			}
-		}, says);
+		}, { where: ui.says, bar: true });
 	}
 
 	function include(address, on) {
@@ -498,16 +476,14 @@ export function initProfiles({ shell, eachPeer, cato }) {
 
 	window.addEventListener("tab-shown", () => {
 		say("");
-		for (const { says } of choices) {
-			say("", false, says);
-		}
-		drawChoices();
+		say("", false, ui.says);
+		drawChoice();
 		if (wanted()) {
 			load();
 		}
 	});
 	document.addEventListener("visibilitychange", load);
-	window.addEventListener("roles-applied", drawChoices);
+	window.addEventListener("roles-applied", drawChoice);
 	draw();
 
 	return {
@@ -530,6 +506,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 				open = null;
 				again = false;
 				say("");
+				say("", false, ui.says);
 			}
 			if (was !== available) {
 				draw();

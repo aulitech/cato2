@@ -1,6 +1,6 @@
 # 133. A tab's content is a centered block, laid out by its own width
 
-- **Status:** Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md)
+- **Status:** Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md); its width changed by [172](0172-a-wide-tab-in-columns.md)
 - **Date:** 2026-12-28
 - **Part:** MyCato
 - **Source:** web app 0.36.6: web/index.html (`#panels`), web/infotips.js

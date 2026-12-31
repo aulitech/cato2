@@ -171,8 +171,8 @@ function remote() {
 	const apps = Array.from({ length: 9 }, (_, i) => box(60 + (i % 3) * 49, 346 + Math.floor(i / 3) * 29, 42, 24, 6, `gp-app gp-app${i + 1}`));
 	const media = ["M-4-4v8M4-4l-6 4l6 4z", "M0-4l-5 4l5 4zM6-4l-5 4l5 4z", "M-5-4l6 4l-6 4zM4-4v8", "M-6-4l5 4l-5 4zM0-4l5 4l-5 4z", "M-4-4l6 4l-6 4zM4-4v8", "M-4-4h8v8h-8z"];
 
-	return svg(290, 494, [
-		box(44, 8, 172, 478, 34, "gp-remote"),
+	return svg(290, 480, [
+		box(44, 8, 172, 464, 34, "gp-remote"),
 		round(74, 39, 13, sign("M-4.5-4a6.5 6.5 0 1 0 9 0M0-7v6", 74, 39), "gp-key gp-power"),
 		key(94, 28, 42, 23, "Input"), key(142, 28, 58, 23, "Settings"),
 		key(58, 62, 44, 23, "Back"), key(108, 62, 46, 23, "Home"), key(160, 62, 42, 23, "Menu"),
@@ -189,7 +189,6 @@ function remote() {
 		line("M58 336h144", "gp-rule"),
 		...apps,
 		round(cx, 448, 12, sign("M-4.5 4.5l1-3.5l6-6l2.5 2.5l-6 6z", cx, 448)),
-		say(cx, 476, "CATO", "gp-print gp-small gp-wide"),
 		...[[40, 202], [74, 204], [140, 180], [233, 196], [284, 208], [316, 209], [387, 202], [448, 144]].map(([y, x], i) => pointTo(i + 1, 262, y, x, y)),
 	].join(""), "gp-tall");
 }
@@ -197,9 +196,10 @@ function remote() {
 /** What MyCato's page looks like: on a computer, and on a phone. */
 function page() {
 	const icons = (x, y, count, step) => Array.from({ length: count }, (_, i) => box(x + i * step, y, 13, 13, 3, "gp-soft")).join("");
-	const tab = (x, y, width, on) => `${box(x, y, width, 24, 6, on ? "gp-chosen" : "gp-soft")}${at(x + 11, y + 12, line("M-3-3.5l6 6l-3 3v-11l3 3l-6 6", on ? "gp-bt" : "gp-bt gp-away"))}`
-		+ `${box(x + 20, y + 10, width - 46, 4, 2, "gp-words")}${[0, 1, 2].map((i) => box(x + width - 20 + i * 5, y + 7, 3, 10, 1.5, `gp-bar${i + 1}`)).join("")}`;
-	const plus = (x, y) => `${box(x, y, 24, 24, 6, "gp-soft")}${line(`M${x + 12} ${y + 7}v10M${x + 7} ${y + 12}h10`)}`;
+	const cato = (x, y, width) => `${box(x, y, width, 24, 6, "gp-box")}${at(x + 11, y + 12, line("M-3-3.5l6 6l-3 3v-11l3 3l-6 6", "gp-bt"))}`
+		+ `${box(x + 20, y + 10, width - 60, 4, 2, "gp-words")}${[0, 1, 2].map((i) => box(x + width - 34 + i * 5, y + 7, 3, 10, 1.5, `gp-bar${i + 1}`)).join("")}`
+		+ line(`M${x + width - 14} ${y + 11}l3.5 3.5l3.5-3.5`);
+	const chosen = (x, y, width) => `${box(x, y, width, 24, 6, "gp-box")}${box(x + 8, y + 10, width - 28, 4, 2, "gp-words")}${line(`M${x + width - 14} ${y + 11}l3.5 3.5l3.5-3.5`)}`;
 	const names = (x, y, widths) => {
 		let left = x;
 
@@ -212,21 +212,20 @@ function page() {
 	};
 	const wide = svg(360, 236, [
 		box(3, 3, 354, 230, 10),
-		dot(20, 21, 6, "gp-brand"), say(32, 26, "MyCato", "gp-start"), icons(241, 14, 5, 21),
-		line("M3 38h354", "gp-rule"),
-		tab(12, 50, 88, true), tab(12, 80, 88, false), plus(12, 110),
-		names(120, 54, [28, 34, 26, 30, 28]),
-		box(112, 68, 236, 92, 5, "gp-soft"), list(124, 82, [120, 150, 90]), box(124, 118, 62, 20, 5, "gp-box"), list(134, 126, [42]),
-		box(112, 168, 236, 56, 5, "gp-console"), line("M122 182l5 4l-5 4M132 190h40M122 200l5 4l-5 4M132 208h74", "gp-prompt"),
-		mark(1, 56, 77), mark(2, 54, 122), mark(3, 224, 21), mark(4, 334, 56), mark(5, 322, 114), mark(6, 322, 196),
+		dot(18, 24, 6, "gp-brand"), say(29, 29, "MyCato", "gp-start"), cato(86, 12, 96), chosen(194, 12, 62), icons(268, 18, 4, 21),
+		line("M3 45h354", "gp-rule"),
+		names(16, 60, [28, 34, 26, 30, 28, 24]),
+		box(12, 74, 336, 86, 5, "gp-soft"), list(24, 88, [150, 190, 110]), box(24, 126, 62, 20, 5, "gp-box"), list(34, 134, [42]),
+		box(12, 168, 336, 56, 5, "gp-console"), line("M22 182l5 4l-5 4M32 190h40M22 200l5 4l-5 4M32 208h74", "gp-prompt"),
+		mark(1, 132, 45), mark(2, 224, 45), mark(3, 318, 45), mark(4, 278, 62), mark(5, 322, 118), mark(6, 322, 196),
 	].join(""));
 	const narrow = svg(150, 236, [
 		box(8, 3, 134, 230, 16),
-		dot(24, 24, 5, "gp-brand"), icons(92, 18, 2, 19), line("M8 40h134", "gp-rule"),
-		tab(16, 50, 74, true), plus(96, 50),
-		names(20, 92, [22, 28, 22]), line("M8 104h134", "gp-rule"),
-		list(20, 118, [84, 100, 60]), box(20, 152, 56, 20, 5, "gp-box"), list(29, 160, [38]), list(20, 186, [92, 70]),
-		mark(3, 72, 24), mark(1, 52, 66), mark(2, 134, 62), mark(4, 126, 92), mark(5, 122, 162),
+		dot(24, 22, 5, "gp-brand"), icons(74, 15, 3, 20),
+		cato(14, 36, 74), chosen(94, 36, 42), line("M8 66h134", "gp-rule"),
+		names(20, 82, [22, 28, 22]), line("M8 94h134", "gp-rule"),
+		list(20, 108, [84, 100, 60]), box(20, 142, 56, 20, 5, "gp-box"), list(29, 150, [38]), list(20, 178, [92, 70]),
+		mark(3, 58, 21), mark(1, 50, 67), mark(2, 106, 67), mark(4, 128, 90), mark(5, 122, 152),
 	].join(""));
 
 	return `<div class="gp-side"><div class="gp-wide-one">${wide}<p>On a computer</p></div><div class="gp-narrow-one">${narrow}<p>On a phone</p></div></div>`;
@@ -591,7 +590,7 @@ const THUMBS = {
 
 // Where the app has the button whose icon it is.
 const FROM_PAGE = {
-	"add": "#cato-add", "sleep": "#sleep-toggle", "orientation": "#orientation-toggle", "console": "#console-toggle", "menu": "#menu-button", "help": "#help-toggle", "help-window": "#help-popout",
+	"sleep": "#sleep-toggle", "orientation": "#orientation-toggle", "console": "#console-toggle", "menu": "#menu-button", "help": "#help-toggle", "help-window": "#help-popout",
 	"guide-list": "#guide-toc-toggle", "settings-copy": "#cato-settings-copy", "settings-save": "#cato-settings-save",
 	"backup": "#archive-now", "backup-auto": "#archive-toggle", "backup-erase": "#archive-erase", "backup-undo": "#archive-undo",
 	"dock-left": '#console [data-dock="left"]', "dock-bottom": '#console [data-dock="bottom"]', "dock-right": '#console [data-dock="right"]',

@@ -122,8 +122,6 @@ export function drawController(svg) {
 
 	el("path", { d: outline, fill: "url(#pv-body)", stroke: "#0d0f12", "stroke-width": 2 }, body);
 	el("path", { d: outline, fill: "url(#pv-sheen)" }, body);
-	// The name, as at the foot of the remote.
-	el("text", { x: 200, y: 76, class: "pv-brandmark", "aria-hidden": "true" }, body).textContent = "CATO";
 
 	// The left stick, the Cato's: a well, and a cap that moves (11 when pressed in).
 	el("circle", { cx: LEFT_STICK.x, cy: LEFT_STICK.y, r: 34, class: "pv-well" }, controls);

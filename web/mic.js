@@ -739,7 +739,7 @@ export function initMic({ shell, enqueue }) {
 				// Only a service or stream the Cato does not have means a build
 				// without the microphone; anything else is said as it is.
 				message(err.name === "SecurityError"
-					? "To record, press Disconnect (under the Catos), then + (Add a Cato) and choose the Cato again: " +
+					? "To record, press the Bluetooth mark beside the Cato's name, then Disconnect. Then choose Add a Cato, and this Cato again: " +
 					  "the browser has to be allowed to use its microphone service."
 					: err.name === "NotFoundError"
 						? "This Cato's firmware has no microphone stream. Install a build with the " +

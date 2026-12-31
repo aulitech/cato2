@@ -312,59 +312,64 @@ code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; 
 body[data-dock="left"] #workspace { flex-direction: row-reverse; }
 body[data-dock="bottom"] #workspace { flex-direction: column; }
 
-/* The Catos, as vertical tabs beside the page's tabs, on whichever side the
-   console is not; along the top when the console is underneath. */
-/* Only the tabs scroll, so that the buttons' tips are not cut off. */
-#catos { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 8px; flex: 0 0 190px; min-height: 0; padding: 16px 0 16px 12px; order: -1; }
+/* The top bar's two choices: the Cato shown, and the profile in use. On a line of their own, under the logo and the icons, in a narrow window. */
+.picks { display: flex; align-items: center; gap: 14px; flex: 1 1 0; min-width: 0; max-width: max-content; } /* a long name is cut short before the bar takes a second line */
+#catos { position: relative; display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; }
 #catos[hidden] { display: none; }
-body[data-dock="left"] #catos { order: -1; }
-body[data-dock="left"] #controls { order: -2; }
-#cato-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
-/* Like the page's tabs: the others dimmed, the one shown outlined, its name in
-   the accent colour. Each has its Bluetooth mark, coloured by how the Cato is
-   connected (a button of its own), then its name and colours (the tab). */
-.cato-tab { display: flex; align-items: stretch; width: 100%; min-height: 48px; border: 1px solid transparent; border-radius: 8px; color: var(--muted); font-weight: 600; }
-.cato-tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+#cato-picked { display: flex; flex: 0 1 auto; min-width: 0; }
+/* Each has its Bluetooth mark, coloured by how the Cato is connected (a button
+   of its own), then its name and colours. */
+.cato-tab { display: flex; align-items: stretch; min-width: 0; box-sizing: border-box; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; font-weight: 600; }
+.cato-tab:hover { border-color: var(--accent); }
 .cato-tab button { border: none; background: none; color: inherit; font: inherit; font-weight: 600; }
-.cato-tab button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cato-tab-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 2px; text-align: left; }
-/* The mark sits at the right of its 38px button, close to the name, so the
-   button stays as easy to hit. */
+.cato-tab button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 7px; }
+.cato-tab-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 2px; text-align: left; }
+.cato-tab-main:first-child { padding-inline-start: 12px; } /* no Cato shown: no mark */
+/* The mark sits at the right of its button, close to the name, so the button stays as easy to hit. */
 .cato-tab-bt { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; width: 38px; padding: 0 4px 0 0; color: var(--muted) !important; }
 .cato-tab-bt svg { width: 16px; height: 16px; }
 .cato-tab[data-state="connected"] .cato-tab-bt { color: var(--info) !important; }
 .cato-tab[data-state="connecting"] .cato-tab-bt { color: var(--warn) !important; animation: cato-pulse 1.2s ease-in-out infinite; }
-.cato-tab[aria-selected="false"] .cato-tab-main > *, .cato-tab[aria-selected="false"] .cato-tab-bt svg { opacity: 0.6; }
-.cato-tab[aria-selected="false"]:hover { color: var(--text); }
-.cato-tab:hover .cato-tab-main > *, .cato-tab:hover .cato-tab-bt svg { opacity: 1; }
-.cato-tab-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cato-tab-name { flex: 0 1 auto; min-width: 0; max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cato-tab-pattern { flex: none; }
-.cato-actions { display: flex; gap: 8px; flex: none; }
-.cato-action { width: 44px; height: 44px; align-items: center; justify-content: center; }
-.cato-action svg { width: 22px; height: 22px; }
-.cato-action[hidden] { display: none; }
-/* Last, so that nothing pressed moves when it comes. */
-#cato-message { flex: none; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.cato-tab-state { display: none; margin-inline-start: auto; padding-inline-start: 8px; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.cato-arrow { flex: none; width: 12px; height: 12px; margin-inline-start: auto; color: var(--muted); }
+/* What it opens: right under it, over the page. The list scrolls, Add a Cato below it doesn't. The one shown is outlined. */
+#cato-menu { display: none; position: absolute; z-index: 61; top: calc(100% + 6px); left: 0; box-sizing: border-box; width: max-content; min-width: 100%; max-width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 420px); flex-direction: column; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 24px rgb(0 0 0 / 25%); }
+#cato-menu.open { display: flex; }
+#cato-list { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+#cato-list > .cato-tab { flex: none; min-height: 48px; border-color: transparent; }
+#cato-list > .cato-tab[data-selected="true"], #cato-list > .cato-tab:hover { border-color: var(--accent); }
+#cato-list .cato-tab-state { display: inline; }
+#cato-add { flex: none; position: relative; min-height: 48px; margin-top: 15px; padding: 6px 12px 6px 40px; border: 1px solid transparent; background: none; text-align: left; font-weight: 600; } /* its words in line with the names */
+#cato-add::before { content: ""; position: absolute; inset: -8px 0 auto; border-top: 1px solid var(--border); }
+#cato-add:hover { border-color: var(--accent); }
+.profile-choice { display: flex; align-items: center; gap: 8px; flex: 0 2 auto; min-width: 5em; }
+.profile-choice[hidden] { display: none; }
+.profile-choice label { color: var(--muted); font-size: 12px; }
+.profile-choice select { flex: 0 1 auto; min-width: 0; max-width: 16em; min-height: 44px; text-overflow: ellipsis; }
+/* What is said of them, right below the bar: why a Cato did not connect (app.js,
+   sayCato()), and of the profile (profiles.js). */
+#top-said { flex: none; }
+#top-said > p { max-width: 80ch; margin: 0; padding: 10px 16px 0; font-size: 14px; line-height: 1.4; }
+#top-said > p[hidden], #top-said > p:empty { display: none; }
+#cato-message { color: var(--text); overflow-wrap: anywhere; }
 #cato-message.warn { color: var(--warn); }
-#cato-message.error { color: var(--error); }
-/* The tip of + would cover it: the pointer is still on +, just pressed. */
-.cato-actions:has(+ #cato-message:not([hidden])) .icon-button::after { display: none; }
-/* Their tips open away from the edge of the page. */
-.cato-actions .icon-button[data-tip]:hover::after, .cato-actions .icon-button[data-tip]:focus-visible::after { left: 0; right: auto; }
-/* The Catos' tabs say which Cato is shown and how it is connected: the top
-   row's name, colours and Bluetooth button would say it again. The button
-   stays in the page, hidden (app.js still keeps its state); a helper's page,
-   with no tabs, still shows the name. */
+#cato-message.error, #profile-says.error { color: var(--error); }
+/* The Cato's selector has its name, colours and connection: the top row's own
+   name and colours would say it again. The Bluetooth button stays in the page,
+   hidden (app.js still keeps its state); a helper's page, without the
+   selector, still shows the name. */
 #connect { display: none !important; }
 body.has-catos #device-name, body.has-catos #device-pattern { display: none !important; }
 @keyframes cato-pulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .cato-tab[data-state="connecting"] .cato-tab-bt { animation: none; } }
-/* The tabs and + in a row, the tabs giving way; what is said on a line of its
-   own, over both columns: the second is the one it may widen, so + stays. */
-body[data-dock="bottom"] #catos:not([hidden]) { flex: none; display: grid; grid-template-columns: minmax(0, max-content) minmax(44px, 1fr); align-items: center; padding: 12px 16px 0; }
-body[data-dock="bottom"] #cato-message { grid-column: 1 / -1; }
-body[data-dock="bottom"] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
-body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
+@media (min-width: 861px) { body > header { box-sizing: border-box; min-height: 69px; } } /* as high without a Cato: its icons stay */
+@media (max-width: 860px) {
+	.picks { order: 1; flex: 1 0 100%; max-width: none; gap: 10px; }
+	.picks:not(:has(> :not([hidden]))), body.no-catos:not(:has(#panels > .open)) .picks { display: none; }
+	.profile-choice label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 
 /* The sections are tabs. */
 #controls {
@@ -386,7 +391,7 @@ body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
    as wide as there is room for below that (decision 133). What is in it goes by
    its width (@container tab), not by the window's, of which the Catos' tabs and
    the console can take more than half. */
-#tabbed { --tab-width: 800px; flex: 1 1 380px; min-width: 0; }
+#tabbed { --tab-width: 1600px; flex: 1 1 380px; min-width: 0; }
 #panels { container: tab / inline-size; max-width: var(--tab-width); margin-inline: auto; }
 /* One row, however many tabs: it scrolls sideways when they do not fit. It
    lines up with the container, and one that is longer is centered over it. */
@@ -438,7 +443,7 @@ body[data-dock="bottom"] .cato-tab { width: auto; max-width: 220px; }
    (layout.js), but for those the role in use keeps active then (roles.js)
    and one with a dot on it. */
 #tabbed.offline #tabs [role="tab"]:not([data-offline="on"]):not(.flagged) { display: none; }
-:where(body.has-catos:not(.no-catos)) #tabbed.offline #panels:not(:has(> .open))::before { content: "Press a Cato\2019s tab to connect to it, or + (Add a Cato) to add another."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
+:where(body.has-catos:not(.no-catos)) #tabbed.offline #panels:not(:has(> .open))::before { content: "Choose a Cato at the top to connect to it, or Add a Cato to connect another."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 /* With no Cato known (app.js, showWelcome()): a welcome, and how to connect the
    first one, until a tab is opened. Large, as Tune's steps are. It shows
    by itself: + would be there twice, and the tabs have little to do without a
@@ -1055,7 +1060,7 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 .gesture-seen summary { cursor: pointer; font-weight: 600; }
 
 /* TV and HID: fields in line with each other, no longer than they need to be. */
-.card:is([data-card="tv"], [data-card="hid"]) .card-body > .row > .grow { max-width: 26em; }
+.card:is([data-card="tv"], [data-card="hid"]) .part > .row > .grow { max-width: 26em; }
 .row > label:is([for="tv-brand"], [for="hid-dx"], [for="hid-key"], [for="hid-text"]) { min-width: 3.4em; }
 .row > label:is([for="tv-usage"], [for="tv-key"]) { min-width: 8.4em; }
 @container tab (max-width: 480px) { .row > label:is([for="tv-usage"], [for="tv-key"]) { width: 100%; } }
@@ -1064,16 +1069,13 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
    ring for the directions round a raised OK, rockers for volume and channel. */
 #tv-pad {
 	display: flex; flex-direction: column; align-items: center; gap: 14px;
-	inline-size: min(100%, 316px); margin: 10px auto 18px; padding: 20px 16px 16px;
+	inline-size: min(100%, 316px); margin: 10px auto 18px; padding: 20px 16px 24px;
 	border-radius: 44px 44px 56px 56px;
 	background: linear-gradient(160deg, #3d434d 0%, #23272e 45%, #16191e 100%);
 	box-shadow: 0 14px 28px rgb(0 0 0 / 0.35), 0 3px 6px rgb(0 0 0 / 0.3),
 		inset 0 1px 1px rgb(255 255 255 / 0.18), inset 0 -2px 4px rgb(0 0 0 / 0.45);
 	user-select: none; -webkit-user-select: none;
 }
-/* The name at the foot. */
-.tv-brandmark { margin-top: 2px; font: 600 12px/1 system-ui, sans-serif; letter-spacing: 0.3em;
-	text-transform: uppercase; color: rgb(255 255 255 / 0.35); }
 #tv-pad button[data-tv] {
 	min-width: 52px; min-height: 44px; padding: 6px 10px; touch-action: none;
 	border: 1px solid #0d0f12; border-radius: 14px;
@@ -1121,7 +1123,36 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 /* A narrow remote: its rows of six and four in two halves. */
 @container tab (max-width: 340px) {
 	.tv-media { max-inline-size: 150px; }
-	.tv-row:has(> [data-tv="search"]) { max-inline-size: 150px; }
+	.tv-more { max-inline-size: 150px; }
+}
+/* The playing keys and Search to Guide: two rows of the upright remote, one of the one on its side. */
+.tv-lower { display: contents; }
+/* On its side, where the window is too low for the upright one and the tab is
+   wide enough: the ring in the middle, the other keys on both sides and under
+   it, in the same order (decision 171). */
+@media (max-height: 1000px) {
+	@container tab (min-width: 630px) {
+		#tv-pad {
+			display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px 8px; justify-items: center;
+			grid-template-areas: "top ring volume" "nav ring volume" "lower lower lower" "apps apps apps";
+			inline-size: min(100%, 680px); padding: 20px 14px; border-radius: 48px;
+		}
+		.tv-top, .tv-nav { gap: 7px; }
+		.tv-top { grid-area: top; align-self: end; }
+		.tv-nav { grid-area: nav; align-self: start; }
+		.tv-dpad { grid-area: ring; }
+		.tv-volume { grid-area: volume; align-self: center; }
+		/* Search to Guide in the middle of the left half, the playing keys in that of
+		   the right one, well apart: no key of one is pressed for one of the other. */
+		.tv-lower { grid-area: lower; justify-self: stretch; display: flex; gap: 32px; }
+		.tv-lower > .tv-row { flex: 1 1 0; min-width: max-content; justify-content: center; }
+		.tv-more { order: -1; }
+		/* The pencil beside the apps, at their top: it stays there as they become more. */
+		#tv-pad .tv-apps { grid-area: apps; display: grid; grid-template-columns: 44px 1fr 44px; align-items: start; justify-items: center; }
+		#tv-pad .tv-apps > * { grid-column: 1 / -1; }
+		#tv-pad .tv-apps > #tv-app-list { grid-area: 1 / 2; }
+		#tv-pad .tv-apps > .tv-app-tools { grid-area: 1 / 3; padding-top: 4px; }
+	}
 }
 /* Shortcuts (tvshortcuts.js): a big button each, its Edit beside it; the editor's steps. */
 .tv-shortcuts { display: flex; flex-direction: column; gap: 8px; }
@@ -1266,7 +1297,8 @@ body:not(.developer, [data-console="open"], [data-console="popout"]) #console-to
 body.no-tabs #panels::before { content: "The role in use has no tabs. Choose another under Settings."; display: block; padding: 16px; font-size: 13px; color: var(--muted); }
 .card-body-group { display: flex; flex-direction: column; gap: 12px; }
 .card-body-group[hidden] { display: none; }
-#role-form { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
+#role-form, #role-form > .part { gap: 8px; }
+#role-form { max-width: 480px; }
 .role-pick { grid-column: -3 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .role-pick > :is(select, input) { flex: 1 1 auto; min-width: 0; width: 100%; }
 .role-pick > .icon-button { flex: none; padding: 7px; }
@@ -1290,17 +1322,16 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 .role-row > input[type="checkbox"] { justify-self: center; }
 .role-row > input[type="checkbox"]:nth-child(2) { justify-self: start; }
-/* The Profiles tab (profiles.js): a radio button and a gear in each line, and below one its settings. */
+/* The Profiles tab (profiles.js): a profile and its gear in each line, and below one its settings. */
 .profiles, .tv-list { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
 .profile, .tv-one { display: flex; align-items: center; gap: 12px; }
 .profile-pick, .tv-pick { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 12px; box-sizing: border-box; min-height: 48px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .profile-pick:hover, .tv-pick:hover { border-color: var(--accent); }
 .profile.in-use > .profile-pick, .tv-one.in-use > .tv-pick { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.profile-pick > input, .tv-pick > input { flex: none; width: 18px; height: 18px; margin: 0; }
+.tv-pick > input { flex: none; width: 18px; height: 18px; margin: 0; }
 .profile-words, .tv-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .icon-button.profile-gear, .icon-button.tv-not { flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 40px; height: 40px; padding: 0; }
 .profile-gear[data-tip]:hover::after, .profile-gear[data-tip]:focus-visible::after, .tv-not[data-tip]:hover::after, .tv-not[data-tip]:focus-visible::after { left: auto; right: 0; }
-.profile[data-number="all"] { margin-inline-end: 52px; } /* no gear: as wide as the others */
 .tv-list[hidden] { display: none; }
 #tv-other { min-width: 0; max-width: 100%; }
 .profile-edit { display: flex; flex-direction: column; gap: 8px; margin: 0 52px 8px 12px; padding: 4px 0 4px 18px; border-inline-start: 3px solid var(--accent); }
@@ -1315,21 +1346,6 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 .profile-device > input { flex: none; width: 18px; height: 18px; margin: 0; }
 #profile-add { padding: 10px; }
 #profile-add[data-tip]:hover::after, #profile-add[data-tip]:focus-visible::after { left: 0; right: auto; }
-.profile-choice { order: -1; display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 9em; } /* the left end of a tab's top row */
-.profile-choice[hidden], #tabbed.offline :is(.profile-choice, .profile-says), .profile-says:empty { display: none; }
-.profile-choice label { color: var(--muted); font-size: 12px; }
-.profile-choice select { flex: 0 1 auto; min-width: 0; max-width: 16em; text-overflow: ellipsis; }
-.card-head:has(> .profile-choice:not([hidden])) { flex-wrap: wrap; justify-content: flex-start; box-sizing: border-box; min-height: 45px; padding-block: 4px; } /* as high on every tab */
-/* What is between the profile and the (i) is in the middle; on a phone the buttons are on a line of their own. */
-#panels > .card > .card-head > .profile-choice:not([hidden]) ~ :is(h2 + *, .info-button) { margin-inline-start: auto; }
-#panels > .card > .card-head > .profile-choice:not([hidden]) ~ .note { margin-inline-end: 0; }
-@media (max-width: 480px) {
-	.card-head:has(> .gesture-tool) > .profile-choice:not([hidden]) { flex: 1 0 calc(100% - 44px); }
-	.card-head:has(> .gesture-tool) > .profile-choice:not([hidden]) ~ .info-button { order: -1; }
-	.card-head > .profile-choice:not([hidden]) ~ .gesture-tool + .small { margin-inline-end: auto; }
-}
-.profile-says { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
-.profile-says.error { color: var(--error); }
 /* What is waited for, with Cancel, right below what was pressed (waiting.js). */
 #waiting { position: fixed; z-index: 1050; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 6px 6px 6px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; box-shadow: 0 4px 16px rgb(0 0 0 / 25%); }
 #waiting button { flex: none; min-height: 34px; padding: 6px 14px; }
@@ -1355,7 +1371,6 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 #role-tabs.placing .role-row:not(.picked):hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .role-says { min-height: 3em; font-size: 12px; } /* always there: the rows stay under the pointer when it speaks */
 .role-says > p { margin: 0; }
-.role-says > #tab-order-state:not(:empty) + #roles-message { display: none; } /* one at a time */
 #tab-order-told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #tab-order-reset { align-items: center; justify-content: center; margin-block: -8px; }
 .role-head > .role-tab { align-items: baseline; }
@@ -1464,7 +1479,7 @@ dialog.ask .colour-entry .row.spread { margin-top: 0; justify-content: space-bet
    there is room, each a list of labels and values. */
 .card-actions { display: inline-flex; gap: 4px; margin-left: auto; }
 #cato-settings-message:empty { display: none; }
-.settings-groups { columns: 320px 2; column-gap: 12px; }
+.settings-groups { columns: 320px; column-gap: 12px; }
 .settings-group { break-inside: avoid; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--inset); }
 .settings-group h3 { margin: 0 0 6px; font-size: 13px; }
 .settings-group h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--accent); }
@@ -1751,7 +1766,7 @@ dialog.tune-dialog[open] { display: flex; flex-direction: column; }
 #tune:not(:fullscreen) .start-full-exit { display: none; }
 .start-full-exit { align-self: flex-start; }
 /* General: the parts other modules enable (controls.js leaves them be), spaced as the card is. */
-.card-body > [data-own-state] { display: flex; flex-direction: column; gap: 12px; }
+.part > [data-own-state] { display: flex; flex-direction: column; gap: 12px; }
 /* General: what a field has to say, on a row of its own just under it, in line
    with the field. Empty, it takes no room (it undoes the gap above it), but
    stays there, so that screen readers hear what comes. */
@@ -2414,7 +2429,6 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 .gp-sign { stroke: #eceef1; stroke-width: 1.6; }
 .guide-picture .gp-print { fill: #eceef1; font-size: 11.5px; }
 .guide-picture .gp-small { font-size: 10px; }
-.guide-picture .gp-wide { fill: rgb(255 255 255 / 0.5); letter-spacing: 0.3em; }
 .gp-tall .gp-rule { stroke: rgb(255 255 255 / 0.15); }
 .gp-app { stroke: rgb(255 255 255 / 0.15); fill: #14171b; }
 .gp-app1 { fill: #f4f4f4; } .gp-app3 { fill: #1f3a8a; } .gp-app4 { fill: #1d4ed8; } .gp-app6 { fill: #0b67d0; }
@@ -2479,11 +2493,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 /* Narrow windows have no room at the sides: the drawer goes underneath. */
 @media (max-width: 900px) {
 	#workspace, body[data-dock] #workspace { flex-direction: column; }
-	#catos:not([hidden]), body[data-dock] #catos:not([hidden]) { flex: none; display: grid; grid-template-columns: minmax(0, max-content) minmax(44px, 1fr); align-items: center; order: -1; padding: 12px 16px 0; }
-	#cato-message { grid-column: 1 / -1; }
 	body[data-dock] #controls { order: 0; }
-	#cato-list, body[data-dock] #cato-list { flex-direction: row; min-width: 0; overflow-x: auto; overflow-y: hidden; }
-	.cato-tab { width: auto; max-width: 220px; }
 	#console, body[data-dock] #console {
 		width: auto;
 		max-width: none;
@@ -2499,7 +2509,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 
 /* The Game controller tab's picture (padview.js), drawn as the TV remote is
    (#tv-pad): its dark body, rubber keys on a dark edge that sink when held and
-   turn blue, the directions on a raised ring, the name on the body. */
+   turn blue, the directions on a raised ring. */
 .pad-view {
 	margin: 0.5rem auto 1rem;
 	max-inline-size: 30rem;
@@ -2523,12 +2533,6 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 #pad-view-readout {
 	color: var(--text);
 	font-variant-numeric: tabular-nums;
-}
-.pad-view .pv-brandmark {
-	fill: rgb(255 255 255 / 0.35);
-	font: 600 11px system-ui, sans-serif;
-	letter-spacing: 0.3em;
-	text-anchor: middle;
 }
 .pad-view .pv-number {
 	fill: #e7e9ec;
@@ -2627,6 +2631,98 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		transition: none;
 	}
 }
+
+/* What is in a tab, in parts: one under the other, and in a wide tab beside each
+   other, in two columns or three (decision 172). A column is never so wide that
+   a row's end is far from its start. */
+.parts, .part { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.parts[hidden] { display: none; }
+@container tab (min-width: 880px) {
+	.parts:is(.two, .three):not([hidden]) {
+		display: grid; grid-template-columns: repeat(2, minmax(0, 600px)); grid-template-rows: auto 1fr;
+		justify-content: center; align-items: start; gap: 0 40px;
+	}
+	.parts > .side { grid-column: 2; grid-row: 1 / span 2; }
+	.parts > .rest { grid-column: 1; grid-row: 2; margin-top: 12px; }
+	.part.side > .general-actions { margin-top: 0; }
+	.part > :is(#broken, #cc-keys, #archive-people-part) > .card-subhead:first-child { margin-top: 0; }
+	/* Two columns of 1 to 8 and 9 to 16 don't fit in one of these. */
+	.part > #pad-buttons-group > .pad-buttons { grid-template: none; grid-auto-flow: row; }
+	#role-form { max-width: none; grid-template-columns: repeat(2, minmax(0, 480px)); gap: 0 40px; }
+	/* A name's field makes room for its undo icon, and a note for its button: neither goes to the next line. */
+	.part .row:has(> .field-reset), .part > .spread { flex-wrap: nowrap; }
+	.part .row > :is(.name-field, .name-box) { min-width: 0; }
+	/* A profile's settings beside the profiles: none of them moves as they open. */
+	#profiles-body { width: 100%; max-width: 1000px; margin-inline: auto; }
+	.profiles { display: grid; grid-template-columns: repeat(2, minmax(0, 480px)); grid-template-rows: repeat(20, auto) 1fr; gap: 0 40px; max-width: none; }
+	.profiles > .profile { grid-column: 1; margin-bottom: 8px; }
+	.profiles > .profile-edit { grid-column: 2; grid-row: 1 / -1; align-self: start; margin: 0; }
+	#pointer-again { justify-content: center; }
+}
+@container tab (min-width: 1360px) {
+	.parts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.parts.three > .rest { grid-column: 3; grid-row: 1 / span 2; margin-top: 0; }
+	.parts.three > .side.pair { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 40px; }
+}
+/* Pointer, Tapper: the settings of the gear in a column of their own, whose room
+   is kept: nothing moves as they open. */
+@container tab (min-width: 900px) {
+	#pointer-layout { display: grid; grid-template-columns: minmax(0, 1fr) 264px 264px minmax(264px, 1fr); grid-template-rows: repeat(5, auto) 1fr; gap: 0 24px; }
+	#pointer-side { display: contents; }
+	#pointer-side > * { grid-column: 2; margin-bottom: 12px; }
+	#pointer-layout > #mouse-panel { grid-column: 3; grid-row: 1 / -1; }
+	#pointer-side > #pointer-settings { grid-column: 4; grid-row: 1 / -1; max-width: 360px; padding-top: 0; border-top: none; }
+}
+@container tab (min-width: 1010px) {
+	#tap-layout:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 264px 380px minmax(264px, 1fr); grid-template-rows: repeat(3, auto) 1fr; gap: 0 24px; }
+	#tap-side { display: contents; }
+	#tap-side > * { grid-column: 2; margin-bottom: 12px; }
+	#tap-layout > #tap-actions { grid-column: 3; grid-row: 1 / -1; }
+	#tap-side > #tap-settings { grid-column: 4; grid-row: 1 / -1; max-width: 360px; padding-top: 0; border-top: none; }
+}
+/* Roles: the tabs in two columns, read down one and then the other, each under a heading (taborder.js). */
+.role-heads > .second { display: none; }
+@container tab (min-width: 1360px) {
+	#role-form { grid-template-columns: minmax(0, 400px) minmax(0, 1000px); }
+	.role-heads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+	.role-heads > .second { display: grid; }
+	#role-tabs { display: block; columns: 2; column-gap: 40px; }
+	#role-tabs > .role-row { break-inside: avoid; margin-bottom: 8px; }
+	.role-heads ~ .role-row { width: calc(50% - 20px); }
+}
+/* TV: the remote beside the TVs, and what else can be sent beside both. Upright
+   where the window is high enough, else on its side (see #tv-pad). */
+@media (min-height: 1000.02px) {
+	@container tab (min-width: 760px) {
+		.tv-parts { grid-template-columns: minmax(0, 600px) 316px; }
+		.tv-parts { display: grid; grid-template-rows: auto 1fr; justify-content: center; align-items: start; gap: 0 40px; }
+		.tv-parts > .side { grid-column: 2; grid-row: 1 / span 2; }
+		.tv-parts > .rest { grid-column: 1; grid-row: 2; margin-top: 12px; }
+		.tv-parts #tv-pad { margin-top: 0; }
+	}
+	@container tab (min-width: 1360px) {
+		.tv-parts { grid-template-columns: minmax(0, 1fr) 316px minmax(0, 1fr); }
+		.tv-parts > .rest { grid-column: 3; grid-row: 1; margin-top: 0; }
+	}
+}
+@media (max-height: 1000px) {
+	@container tab (min-width: 1040px) {
+		.tv-parts { grid-template-columns: minmax(320px, 1fr) minmax(0, 680px); }
+		.tv-parts { display: grid; grid-template-rows: auto 1fr; justify-content: center; align-items: start; gap: 0 40px; }
+		.tv-parts > .side { grid-column: 2; grid-row: 1 / span 2; }
+		.tv-parts > .rest { grid-column: 1; grid-row: 2; margin-top: 12px; }
+		.tv-parts #tv-pad { margin-top: 0; }
+	}
+	@container tab (min-width: 1440px) {
+		.tv-parts { grid-template-columns: minmax(0, 1fr) 680px minmax(0, 1fr); }
+		.tv-parts > .rest { grid-column: 3; grid-row: 1; margin-top: 0; }
+	}
+}
+/* The microphone's picture is as wide as the tab; what is under it in one row. */
+@container tab (min-width: 880px) {
+	[data-card="mic"] > .card-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 40px; align-items: center; }
+	[data-card="mic"] > .card-body > :is(.info-text, .note, .message, #mic-wave) { grid-column: 1 / -1; }
+}
 </style>
 </head>
 <body class="no-board">
@@ -2665,6 +2761,18 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 
 <header>
 	<h1><span class="logo" aria-hidden="true"></span><span class="app-name">MyCato</span></h1>
+	<div class="picks">
+		<!-- The Catos this browser knows (catos.js): the one shown, and the list of all of them. -->
+		<nav id="catos" aria-label="Catos" hidden>
+			<div id="cato-picked"></div>
+			<div id="cato-menu">
+				<div id="cato-list" role="group" aria-label="Catos"></div>
+				<button id="cato-add" type="button">Add a Cato</button>
+			</div>
+		</nav>
+		<!-- The profile in use (profiles.js), once the Cato has one. -->
+		<div id="profile-choice" class="profile-choice" hidden><label for="profile-now">Profile</label><select id="profile-now" disabled></select></div>
+	</div>
 	<span class="device"><span id="device-name"></span><span id="device-pattern" class="pattern" role="img" hidden></span></span>
 	<div class="top-messages"><span id="reconnect-note" class="reconnect-note" aria-hidden="true" hidden></span><span id="pages-note" class="reconnect-note" role="status" hidden></span><span id="stuck-note" class="reconnect-note" role="status" hidden></span></div>
 	<span id="status" data-state="disconnected" role="status"></span>
@@ -2708,6 +2816,10 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<a role="menuitem" href="privacy.html" target="_blank" rel="noopener">Privacy</a>
 	</div>
 </header>
+<div id="top-said">
+	<p id="cato-message" class="message" role="status" hidden></p>
+	<p id="profile-says" role="status"></p>
+</div>
 
 <!-- A helper session (helper.js): who is in, who has control, and the buttons to change that. -->
 <div id="helper-bar" class="helper-bar" role="status" hidden>
@@ -2747,16 +2859,8 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 
 <div id="workspace">
 	<!-- The Catos this browser knows (catos.js): choosing one shows it in every tab. -->
-	<nav id="catos" class="catos" aria-label="Catos" hidden>
-		<div id="cato-list" role="tablist" aria-orientation="vertical" aria-label="Catos"></div>
-		<div class="cato-actions">
-			<button id="cato-add" class="icon-button cato-action" type="button" aria-label="Add a Cato" data-tip="Add a Cato"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button>
-		</div>
-		<!-- Why a Cato did not connect, and what to do (app.js, sayCato()). -->
-		<p id="cato-message" class="message" role="status" hidden></p>
-	</nav>
 	<main id="controls">
-		<!-- With no Cato known (app.js, showWelcome()), in the place of the tabs and +, until a tab is opened (layout.js). -->
+		<!-- With no Cato known (app.js, showWelcome()), in the place of the tabs and the Catos, until a tab is opened (layout.js). -->
 		<section id="welcome" class="welcome" aria-labelledby="welcome-title" inert>
 			<h2 id="welcome-title">Welcome to MyCato</h2>
 			<p>MyCato sets up what your Cato does on your computer, phone and TV.</p>
@@ -2780,87 +2884,93 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<h2>General</h2>
 			</div>
 			<div class="card-body">
-				<!-- The names are Tune's (start.js), kept here at the top. -->
-				<div data-own-state>
-					<!-- Each name field saves itself when left (namefield.js); at most 32 characters wide. -->
-					<div class="row">
-						<label for="start-user">Your name</label>
-						<input id="start-user" class="name-field" style="--chars: 32" type="text" maxlength="40" autocomplete="name" spellcheck="false" disabled>
-						<button id="start-user-reset" class="field-reset" type="button" data-own-state aria-label="Put back your name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
-					</div>
-					<p id="start-user-message" class="message field-message" role="status"></p>
-					<div class="row">
-						<label for="start-helper">Helping you</label>
-						<input id="start-helper" class="name-field" style="--chars: 32" type="text" maxlength="40" autocomplete="off" spellcheck="false"
-						       placeholder="Name of the person helping, if anyone" disabled>
-						<button id="start-helper-reset" class="field-reset" type="button" data-own-state aria-label="Put back the helper's name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
-					</div>
-					<p id="start-helper-message" class="message field-message" role="status"></p>
-				</div>
+				<div class="parts two">
+					<div class="part">
+						<!-- The names are Tune's (start.js), kept here at the top. -->
+						<div data-own-state>
+							<!-- Each name field saves itself when left (namefield.js); at most 32 characters wide. -->
+							<div class="row">
+								<label for="start-user">Your name</label>
+								<input id="start-user" class="name-field" style="--chars: 32" type="text" maxlength="40" autocomplete="name" spellcheck="false" disabled>
+								<button id="start-user-reset" class="field-reset" type="button" data-own-state aria-label="Put back your name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
+							</div>
+							<p id="start-user-message" class="message field-message" role="status"></p>
+							<div class="row">
+								<label for="start-helper">Helping you</label>
+								<input id="start-helper" class="name-field" style="--chars: 32" type="text" maxlength="40" autocomplete="off" spellcheck="false"
+								       placeholder="Name of the person helping, if anyone" disabled>
+								<button id="start-helper-reset" class="field-reset" type="button" data-own-state aria-label="Put back the helper's name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
+							</div>
+							<p id="start-helper-message" class="message field-message" role="status"></p>
+						</div>
 
-				<div class="row">
-					<label for="name-input">Cato's name</label>
-					<!-- One text box to look at: the name, and the blink pattern right after it (controls.js). -->
-					<div id="name-box" class="name-box" style="--chars: 32">
-						<input id="name-input" data-clean="ascii" type="text" maxlength="26" spellcheck="false" disabled>
-						<span id="blink-preview" role="img" aria-label=""></span>
-					</div>
-					<button id="name-reset" class="field-reset" type="button" data-own-state aria-label="Put back the Cato's name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
-				</div>
-				<p id="name-message" class="message field-message" role="status" data-message="name"></p>
-				<div class="row">
-					<span id="blink-label" class="row-label">Blink pattern</span>
-					<div class="pattern-box" role="group" aria-labelledby="blink-label">
-						<div id="blink-palette">
-							<!-- The colours to add go before it (controls.js). -->
-							<button id="blink-delete" type="button" aria-label="Delete the last colour" title="Delete the last colour" disabled><svg viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2h10a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 17 14H7L1.5 8z"/><path d="m9.5 5.5 5 5M14.5 5.5l-5 5"/></svg></button>
+						<div class="row">
+							<label for="name-input">Cato's name</label>
+							<!-- One text box to look at: the name, and the blink pattern right after it (controls.js). -->
+							<div id="name-box" class="name-box" style="--chars: 32">
+								<input id="name-input" data-clean="ascii" type="text" maxlength="26" spellcheck="false" disabled>
+								<span id="blink-preview" role="img" aria-label=""></span>
+							</div>
+							<button id="name-reset" class="field-reset" type="button" data-own-state aria-label="Put back the Cato's name" title="Put back as it was when this tab opened" disabled><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>
+						</div>
+						<p id="name-message" class="message field-message" role="status" data-message="name"></p>
+						<div class="row">
+							<span id="blink-label" class="row-label">Blink pattern</span>
+							<div class="pattern-box" role="group" aria-labelledby="blink-label">
+								<div id="blink-palette">
+									<!-- The colours to add go before it (controls.js). -->
+									<button id="blink-delete" type="button" aria-label="Delete the last colour" title="Delete the last colour" disabled><svg viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2h10a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 17 14H7L1.5 8z"/><path d="m9.5 5.5 5 5M14.5 5.5l-5 5"/></svg></button>
+								</div>
+							</div>
+							<!-- Its (i) (infotips.js). Not the controls': works with no Cato too. -->
+							<span data-own-state data-info="blink-info" data-about="the blink pattern and what the light means"></span>
+						</div>
+						<p class="message field-message" role="status" data-message="blink"></p>
+						<div id="blink-info" class="info-text" hidden>
+							<p class="note">1 to 6 colours, each for a second, then 2 seconds dark. They show beside the
+								Cato's name, and tell your Catos apart.</p>
+							<h3 class="card-subhead">What the light means</h3>
+							<ul class="led-legend">
+							<li><span class="led led-full" aria-hidden="true"></span><span><b>Blue ×4, brighter each time</b>: four devices connected, no room for more</span></li>
+							<li><span class="led led-setup" aria-hidden="true"></span><span><b>4 bright colours</b>: a browser is setting up; enter them or shake the Cato</span></li>
+							<li><span class="led led-green" aria-hidden="true"></span><span><b>Green</b>: setup confirmed</span></li>
+							<li><span class="led led-snooze" aria-hidden="true"></span><span><b>Any of these, dim</b>: snoozing; move your head to carry on</span></li>
+							<li><span class="led led-sleep" aria-hidden="true"></span><span><b>Magenta blinks</b>: going to sleep in 6 s; press Button 1 to stay awake</span></li>
+							<li><span class="led led-upgrade" aria-hidden="true"></span><span><b>Fast red</b>: an upgrade is being sent over Bluetooth</span></li>
+							<li><span class="led led-install" aria-hidden="true"></span><span><b>Pulsing yellow</b>: installing firmware, about 40 s</span></li>
+							<li><span class="led led-transfer" aria-hidden="true"></span><span><b>Blue, white, cyan</b>: a file is being sent (Files tab)</span></li>
+							<li><span class="led" aria-hidden="true"></span><span><b>Dark</b>: asleep; press Button 1 to wake it</span></li>
+						</ul>
 						</div>
 					</div>
-					<!-- Its (i) (infotips.js). Not the controls': works with no Cato too. -->
-					<span data-own-state data-info="blink-info" data-about="the blink pattern and what the light means"></span>
-				</div>
-				<p class="message field-message" role="status" data-message="blink"></p>
-				<div id="blink-info" class="info-text" hidden>
-					<p class="note">1 to 6 colours, each for a second, then 2 seconds dark. They show beside the
-						Cato's name, and tell your Catos apart.</p>
-					<h3 class="card-subhead">What the light means</h3>
-					<ul class="led-legend">
-					<li><span class="led led-full" aria-hidden="true"></span><span><b>Blue ×4, brighter each time</b>: four devices connected, no room for more</span></li>
-					<li><span class="led led-setup" aria-hidden="true"></span><span><b>4 bright colours</b>: a browser is setting up; enter them or shake the Cato</span></li>
-					<li><span class="led led-green" aria-hidden="true"></span><span><b>Green</b>: setup confirmed</span></li>
-					<li><span class="led led-snooze" aria-hidden="true"></span><span><b>Any of these, dim</b>: snoozing; move your head to carry on</span></li>
-					<li><span class="led led-sleep" aria-hidden="true"></span><span><b>Magenta blinks</b>: going to sleep in 6 s; press Button 1 to stay awake</span></li>
-					<li><span class="led led-upgrade" aria-hidden="true"></span><span><b>Fast red</b>: an upgrade is being sent over Bluetooth</span></li>
-					<li><span class="led led-install" aria-hidden="true"></span><span><b>Pulsing yellow</b>: installing firmware, about 40 s</span></li>
-					<li><span class="led led-transfer" aria-hidden="true"></span><span><b>Blue, white, cyan</b>: a file is being sent (Files tab)</span></li>
-					<li><span class="led" aria-hidden="true"></span><span><b>Dark</b>: asleep; press Button 1 to wake it</span></li>
-				</ul>
-				</div>
-				<div class="row general-actions">
-					<button id="reboot" disabled>Restart</button>
-					<!-- Upgrade, once a tab of its own: opened from here, in a dialog of its own (app.js, showUpgrade). -->
-					<span class="upgrade-entry" data-own-state>
-						<button id="upgrade-open" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="firmware-badge">Upgrade</button>
-						<span id="firmware-badge" class="note"></span>
-					</span>
-					<button id="factory-reset" class="danger" disabled>Reset to factory defaults</button>
-				</div>
-				<p class="message field-message" role="status" data-message="device"></p>
-				<div id="crash-section" class="developer-hidden">
-					<h3 class="card-subhead">Crash log</h3>
-					<p id="last-start" class="note" hidden></p>
-					<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
-					<p id="crash-issue" class="note" role="status" hidden></p>
-					<div class="row">
-						<button id="crash-clear" class="small" disabled>Clear</button>
+					<div class="part side">
+						<div class="row general-actions">
+							<button id="reboot" disabled>Restart</button>
+							<!-- Upgrade, once a tab of its own: opened from here, in a dialog of its own (app.js, showUpgrade). -->
+							<span class="upgrade-entry" data-own-state>
+								<button id="upgrade-open" type="button" aria-haspopup="dialog" aria-controls="upgrade-dialog" aria-describedby="firmware-badge">Upgrade</button>
+								<span id="firmware-badge" class="note"></span>
+							</span>
+							<button id="factory-reset" class="danger" disabled>Reset to factory defaults</button>
+						</div>
+						<p class="message field-message" role="status" data-message="device"></p>
+						<div id="crash-section" class="developer-hidden">
+							<h3 class="card-subhead">Crash log</h3>
+							<p id="last-start" class="note" hidden></p>
+							<pre id="crash-log" class="crash-log">Connect to see the crash log.</pre>
+							<p id="crash-issue" class="note" role="status" hidden></p>
+							<div class="row">
+								<button id="crash-clear" class="small" disabled>Clear</button>
+							</div>
+							<p class="message" role="status" data-message="crash"></p>
+							<p class="note">
+								Why the Cato last restarted by itself, after a crash or because it
+								stopped responding (the watchdog): the latest one only. While you are
+								signed in, MyCato files each crash as a GitHub issue by itself, with
+								nothing about you or your Cato in it.
+							</p>
+						</div>
 					</div>
-					<p class="message" role="status" data-message="crash"></p>
-					<p class="note">
-						Why the Cato last restarted by itself, after a crash or because it
-						stopped responding (the watchdog): the latest one only. While you are
-						signed in, MyCato files each crash as a GitHub issue by itself, with
-						nothing about you or your Cato in it.
-					</p>
 				</div>
 			</div>
 		</section>
@@ -2871,85 +2981,93 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<span id="imu-saved" class="note"></span>
 			</div>
 			<div class="card-body">
-				<div class="sensor-grid developer-only">
-					<span></span>
-					<span class="head">Rate (Hz)</span>
-					<span class="head">Range</span>
-					<span class="head">Mode</span>
+				<div class="parts three">
+					<div class="part">
+						<div class="sensor-grid developer-only">
+							<span></span>
+							<span class="head">Rate (Hz)</span>
+							<span class="head">Range</span>
+							<span class="head">Mode</span>
 
-					<span>Accel</span>
-					<select id="accel-odr" aria-label="Accelerometer rate" disabled></select>
-					<select id="accel-range" aria-label="Accelerometer range" disabled></select>
-					<select id="accel-mode" aria-label="Accelerometer mode" disabled></select>
+							<span>Accel</span>
+							<select id="accel-odr" aria-label="Accelerometer rate" disabled></select>
+							<select id="accel-range" aria-label="Accelerometer range" disabled></select>
+							<select id="accel-mode" aria-label="Accelerometer mode" disabled></select>
 
-					<span>Gyro</span>
-					<select id="gyro-odr" aria-label="Gyroscope rate" disabled></select>
-					<select id="gyro-range" aria-label="Gyroscope range" disabled></select>
-					<select id="gyro-mode" aria-label="Gyroscope mode" disabled></select>
-				</div>
-
-				<div class="readout">
-					<span class="label">Accel</span>
-					<span class="value" id="accel-x">–</span>
-					<span class="value" id="accel-y">–</span>
-					<span class="value" id="accel-z">–</span>
-					<span class="unit">m/s²</span>
-
-					<span class="label">Gyro</span>
-					<span class="value" id="gyro-x">–</span>
-					<span class="value" id="gyro-y">–</span>
-					<span class="value" id="gyro-z">–</span>
-					<span class="unit">dps</span>
-
-					<span class="label">Temp</span>
-					<span class="value" id="imu-temp">–</span>
-					<span></span>
-					<span></span>
-					<span class="unit">°C</span>
-
-					<span class="label" title="Which axis points up, from the IMU's 6D detection">Up</span>
-					<span class="value" id="imu-face">–</span>
-					<span></span>
-					<span></span>
-					<span class="unit"></span>
-				</div>
-
-				<div class="row spread">
-					<div class="row">
-						<button id="imu-live-toggle" data-read class="small" aria-pressed="true" disabled>Pause</button>
-						<span id="imu-live-note" class="note"></span>
-					</div>
-					<div class="row developer-only developer-hidden">
-						<button id="imu-save" disabled>Save</button>
-						<button id="imu-reset" disabled>Reset</button>
-					</div>
-				</div>
-				<p class="message"></p>
-
-				<details class="developer-only developer-hidden">
-					<summary>Registers</summary>
-					<div class="card-body">
-						<div class="row">
-							<label for="reg-read-addr">Read</label>
-							<input id="reg-read-addr" data-clean="ascii" data-read class="mono" type="text" placeholder="0x10"
-							       size="6" disabled>
-							<label for="reg-read-count">count</label>
-							<input id="reg-read-count" data-read type="number" min="1" max="128" value="1"
-							       disabled>
-							<button id="reg-read" data-read disabled>Read</button>
+							<span>Gyro</span>
+							<select id="gyro-odr" aria-label="Gyroscope rate" disabled></select>
+							<select id="gyro-range" aria-label="Gyroscope range" disabled></select>
+							<select id="gyro-mode" aria-label="Gyroscope mode" disabled></select>
 						</div>
-						<div class="row">
-							<label for="reg-write-addr">Write</label>
-							<input id="reg-write-addr" data-clean="ascii" class="mono" type="text" placeholder="0x10"
-							       size="6" disabled>
-							<label for="reg-write-value">value</label>
-							<input id="reg-write-value" data-clean="ascii" class="mono" type="text" placeholder="0x40"
-							       size="6" disabled>
-							<button id="reg-write" disabled>Write</button>
-						</div>
-						<pre id="imu-reg-output" class="mono"></pre>
 					</div>
-				</details>
+
+					<div class="part side">
+						<div class="readout">
+							<span class="label">Accel</span>
+							<span class="value" id="accel-x">–</span>
+							<span class="value" id="accel-y">–</span>
+							<span class="value" id="accel-z">–</span>
+							<span class="unit">m/s²</span>
+
+							<span class="label">Gyro</span>
+							<span class="value" id="gyro-x">–</span>
+							<span class="value" id="gyro-y">–</span>
+							<span class="value" id="gyro-z">–</span>
+							<span class="unit">dps</span>
+
+							<span class="label">Temp</span>
+							<span class="value" id="imu-temp">–</span>
+							<span></span>
+							<span></span>
+							<span class="unit">°C</span>
+
+							<span class="label" title="Which axis points up, from the IMU's 6D detection">Up</span>
+							<span class="value" id="imu-face">–</span>
+							<span></span>
+							<span></span>
+							<span class="unit"></span>
+						</div>
+
+						<div class="row spread">
+							<div class="row">
+								<button id="imu-live-toggle" data-read class="small" aria-pressed="true" disabled>Pause</button>
+								<span id="imu-live-note" class="note"></span>
+							</div>
+							<div class="row developer-only developer-hidden">
+								<button id="imu-save" disabled>Save</button>
+								<button id="imu-reset" disabled>Reset</button>
+							</div>
+						</div>
+						<p class="message"></p>
+					</div>
+
+					<div class="part rest developer-hidden">
+						<details class="developer-only developer-hidden">
+							<summary>Registers</summary>
+							<div class="card-body">
+								<div class="row">
+									<label for="reg-read-addr">Read</label>
+									<input id="reg-read-addr" data-clean="ascii" data-read class="mono" type="text" placeholder="0x10"
+									       size="6" disabled>
+									<label for="reg-read-count">count</label>
+									<input id="reg-read-count" data-read type="number" min="1" max="128" value="1"
+									       disabled>
+									<button id="reg-read" data-read disabled>Read</button>
+								</div>
+								<div class="row">
+									<label for="reg-write-addr">Write</label>
+									<input id="reg-write-addr" data-clean="ascii" class="mono" type="text" placeholder="0x10"
+									       size="6" disabled>
+									<label for="reg-write-value">value</label>
+									<input id="reg-write-value" data-clean="ascii" class="mono" type="text" placeholder="0x40"
+									       size="6" disabled>
+									<button id="reg-write" disabled>Write</button>
+								</div>
+								<pre id="imu-reg-output" class="mono"></pre>
+							</div>
+						</details>
+					</div>
+				</div>
 			</div>
 		</section>
 
@@ -2959,38 +3077,44 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<span id="bonds-summary" class="note"></span>
 			</div>
 			<div class="card-body">
-				<table>
-					<tbody id="bonds-list">
-						<tr><td>Connect to see paired devices.</td></tr>
-					</tbody>
-				</table>
-				<div class="row spread">
-					<span id="bonds-may" class="note">New devices may always pair; up to four are connected at once.</span>
-					<button id="bonds-remove-all" class="small danger" disabled>Remove all</button>
-				</div>
-				<div id="bonds-pair-row" class="row spread" hidden>
-					<span id="bonds-pair-note" class="note" role="status"></span>
-					<button id="bonds-pair" type="button">Pair a new device</button>
-				</div>
-				<div id="broken" hidden>
-					<h3 class="card-subhead">Broken links <span id="broken-summary" class="note"></span></h3>
-					<p class="note">These devices still have a pairing with this Cato that the Cato no longer has, so they keep trying to connect and fail, which slows the Cato down. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it.</p>
-					<table>
-						<tbody id="broken-list"></tbody>
-					</table>
-					<div class="row">
-						<button id="broken-clear" class="small" disabled>Clear the list</button>
-						<span class="note">A device drops off by itself once it has not tried for 10 minutes.</span>
+				<div class="parts three">
+					<div class="part">
+						<table>
+							<tbody id="bonds-list">
+								<tr><td>Connect to see paired devices.</td></tr>
+							</tbody>
+						</table>
+						<div class="row spread">
+							<span id="bonds-may" class="note">New devices may always pair; up to four are connected at once.</span>
+							<button id="bonds-remove-all" class="small danger" disabled>Remove all</button>
+						</div>
+						<div id="bonds-pair-row" class="row spread" hidden>
+							<span id="bonds-pair-note" class="note" role="status"></span>
+							<button id="bonds-pair" type="button">Pair a new device</button>
+						</div>
+						<p class="message"></p>
+					</div>
+					<div class="part side pair">
+						<div id="broken" hidden>
+							<h3 class="card-subhead">Broken links <span id="broken-summary" class="note"></span></h3>
+							<p class="note">These devices still have a pairing with this Cato that the Cato no longer has, so they keep trying to connect and fail, which slows the Cato down. On each one, open its Bluetooth settings, forget (remove) the Cato, then pair it again if you want it.</p>
+							<table>
+								<tbody id="broken-list"></tbody>
+							</table>
+							<div class="row">
+								<button id="broken-clear" class="small" disabled>Clear the list</button>
+								<span class="note">A device drops off by itself once it has not tried for 10 minutes.</span>
+							</div>
+						</div>
+						<div id="cc-keys" hidden>
+							<h3 class="card-subhead">MyCato <span id="cc-keys-summary" class="note"></span></h3>
+							<p class="note">Browsers that reach the Cato through its Admin Link, each with a key of its own. The first is let in straight away, any other by shaking the Cato.</p>
+							<table>
+								<tbody id="cc-keys-list"></tbody>
+							</table>
+						</div>
 					</div>
 				</div>
-				<div id="cc-keys" hidden>
-					<h3 class="card-subhead">MyCato <span id="cc-keys-summary" class="note"></span></h3>
-					<p class="note">Browsers that reach the Cato through its Admin Link, each with a key of its own. The first is let in straight away, any other by shaking the Cato.</p>
-					<table>
-						<tbody id="cc-keys-list"></tbody>
-					</table>
-				</div>
-				<p class="message"></p>
 			</div>
 		</section>
 
@@ -3000,49 +3124,55 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<span id="hid-hosts" class="note"></span>
 			</div>
 			<div class="card-body">
-				<div class="row" id="hid-peer-row" hidden>
-					<label for="hid-peer">Settings for</label>
-					<select id="hid-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
-				</div>
-				<div>
-					<div class="row" id="hid-reports"></div>
-					<p class="note">Reports the Cato sends. All are off until switched on.</p>
-				</div>
-				<div class="row">
-					<label for="hid-dx">Mouse</label>
-					<input id="hid-dx" type="number" min="-32767" max="32767" value="50"
-					       aria-label="Move right by" disabled>
-					<input id="hid-dy" type="number" min="-32767" max="32767" value="0"
-					       aria-label="Move down by" disabled>
-					<button id="hid-move" disabled>Move</button>
-				</div>
-				<div class="row">
-					<button id="hid-click-left" disabled>Left click</button>
-					<button id="hid-click-right" disabled>Right click</button>
-					<button id="hid-scroll-up" disabled>Scroll up</button>
-					<button id="hid-scroll-down" disabled>Scroll down</button>
-				</div>
-				<div class="row">
-					<label for="hid-key">Key</label>
-					<input id="hid-key" data-clean="ascii" class="grow mono" type="text" placeholder="enter, ctrl+c, shift+f5"
-					       spellcheck="false" autocapitalize="off" disabled>
-					<button id="hid-key-send" disabled>Tap</button>
-				</div>
-				<div class="row">
-					<label for="hid-text">Text</label>
-					<input id="hid-text" data-clean="typed" class="grow" type="text" maxlength="100"
-					       spellcheck="false" disabled>
-					<button id="hid-type" disabled>Type</button>
-				</div>
-				<div class="row">
-					<label for="hid-rate">Sensor report rate</label>
-					<select id="hid-rate" disabled></select>
+				<div class="parts two">
+					<div class="part">
+						<div class="row" id="hid-peer-row" hidden>
+							<label for="hid-peer">Settings for</label>
+							<select id="hid-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+						</div>
+						<div>
+							<div class="row" id="hid-reports"></div>
+							<p class="note">Reports the Cato sends. All are off until switched on.</p>
+						</div>
+						<div class="row">
+							<label for="hid-rate">Sensor report rate</label>
+							<select id="hid-rate" disabled></select>
+						</div>
+					</div>
+					<div class="part side">
+						<div class="row">
+							<label for="hid-dx">Mouse</label>
+							<input id="hid-dx" type="number" min="-32767" max="32767" value="50"
+							       aria-label="Move right by" disabled>
+							<input id="hid-dy" type="number" min="-32767" max="32767" value="0"
+							       aria-label="Move down by" disabled>
+							<button id="hid-move" disabled>Move</button>
+						</div>
+						<div class="row">
+							<button id="hid-click-left" disabled>Left click</button>
+							<button id="hid-click-right" disabled>Right click</button>
+							<button id="hid-scroll-up" disabled>Scroll up</button>
+							<button id="hid-scroll-down" disabled>Scroll down</button>
+						</div>
+						<div class="row">
+							<label for="hid-key">Key</label>
+							<input id="hid-key" data-clean="ascii" class="grow mono" type="text" placeholder="enter, ctrl+c, shift+f5"
+							       spellcheck="false" autocapitalize="off" disabled>
+							<button id="hid-key-send" disabled>Tap</button>
+						</div>
+						<div class="row">
+							<label for="hid-text">Text</label>
+							<input id="hid-text" data-clean="typed" class="grow" type="text" maxlength="100"
+							       spellcheck="false" disabled>
+							<button id="hid-type" disabled>Type</button>
+						</div>
+						<p class="message"></p>
+					</div>
 				</div>
 				<p class="note">
 					Each paired device has its own settings, and the buttons here act
 					on the one chosen under <b>Settings for</b>, which may be this one.
 				</p>
-				<p class="message"></p>
 			</div>
 		</section>
 
@@ -3053,7 +3183,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 			<div class="card-body">
 				<p class="note">Turn your head to move the pointer of the device you choose here. <b>Tune</b> sets it up for how you move, and comes before its first use. To click, press one of the mouse's buttons, move to the place, and keep still. The gear has the settings. The user guide, under Help, explains every setting.</p>
 				<p id="pointer-none" class="note">Connect to a Cato to see its pointer settings.</p>
-				<div class="pointer-layout">
+				<div id="pointer-layout" class="pointer-layout">
 					<div id="pointer-side" class="card-body-group">
 						<div id="hid-pointer" class="card-body-group" hidden>
 							<div class="row" id="pointer-peer-row" hidden>
@@ -3301,49 +3431,55 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 			</div>
 			<div class="card-body">
 				<!-- Game controller (firmware 0.20.2; controls.js): the joystick's tilt as a stick, buttons from taps and gestures. -->
-				<div id="pad-settings" class="card-body-group" hidden>
+				<div id="pad-settings" class="parts three" hidden>
 					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose which under <b>Buttons</b>.</p>
-					<!-- The controller as the Cato reports it (padview.js, firmware 0.20.4). -->
-					<figure id="pad-view" class="pad-view off">
-						<svg id="pad-view-svg" role="img" aria-labelledby="pad-view-caption"></svg>
-						<figcaption id="pad-view-caption">
-							<span id="pad-view-note"></span>
-							<span id="pad-view-readout"></span>
-						</figcaption>
-					</figure>
-					<div class="row" id="pad-peer-row" hidden>
-						<label for="pad-peer">Device</label>
-						<select id="pad-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+					<div class="part side">
+						<!-- The controller as the Cato reports it (padview.js, firmware 0.20.4). -->
+						<figure id="pad-view" class="pad-view off">
+							<svg id="pad-view-svg" role="img" aria-labelledby="pad-view-caption"></svg>
+							<figcaption id="pad-view-caption">
+								<span id="pad-view-note"></span>
+								<span id="pad-view-readout"></span>
+							</figcaption>
+						</figure>
 					</div>
-					<p class="note">For each device, either the pointer or the game controller is on, not both: enabling one turns the other off.</p>
-					<div class="row">
-						<button id="pad-power" class="power" aria-pressed="false" disabled>
-							<span class="led" aria-hidden="true"></span>
-							<span id="pad-power-label">Enable game controller</span>
-						</button>
-					</div>
-					<div class="row pad-on" hidden>
-						<label for="pad-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests leaves the stick in the middle. While you rest inside it, the middle slowly follows your head. The Pointer tab's joystick has the same">Dead zone</label>
-						<input id="pad-deadzone" type="number" min="0" max="20" step="0.5" disabled>
-						<span class="note">°</span>
-					</div>
-					<div class="row pad-on" hidden>
-						<label for="pad-range" class="tip" data-tip="How far past the dead zone you tilt for the stick to reach its edge">Full stick at</label>
-						<input id="pad-range" type="number" min="3" max="60" disabled>
-						<span class="note">° past the dead zone</span>
-					</div>
-					<div class="row pad-on" hidden>
-						<button id="pad-center" disabled>Center</button>
-						<span class="note">Takes where your head is now as the middle.</span>
-					</div>
-					<!-- What presses each button (firmware 0.21.1; controls.js, padbuttons.js). -->
-					<div id="pad-buttons-group" hidden>
-						<h3 class="card-subhead">Buttons</h3>
-						<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper, Gestures and Movement tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
-						<div id="pad-buttons" class="pad-buttons"></div>
+					<div class="part">
+						<div class="row" id="pad-peer-row" hidden>
+							<label for="pad-peer">Device</label>
+							<select id="pad-peer" data-read class="device-select" disabled><button><selectedcontent></selectedcontent></button></select>
+						</div>
+						<p class="note">For each device, either the pointer or the game controller is on, not both: enabling one turns the other off.</p>
 						<div class="row">
-							<button id="pad-standard" disabled>Standard buttons</button>
-							<span id="pad-standard-note" class="note"></span>
+							<button id="pad-power" class="power" aria-pressed="false" disabled>
+								<span class="led" aria-hidden="true"></span>
+								<span id="pad-power-label">Enable game controller</span>
+							</button>
+						</div>
+						<div class="row pad-on" hidden>
+							<label for="pad-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests leaves the stick in the middle. While you rest inside it, the middle slowly follows your head. The Pointer tab's joystick has the same">Dead zone</label>
+							<input id="pad-deadzone" type="number" min="0" max="20" step="0.5" disabled>
+							<span class="note">°</span>
+						</div>
+						<div class="row pad-on" hidden>
+							<label for="pad-range" class="tip" data-tip="How far past the dead zone you tilt for the stick to reach its edge">Full stick at</label>
+							<input id="pad-range" type="number" min="3" max="60" disabled>
+							<span class="note">° past the dead zone</span>
+						</div>
+						<div class="row pad-on" hidden>
+							<button id="pad-center" disabled>Center</button>
+							<span class="note">Takes where your head is now as the middle.</span>
+						</div>
+					</div>
+					<div class="part rest">
+						<!-- What presses each button (firmware 0.21.1; controls.js, padbuttons.js). -->
+						<div id="pad-buttons-group" hidden>
+							<h3 class="card-subhead">Buttons</h3>
+							<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper, Gestures and Movement tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
+							<div id="pad-buttons" class="pad-buttons"></div>
+							<div class="row">
+								<button id="pad-standard" disabled>Standard buttons</button>
+								<span id="pad-standard-note" class="note"></span>
+							</div>
 						</div>
 					</div>
 					<p class="note">A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again.</p>
@@ -3359,25 +3495,31 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<span id="files-space" class="note"></span>
 			</div>
 			<div class="card-body">
-				<table>
-					<thead><tr><th>Name</th><th>Size</th><th></th></tr></thead>
-					<tbody id="files-list"></tbody>
-				</table>
-				<div class="row">
-					<button id="files-upload" disabled>Send a file…</button>
-					<input id="files-pick" type="file" hidden disabled>
-				</div>
-				<div id="files-progress" hidden>
-					<progress id="files-progress-bar" max="1" value="0"></progress>
-					<div id="files-progress-text" class="note"></div>
-					<button id="files-cancel" type="button" data-own-state hidden>Cancel</button>
+				<div class="parts two">
+					<div class="part">
+						<table>
+							<thead><tr><th>Name</th><th>Size</th><th></th></tr></thead>
+							<tbody id="files-list"></tbody>
+						</table>
+					</div>
+					<div class="part side">
+						<div class="row">
+							<button id="files-upload" disabled>Send a file…</button>
+							<input id="files-pick" type="file" hidden disabled>
+						</div>
+						<div id="files-progress" hidden>
+							<progress id="files-progress-bar" max="1" value="0"></progress>
+							<div id="files-progress-text" class="note"></div>
+							<button id="files-cancel" type="button" data-own-state hidden>Cancel</button>
+						</div>
+						<p id="files-message" class="message"></p>
+					</div>
 				</div>
 				<p class="note">
 					Files kept on the Cato's own storage, for the firmware
 					and for you. A file is checked when it arrives and only then put
 					in place, so one that is cut short never replaces what was there.
 				</p>
-				<p id="files-message" class="message"></p>
 			</div>
 		</section>
 
@@ -3386,87 +3528,93 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<h2>Archive</h2>
 			</div>
 			<div class="card-body">
-				<p id="archive-state" class="note" role="status"></p>
-				<div id="archive-retired" hidden>
-					<p id="archive-retired-text"></p>
-					<div class="row">
-						<button id="archive-reset" class="danger" disabled>Reset to factory defaults…</button>
-						<button id="archive-keep" disabled>Keep using this one</button>
-					</div>
-				</div>
-				<div id="archive-gone" hidden>
-					<p id="archive-gone-text"></p>
-					<div class="row">
-						<button id="archive-back" disabled>Bring them back</button>
-						<button id="archive-drop" class="danger" disabled>Delete them for good…</button>
-					</div>
-				</div>
-				<div id="archive-offer" hidden>
-					<h3 class="card-subhead">Keep an online backup of this Cato?</h3>
-					<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings or TV buttons change.</p>
-					<ul>
-						<li><strong>What is kept:</strong> all its settings, the names on the General tab, its paired devices with their pairings, and its TV buttons. Encrypted, on AULI's server. Not the files you put on it.</li>
-						<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your name is noted with it: you can then find it without this Cato, and put it on another one.</li>
-						<li><strong>After a factory reset:</strong> only someone who was signed in when a backup was made can restore it.</li>
-						<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
-					</ul>
-					<div class="row">
-						<button id="archive-on" disabled>Turn on</button>
-						<button id="archive-not-now" disabled>Not now</button>
-					</div>
-				</div>
-				<div id="archive-tools" hidden>
-					<div id="archive-actions">
-						<button id="archive-now" class="icon-button" disabled aria-label="Back up now" data-tip="Back up now"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13.5a3.3 3.3 0 0 1-.3-6.6A4.4 4.4 0 0 1 13.2 7a3.2 3.2 0 0 1-.2 6.5M9 15.5V9.2M6.8 11.2 9 9l2.2 2.2"/></svg></button>
-						<button id="archive-toggle" class="icon-button" disabled aria-label="Automatic backup" aria-pressed="false" data-tip="Turn on automatic backup"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v6M5.4 4.8a5.6 5.6 0 1 0 7.2 0"/></svg></button>
-						<button id="archive-erase" class="icon-button danger" disabled aria-label="Delete all online backups…" data-tip="Delete all online backups…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h9M4.8 4.5V2.8h3.4v1.7M3 4.5l.6 10.7h5.8l.6-10.7M13 7h3.5M13 10.5h3.5M13 14h3.5"/></svg></button>
-						<button id="archive-undo" class="icon-button" disabled hidden aria-label="Undo the last restore…" data-tip="Undo the last restore…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3 3 6.5 6.5 10M3 6.5h7.5a4.3 4.3 0 0 1 0 8.6H7"/></svg></button>
-					</div>
-					<p id="archive-template" class="note archive-template">Date, Cato, wearer, settings, firmware</p>
-					<ul id="archive-list" class="archive-list" tabindex="0" aria-label="This Cato's backups"></ul>
-					<div class="row">
-						<button id="archive-look" disabled hidden>Look for online backups</button>
-					</div>
-					<p id="archive-restore-note" class="note" hidden>To restore a backup, upgrade the Cato to firmware 0.26.0 or later.</p>
-				</div>
-				<p id="archive-message" class="message" role="status"></p>
-				<div id="archive-people-part" hidden>
-					<h3 id="archive-people-title" class="card-subhead">Who can find it</h3>
-					<p class="note">They were signed in when this Cato was backed up. Without having it, they can see its backups, put them on another Cato, and delete them, which can be undone for 30 days. With the Cato connected, as now, anyone can also delete at once, and take people off this list. Someone taken off is added again by a backup made while they are signed in and connected to this Cato.</p>
-					<p id="archive-people-template" class="note archive-template">Name, sign-in, last backup</p>
-					<ul id="archive-people" class="archive-list short" tabindex="0" aria-labelledby="archive-people-title"></ul>
-					<p id="archive-people-note" class="note"></p>
-				</div>
-				<div id="archive-sign-in" hidden></div>
-				<!-- Finding other Catos, with or without one connected (archivefind.js): for someone signed in. -->
-				<div id="archive-find" hidden>
-					<div id="archive-find-start">
-						<button id="archive-find-open" data-read>Find a Cato</button>
-						<p id="archive-find-about" class="note"></p>
-					</div>
-					<div id="archive-find-box" hidden>
-						<h3 id="archive-find-title" class="card-subhead" tabindex="-1">Find a Cato</h3>
-						<div id="archive-find-row" class="row" data-read>
-							<label for="archive-search">Cato, wearer or helper</label>
-							<input id="archive-search" type="search" maxlength="64" autocomplete="off" spellcheck="false" aria-controls="archive-find-list">
-							<span id="archive-find-count" class="note" role="status"></span>
+				<div class="parts three">
+					<div class="part">
+						<p id="archive-state" class="note" role="status"></p>
+						<div id="archive-retired" hidden>
+							<p id="archive-retired-text"></p>
+							<div class="row">
+								<button id="archive-reset" class="danger" disabled>Reset to factory defaults…</button>
+								<button id="archive-keep" disabled>Keep using this one</button>
+							</div>
 						</div>
-						<p id="archive-find-template" class="note archive-template"></p>
-						<ul id="archive-find-list" class="archive-list" tabindex="0" aria-labelledby="archive-find-title"></ul>
-						<p id="archive-find-note" class="note"></p>
-						<div id="archive-find-people-part" hidden>
-							<h3 id="archive-find-people-title" class="card-subhead">Who can find it</h3>
-							<p id="archive-find-people-template" class="note archive-template">Name, sign-in, last backup</p>
-							<ul id="archive-find-people" class="archive-list short" tabindex="0" aria-labelledby="archive-find-people-title"></ul>
-							<p id="archive-find-people-note" class="note"></p>
+						<div id="archive-gone" hidden>
+							<p id="archive-gone-text"></p>
+							<div class="row">
+								<button id="archive-back" disabled>Bring them back</button>
+								<button id="archive-drop" class="danger" disabled>Delete them for good…</button>
+							</div>
 						</div>
-						<div class="row">
-							<button id="archive-find-close" data-read>Close</button>
-							<button id="archive-find-back" data-read hidden>Back to all Catos</button>
-							<button id="archive-find-delete" class="danger" hidden>Delete its backups…</button>
+						<div id="archive-offer" hidden>
+							<h3 class="card-subhead">Keep an online backup of this Cato?</h3>
+							<p>If it is reset, lost or broken, its set-up is not lost with it. MyCato then backs it up by itself whenever its settings or TV buttons change.</p>
+							<ul>
+								<li><strong>What is kept:</strong> all its settings, the names on the General tab, its paired devices with their pairings, and its TV buttons. Encrypted, on AULI's server. Not the files you put on it.</li>
+								<li><strong>Who can get it:</strong> anyone with this Cato connected to their MyCato, as you have now. If you are signed in, your name is noted with it: you can then find it without this Cato, and put it on another one.</li>
+								<li><strong>After a factory reset:</strong> only someone who was signed in when a backup was made can restore it.</li>
+								<li><strong>If you are setting it up for someone else,</strong> ask them first.</li>
+							</ul>
+							<div class="row">
+								<button id="archive-on" disabled>Turn on</button>
+								<button id="archive-not-now" disabled>Not now</button>
+							</div>
+						</div>
+						<div id="archive-tools" hidden>
+							<div id="archive-actions">
+								<button id="archive-now" class="icon-button" disabled aria-label="Back up now" data-tip="Back up now"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13.5a3.3 3.3 0 0 1-.3-6.6A4.4 4.4 0 0 1 13.2 7a3.2 3.2 0 0 1-.2 6.5M9 15.5V9.2M6.8 11.2 9 9l2.2 2.2"/></svg></button>
+								<button id="archive-toggle" class="icon-button" disabled aria-label="Automatic backup" aria-pressed="false" data-tip="Turn on automatic backup"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v6M5.4 4.8a5.6 5.6 0 1 0 7.2 0"/></svg></button>
+								<button id="archive-erase" class="icon-button danger" disabled aria-label="Delete all online backups…" data-tip="Delete all online backups…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h9M4.8 4.5V2.8h3.4v1.7M3 4.5l.6 10.7h5.8l.6-10.7M13 7h3.5M13 10.5h3.5M13 14h3.5"/></svg></button>
+								<button id="archive-undo" class="icon-button" disabled hidden aria-label="Undo the last restore…" data-tip="Undo the last restore…"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3 3 6.5 6.5 10M3 6.5h7.5a4.3 4.3 0 0 1 0 8.6H7"/></svg></button>
+							</div>
+							<p id="archive-template" class="note archive-template">Date, Cato, wearer, settings, firmware</p>
+							<ul id="archive-list" class="archive-list" tabindex="0" aria-label="This Cato's backups"></ul>
+							<div class="row">
+								<button id="archive-look" disabled hidden>Look for online backups</button>
+							</div>
+							<p id="archive-restore-note" class="note" hidden>To restore a backup, upgrade the Cato to firmware 0.26.0 or later.</p>
+						</div>
+						<p id="archive-message" class="message" role="status"></p>
+					</div>
+					<div class="part side pair">
+						<div id="archive-people-part" hidden>
+							<h3 id="archive-people-title" class="card-subhead">Who can find it</h3>
+							<p class="note">They were signed in when this Cato was backed up. Without having it, they can see its backups, put them on another Cato, and delete them, which can be undone for 30 days. With the Cato connected, as now, anyone can also delete at once, and take people off this list. Someone taken off is added again by a backup made while they are signed in and connected to this Cato.</p>
+							<p id="archive-people-template" class="note archive-template">Name, sign-in, last backup</p>
+							<ul id="archive-people" class="archive-list short" tabindex="0" aria-labelledby="archive-people-title"></ul>
+							<p id="archive-people-note" class="note"></p>
+						</div>
+						<div id="archive-sign-in" hidden></div>
+						<!-- Finding other Catos, with or without one connected (archivefind.js): for someone signed in. -->
+						<div id="archive-find" hidden>
+							<div id="archive-find-start">
+								<button id="archive-find-open" data-read>Find a Cato</button>
+								<p id="archive-find-about" class="note"></p>
+							</div>
+							<div id="archive-find-box" hidden>
+								<h3 id="archive-find-title" class="card-subhead" tabindex="-1">Find a Cato</h3>
+								<div id="archive-find-row" class="row" data-read>
+									<label for="archive-search">Cato, wearer or helper</label>
+									<input id="archive-search" type="search" maxlength="64" autocomplete="off" spellcheck="false" aria-controls="archive-find-list">
+									<span id="archive-find-count" class="note" role="status"></span>
+								</div>
+								<p id="archive-find-template" class="note archive-template"></p>
+								<ul id="archive-find-list" class="archive-list" tabindex="0" aria-labelledby="archive-find-title"></ul>
+								<p id="archive-find-note" class="note"></p>
+								<div id="archive-find-people-part" hidden>
+									<h3 id="archive-find-people-title" class="card-subhead">Who can find it</h3>
+									<p id="archive-find-people-template" class="note archive-template">Name, sign-in, last backup</p>
+									<ul id="archive-find-people" class="archive-list short" tabindex="0" aria-labelledby="archive-find-people-title"></ul>
+									<p id="archive-find-people-note" class="note"></p>
+								</div>
+								<div class="row">
+									<button id="archive-find-close" data-read>Close</button>
+									<button id="archive-find-back" data-read hidden>Back to all Catos</button>
+									<button id="archive-find-delete" class="danger" hidden>Delete its backups…</button>
+								</div>
+							</div>
+							<p id="archive-find-message" class="message" role="status"></p>
 						</div>
 					</div>
-					<p id="archive-find-message" class="message" role="status"></p>
 				</div>
 			</div>
 		</section>
@@ -3511,123 +3659,132 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<h2>TV</h2>
 			</div>
 			<div class="card-body">
-				<div id="tv-list" class="tv-list" role="radiogroup" aria-label="TV the remote is for" hidden></div>
-				<p id="tv-outside" class="note" role="status" hidden></p>
-				<div class="row">
-					<button id="tv-pair" disabled>Pair a TV…</button>
-					<select id="tv-other" aria-label="Use a paired device as a TV" hidden></select>
-				</div>
-				<div class="row">
-					<label for="tv-brand" id="tv-brand-label">Brand</label>
-					<select id="tv-brand" class="grow"></select>
-				</div>
-				<p id="tv-pair-message" class="message" role="status"></p>
-				<div id="tv-pad" role="group" aria-label="Remote">
-					<div class="tv-row">
-						<button data-tv="power" class="tv-power" aria-label="Power">⏻&#xFE0E;</button>
-						<button data-tv="input">Input</button>
-						<button data-tv="settings">Settings</button>
-					</div>
-					<div class="tv-row">
-						<button data-tv="back">Back</button>
-						<button data-tv="home">Home</button>
-						<button data-tv="menu">Menu</button>
-					</div>
-					<div class="tv-dpad">
-						<button data-tv="up" class="tv-up" aria-label="Up">▲</button>
-						<button data-tv="left" class="tv-left" aria-label="Left">◀</button>
-						<button data-tv="ok" class="tv-ok">OK</button>
-						<button data-tv="right" class="tv-right" aria-label="Right">▶</button>
-						<button data-tv="down" class="tv-down" aria-label="Down">▼</button>
-					</div>
-					<div class="tv-row">
-						<div class="tv-rocker">
-							<button data-tv="volup" aria-label="Volume up">+</button>
-							<span class="tv-rocker-name" aria-hidden="true">VOL</span>
-							<button data-tv="voldown" aria-label="Volume down">−</button>
+				<div class="parts tv-parts">
+					<div class="part">
+						<div id="tv-list" class="tv-list" role="radiogroup" aria-label="TV the remote is for" hidden></div>
+						<p id="tv-outside" class="note" role="status" hidden></p>
+						<div class="row">
+							<button id="tv-pair" disabled>Pair a TV…</button>
+							<select id="tv-other" aria-label="Use a paired device as a TV" hidden></select>
 						</div>
-						<button data-tv="mute">Mute</button>
-						<div class="tv-rocker">
-							<button data-tv="chup" aria-label="Channel up">+</button>
-							<span class="tv-rocker-name" aria-hidden="true">CH</span>
-							<button data-tv="chdown" aria-label="Channel down">−</button>
+						<div class="row">
+							<label for="tv-brand" id="tv-brand-label">Brand</label>
+							<select id="tv-brand" class="grow"></select>
 						</div>
+						<p id="tv-pair-message" class="message" role="status"></p>
 					</div>
-					<div class="tv-row tv-media">
-						<button data-tv="prev" aria-label="Previous">⏮&#xFE0E;</button>
-						<button data-tv="rewind" aria-label="Rewind">⏪&#xFE0E;</button>
-						<button data-tv="playpause" aria-label="Play or pause">⏯&#xFE0E;</button>
-						<button data-tv="ff" aria-label="Fast forward">⏩&#xFE0E;</button>
-						<button data-tv="next" aria-label="Next">⏭&#xFE0E;</button>
-						<button data-tv="stop" aria-label="Stop">⏹&#xFE0E;</button>
-					</div>
-					<div class="tv-row">
-						<button data-tv="search">Search</button>
-						<button data-tv="voice">Voice</button>
-						<button data-tv="info">Info</button>
-						<button data-tv="guide">Guide</button>
-					</div>
-					<div class="tv-apps" role="group" aria-label="Apps">
-						<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
-						<p id="tv-app-reading" class="note" hidden>Reading the Cato's app buttons…</p>
-						<div class="tv-app-tools">
-							<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
-						</div>
-						<div id="tv-app-panel" class="tv-app-panel" hidden>
-							<p id="tv-app-arrange" class="note" role="status"></p>
-							<div class="row">
-								<button id="tv-app-add" type="button">Add an app…</button>
-								<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
+					<div class="part side">
+						<div id="tv-pad" role="group" aria-label="Remote">
+							<div class="tv-row tv-top">
+								<button data-tv="power" class="tv-power" aria-label="Power">⏻&#xFE0E;</button>
+								<button data-tv="input">Input</button>
+								<button data-tv="settings">Settings</button>
+							</div>
+							<div class="tv-row tv-nav">
+								<button data-tv="back">Back</button>
+								<button data-tv="home">Home</button>
+								<button data-tv="menu">Menu</button>
+							</div>
+							<div class="tv-dpad">
+								<button data-tv="up" class="tv-up" aria-label="Up">▲</button>
+								<button data-tv="left" class="tv-left" aria-label="Left">◀</button>
+								<button data-tv="ok" class="tv-ok">OK</button>
+								<button data-tv="right" class="tv-right" aria-label="Right">▶</button>
+								<button data-tv="down" class="tv-down" aria-label="Down">▼</button>
+							</div>
+							<div class="tv-row tv-volume">
+								<div class="tv-rocker">
+									<button data-tv="volup" aria-label="Volume up">+</button>
+									<span class="tv-rocker-name" aria-hidden="true">VOL</span>
+									<button data-tv="voldown" aria-label="Volume down">−</button>
+								</div>
+								<button data-tv="mute">Mute</button>
+								<div class="tv-rocker">
+									<button data-tv="chup" aria-label="Channel up">+</button>
+									<span class="tv-rocker-name" aria-hidden="true">CH</span>
+									<button data-tv="chdown" aria-label="Channel down">−</button>
+								</div>
+							</div>
+							<div class="tv-lower">
+								<div class="tv-row tv-media">
+									<button data-tv="prev" aria-label="Previous">⏮&#xFE0E;</button>
+									<button data-tv="rewind" aria-label="Rewind">⏪&#xFE0E;</button>
+									<button data-tv="playpause" aria-label="Play or pause">⏯&#xFE0E;</button>
+									<button data-tv="ff" aria-label="Fast forward">⏩&#xFE0E;</button>
+									<button data-tv="next" aria-label="Next">⏭&#xFE0E;</button>
+									<button data-tv="stop" aria-label="Stop">⏹&#xFE0E;</button>
+								</div>
+								<div class="tv-row tv-more">
+									<button data-tv="search">Search</button>
+									<button data-tv="voice">Voice</button>
+									<button data-tv="info">Info</button>
+									<button data-tv="guide">Guide</button>
+								</div>
+							</div>
+							<div class="tv-apps" role="group" aria-label="Apps">
+								<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
+								<p id="tv-app-reading" class="note" hidden>Reading the Cato's app buttons…</p>
+								<div class="tv-app-tools">
+									<button id="tv-app-edit" type="button" class="tv-round" aria-pressed="false" aria-label="Edit apps" title="Edit apps"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg></button>
+								</div>
+								<div id="tv-app-panel" class="tv-app-panel" hidden>
+									<p id="tv-app-arrange" class="note" role="status"></p>
+									<div class="row">
+										<button id="tv-app-add" type="button">Add an app…</button>
+										<button id="tv-app-defaults" type="button" title="The default app buttons back as they came; apps you added stay">Default apps</button>
+									</div>
+								</div>
+								<!-- Last, so that nothing above moves as they come and go. -->
+								<div id="tv-app-offer" class="tv-app-panel" hidden>
+									<p class="note">These app buttons are the Cato's own. This browser had others before. Those you do not choose are deleted.</p>
+									<div class="row">
+										<button id="tv-app-offer-use" type="button">Use this browser's</button>
+										<button id="tv-app-offer-keep" type="button">Keep the Cato's</button>
+									</div>
+								</div>
+								<p id="tv-app-message" class="message" role="status"></p>
 							</div>
 						</div>
-						<!-- Last, so that nothing above moves as they come and go. -->
-						<div id="tv-app-offer" class="tv-app-panel" hidden>
-							<p class="note">These app buttons are the Cato's own. This browser had others before. Those you do not choose are deleted.</p>
-							<div class="row">
-								<button id="tv-app-offer-use" type="button">Use this browser's</button>
-								<button id="tv-app-offer-keep" type="button">Keep the Cato's</button>
-							</div>
-						</div>
-						<p id="tv-app-message" class="message" role="status"></p>
+						<p id="tv-message" class="message"></p>
 					</div>
-					<div class="tv-brandmark" aria-hidden="true">Cato</div>
+					<div class="part rest">
+						<div class="row">
+							<label for="tv-usage">Consumer control</label>
+							<input id="tv-usage" data-clean="ascii" class="grow mono" type="text" list="tv-usages"
+							       placeholder="Volume Up (0x0e9), or a number" spellcheck="false"
+							       autocapitalize="off" disabled>
+							<datalist id="tv-usages"></datalist>
+							<button id="tv-usage-send" disabled>Send</button>
+						</div>
+						<div class="row">
+							<label for="tv-key">Key</label>
+							<input id="tv-key" data-clean="ascii" class="grow mono" type="text" placeholder="enter, esc, f5, ctrl+c"
+							       spellcheck="false" autocapitalize="off" disabled>
+							<button id="tv-key-send" disabled>Tap</button>
+						</div>
+						<p id="tv-pair-help" class="note"></p>
+						<p class="note">
+							The Cato is the TV's Bluetooth keyboard and remote, on a connection of its
+							own, and presses what you press here, for as long as you hold it. To pair,
+							press Pair a TV, choose its brand, then look for the Cato in the TV's Bluetooth
+							menu. Pair as many TVs as you like, up to ten devices in all: the remote is for
+							the one chosen in the list. What each button sends depends on
+							the TV's brand, and each TV keeps its own. Any other consumer control (HID usage
+							page 0x0C) or key can be sent beside the remote, or below it. With a keyboard paired, some TVs
+							hide their on-screen keyboard.
+						</p>
+					</div>
 				</div>
-				<div class="row">
-					<label for="tv-usage">Consumer control</label>
-					<input id="tv-usage" data-clean="ascii" class="grow mono" type="text" list="tv-usages"
-					       placeholder="Volume Up (0x0e9), or a number" spellcheck="false"
-					       autocapitalize="off" disabled>
-					<datalist id="tv-usages"></datalist>
-					<button id="tv-usage-send" disabled>Send</button>
-				</div>
-				<div class="row">
-					<label for="tv-key">Key</label>
-					<input id="tv-key" data-clean="ascii" class="grow mono" type="text" placeholder="enter, esc, f5, ctrl+c"
-					       spellcheck="false" autocapitalize="off" disabled>
-					<button id="tv-key-send" disabled>Tap</button>
-				</div>
-				<p id="tv-pair-help" class="note"></p>
-				<p class="note">
-					The Cato is the TV's Bluetooth keyboard and remote, on a connection of its
-					own, and presses what you press here, for as long as you hold it. To pair,
-					press Pair a TV, choose its brand, then look for the Cato in the TV's Bluetooth
-					menu. Pair as many TVs as you like, up to ten devices in all: the remote is for
-					the one chosen above. What each button sends depends on
-					the TV's brand, and each TV keeps its own. Any other consumer control (HID usage
-					page 0x0C) or key can be sent below the remote. With a keyboard paired, some TVs
-					hide their on-screen keyboard.
-				</p>
-				<p id="tv-message" class="message"></p>
 			</div>
 		</section>
 
 		<section class="card" data-card="profiles">
 			<div class="card-head"><h2>Profiles</h2></div>
 			<div class="card-body">
-				<p class="note">A profile is a set of your paired devices, such as the computer and tablet at work. While one is in use, only its devices get anything from the Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others get nothing. One of the four connections is kept free for the profile's devices, and the others may be disconnected for it, the least recently used first. Press a profile to use it. Its gear opens its name and devices, up to four. A device you pair while a profile is in use joins it, if it has room.</p>
+				<p class="note">A profile is a set of your paired devices, such as the computer and tablet at work. While one is in use, only its devices get anything from the Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others get nothing. One of the four connections is kept free for the profile's devices, and the others may be disconnected for it, the least recently used first. Choose the one in use at the top of the page, beside the Cato. Its gear here opens its name and devices, up to four. A device you pair while a profile is in use joins it, if it has room.</p>
 				<p id="profiles-none" class="note" hidden>Profiles need firmware 0.29.1 or later: press Upgrade on the General tab.</p>
 				<div id="profiles-body" class="card-body-group" hidden>
-					<div id="profiles-list" class="profiles" role="radiogroup" aria-label="Profile in use">
+					<div id="profiles-list" class="profiles" role="group" aria-label="Profiles">
 						<div id="profile-edit" class="profile-edit" role="group" aria-label="Settings of the profile" hidden>
 							<div class="row">
 								<label for="profile-name">Name</label>
@@ -3639,6 +3796,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 							<p id="profile-full" class="note" role="status" hidden>A profile has room for four devices. Untick one to choose another.</p>
 						</div>
 					</div>
+					<p id="profiles-empty" class="note" hidden>No profile yet: press + to make one.</p>
 					<div class="row"><button id="profile-add" class="icon-button" type="button" aria-label="Add a profile" data-tip="Add a profile"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button></div>
 				</div>
 				<p id="profiles-message" class="message" role="status"></p>
@@ -3780,35 +3938,47 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 				<p class="note">A role is how much of MyCato a person gets: which tabs, whether each can be changed or only read, which show with no Cato connected, and whether the console is there. Choose here the role to look at or change, and under Settings the one in use. The + makes a new role that starts like the one shown. A change counts at once. Roles are kept in this browser and shape the page only: they do not lock the Cato.</p>
 				<p class="note">A read-only tab still refreshes and shows everything. A tab that is active only when connected is hidden while no Cato is connected: untick that for General to upgrade over USB without a connection. The console can run any command, so leave it out of a role that should not change the Cato.</p>
 				<p class="note">To put the tabs in order, drag the handle before a name up or down, or press the handle and then the row where it goes. The order is the same for every role. General is always first.</p>
-				<div id="role-form">
-					<div class="role-row">
-						<label for="role-shown">Role</label>
-						<div class="role-pick">
-							<select id="role-shown"></select>
-							<button id="role-add" class="icon-button" type="button" aria-label="Add a role" data-tip="Add a role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button>
+				<div id="role-form" class="parts two">
+					<div class="part">
+						<div class="role-row">
+							<label for="role-shown">Role</label>
+							<div class="role-pick">
+								<select id="role-shown"></select>
+								<button id="role-add" class="icon-button" type="button" aria-label="Add a role" data-tip="Add a role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 3.5v11M3.5 9h11"/></svg></button>
+							</div>
 						</div>
-					</div>
-					<div class="role-row">
-						<label for="role-name">Name</label>
-						<div class="role-pick">
-							<input id="role-name" type="text" autocomplete="off">
-							<button id="role-delete" class="icon-button" type="button" aria-label="Delete this role" data-tip="Delete this role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
+						<div class="role-row">
+							<label for="role-name">Name</label>
+							<div class="role-pick">
+								<input id="role-name" type="text" autocomplete="off">
+								<button id="role-delete" class="icon-button" type="button" aria-label="Delete this role" data-tip="Delete this role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
+							</div>
 						</div>
-					</div>
-					<div class="role-says">
-						<p id="tab-order-state" class="note" role="status"></p>
 						<p id="roles-message" class="message" role="status"></p>
-						<p id="tab-order-told" role="status"></p>
 					</div>
-					<div class="role-row role-head">
-						<span class="role-tab"><button id="tab-order-reset" class="field-reset" type="button" aria-label="Put the tabs back in the default order" title="Default order"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>Tab</span>
-						<span>Access</span>
-						<span>Active only when connected</span>
-					</div>
-					<div id="role-tabs"></div>
-					<div class="role-row">
-						<label for="role-console">Console</label>
-						<input id="role-console" type="checkbox">
+					<div class="part side">
+						<div class="role-says">
+							<p id="tab-order-state" class="note" role="status"></p>
+							<p id="tab-order-told" role="status"></p>
+						</div>
+						<div class="role-heads">
+							<div class="role-row role-head">
+								<span class="role-tab"><button id="tab-order-reset" class="field-reset" type="button" aria-label="Put the tabs back in the default order" title="Default order"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 6.4A5 5 0 1 1 3 9.6"/><path d="M3 2.8v3.6h3.6"/></svg></button>Tab</span>
+								<span>Access</span>
+								<span>Active only when connected</span>
+							</div>
+							<!-- Over the second column, where there is one. -->
+							<div class="role-row role-head second" aria-hidden="true">
+								<span class="role-tab"><span class="row-handle-none"></span>Tab</span>
+								<span>Access</span>
+								<span>Active only when connected</span>
+							</div>
+						</div>
+						<div id="role-tabs"></div>
+						<div class="role-row">
+							<label for="role-console">Console</label>
+							<input id="role-console" type="checkbox">
+						</div>
 					</div>
 				</div>
 			</div>

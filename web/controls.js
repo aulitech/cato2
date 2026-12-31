@@ -2912,8 +2912,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			}
 		},
 		/**
-		 * For every paired device: the pointer off, and every report but
-		 * Orientation. Returns [{ name, off: [report labels switched off] }].
+		 * For every paired device: the pointer off, and every report.
+		 * Returns [{ name, off: [report labels switched off] }].
 		 */
 		async quietReports() {
 			const label = (report) => (HID_REPORTS.find(([id]) => id === report) || [report, report])[1];
@@ -2925,12 +2925,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 					await shell.run("hid pointer off", { quiet: true });
 					off.push("Pointer");
 				}
-				for (const report of hid.enabled.filter((report) => report !== "orientation")) {
+				for (const report of hid.enabled) {
 					await shell.run(`hid disable ${report}`, { quiet: true });
 					off.push(label(report));
-				}
-				if (!hid.enabled.includes("orientation")) {
-					await shell.run("hid enable orientation", { quiet: true });
 				}
 				return off;
 			});
