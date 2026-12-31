@@ -402,6 +402,7 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 	LOG_INF("Link encrypted");
 	unsecured_remove(conn);
 	stale_secured(conn);
+	hid_secured(conn);
 	/* A device counts as connected once it can be used: its link encrypted. */
 	control_changed(CHANGED_DEVICES);
 	/* And the LED dims for it (adv_work_handler()). */
