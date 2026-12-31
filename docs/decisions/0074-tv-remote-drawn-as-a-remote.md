@@ -1,6 +1,6 @@
 # 74. The TV tab's remote is drawn as a remote
 
-- **Status:** Accepted
+- **Status:** Accepted, changed by [171](0171-the-tv-remote-on-its-side.md) (on its side where the window is low and wide) and [173](0173-no-name-on-the-controllers.md) (no name on it)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web app 0.27.1

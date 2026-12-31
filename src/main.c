@@ -860,6 +860,8 @@ int main(void)
 	err = settings_load_subtree("bt");
 	if (err) {
 		LOG_ERR("Could not load Bluetooth settings (err %d)", err);
+	} else {
+		hid_old_settings();
 	}
 	set_serial_number();
 	set_default_name();

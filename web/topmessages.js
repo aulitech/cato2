@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
 // The top bar's messages (Reconnecting, MyCato open twice) are centred in the
-// bar. Only when they would touch what else is in it, the logo, the name or
-// the buttons, does the bar get data-crowded, which puts them in a row of
-// their own under the rest (index.html). Measured, not guessed from the
-// window's width: how much is in the bar depends on the Cato, on Developer
-// mode and on the text's size (decision 89).
+// bar. When they would touch what else is in it, the Cato, the profile or the
+// buttons, they are centred between those instead. Only without room there does
+// the bar get data-crowded, which puts them in a row of their own under the
+// rest (index.html). Measured, not guessed from the window's width: how much
+// is in the bar depends on the Cato, on Developer mode and on the text's size
+// (decision 89).
 
 const GAP = 12; // px kept clear on each side
 
@@ -30,11 +31,33 @@ export function initTopMessages({ bar, messages }) {
 		});
 	}
 
+	/** The middle of the room between what is before them in the bar and what is after; null if that is too little. */
+	function between() {
+		const edge = bar.getBoundingClientRect();
+		const seen = others().filter((el) => getComputedStyle(el).position !== "absolute") // not the menu, open over the page
+			.map((el) => [el, el.getBoundingClientRect()]).filter(([, box]) => box.width > 1 && box.height > 1);
+		const isBefore = (el) => Boolean(el.compareDocumentPosition(messages) & Node.DOCUMENT_POSITION_FOLLOWING);
+		const before = seen.filter(([el]) => isBefore(el)).map(([, box]) => box);
+		const after = seen.filter(([el]) => !isBefore(el)).map(([, box]) => box);
+		const left = Math.max(edge.left, ...before.map((box) => box.right));
+		const right = Math.min(edge.right, ...after.map((box) => box.left));
+		const inOneRow = Math.max(...seen.map(([, box]) => box.top)) < Math.min(...seen.map(([, box]) => box.bottom));
+
+		return inOneRow && right - left >= messages.getBoundingClientRect().width + 2 * GAP ? (left + right) / 2 - edge.left : null;
+	}
+
 	/** Measured as if centred, then put where it fits: all before anything is drawn. */
 	function fit() {
 		delete bar.dataset.crowded;
+		messages.style.left = "";
 		if (messages.getBoundingClientRect().width && crowded()) {
-			bar.dataset.crowded = "";
+			const middle = between();
+
+			if (middle === null) {
+				bar.dataset.crowded = "";
+			} else {
+				messages.style.left = `${middle}px`;
+			}
 		}
 	}
 

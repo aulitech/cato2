@@ -261,7 +261,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 		const last = card?.backups?.[0];
 		const ready = isReady(link);
 
-		ui.state.textContent = !link ? (restoring.size ? "The Cato is restarting." : links().length ? "Choose a Cato's tab to see its backups." : "No Cato is connected.") : !card ? ""
+		ui.state.textContent = !link ? (restoring.size ? "The Cato is restarting." : links().length ? "Choose a Cato at the top to see its backups." : "No Cato is connected.") : !card ? ""
 			: card.missing ? NEEDS : !status ? "Asking the Cato…"
 				: status.choice === "on" ? "On: this Cato is backed up by itself." : "Off: this Cato is not backed up by itself.";
 		ui.offer.hidden = !status || status.choice !== "";
@@ -696,7 +696,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 			if (shown() === link) {
 				return true;
 			}
-			const [why, next] = links().includes(link) ? ["Another Cato is shown now.", "Press its tab"] : ["It has disconnected meanwhile.", "Connect it again"];
+			const [why, next] = links().includes(link) ? ["Another Cato is shown now.", "Choose this one at the top"] : ["It has disconnected meanwhile.", "Connect it again"];
 
 			await ask(`The Cato was not reset\n\n${why}${deleted} ${next} to reset it.`, { cancel: "Close", action: null });
 			return false;

@@ -105,11 +105,20 @@ export function initTabOrder({ list, rows, order, state, told, reset }) {
 
 	// ------------------------------------------------------------- drag ---
 
-	/** The row dragged goes to the place the pointer is at: the last one that starts above it, never the first tab's. */
+	/**
+	 * The row dragged goes to the place the pointer is at: of the column it is in, or nearest to (a wide tab has two),
+	 * the last row that starts above it, or the first. Never the first tab's.
+	 */
 	function follow() {
 		const names = shown();
 		const lowest = names[0] === order.first ? 1 : 0;
-		const at = Math.max(lowest, names.filter((name) => rows.get(name).row.getBoundingClientRect().top <= drag.y).length - 1);
+		const boxes = names.map((name) => rows.get(name).row.getBoundingClientRect());
+		const away = (box) => Math.max(box.left - drag.x, drag.x - box.right, 0);
+		const near = Math.min(...boxes.map(away));
+		const column = boxes.filter((box) => away(box) === near);
+		const above = column.filter((box) => box.top <= drag.y);
+		const under = above[above.length - 1] ?? column[0];
+		const at = Math.max(lowest, boxes.indexOf(under));
 		const from = names.indexOf(drag.tab);
 
 		if (at !== from) {
@@ -148,6 +157,7 @@ export function initTabOrder({ list, rows, order, state, told, reset }) {
 			rows.get(drag.tab).row.classList.add("dragging");
 			drag.frame = requestAnimationFrame(roll);
 		}
+		drag.x = event.clientX;
 		drag.y = event.clientY;
 		if (list.checkVisibility()) {
 			follow();

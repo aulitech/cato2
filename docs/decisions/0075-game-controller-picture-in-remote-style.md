@@ -1,6 +1,6 @@
 # 75. The game controller's picture is drawn in the TV remote's style
 
-- **Status:** Accepted
+- **Status:** Accepted, changed by [173](0173-no-name-on-the-controllers.md) (no name on it)
 - **Date:** 2026-12-23
 - **Part:** MyCato
 - **Source:** web app 0.28.1

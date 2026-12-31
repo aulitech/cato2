@@ -20,10 +20,10 @@ const SAY_MS = 500;
 const RECENT_MS = 1500; // a wait that begins this soon after a press is for it
 const SETTLE_MS = 400; // Cancel takes no press yet: it may be the second half of a double one
 const GAP = 6; // px between what was pressed and the message
-const PART = ".card, dialog, #sleep-menu";
+const PART = ".card, dialog, #sleep-menu, #profile-choice";
 const STOPPED = ["pointerdown", "mousedown", "click", "dblclick", "keydown", "beforeinput", "paste", "drop"];
 
-const waits = new Set(); // { part, anchor, text, cancel, timer, said }
+const waits = new Set(); // { part, also, anchor, text, cancel, timer, said }
 let last = { target: null, at: -Infinity }; // the last press or change that got through
 let began = -Infinity; // the last press: when it went down,
 let passed = false; // and whether it got through
@@ -34,7 +34,7 @@ const partOf = (element) => element?.closest?.(PART) ?? null;
 const waitOn = (element) => {
 	const part = partOf(element);
 
-	return part ? [...waits].find((wait) => wait.part === part) : undefined;
+	return part ? [...waits].find((wait) => wait.part === part || wait.also === part) : undefined;
 };
 
 function guard(event) {
@@ -86,7 +86,7 @@ function show() {
 	const wait = asking()?.open ? undefined : [...waits].filter((one) => one.said).pop();
 
 	for (const part of document.querySelectorAll("[data-waiting]")) {
-		if (![...waits].some((one) => one.said && one.part === part)) {
+		if (![...waits].some((one) => one.said && (one.part === part || one.also === part))) {
 			delete part.dataset.waiting;
 			part.removeAttribute("aria-busy");
 		}
@@ -104,8 +104,10 @@ function show() {
 	}
 	const [text, button] = box.children;
 
-	wait.part.dataset.waiting = "";
-	wait.part.setAttribute("aria-busy", "true");
+	for (const part of [wait.part, wait.also].filter(Boolean)) {
+		part.dataset.waiting = "";
+		part.setAttribute("aria-busy", "true");
+	}
 	button.onclick = (event) => {
 		if (event.timeStamp - wait.saidAt > SETTLE_MS) {
 			wait.giveUp();
@@ -134,13 +136,14 @@ for (const type of ["scroll", "resize"]) {
  * given up calls wait.over().
  *
  * card:   the tab it is on (its data-card). Without, that of what was pressed.
+ * also:   another part that takes no input either, as what is on it is about to change
  * text:   what is waited for: "Saving on the Cato…"
  * cancel: gives up; the task is then expected to end, and is no longer waited for.
  *         Without, as onGiveUp() says: what was asked of the Cato shown
  *
  * Nobody pressed anything there just now (it was read by itself): not a wait.
  */
-export function waitFor(task, { card = null, text = "Waiting for the Cato to answer…", cancel = giveUp } = {}) {
+export function waitFor(task, { card = null, also = null, text = "Waiting for the Cato to answer…", cancel = giveUp } = {}) {
 	const now = performance.now();
 	const pressed = now - last.at < RECENT_MS ? last.target : null;
 	const from = partOf(pressed);
@@ -156,7 +159,7 @@ export function waitFor(task, { card = null, text = "Waiting for the Cato to ans
 	const gaveUp = new Promise((resolve, reject) => {
 		stop = () => reject(new Cancelled());
 	});
-	const wait = { part, anchor: from === part ? pressed.closest("button, select, input, label, a") ?? pressed : null,
+	const wait = { part, also, anchor: from === part ? pressed.closest("button, select, input, label, a") ?? pressed : null,
 		text, since: now, said: false, saidAt: 0, given: false };
 	const over = () => {
 		clearTimeout(wait.timer);

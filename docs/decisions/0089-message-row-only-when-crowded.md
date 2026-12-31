@@ -1,6 +1,6 @@
 # 89. The top bar's messages get a row of their own only when it is crowded
 
-- **Status:** Accepted
+- **Status:** Accepted; added to by [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md): beside the middle first
 - **Date:** 2026-12-24
 - **Part:** MyCato
 - **Source:** web/topmessages.js, web/index.html (web 0.30.2)

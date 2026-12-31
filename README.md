@@ -681,13 +681,15 @@ are about, by its number in the `bonds` list, and `hid peer` shows it; with
 only one device paired there is nothing to choose. The commands that act as a
 mouse or keyboard (`hid mouse`, `hid key`, `hid type`) go to that device alone.
 A device's settings go when its bond is removed. On a Cato upgraded from
-firmware before 0.3.1, which had one set of settings for all, every device
-starts with the reports and the rate of that set. Its pointer settings are not
+firmware before 0.3.1, which had one set of settings for all, the devices already
+paired keep the reports and the rate of that set. Its pointer settings are not
 read since firmware 0.27.2
 ([decision 127](docs/decisions/0127-the-pointer-has-one-name.md)).
 
-**Every report is off until you switch it on**, and the choice is kept across
-resets:
+**Every report is off for every device until you switch it on**, and the choice is kept across
+resets. Pairing a TV switches on the two its remote needs, `consumer` and `keyboard`. Until firmware 0.32.1 a
+newly paired device could also get those of the old set above
+([decision 175](docs/decisions/0175-every-report-starts-off.md)):
 
 ```
 Cato_1A2B:~$ hid enable mouse
@@ -1525,25 +1527,29 @@ connection half made, and opens the chooser; the Cato chosen is connected
 once the attempt given up has closed, so that it cannot cut the new
 connection off. Closing the chooser leaves the page disconnected, and not
 reconnecting. A Cato chosen there and still being connected to is given up at
-once when another Cato's tab or + is pressed, or its own mark (web app 0.34.2).
+once when another Cato is chosen, or **Add a Cato** or its own mark is pressed (web app 0.34.2).
 
-A Cato whose tab is pressed and that is not heard within 5 seconds (or, where
+The Catos known are in the top bar (`web/catos.js`): the one shown, which opens the list of all of them, with
+**Add a Cato** as its last line. The profile in use is chosen beside it, on every tab (`web/profiles.js`; web app 0.41.1,
+[decision 174](docs/decisions/0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md)).
+
+A Cato that is chosen and is not heard within 5 seconds (or, where
 the browser cannot listen, not connected within 10) is said not to answer, with
-what to do, and the page goes on waiting for it. Its tab, pressed again, opens
+what to do, and the page goes on waiting for it. Chosen again, it opens
 the chooser; closing that goes back to waiting. A Cato that was reset elsewhere
-has another Bluetooth address, so it is found only there, and keeps its tab. The
+has another Bluetooth address, so it is found only there, and keeps its place. The
 mark of a Cato that is not connected asks whether to connect or to forget it
 (web app 0.36.1,
 [decision 128](docs/decisions/0128-a-cato-that-does-not-answer.md)).
 
 One MyCato at a time has the Admin Link. Another that connects is told
 it is busy, with the first one's name, and, if its user agrees (only when
-a tab or + was pressed), takes over: the first is told who took over and does
+a Cato was chosen or added), takes over: the first is told who took over and does
 not take the Cato back by itself. Taking over needs a key the Cato knows. A
 browser new to the Cato says where to disconnect it, stays connected as the
 second one until the first has gone, and then sets up its key (web app 0.34.2,
 [decision 117](docs/decisions/0117-a-new-browser-waits-and-is-told-why.md)).
-What is said about connecting shows under the Catos' tabs, or under the welcome
+What is said about connecting shows right under the top bar, or under the welcome
 message's **Add a Cato** if that was pressed (`sayCato()` in
 `web/app.js`). The Connections tab lists the Cato's
 MyCato keys, this browser's marked, with **Remove**; Settings has **Forget
@@ -1557,7 +1563,7 @@ If the connection drops for any reason but disconnecting (the Cato
 restarted, slept, went out of range), the app reconnects by itself as soon as
 the Cato is back. After a reload it also reconnects to the Cato it was last
 connected to, in browsers that let a page see the Bluetooth devices it was
-given before (`navigator.bluetooth.getDevices`); elsewhere, pressing the Cato's tab opens the browser's list, to choose it there.
+given before (`navigator.bluetooth.getDevices`); elsewhere, choosing the Cato at the top opens the browser's list, to choose it there.
 Each time it looks (web app 0.19.5), it first listens up to 5 s for the
 Cato's advertisement (`watchAdvertisements()`, `hearDevice()` in `links.js`), and
 connects once it hears one. Chrome on a Mac lets go of a device it has not
@@ -1573,10 +1579,10 @@ page keeps the Catos it connected to for as long as it is open, and
 reconnects to those (web app 0.19.6): a Cato comes back by itself after
 an upgrade or a restart, though not after a reload. Such a browser also has a
 new id for each Cato every time it starts. MyCato then recognises a Cato chosen in the
-list by its key, and keeps its tab and its battery history (web app 0.34.2,
+list by its key, and keeps its place and its battery history (web app 0.34.2,
 [decision 116](docs/decisions/0116-a-cato-is-recognised-by-its-key.md)).
 On Android, a Cato not seen for 3 minutes can also drop out of what the
-browser remembers; its tab then opens the list again.
+browser remembers; choosing it then opens the list again.
 
 The page is laid out as tabs (General, Pointer, Tapper, Gestures, Movement,
 Game controller, TV, Profiles, Archive, Cato settings, Connections, and with Developer
@@ -1594,11 +1600,11 @@ its dot: a Cato in update mode, or a legacy Cato's own drive, was noticed. If
 the dot goes while the tab is showing, it stays open until another is chosen.
 
 While MyCato knows no Cato, a welcome message shows in the place of the tabs and
-of **+**: how to connect the first Cato, with an **Add a Cato** of its own, the
+of the Catos' list: how to connect the first Cato, with an **Add a Cato** of its own, the
 user guide, and Upgrade for an older Cato, if the browser and the role in use
 allow that. The tabs that work without a Cato (Archive, and Roles in
 Developer mode) are in the menu meanwhile. Help, in the top row, opens over the message. One of
-those tabs takes its place, and the tabs and **+** are back with it. The message shows again with the
+those tabs takes its place, and the tabs and the list are back with it. The message shows again with the
 browser's **Back**, and once the last Cato is forgotten or reset to factory
 defaults (`showWelcome()` in `web/app.js`, web app 0.36.2,
 [decision 129](docs/decisions/0129-a-welcome-message-with-no-cato-known.md)). In
@@ -1632,10 +1638,11 @@ opens inside it, at the section about the tab that shows, with **‹ Help** to g
 ([decision 148](docs/decisions/0148-help-floats-over-the-page.md)).
 
 The content of every tab is in one container, `#panels` in `web/index.html`:
-centered, at most 800 pixels wide, with the row of tabs in line with it. What is
+centered, at most 1600 pixels wide, with the row of tabs in line with it. What is
 in it goes by the container's width (`@container tab`), not by the window's, of
-which the Catos' tabs and the console can take more than half (web app 0.36.6,
-[decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md)).
+which the console can take half: one column, or two or three where they fit (web app 0.41.1,
+[decision 133](docs/decisions/0133-a-tabs-content-is-a-centered-block.md),
+[decision 172](docs/decisions/0172-a-wide-tab-in-columns.md)).
 
 The browser's **Back** and **Forward** go through what was shown in MyCato: the
 Cato, its tab, a page or a question over it, the section of the user guide, and
