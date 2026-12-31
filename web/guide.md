@@ -1144,6 +1144,10 @@ Makes the Cato also a game controller, for games and apps that take one. It need
 2. Press **Enable game controller**. Its light is lit while it is on. **Disable game controller**, the same button, turns it off.
 3. Tilt your head to move its stick: the further you tilt from where your head rests, the further the stick goes.
 
+**The device may disconnect for a moment** and come back when you switch its game controller on or off, to learn what the Cato is now. This is from Cato firmware 0.31.2.
+
+**An iPad does not take the Cato's game controller.** Leave it off there: while it is on, the iPad takes no pointer or keys from the Cato either.
+
 **Either the pointer or the game controller:** for each device, one of them is on, not both. Enabling the game controller turns that device's pointer off, and **Enable pointer** on the Pointer tab turns its game controller off. MyCato says so when it happens.
 
 ### The picture of the controller
@@ -1182,7 +1186,7 @@ While the device's game controller is on, its taps and gestures press these butt
 ### If the device shows no game controller
 <!-- fold -->
 
-A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again.
+Some devices, Android ones above all, may remember what the Cato was when they were paired. Switch the game controller on in MyCato first. Then forget the Cato in that device's Bluetooth settings, and pair it again.
 
 The Game controller tab is in the Standard [role](#roles-tab).
 
@@ -1893,6 +1897,7 @@ Or press the grey Bluetooth mark, then **Forget**.
 2. Press the gear beside it, and check the settings.
 3. In the [Orientation panel](#orientation), check that the screen is on the side you face.
 4. On an iPhone, turn on **AssistiveTouch**: see [Use the Cato with a phone or tablet](#use-the-cato-with-a-phone-or-tablet).
+5. On an iPad, upgrade the Cato: firmware 0.20.2 to 0.31.1 moves no pointer there. If it still does not move, forget the Cato in the iPad's Bluetooth settings, and pair it again.
 
 ### The pointer drifts or jitters
 <!-- fold -->

@@ -25,6 +25,8 @@ struct bt_hids_rep;
 int hid_init(void);
 int hid_connected(struct bt_conn *conn);
 void hid_disconnected(struct bt_conn *conn);
+/* Its link is encrypted now. */
+void hid_secured(struct bt_conn *conn);
 
 /*
  * control.c: MyCato's Control channel, on a second identity no device pairs
@@ -141,6 +143,8 @@ bool profile_can_make_room(void);
  * NULL or not connected) or -EAGAIN (an upgrade or a file is under way).
  */
 int profile_call(const bt_addr_le_t *addr, const bt_addr_le_t *drop);
+/* profile.c: disconnects a device, and calls it back by name at once. On the system work queue. */
+int profile_reconnect(struct bt_conn *conn);
 struct room {
 	int hosts;          /* connected, of HOSTS_MAX */
 	int count;          /* of who[]: those that are paired and ready */

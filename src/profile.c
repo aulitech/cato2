@@ -275,6 +275,11 @@ static bool let_go(struct bt_conn *conn)
 	return true;
 }
 
+int profile_reconnect(struct bt_conn *conn)
+{
+	return let_go(conn) ? 0 : -EIO;
+}
+
 static void room_handler(struct k_work *work)
 {
 	struct k_work_delayable *again = k_work_delayable_from_work(work);

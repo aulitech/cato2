@@ -78,7 +78,7 @@ are when each decision was first made.
 | [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted; added to by 133 |
 | [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
 | [68](0068-joystick-pointer.md) | A joystick pointer: tilt from rest sets the speed | 2026-12-22 | Firmware and MyCato | Accepted |
-| [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted, changed by [70](0070-game-controller-tab.md), [71](0071-pointer-or-game-controller.md) and [73](0073-game-controller-button-layouts.md) |
+| [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted, changed by [70](0070-game-controller-tab.md), [71](0071-pointer-or-game-controller.md), [73](0073-game-controller-button-layouts.md) and [170](0170-game-controller-only-where-it-is-on.md) |
 | [70](0070-game-controller-tab.md) | The game controller has a tab of its own | 2026-12-22 | MyCato | Accepted |
 | [71](0071-pointer-or-game-controller.md) | A device has the pointer or the game controller, not both | 2026-12-22 | Firmware and MyCato | Accepted |
 | [72](0072-live-game-controller-picture.md) | A live picture of the game controller, from the orientation stream | 2026-12-22 | Firmware and MyCato | Accepted; look changed by 75 |
@@ -179,6 +179,7 @@ are when each decision was first made.
 | [167](0167-cancel-for-what-takes-long.md) | Cancel for what takes long, until it would do harm | 2026-12-30 | MyCato | Accepted |
 | [168](0168-lists-start-on-the-device-used-last.md) | Lists of devices start on the one used last | 2026-12-30 | MyCato | Accepted; changes [164](0164-the-profile-is-chosen-on-each-tab.md) |
 | [169](0169-a-chosen-device-gets-the-place-of-another.md) | A chosen device gets the place of another, which the user picks | 2026-12-30 | Firmware, MyCato | Accepted |
+| [170](0170-game-controller-only-where-it-is-on.md) | A device is told of the game controller only while it is on there | 2026-12-30 | Firmware, MyCato | Accepted |
 
 ## Adding a record
 

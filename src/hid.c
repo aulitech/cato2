@@ -202,6 +202,40 @@ static const uint8_t report_ids[INPUT_COUNT] = {
 	0x81, 0x00,             /*   Input (Data, Array, Absolute) */              \
 	0xC0                    /* End Collection */
 
+/*
+ * Game controller (firmware 0.20.2): a stick that the head's tilt from where
+ * it rests moves (joy_update()), and 16 buttons that taps and gestures press
+ * ("pad <1-16>"). Sent only while enabled for the device ("hid enable
+ * gamepad"), and only then in the report map it reads (report_map_read()).
+ */
+#define GAMEPAD_COLLECTION \
+	0x05, 0x01,             /* Usage Page (Generic Desktop) */			\
+	0x09, 0x05,             /* Usage (Game Pad) */					\
+	0xA1, 0x01,             /* Collection (Application) */				\
+	0x85, REPORT_ID_GAMEPAD, /*   Report ID */					\
+	0x05, 0x09,             /*   Usage Page (Button) */				\
+	0x19, 0x01,             /*   Usage Minimum (1) */				\
+	0x29, 0x10,             /*   Usage Maximum (16) */				\
+	0x15, 0x00,             /*   Logical Minimum (0) */				\
+	0x25, 0x01,             /*   Logical Maximum (1) */				\
+	0x75, 0x01,             /*   Report Size (1) */					\
+	0x95, 0x10,             /*   Report Count (16) */				\
+	0x81, 0x02,             /*   Input (Data, Variable, Absolute) */		\
+	0x05, 0x01,             /*   Usage Page (Generic Desktop) */			\
+	0x09, 0x01,             /*   Usage (Pointer) */					\
+	0xA1, 0x00,             /*   Collection (Physical) */				\
+	0x09, 0x30,             /*     Usage (X) */					\
+	0x09, 0x31,             /*     Usage (Y) */					\
+	0x16, 0x01, 0x80,       /*     Logical Minimum (-32767) */			\
+	0x26, 0xFF, 0x7F,       /*     Logical Maximum (32767) */			\
+	0x75, 0x10,             /*     Report Size (16) */				\
+	0x95, 0x02,             /*     Report Count (2) */				\
+	0x81, 0x02,             /*     Input (Data, Variable, Absolute) */		\
+	0xC0,                   /*   End Collection */					\
+	0xC0                    /* End Collection */
+
+#define GAMEPAD_MAP_LEN sizeof((const uint8_t[]){ GAMEPAD_COLLECTION })
+
 /* Report map of the mouse and keyboard service. */
 static const uint8_t pointer_report_map[] = {
 	/* ------------------------------------------------------- Mouse --- */
@@ -320,36 +354,8 @@ static const uint8_t pointer_report_map[] = {
 	0x81, 0x00,             /*   Input (Data, Array, Absolute) */
 	0xC0,                   /* End Collection */
 
-	/*
-	 * Game controller (firmware 0.20.2): a stick that the head's tilt from
-	 * where it rests moves (joy_update()), and 16 buttons that taps and
-	 * gestures press ("pad <1-16>"). Sent only while enabled for the
-	 * device ("hid enable gamepad").
-	 */
-	0x05, 0x01,             /* Usage Page (Generic Desktop) */
-	0x09, 0x05,             /* Usage (Game Pad) */
-	0xA1, 0x01,             /* Collection (Application) */
-	0x85, REPORT_ID_GAMEPAD, /* Report ID */
-	0x05, 0x09,             /*   Usage Page (Button) */
-	0x19, 0x01,             /*   Usage Minimum (1) */
-	0x29, 0x10,             /*   Usage Maximum (16) */
-	0x15, 0x00,             /*   Logical Minimum (0) */
-	0x25, 0x01,             /*   Logical Maximum (1) */
-	0x75, 0x01,             /*   Report Size (1) */
-	0x95, 0x10,             /*   Report Count (16) */
-	0x81, 0x02,             /*   Input (Data, Variable, Absolute) */
-	0x05, 0x01,             /*   Usage Page (Generic Desktop) */
-	0x09, 0x01,             /*   Usage (Pointer) */
-	0xA1, 0x00,             /*   Collection (Physical) */
-	0x09, 0x30,             /*     Usage (X) */
-	0x09, 0x31,             /*     Usage (Y) */
-	0x16, 0x01, 0x80,       /*     Logical Minimum (-32767) */
-	0x26, 0xFF, 0x7F,       /*     Logical Maximum (32767) */
-	0x75, 0x10,             /*     Report Size (16) */
-	0x95, 0x02,             /*     Report Count (2) */
-	0x81, 0x02,             /*     Input (Data, Variable, Absolute) */
-	0xC0,                   /*   End Collection */
-	0xC0,                   /* End Collection */
+	/* Last: a device with its game controller off reads the map up to here (report_map_read()). */
+	GAMEPAD_COLLECTION
 };
 
 /* Report map of the sensor service. */
@@ -764,6 +770,13 @@ static bool report_may_go(struct bt_conn *conn, uint8_t index, const uint8_t *da
 }
 
 /*
+ * For a moment, while a device is told that its report map changed (map_check()):
+ * movement and the sensors' reports, which can keep every send buffer taken,
+ * are not sent. Movement is kept (keep_backlog()); clicks and keys go out.
+ */
+static atomic_t reports_held;
+
+/*
  * Sends an input report to one host. Fails if it has not subscribed to it, if
  * it is not in the profile in use (-EPERM), or if no send buffer is free
  * (-EAGAIN also when the system work queue waited too long for send_lock).
@@ -773,6 +786,12 @@ static int send_to(struct bt_conn *conn, uint8_t index, const uint8_t *data, uin
 {
 	int err = -EAGAIN;
 
+	if (atomic_get(&reports_held) &&
+	    (index == INPUT_ACCEL || index == INPUT_GYRO || index == INPUT_ORIENTATION ||
+	     (index == INPUT_MOUSE && !report_holds(index, data, len) &&
+	      !atomic_test_bit(&reports_down[bt_conn_index(conn)], index)))) {
+		return -EAGAIN;
+	}
 	if (send_lock_take()) {
 		err = -EPERM;
 		if (report_may_go(conn, index, data, len)) {
@@ -956,8 +975,314 @@ static int hids_queue(struct bt_conn *conn, bool join)
 	return 0;
 }
 
+/*
+ * The report map a device reads names the game controller only if it is on for
+ * that device (firmware 0.31.1). iPadOS turns down a whole HID service that
+ * has a game controller it does not know: the iPad took the pointer's reports
+ * and moved nothing. A service of its own for it would not do, as Android
+ * looks at a device's first HID service only.
+ *
+ * Devices keep the map they once read, for as long as they are paired. So one
+ * whose map is no longer right is sent Service Changed for this service, on
+ * which it is to forget what it kept (map_send()). If its game controller was
+ * just switched and it does not read the map again by itself, it is
+ * disconnected and called back, once.
+ *
+ * What each connection has read, by bt_conn_index(). A long map is read in
+ * pieces: all of them are of the map the first was of.
+ */
+enum { MAP_UNREAD, MAP_PLAIN, MAP_GAMEPAD };
+static atomic_t map_seen[CONFIG_BT_MAX_CONN];
+
+/* Which map each paired device has, or was told to read again: stored as "hid/map". */
+static struct map_told {
+	bt_addr_le_t addr;
+	uint8_t map;
+} __packed map_told[CONFIG_BT_MAX_PAIRED]; /* map_lock */
+static struct k_spinlock map_lock;
+
+/* Each connection's Service Changed on its way: the map it is about, and what is sent. */
+static struct {
+	struct bt_gatt_indicate_params params;
+	uint16_t range[2];
+	atomic_t busy;
+	atomic_t map;
+	atomic_t tries;
+	atomic_t switched; /* its game controller was switched: see that it reads the map */
+} map_tell[CONFIG_BT_MAX_CONN];
+
+/* After a device connected: one that is new reads the map by itself first. */
+#define MAP_CONNECTED_MS 5000
+/* After its game controller was switched. */
+#define MAP_SWITCHED_MS  500
+/* The pointer's and the sensors' reports wait this long, so that a send buffer comes free. */
+#define MAP_HOLD_MS      60
+#define MAP_RETRY_MS     2000
+#define MAP_TRIES        5
+/* How long a device has to read the map again before it is reconnected; and while busy. */
+#define MAP_READ_MS      3000
+#define MAP_BUSY_MS      5000
+
+static void map_check(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(map_work, map_check);
+static void map_send(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(map_send_work, map_send);
+static void map_reconnect(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(map_reconnect_work, map_reconnect);
+static void map_store(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(map_store_work, map_store);
+
+/* The map this device is to have: by its own settings, whichever profile is in use. */
+static int map_wanted(struct bt_conn *conn)
+{
+	return report_enabled(profile_of(bt_conn_get_dst(conn)), INPUT_GAMEPAD) ? MAP_GAMEPAD
+										 : MAP_PLAIN;
+}
+
+static int map_told_get(const bt_addr_le_t *addr)
+{
+	k_spinlock_key_t key = k_spin_lock(&map_lock);
+	int map = MAP_UNREAD;
+
+	ARRAY_FOR_EACH_PTR(map_told, told) {
+		if (told->map != MAP_UNREAD && bt_addr_le_eq(&told->addr, addr)) {
+			map = told->map;
+		}
+	}
+	k_spin_unlock(&map_lock, key);
+	return map;
+}
+
+/* MAP_UNREAD forgets the device. Written a second later, on the system work queue. */
+static void map_told_set(const bt_addr_le_t *addr, int map)
+{
+	struct map_told *place = NULL;
+	k_spinlock_key_t key;
+
+	if (map_told_get(addr) == map || (map != MAP_UNREAD && !bt_le_bond_exists(BT_ID_DEFAULT, addr))) {
+		return;
+	}
+	key = k_spin_lock(&map_lock);
+	ARRAY_FOR_EACH_PTR(map_told, told) {
+		if (told->map != MAP_UNREAD && bt_addr_le_eq(&told->addr, addr)) {
+			place = told;
+			break;
+		}
+		if (told->map == MAP_UNREAD && place == NULL) {
+			place = told;
+		}
+	}
+	/* As many as can be paired, and a removed one is forgotten: there is a place. */
+	if (place != NULL) {
+		bt_addr_le_copy(&place->addr, addr);
+		place->map = map;
+	}
+	k_spin_unlock(&map_lock, key);
+	k_work_schedule(&map_store_work, K_SECONDS(1));
+}
+
+static void map_store(struct k_work *work)
+{
+	struct map_told copy[CONFIG_BT_MAX_PAIRED];
+	k_spinlock_key_t key = k_spin_lock(&map_lock);
+	int err;
+
+	memcpy(copy, map_told, sizeof(copy));
+	k_spin_unlock(&map_lock, key);
+	err = settings_save_one("hid/map", copy, sizeof(copy));
+	if (err) {
+		LOG_WRN("Could not store which report maps were read (err %d)", err);
+	}
+}
+
+static ssize_t report_map_read(struct bt_conn *conn, const struct bt_gatt_attr *attr, void *buf,
+			       uint16_t len, uint16_t offset)
+{
+	atomic_t *seen = &map_seen[bt_conn_index(conn)];
+	uint16_t size = sizeof(pointer_report_map);
+
+	if (offset == 0 || atomic_get(seen) == MAP_UNREAD) {
+		const int map = map_wanted(conn);
+
+		atomic_set(seen, map);
+		map_told_set(bt_conn_get_dst(conn), map);
+		LOG_INF("Report map read: %s game controller", map == MAP_GAMEPAD ? "with" : "no");
+		/* Switched since: map_check() may have looked before this was noted. */
+		if (map_wanted(conn) != map) {
+			k_work_schedule(&map_work, K_MSEC(MAP_SWITCHED_MS));
+		}
+	}
+	if (atomic_get(seen) == MAP_PLAIN) {
+		size -= GAMEPAD_MAP_LEN;
+	}
+	return bt_gatt_attr_read(conn, attr, buf, len, offset, pointer_report_map, size);
+}
+
+/* Puts report_map_read() in the place of the HID service's own. Before any device connects. */
+static int report_map_init(void)
+{
+	for (size_t i = 0; i < pointer_hids.gp.svc.attr_count; i++) {
+		struct bt_gatt_attr *attr = &pointer_hids.gp.svc.attrs[i];
+
+		if (bt_uuid_cmp(attr->uuid, BT_UUID_HIDS_REPORT_MAP) == 0) {
+			attr->read = report_map_read;
+			return 0;
+		}
+	}
+	return -ENOENT;
+}
+
+/* Whether this is a paired device, ready, whose map is not the one it is to have. */
+static bool map_stale(struct bt_conn *conn)
+{
+	const bt_addr_le_t *addr = bt_conn_get_dst(conn);
+	const int wanted = map_wanted(conn);
+	struct bt_conn_info info;
+
+	if (control_owns(conn) || bt_conn_get_info(conn, &info) != 0 ||
+	    info.state != BT_CONN_STATE_CONNECTED || bt_conn_get_security(conn) < BT_SECURITY_L2 ||
+	    !bt_le_bond_exists(BT_ID_DEFAULT, addr)) {
+		return false;
+	}
+	if (atomic_get(&map_seen[bt_conn_index(conn)]) == wanted) {
+		map_told_set(addr, wanted); /* read while it was still pairing */
+		return false;
+	}
+	return map_told_get(addr) != wanted;
+}
+
+static bool map_to_tell(struct bt_conn *conn)
+{
+	const uint8_t index = bt_conn_index(conn);
+
+	return map_stale(conn) && !atomic_get(&map_tell[index].busy) &&
+	       atomic_get(&map_tell[index].tries) < MAP_TRIES;
+}
+
+static void map_check_one(struct bt_conn *conn, void *user_data)
+{
+	bool *any = user_data;
+
+	*any |= map_to_tell(conn);
+}
+
+/* If a device is to be told, the reports that never stop wait a moment first. */
+static void map_check(struct k_work *work)
+{
+	bool any = false;
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, map_check_one, &any);
+	if (any) {
+		atomic_set(&reports_held, 1);
+		k_work_schedule(&map_send_work, K_MSEC(MAP_HOLD_MS));
+	}
+}
+
+/* The device has confirmed (err 0), or is gone. */
+static void map_confirmed(struct bt_conn *conn, struct bt_gatt_indicate_params *params, uint8_t err)
+{
+	const uint8_t index = bt_conn_index(conn);
+
+	if (err) {
+		return;
+	}
+	LOG_INF("A device was told to read the report map again");
+	map_told_set(bt_conn_get_dst(conn), atomic_get(&map_tell[index].map));
+	if (atomic_get(&map_tell[index].switched)) {
+		k_work_reschedule(&map_reconnect_work, K_MSEC(MAP_READ_MS));
+	}
+	/* Switched again meanwhile? */
+	k_work_schedule(&map_work, K_MSEC(MAP_SWITCHED_MS));
+}
+
+static void map_sent(struct bt_gatt_indicate_params *params)
+{
+	atomic_clear(&map_tell[CONTAINER_OF(params, __typeof__(map_tell[0]), params) - map_tell].busy);
+}
+
+static void map_send_one(struct bt_conn *conn, void *user_data)
+{
+	const uint8_t index = bt_conn_index(conn);
+	const struct bt_gatt_attr *attrs = pointer_hids.gp.svc.attrs;
+	bool *failed = user_data;
+	int err;
+
+	if (!map_to_tell(conn) || !atomic_cas(&map_tell[index].busy, 0, 1)) {
+		return;
+	}
+	atomic_inc(&map_tell[index].tries);
+	atomic_set(&map_tell[index].map, map_wanted(conn));
+	map_tell[index].range[0] = sys_cpu_to_le16(bt_gatt_attr_get_handle(&attrs[0]));
+	map_tell[index].range[1] = sys_cpu_to_le16(
+		bt_gatt_attr_get_handle(&attrs[pointer_hids.gp.svc.attr_count - 1]));
+	map_tell[index].params = (struct bt_gatt_indicate_params){
+		.uuid = BT_UUID_GATT_SC, .func = map_confirmed, .destroy = map_sent,
+		.data = map_tell[index].range, .len = sizeof(map_tell[index].range),
+	};
+	err = bt_gatt_indicate(conn, &map_tell[index].params);
+	if (err) {
+		/* No send buffer free, or it has not asked for this yet. */
+		LOG_INF("Could not tell a device of its report map yet (err %d)", err);
+		atomic_clear(&map_tell[index].busy);
+		*failed = true;
+	}
+}
+
+static void map_send(struct k_work *work)
+{
+	bool failed = false;
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, map_send_one, &failed);
+	atomic_clear(&reports_held);
+	if (failed) {
+		k_work_schedule(&map_work, K_MSEC(MAP_RETRY_MS));
+	}
+}
+
+static void map_reconnect_one(struct bt_conn *conn, void *user_data)
+{
+	const uint8_t index = bt_conn_index(conn);
+	bool *later = user_data;
+	struct bt_conn_info info;
+
+	if (control_owns(conn) || !atomic_get(&map_tell[index].switched) ||
+	    bt_conn_get_info(conn, &info) != 0 || info.state != BT_CONN_STATE_CONNECTED) {
+		return;
+	}
+	if (link_mcumgr_active()) {
+		*later = true;
+		return;
+	}
+	atomic_clear(&map_tell[index].switched);
+	/* One that is not in the profile in use would not be called back. */
+	if (atomic_get(&map_seen[index]) != map_wanted(conn) &&
+	    profile_allows(bt_conn_get_dst(conn))) {
+		LOG_INF("Reconnecting a device: its game controller was switched");
+		(void)profile_reconnect(conn);
+	}
+}
+
+/* Those switched that have not read the map since. */
+static void map_reconnect(struct k_work *work)
+{
+	bool later = false;
+
+	bt_conn_foreach(BT_CONN_TYPE_LE, map_reconnect_one, &later);
+	if (later) {
+		k_work_schedule(&map_reconnect_work, K_MSEC(MAP_BUSY_MS));
+	}
+}
+
+void hid_secured(struct bt_conn *conn)
+{
+	k_work_schedule(&map_work, K_MSEC(MAP_CONNECTED_MS));
+}
+
 int hid_connected(struct bt_conn *conn)
 {
+	atomic_set(&map_seen[bt_conn_index(conn)], MAP_UNREAD);
+	atomic_clear(&map_tell[bt_conn_index(conn)].tries);
+	atomic_clear(&map_tell[bt_conn_index(conn)].switched);
 	atomic_set(&used_at[bt_conn_index(conn)], (atomic_val_t)k_uptime_get_32());
 	return hids_queue(conn, true);
 }
@@ -1109,6 +1434,9 @@ int hid_init(void)
 	}
 
 	err = bt_hids_init(&pointer_hids, &pointer);
+	if (!err) {
+		err = report_map_init();
+	}
 	if (err) {
 		return err;
 	}
@@ -2580,6 +2908,14 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 		return 0;
 	}
 
+	if (settings_name_steq(name, "map", NULL)) {
+		if (len != sizeof(map_told)) {
+			return 0;
+		}
+		rc = read_cb(cb_arg, map_told, sizeof(map_told));
+		return rc < 0 ? rc : 0;
+	}
+
 	/*
 	 * The rest are the settings of firmware that had one set for every
 	 * host (before 0.3.1). They are not written any more, and serve as the
@@ -3092,6 +3428,23 @@ static size_t group_of(const bt_addr_le_t *addr, bt_addr_le_t *group, size_t max
 	return n;
 }
 
+/* After a change: the device chosen is told of it, if its game controller went on or off. */
+static void map_switched(const struct shell *sh)
+{
+	struct bt_conn *conn = bt_conn_lookup_addr_le(BT_ID_DEFAULT, &selected);
+
+	if (conn == NULL) {
+		return;
+	}
+	if (map_stale(conn)) {
+		atomic_clear(&map_tell[bt_conn_index(conn)].tries);
+		atomic_set(&map_tell[bt_conn_index(conn)].switched, 1);
+		shell_print(sh, "The device is told, and may reconnect in a moment");
+		k_work_reschedule(&map_work, K_MSEC(MAP_SWITCHED_MS));
+	}
+	bt_conn_unref(conn);
+}
+
 /*
  * Saves what a command that began with edit_begin() changed. The other devices
  * in its sync group take its pointer settings.
@@ -3109,6 +3462,7 @@ static int edit_save(const struct shell *sh)
 	}
 	/* The game controller or the pointer may have gone on or off: its buttons' taps and gestures. */
 	pad_modes_changed();
+	map_switched(sh);
 	return err;
 }
 
@@ -3126,6 +3480,7 @@ static void peer_bond_deleted(uint8_t id, const bt_addr_le_t *addr)
 		(void)peer_store(peer);
 	}
 	k_mutex_unlock(&peers_lock);
+	map_told_set(addr, MAP_UNREAD);
 	if (have_selected && bt_addr_le_eq(&selected, addr)) {
 		have_selected = false;
 	}
