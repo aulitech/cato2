@@ -187,9 +187,9 @@ export function initFind({ account, target, connected, restore, onChanged }) {
 		ui.count.textContent = ui.search.value.trim() ? `${lines.length} of ${found.catos.length + found.deleted.length}` : "";
 		ui.template.textContent = one ? "Date, Cato, wearer, settings, firmware" : "Cato, wearer, helper, last backup, firmware";
 		ui.note.textContent = [
-			!lines.length ? "" : can === null ? `To put a backup on a Cato, ${here.any ? "choose that Cato's tab" : "connect that Cato"} first.`
+			!lines.length ? "" : can === null ? `To put a backup on a Cato, ${here.any ? "choose that Cato at the top" : "connect that Cato"} first.`
 				: can === "old" ? `To put a backup on ${name}, upgrade it to firmware 0.26.0 or later.` : "",
-			!isHere ? "" : one.of === here.shown ? "It is the Cato connected: its own backups are above." : "It is connected too: choose its tab to delete its backups.",
+			!isHere ? "" : one.of === here.shown ? "It is the Cato connected: its own backups are above." : "It is connected too: choose it at the top to delete its backups.",
 			found.more && !one ? "Only 300 Catos are listed." : "",
 		].filter(Boolean).join(" ");
 		ui.peoplePart.hidden = !one;

@@ -1,7 +1,8 @@
 # 164. The profile is chosen on each tab, and has four devices
 
 - **Status:** Accepted; changes [155](0155-profiles-choose-who-gets-reports.md); changed by
-  [168](0168-lists-start-on-the-device-used-last.md)
+  [168](0168-lists-start-on-the-device-used-last.md), and by [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md):
+  chosen in the top bar, once for all tabs
 - **Date:** 2026-12-30
 - **Part:** MyCato, firmware
 - **Source:** MyCato 0.39.6: web/inprofile.js, web/profiles.js (`drawChoices()`), web/controls.js (`usable()`), web/gestures.js,

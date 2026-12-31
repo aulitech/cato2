@@ -17,8 +17,8 @@
  *                     play/pause, home, back, power...) or 0 for none. What a
  *                     TV takes from a remote (tv.c)
  *
- * Every report is off until it is enabled with "hid enable"; the choice is
- * kept across resets. The mouse and keyboard reports are driven from the "hid"
+ * Every report is off for every device until it is enabled with "hid enable"
+ * (or, for the TV remote's two, by pairing a TV); the choice is kept across resets. The mouse and keyboard reports are driven from the "hid"
  * shell command. The enabled sensor reports are streamed to every connected
  * host: the IMU is sampled at 100 Hz, accelerometer and gyroscope are fused
  * into an orientation, and the reports are sent at the rate set with
@@ -452,8 +452,7 @@ static const char *const report_names[INPUT_COUNT] = {
  * reports it is sent, how often the sensor ones, and how the pointer behaves for
  * it. One host may want a mouse and another only the orientation.
  *
- * A peer without settings of its own has the defaults, which on a board
- * upgraded from firmware with one set of settings for all are those settings.
+ * A peer without settings of its own has the defaults: every report off.
  */
 /* Smoothing levels ("hid pointer smooth"): see smooth_rates(). */
 #define POINTER_SMOOTH_MAX     10
@@ -550,6 +549,16 @@ static struct hid_profile defaults = {
 		     .joy_speed = JOY_SPEED_DEFAULT, .joy_deadzone = JOY_DEADZONE_DEFAULT,
 		     .joy_accel = JOY_ACCEL_DEFAULT, .joy_range = JOY_RANGE_DEFAULT },
 };
+
+/*
+ * What firmware before 0.3.1 kept, one set for every host: read at the start,
+ * handed to the devices paired then, and removed (hid_old_settings()).
+ */
+static struct {
+	bool found;
+	uint8_t enabled;
+	uint8_t rate; /* 0: none */
+} old_shared;
 
 static struct peer_profile peers[CONFIG_BT_MAX_PAIRED];
 static struct follow_link links[CONFIG_BT_MAX_PAIRED]; /* by the slot in peers[] */
@@ -2918,8 +2927,8 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 
 	/*
 	 * The rest are the settings of firmware that had one set for every
-	 * host (before 0.3.1). They are not written any more, and serve as the
-	 * defaults. Its pointer settings are not read since 0.27.2.
+	 * host (before 0.3.1): see hid_old_settings(). Its pointer settings are
+	 * not read since 0.27.2.
 	 */
 	if (len != sizeof(value)) {
 		return -EINVAL;
@@ -2930,12 +2939,14 @@ static int hid_settings_set(const char *name, size_t len, settings_read_cb read_
 	}
 
 	if (settings_name_steq(name, "enabled", NULL)) {
-		defaults.enabled = value & ALL_REPORTS;
+		old_shared.found = true;
+		old_shared.enabled = value & ALL_REPORTS;
 		return 0;
 	}
 	if (settings_name_steq(name, "rate", NULL)) {
 		if (value >= SENSOR_RATE_MIN && value <= SENSOR_RATE_MAX) {
-			defaults.rate = value;
+			old_shared.found = true;
+			old_shared.rate = value;
 		}
 		return 0;
 	}
@@ -3483,6 +3494,56 @@ static void peer_bond_deleted(uint8_t id, const bt_addr_le_t *addr)
 	map_told_set(addr, MAP_UNREAD);
 	if (have_selected && bt_addr_le_eq(&selected, addr)) {
 		have_selected = false;
+	}
+}
+
+static void keep_old_shared(const struct bt_bond_info *info, void *user_data)
+{
+	int *err = user_data;
+	struct peer_profile *peer;
+
+	k_mutex_lock(&peers_lock, K_FOREVER);
+	if (peer_find(&info->addr) == NULL) {
+		int stored = -ENOMEM;
+
+		peer = peer_own(&info->addr);
+		if (peer != NULL) {
+			peer->profile.enabled = old_shared.enabled;
+			if (old_shared.rate != 0) {
+				peer->profile.rate = old_shared.rate;
+			}
+			stored = peer_store(peer);
+		}
+		if (stored) {
+			*err = stored;
+		}
+	}
+	k_mutex_unlock(&peers_lock);
+}
+
+/*
+ * The one set of settings of firmware before 0.3.1 counted for every device
+ * without its own, also one paired later, which then got reports nobody had
+ * switched on for it. The devices paired now keep what they had by it, as
+ * their own, and the set goes: a device paired from now on starts with every
+ * report off. If one could not be stored, the set stays for the next start.
+ */
+void hid_old_settings(void)
+{
+	int err = 0;
+
+	if (!old_shared.found) {
+		return;
+	}
+	bt_foreach_bond(BT_ID_DEFAULT, keep_old_shared, &err);
+	if (!err) {
+		err = settings_delete("hid/enabled");
+	}
+	if (!err) {
+		err = settings_delete("hid/rate");
+	}
+	if (err) {
+		LOG_WRN("Settings from before 0.3.1 not moved (err %d)", err);
 	}
 }
 

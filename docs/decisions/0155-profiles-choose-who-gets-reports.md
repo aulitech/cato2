@@ -1,7 +1,8 @@
 # 155. Profiles choose which devices get reports
 
 - **Status:** Accepted; changed by [163](0163-only-the-profiles-devices-are-answered.md) (the others may be disconnected) and
-  [164](0164-the-profile-is-chosen-on-each-tab.md) (four devices at most; chosen on each tab, no note there)
+  [164](0164-the-profile-is-chosen-on-each-tab.md) (four devices at most; chosen on each tab, no note there);
+  chosen in the top bar since [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md)
 - **Date:** 2026-12-29
 - **Part:** MyCato, firmware
 - **Source:** firmware 0.29.1: src/profile.c, src/hid.c (`report_may_go()`, `let_go()`); web app 0.38.2: web/profiles.js

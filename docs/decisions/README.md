@@ -67,7 +67,7 @@ are when each decision was first made.
 | [55](0055-tv-web-logos-tv-shows.md) | Find on the web finds TV shows' pictures too, from TVmaze | 2026-12-21 | MyCato, site | Accepted; changed by 56 |
 | [56](0056-tv-web-logos-films.md) | Find on the web finds films' posters too, from Apple's store for now | 2026-12-21 | MyCato, site | Accepted |
 | [57](0057-firmware-newer-than-release.md) | A Cato running firmware newer than the latest release is not offered the release | 2026-12-21 | MyCato | Accepted |
-| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted; changed by 79, 85, 116, 117, 128 |
+| [58](0058-several-catos.md) | Several Catos: all stay connected, chosen from vertical tabs | 2026-12-22 | MyCato | Accepted; changed by 79, 85, 116, 117, 128, 174 |
 | [59](0059-upgrade-modal.md) | Upgrade in a modal dialog, not closed while an upgrade runs | 2026-12-22 | MyCato | Accepted |
 | [60](0060-one-to-six-colours.md) | A blink pattern of 1 to 6 colours | 2026-12-22 | Firmware and MyCato | Accepted |
 | [61](0061-cato-settings-tab.md) | A Cato settings tab: every setting, read only, to copy or save | 2026-12-22 | MyCato | Accepted |
@@ -83,8 +83,8 @@ are when each decision was first made.
 | [71](0071-pointer-or-game-controller.md) | A device has the pointer or the game controller, not both | 2026-12-22 | Firmware and MyCato | Accepted |
 | [72](0072-live-game-controller-picture.md) | A live picture of the game controller, from the orientation stream | 2026-12-22 | Firmware and MyCato | Accepted; look changed by 75 |
 | [73](0073-game-controller-button-layouts.md) | Each device has its own game controller buttons | 2026-12-23 | Firmware and MyCato | Accepted |
-| [74](0074-tv-remote-drawn-as-a-remote.md) | The TV tab's remote is drawn as a remote | 2026-12-23 | MyCato | Accepted |
-| [75](0075-game-controller-picture-in-remote-style.md) | The game controller's picture is drawn in the TV remote's style | 2026-12-23 | MyCato | Accepted |
+| [74](0074-tv-remote-drawn-as-a-remote.md) | The TV tab's remote is drawn as a remote | 2026-12-23 | MyCato | Accepted, changed by [171](0171-the-tv-remote-on-its-side.md) and [173](0173-no-name-on-the-controllers.md) |
+| [75](0075-game-controller-picture-in-remote-style.md) | The game controller's picture is drawn in the TV remote's style | 2026-12-23 | MyCato | Accepted, changed by [173](0173-no-name-on-the-controllers.md) |
 | [76](0076-same-version-is-up-to-date.md) | A Cato running the latest version is up to date, whichever build of it | 2026-12-23 | MyCato | Accepted |
 | [77](0077-long-explanations-behind-info.md) | Long explanations are behind an (i) | 2026-12-23 | MyCato | Accepted; extended by 120; added to by 133; changed by [145](0145-an-explanation-stays-as-it-was-left.md) |
 | [78](0078-reconnect-countdown-in-top-bar.md) | A countdown in the top bar while MyCato reconnects | 2026-12-23 | MyCato | Accepted (changed by [88](0088-top-bar-messages-centred.md)) |
@@ -98,7 +98,7 @@ are when each decision was first made.
 | [86](0086-admin-link-advertises-every-20-ms-at-first.md) | The Admin Link advertises every 20 ms at first, and after a button press | 2026-12-23 | firmware | Accepted |
 | [87](0087-one-connection-to-a-cato-at-a-time.md) | MyCato connects to one Cato at a time | 2026-12-23 | MyCato | Accepted (changed by [90](0090-links-not-let-go-mid-lookup.md)) |
 | [88](0088-top-bar-messages-centred.md) | The top bar's messages are centred in it | 2026-12-24 | MyCato | Accepted (changed by [89](0089-message-row-only-when-crowded.md)) |
-| [89](0089-message-row-only-when-crowded.md) | The top bar's messages get a row of their own only when it is crowded | 2026-12-24 | MyCato | Accepted |
+| [89](0089-message-row-only-when-crowded.md) | The top bar's messages get a row of their own only when it is crowded | 2026-12-24 | MyCato | Accepted; added to by [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) |
 | [90](0090-links-not-let-go-mid-lookup.md) | A link is never let go in the middle of Chrome's service lookup | 2026-12-23 | MyCato | Accepted |
 | [91](0091-battery-reading-at-each-change.md) | A battery reading at each change, for every connected Cato | 2026-12-24 | MyCato | Accepted |
 | [92](0092-blink-pattern-on-the-general-tab.md) | The blink pattern on the General tab, what the light means behind its (i) | 2026-12-24 | MyCato | Accepted |
@@ -142,7 +142,7 @@ are when each decision was first made.
 | [130](0130-the-user-guide-a-section-at-a-time.md) | The user guide shows a section at a time, with drawn pictures, and stays one Markdown file | 2026-12-28 | MyCato, Netlify Functions | Accepted; added to by 147 |
 | [131](0131-mycato-is-off-until-its-privacy-box-is-ticked.md) | MyCato is off until its privacy box is ticked | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md); added to by 146 |
 | [132](0132-the-consoles-button-is-for-developers.md) | The console's button shows in Developer mode, or while the console does | 2026-12-28 | MyCato | Accepted |
-| [133](0133-a-tabs-content-is-a-centered-block.md) | A tab's content is a centered block, laid out by its own width | 2026-12-28 | MyCato | Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md) |
+| [133](0133-a-tabs-content-is-a-centered-block.md) | A tab's content is a centered block, laid out by its own width | 2026-12-28 | MyCato | Accepted; adds to [66](0066-readable-line-length.md) and [77](0077-long-explanations-behind-info.md), changed by [172](0172-a-wide-tab-in-columns.md) |
 | [134](0134-the-browsers-back-goes-through-what-was-shown.md) | The browser's Back goes through what was shown | 2026-12-28 | MyCato | Accepted; adds to [129](0129-a-welcome-message-with-no-cato-known.md); added to by 146 |
 | [135](0135-bluetooth-is-shut-down-before-the-cato-sleeps.md) | Bluetooth is shut down before the Cato sleeps | 2026-12-28 | Firmware | Accepted |
 | [136](0136-the-cato-says-when-and-why-it-started.md) | The Cato says when and why it last started | 2026-12-28 | Firmware, MyCato | Accepted; adds to [20](0020-watchdog-and-crash-log.md) |
@@ -164,7 +164,7 @@ are when each decision was first made.
 | [152](0152-the-pointers-settings-under-a-gear.md) | The pointer's settings fold away under a gear | 2026-12-29 | MyCato | Accepted |
 | [153](0153-the-tabs-order-is-set-on-the-roles-tab.md) | The tabs' order is set on the Roles tab, one for every role | 2026-12-29 | MyCato | Accepted |
 | [154](0154-the-roles-tab-shows-one-role.md) | The Roles tab shows one role, and changes it at once | 2026-12-29 | MyCato | Accepted |
-| [155](0155-profiles-choose-who-gets-reports.md) | Profiles choose which devices get reports | 2026-12-29 | MyCato, firmware | Accepted; changed by [163](0163-only-the-profiles-devices-are-answered.md), [164](0164-the-profile-is-chosen-on-each-tab.md) |
+| [155](0155-profiles-choose-who-gets-reports.md) | Profiles choose which devices get reports | 2026-12-29 | MyCato, firmware | Accepted; changed by [163](0163-only-the-profiles-devices-are-answered.md), [164](0164-the-profile-is-chosen-on-each-tab.md), [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) |
 | [156](0156-several-tvs-one-remote.md) | Several TVs, and one remote for the one chosen | 2026-12-29 | MyCato | Accepted; adds to 139 |
 | [157](0157-ten-paired-devices-four-at-once.md) | Ten paired devices, four connected at once | 2026-12-29 | Firmware, site | Accepted; changes 3; changed by [161](0161-a-profile-makes-room-for-its-devices.md) |
 | [158](0158-tapper-laid-out-as-pointer.md) | The Tapper tab is laid out as the Pointer tab | 2026-12-29 | MyCato | Accepted |
@@ -173,13 +173,18 @@ are when each decision was first made.
 | [161](0161-a-profile-makes-room-for-its-devices.md) | A profile makes room for its devices | 2026-12-29 | Firmware, MyCato | Replaced by [163](0163-only-the-profiles-devices-are-answered.md); changes [155](0155-profiles-choose-who-gets-reports.md), [157](0157-ten-paired-devices-four-at-once.md) |
 | [162](0162-each-tv-has-its-own-app-buttons.md) | Each TV has its own app buttons, with common logos | 2026-12-29 | MyCato, site | Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md), [139](0139-each-tv-keeps-its-own-brand.md) |
 | [163](0163-only-the-profiles-devices-are-answered.md) | Only the profile's devices are answered | 2026-12-29 | Firmware, MyCato | Accepted; replaces [161](0161-a-profile-makes-room-for-its-devices.md) |
-| [164](0164-the-profile-is-chosen-on-each-tab.md) | The profile is chosen on each tab, and has four devices | 2026-12-30 | MyCato, firmware | Accepted; changes [155](0155-profiles-choose-who-gets-reports.md); changed by [168](0168-lists-start-on-the-device-used-last.md) |
+| [164](0164-the-profile-is-chosen-on-each-tab.md) | The profile is chosen on each tab, and has four devices | 2026-12-30 | MyCato, firmware | Accepted; changes [155](0155-profiles-choose-who-gets-reports.md); changed by [168](0168-lists-start-on-the-device-used-last.md), [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) |
 | [165](0165-a-second-press-on-the-tv-remote-by-mistake-is-none.md) | A second press on the TV remote by mistake is none | 2026-12-30 | MyCato | Accepted |
 | [166](0166-no-input-while-the-cato-is-waited-for.md) | No input while the Cato is waited for, and Cancel | 2026-12-30 | MyCato | Accepted |
 | [167](0167-cancel-for-what-takes-long.md) | Cancel for what takes long, until it would do harm | 2026-12-30 | MyCato | Accepted |
 | [168](0168-lists-start-on-the-device-used-last.md) | Lists of devices start on the one used last | 2026-12-30 | MyCato | Accepted; changes [164](0164-the-profile-is-chosen-on-each-tab.md) |
 | [169](0169-a-chosen-device-gets-the-place-of-another.md) | A chosen device gets the place of another, which the user picks | 2026-12-30 | Firmware, MyCato | Accepted |
 | [170](0170-game-controller-only-where-it-is-on.md) | A device is told of the game controller only while it is on there | 2026-12-30 | Firmware, MyCato | Accepted |
+| [171](0171-the-tv-remote-on-its-side.md) | The TV remote lies on its side where the upright one does not fit | 2026-12-31 | MyCato | Accepted |
+| [172](0172-a-wide-tab-in-columns.md) | A wide tab shows its parts in columns | 2026-12-31 | MyCato | Accepted |
+| [173](0173-no-name-on-the-controllers.md) | The remote and the game controller carry no name | 2026-12-31 | MyCato | Accepted |
+| [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) | The Cato and the profile are chosen in the top bar | 2026-12-31 | MyCato | Accepted; changes 58, 89, 155 and 164 |
+| [175](0175-every-report-starts-off.md) | Every HID report starts off | 2026-12-31 | Firmware, MyCato | Accepted |
 
 ## Adding a record
 

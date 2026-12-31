@@ -23,6 +23,8 @@ struct bt_hids_rep;
  * about each connection.
  */
 int hid_init(void);
+/* Once the bonds are loaded, before anything can connect: see hid.c. */
+void hid_old_settings(void);
 int hid_connected(struct bt_conn *conn);
 void hid_disconnected(struct bt_conn *conn);
 /* Its link is encrypted now. */
