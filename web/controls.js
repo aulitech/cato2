@@ -333,7 +333,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			// The parts of the General tab have messages of their own.
 			await (waits ? waitFor(action, { card: ["name", "blink", "crash"].includes(card) ? "device" : card }) : action());
 			if (same()) {
-				message(card, done);
+				message(card, typeof done === "function" ? done() : done);
 			}
 			return true;
 		} catch (err) {
@@ -1529,15 +1529,23 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			detail: device.buttons.map((trigger, i) => `Button ${i + 1}, ${PAD_BUTTON_NAMES[i]}: ${padTriggerLabel(trigger)}`),
 		}));
 	}
-	// The firmware turns the pointer off as the game controller goes on (0.20.3).
-	$("pad-power").addEventListener("click", () => act("gamepad", () => withPeer(async () => {
-		try {
-			await shell.run(`hid ${padOn ? "disable" : "enable"} gamepad`);
-		} finally {
-			await loadHidNow().catch(() => {});
-		}
-	}), !padOn && pointerOn ? "Game controller on. The pointer is now off for this device: only one of them can be on."
-		: ""));
+	// The firmware turns the pointer off as the game controller goes on (0.20.3),
+	// and a connected device is told, on which it may reconnect (0.31.2).
+	$("pad-power").addEventListener("click", () => {
+		const off = !padOn && pointerOn;
+		let again = false;
+
+		return act("gamepad", () => withPeer(async () => {
+			try {
+				again = /may reconnect in a moment/.test(await shell.run(`hid ${padOn ? "disable" : "enable"} gamepad`));
+			} finally {
+				await loadHidNow().catch(() => {});
+			}
+		}), () => [
+			off ? "Game controller on. The pointer is now off for this device: only one of them can be on." : "",
+			again ? "The device may disconnect for a moment and come back, to learn of the change." : "",
+		].filter(Boolean).join(" "));
+	});
 
 	// Mouse, keyboard and sensor settings are kept for each paired device. The
 	// board is told which one the commands are about ("hid peer"); to begin

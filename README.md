@@ -839,6 +839,14 @@ when it changes, and goes back to the middle while snoozing. A computer that
 paired with earlier firmware may keep the old report map and show no game
 controller until the Cato is paired with it again.
 
+The report map names the game controller only for a device that has it on
+(firmware 0.31.1): iPadOS turns down the mouse and keyboard too when their
+service has a game controller it does not know. Devices keep the map they
+read when they were paired, so one that has another than it should is sent
+Service Changed (firmware 0.31.2), also after an upgrade. If its game
+controller was just switched and it still has not read the map 3 s later, the
+Cato disconnects it and calls it back.
+
 **Game controller buttons** (firmware 0.21.1). Each paired device has a
 layout: which tap or gesture presses each of the 16 buttons. While its game
 controller is on, its taps and gestures press those buttons, a report with
