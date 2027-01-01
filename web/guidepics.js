@@ -173,7 +173,7 @@ function remote() {
 
 	return svg(290, 480, [
 		box(44, 8, 172, 464, 34, "gp-remote"),
-		round(74, 39, 13, sign("M-4.5-4a6.5 6.5 0 1 0 9 0M0-7v6", 74, 39), "gp-key gp-power"),
+		round(67, 30, 13, sign("M-4.5-4a6.5 6.5 0 1 0 9 0M0-7v6", 67, 30), "gp-key gp-power"),
 		key(94, 28, 42, 23, "Input"), key(142, 28, 58, 23, "Settings"),
 		key(58, 62, 44, 23, "Back"), key(108, 62, 46, 23, "Home"), key(160, 62, 42, 23, "Menu"),
 		dot(cx, 143, 48, "gp-under"), dot(cx, 140, 48, "gp-key gp-pad"), round(cx, 140, 18, say(cx, 144, "OK", "gp-print")),

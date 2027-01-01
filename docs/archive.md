@@ -343,7 +343,8 @@ Left open:
 
 - **The Cato** (`src/backup.c`): `backup`, `backup on`, `backup off`, and `backup seal`,
   which makes the message; the secret, made at the first start and after each
-  factory reset. Firmware 0.26.0: `backup put` and `backup restore`, which take a
+  factory reset. From firmware 0.33.1 the message comes whole over a busy link too
+  ([decision 177](decisions/0177-a-long-reply-waits-for-the-link.md)). Firmware 0.26.0: `backup put` and `backup restore`, which take a
   backup and put it back, and `backup undo`.
 - **The site** (`POST /api/archive`, `netlify/lib/archive.mjs`): `number` gives a
   number out. `save`, `list`, `delete` (one), `erase` (all), `compare` and `restore`

@@ -69,7 +69,8 @@ const STORE_KEY = "cato-archive"; // the last backup made from here, by the brow
 const LINKED_MS = 5000; // after a Cato connects: what the page shows is read first
 const CHANGED_MS = 30000; // after the last change
 const CHECK_MS = 10 * 60 * 1000; // for changes the Cato does not report
-const SEAL_MS = 10000; // for the Cato to make its message
+const SEAL_MS = 20000; // for the Cato to make its message, and for all of it to come over a busy link
+const RESTORE_MS = 10000; // for the Cato to take a backup that is put back: a short answer
 const SAID_MS = 400; // a wait longer than this is said
 const PIECE = 48; // bytes of a backup in one command: 64 characters
 const BACK_MS = 120_000; // for a Cato to come back from restoring: it restarts twice
@@ -358,12 +359,28 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 
 	// ----------------------------------------------------------- the work ---
 
+	/** The Cato's message, whole. Once more if it is not: firmware before 0.33.1 loses the end of it while its link is busy. */
+	async function sealed(link, command, its) {
+		for (let left = 1; ; left--) {
+			try {
+				return parseSealed(await its.race(run(link, command, { timeout: SEAL_MS })));
+			} catch (err) {
+				if (err instanceof Cancelled || err instanceof ShellError || link.closed) {
+					throw err;
+				}
+				if (!left) {
+					throw new Error("The Cato's backup did not arrive whole. With firmware before 0.33.1, a busy connection can cut it short");
+				}
+			}
+		}
+	}
+
 	/** One request that needs the Cato's proof. Signed in, it is about backups from before a factory reset too. */
 	async function withProof(link, action, more = {}, user = undefined) {
 		const its = acting === link ? stop : NO_STOP; // not of what is done by itself
 		const signedIn = user === undefined ? await its.race(account.fresh().catch(() => account.get())) : user;
 		const { number, site } = await post({ action: "number" }, its);
-		const message = parseSealed(await its.race(run(link, `backup seal ${site} ${number}`, { timeout: SEAL_MS })));
+		const message = await sealed(link, `backup seal ${site} ${number}`, its);
 
 		return { ...await post({ action, number, message, ...more, ...(signedIn && { account: signedIn.token }) }, its), to: whoIs(signedIn) };
 	}
@@ -788,7 +805,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 	/** A command after which the Cato restarts: resolves once it said so, or is gone. */
 	async function restartWith(link, command, said) {
 		try {
-			await run(link, command, { timeout: SEAL_MS });
+			await run(link, command, { timeout: RESTORE_MS });
 		} catch (err) {
 			// Refused: it says why. Otherwise no prompt came back, as it has restarted.
 			if (err instanceof ShellError) {
