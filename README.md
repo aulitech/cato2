@@ -612,6 +612,10 @@ Cato_1A2B:~$ bonds
   28 s left`. MyCato asks with it before it connects a fifth
   device (`web/room.js`,
   [decision 169](docs/decisions/0169-a-chosen-device-gets-the-place-of-another.md))
+- `bonds info [<number>]` – what each paired device, or one, says of itself
+  (firmware 0.33.2): all that its Device Information Service offers of maker,
+  model, Product ID, serial number, hardware, firmware and software version,
+  System ID, regulatory data and medical device ID (below)
 - `bonds pair [start|stop|<10-300>]` – while the last free connection is kept
   for the devices of the profile in use, let any device connect, to pair: for
   two minutes, or that many seconds, or until one has paired. Alone it says
@@ -625,6 +629,17 @@ for a profile's devices (`bonds pair`, above). The Cato has no display or button
 pairing only encrypts the link: it cannot check who is pairing. With all ten
 slots in use, remove a bond before pairing another device. Up to four devices can be connected at the same time, and
 MyCato beside them on the Admin Link, which needs no bond.
+
+What a device says of itself is read three seconds after it has paired,
+and kept with its bond (`src/peerinfo.c`, `app/info/` in the settings). A
+device that was paired before firmware 0.33.2, or left before all was read, is
+read when it next connects. Removing the bond removes it; pairing again reads
+it anew. A device without the service is listed with `Does not offer device
+information`, and not asked again. One that has it, but refused something in it
+or had nothing in it, is asked for just that each time it connects, until it is
+given; until then the list has it after `Missing:`. Of each value the first 96 bytes are kept, and 384 bytes
+of a device in all, with `(and more)` after one that was cut. The details go
+into an online backup with the other settings.
 
 If a bond is removed on one side only, the other side's connection attempts
 fail: remove ("forget") the Cato on the phone or computer too, then pair
@@ -1585,8 +1600,8 @@ On Android, a Cato not seen for 3 minutes can also drop out of what the
 browser remembers; choosing it then opens the list again.
 
 The page is laid out as tabs (General, Pointer, Tapper, Gestures, Movement,
-Game controller, TV, Profiles, Archive, Cato settings, Connections, and with Developer
-mode on also Roles, IMU, HID, Files and Mic). One shows at a time. Dragging a tab sideways changes the order, and so do
+Game controller, TV, Profiles, Archive, Cato settings, and with Developer
+mode on also Roles, IMU, Connections, HID, Files and Mic). One shows at a time. Dragging a tab sideways changes the order, and so do
 the handles on the Roles tab (`web/taborder.js`): dragged, moved with the arrow keys, or pressed once
 and then the place pressed where the tab goes. There is one order for the browser, whatever the role
 ([decision 153](docs/decisions/0153-the-tabs-order-is-set-on-the-roles-tab.md)).

@@ -512,8 +512,21 @@ export function initLayout({ term, sendInput, showFree }) {
 		}
 	}
 
+	/** Where the console's own window is, and how large: it opens there again. */
+	function notePlace(at = popup && !popup.closed &&
+		{ left: popup.screenX, top: popup.screenY, width: popup.innerWidth, height: popup.innerHeight }) {
+		if (!at || !Object.values(at).every(Number.isFinite) || !(at.width > 0 && at.height > 0)) {
+			return; // minimised, or gone
+		}
+		if (JSON.stringify(at) !== JSON.stringify(layout.window)) {
+			layout.window = at;
+			persist();
+		}
+	}
+
 	function closePopup() {
 		if (popup) {
+			notePlace();
 			popup.close();
 		}
 		popup = null;
@@ -535,7 +548,10 @@ export function initLayout({ term, sendInput, showFree }) {
 			return;
 		}
 		popupReady = false;
-		popup = window.open("console.html", "cato-console", "popup,width=760,height=480");
+		const { left, top, width = 760, height = 480 } = layout.window ?? {};
+		const at = Number.isFinite(left) && Number.isFinite(top) ? `,left=${left},top=${top}` : "";
+
+		popup = window.open("console.html", "cato-console", `popup,width=${width},height=${height}${at}`);
 		if (!popup) {
 			// Blocked by the browser: the drawer stays.
 			return;
@@ -596,6 +612,7 @@ export function initLayout({ term, sendInput, showFree }) {
 		} else if (message.type === "console-clear") {
 			clear(false);
 		} else if (message.type === "console-dock" || message.type === "console-closed") {
+			notePlace(message.at);
 			popup = null;
 			popupReady = false;
 			layout.open = true;
@@ -609,9 +626,15 @@ export function initLayout({ term, sendInput, showFree }) {
 			popup = null;
 			popupReady = false;
 			show();
+		} else if (popupReady) {
+			notePlace();
 		}
 	}, 1000);
-	window.addEventListener("pagehide", closePopup);
+	window.addEventListener("pagehide", () => {
+		// Nothing is saved now: Reset in Settings has just removed the layout, and loads the page again.
+		popup?.close();
+		popup = null;
+	});
 
 	// Dragging the bar between cards and console resizes the drawer.
 	const sideways = () => !getComputedStyle($("workspace")).flexDirection.startsWith("column");

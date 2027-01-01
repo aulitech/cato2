@@ -1323,27 +1323,37 @@ body.no-tabs #panels::before { content: "The role in use has no tabs. Choose ano
 }
 .role-row > input[type="checkbox"] { justify-self: center; }
 .role-row > input[type="checkbox"]:nth-child(2) { justify-self: start; }
-/* The Profiles tab (profiles.js): a profile and its gear in each line, and below one its settings. */
+/* The Profiles tab (profiles.js): a profile in each line, and below the one selected its name and devices. */
 .profiles, .tv-list { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
 .profile, .tv-one { display: flex; align-items: center; gap: 12px; }
 .profile-pick, .tv-pick { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 12px; box-sizing: border-box; min-height: 48px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-.profile-pick:hover, .tv-pick:hover { border-color: var(--accent); }
-.profile.in-use > .profile-pick, .tv-one.in-use > .tv-pick { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+button.profile-pick { width: 100%; font: inherit; color: inherit; text-align: start; background: none; }
+/* Two things, shown apart: the one selected has the outline, the one in use a coloured name with "(active)". */
+.profile.selected > .profile-pick { box-shadow: 0 0 0 1px var(--accent); border-color: var(--accent); }
+.tv-pick:hover { border-color: var(--accent); }
+.profile:not(.selected) > .profile-pick:hover { border-color: var(--muted); }
+.profile.in-use .profile-words > strong { color: var(--accent); }
+.tv-one.in-use > .tv-pick { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .tv-pick > input { flex: none; width: 18px; height: 18px; margin: 0; }
 .profile-words, .tv-words { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.icon-button.profile-gear, .icon-button.tv-not { flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 40px; height: 40px; padding: 0; }
-.profile-gear[data-tip]:hover::after, .profile-gear[data-tip]:focus-visible::after, .tv-not[data-tip]:hover::after, .tv-not[data-tip]:focus-visible::after { left: auto; right: 0; }
+.icon-button.tv-not { flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 40px; height: 40px; padding: 0; }
+.tv-not[data-tip]:hover::after, .tv-not[data-tip]:focus-visible::after { left: auto; right: 0; }
 .tv-list[hidden] { display: none; }
 #tv-other { min-width: 0; max-width: 100%; }
-.profile-edit { display: flex; flex-direction: column; gap: 8px; margin: 0 52px 8px 12px; padding: 4px 0 4px 18px; border-inline-start: 3px solid var(--accent); }
+.profile-edit { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px 12px; padding: 4px 0; }
 .profile-edit[hidden] { display: none; }
 .profile-edit > .row { flex-wrap: nowrap; }
 .profile-edit #profile-name { flex: 1 1 auto; min-width: 0; }
+.profile-edit #profile-delete[hidden] { display: none; }
+.profile-device:has(> :disabled) { cursor: default; }
 .profile-edit #profile-delete { flex: none; padding: 7px; margin-inline-start: 8px; }
 .profile-edit .icon-button[data-tip]:hover::after, .profile-edit .icon-button[data-tip]:focus-visible::after { left: auto; right: 0; }
 #profile-name-message:empty { display: none; }
 .profile-devices { display: flex; flex-direction: column; }
 .profile-device { display: flex; align-items: center; gap: 10px; min-height: 34px; cursor: pointer; overflow-wrap: anywhere; }
+.profile-paired { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.profile-paired > span { min-width: 0; overflow-wrap: anywhere; }
+.profile-paired > .icon-button { flex: none; padding: 7px; }
 .profile-device > input { flex: none; width: 18px; height: 18px; margin: 0; }
 #profile-add { padding: 10px; }
 #profile-add[data-tip]:hover::after, #profile-add[data-tip]:focus-visible::after { left: 0; right: auto; }
@@ -1982,8 +1992,13 @@ label.tip.tip-end:hover::after, :focus-visible + label.tip.tip-end::after { left
 .info-button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
 h2 > .info-button, h3 > .info-button, h4 > .info-button { margin-inline-start: 0; }
 [data-info] > .info-button { margin-inline-start: 0; }
-.info-text { padding-inline-start: 10px; border-inline-start: 3px solid var(--accent); }
+.info-text { box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+div.info-text > p { margin: 0 0 8px; }
+div.info-text > p:last-child { margin-bottom: 0; }
 .card-subhead ~ .info-text { margin-bottom: 8px; }
+/* A whole tab's, from the (i) in its corner: in the centre of the tab,
+   and the words from the left (decision 181). */
+.card-body > .tab-info { inline-size: 100%; margin-inline: auto; text-align: start; }
 #blink-info > :first-child { margin-top: 0; }
 
 /* Lists of paired devices: the one MyCato runs on marked with an icon. */
@@ -2648,7 +2663,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	.part.side > .general-actions { margin-top: 0; }
 	.part > :is(#broken, #cc-keys, #archive-people-part) > .card-subhead:first-child { margin-top: 0; }
 	/* Two columns of 1 to 8 and 9 to 16 don't fit in one of these. */
-	.part > #pad-buttons-group > .pad-buttons { grid-template: none; grid-auto-flow: row; }
+	#pad-buttons-group > .pad-buttons { grid-template: none; grid-auto-flow: row; }
 	#role-form { max-width: none; grid-template-columns: repeat(2, minmax(0, 480px)); gap: 0 40px; }
 	/* A name's field makes room for its undo icon, and a note for its button: neither goes to the next line. */
 	.part .row:has(> .field-reset), .part > .spread { flex-wrap: nowrap; }
@@ -2665,21 +2680,9 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	.parts.three > .rest { grid-column: 3; grid-row: 1 / span 2; margin-top: 0; }
 	.parts.three > .side.pair { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 40px; }
 }
-/* Pointer, Tapper: the settings of the gear in a column of their own, whose room
-   is kept: nothing moves as they open. */
-@container tab (min-width: 900px) {
-	#pointer-layout { display: grid; grid-template-columns: minmax(0, 1fr) 264px 264px minmax(264px, 1fr); grid-template-rows: repeat(5, auto) 1fr; gap: 0 24px; }
-	#pointer-side { display: contents; }
-	#pointer-side > * { grid-column: 2; margin-bottom: 12px; }
-	#pointer-layout > #mouse-panel { grid-column: 3; grid-row: 1 / -1; }
-	#pointer-side > #pointer-settings { grid-column: 4; grid-row: 1 / -1; max-width: 360px; padding-top: 0; border-top: none; }
-}
-@container tab (min-width: 1010px) {
-	#tap-layout:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 264px 380px minmax(264px, 1fr); grid-template-rows: repeat(3, auto) 1fr; gap: 0 24px; }
-	#tap-side { display: contents; }
-	#tap-side > * { grid-column: 2; margin-bottom: 12px; }
-	#tap-layout > #tap-actions { grid-column: 3; grid-row: 1 / -1; }
-	#tap-side > #tap-settings { grid-column: 4; grid-row: 1 / -1; max-width: 360px; padding-top: 0; border-top: none; }
+/* Game controller: its settings and its picture side by side, in the middle. */
+@container tab (min-width: 880px) {
+	#pad-settings.parts.two:not([hidden]) { grid-template-columns: minmax(0, 400px) minmax(0, 480px); }
 }
 /* Roles: the tabs in two columns, read down one and then the other, each under a heading (taborder.js). */
 .role-heads > .second { display: none; }
@@ -2691,7 +2694,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 	#role-tabs > .role-row { break-inside: avoid; margin-bottom: 8px; }
 	.role-heads ~ .role-row { width: calc(50% - 20px); }
 }
-/* TV: the remote beside the TVs, and what else can be sent beside both. Upright
+/* TV: the remote beside the TVs, and beside both what else can be sent, which shows with Developer mode only. Upright
    where the window is high enough, else on its side (see #tv-pad). */
 @media (min-height: 1000.02px) {
 	@container tab (min-width: 760px) {
@@ -2702,7 +2705,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		.tv-parts #tv-pad { margin-top: 0; }
 	}
 	@container tab (min-width: 1360px) {
-		.tv-parts { grid-template-columns: minmax(0, 1fr) 316px minmax(0, 1fr); }
+		body.developer .tv-parts { grid-template-columns: minmax(0, 1fr) 316px minmax(0, 1fr); }
 		.tv-parts > .rest { grid-column: 3; grid-row: 1; margin-top: 0; }
 	}
 }
@@ -2715,7 +2718,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		.tv-parts #tv-pad { margin-top: 0; }
 	}
 	@container tab (min-width: 1440px) {
-		.tv-parts { grid-template-columns: minmax(0, 1fr) 680px minmax(0, 1fr); }
+		body.developer .tv-parts { grid-template-columns: minmax(0, 1fr) 680px minmax(0, 1fr); }
 		.tv-parts > .rest { grid-column: 3; grid-row: 1; margin-top: 0; }
 	}
 }
@@ -3202,10 +3205,6 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 							<button id="pointer-gear" class="icon-button gesture-tool settings-gear" type="button" data-read aria-expanded="false" aria-controls="pointer-settings" aria-label="Settings" data-tip="Settings" disabled hidden></button>
 						</div>
 						<p id="pointer-first" class="note" hidden>Needed once, before the pointer is first used with this device. It takes about 3 minutes, step by step.<span id="pointer-first-joystick" hidden> For Joystick, the first 3 of its 4 steps are enough.</span></p>
-						<div class="row pointer-joy" hidden>
-							<button id="joy-center" disabled>Center</button>
-							<span class="note">Takes where your head is now as the middle.</span>
-						</div>
 						<!-- Folded away under the gear (controls.js). -->
 						<div id="pointer-settings" class="card-body-group pointer-settings" hidden>
 							<section id="pointer-params" class="card-body-group" aria-labelledby="pointer-params-title" hidden>
@@ -3301,6 +3300,10 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 								</div>
 							</section>
 						</div>
+						<div class="row pointer-joy" hidden>
+							<button id="joy-center" disabled>Center</button>
+							<span class="note">Takes where your head is now as the middle.</span>
+						</div>
 					</div>
 					<div id="mouse-panel" class="card-body-group" hidden>
 						<div class="mouse-mods" role="group" aria-label="Modifier keys, held through the next action">
@@ -3339,10 +3342,9 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<section class="card" data-card="tapper">
 			<div class="card-head">
 				<h2>Tapper</h2>
-				<span id="tap-last" class="note" role="status"></span>
 			</div>
 			<div class="card-body">
-				<p class="note">Tap the Cato one to four times to make it act on the device you choose here. Choose what each number of taps does. While this tab shows, the Cato listens for taps, and the last ones show above, with the direction of each. The gear has the settings.</p>
+				<p class="note">Tap the Cato one to four times to make it act on the device you choose here. Choose what each number of taps does. While this tab shows, the Cato listens for taps. The gear has the settings, and shows the last taps, with the direction of each.</p>
 				<p id="tap-none" class="note" hidden></p>
 				<!-- As the Pointer tab: the device, on or off and the gear; beside them, what is used every day (controls.js). -->
 				<div id="tap-layout" class="pointer-layout tap-layout" hidden>
@@ -3373,6 +3375,8 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 									<input id="tap-threshold" class="digits4" type="number" min="1" max="31" disabled>
 									<span class="note">1 to 31</span>
 								</div>
+								<!-- Last, so that nothing moves as it changes: what the two above make of a tap. -->
+								<p id="tap-last" class="note" role="status"></p>
 							</section>
 						</div>
 					</div>
@@ -3432,8 +3436,8 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 			</div>
 			<div class="card-body">
 				<!-- Game controller (firmware 0.20.2; controls.js): the joystick's tilt as a stick, buttons from taps and gestures. -->
-				<div id="pad-settings" class="parts three" hidden>
-					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose which under <b>Buttons</b>.</p>
+				<div id="pad-settings" class="parts two" hidden>
+					<p class="note">The Cato can also be a game controller, for games and apps that take one. Tilting your head moves its stick: the further you tilt, the further the stick goes. Taps and gestures press its 16 buttons: choose which under the gear.</p>
 					<div class="part side">
 						<!-- The controller as the Cato reports it (padview.js, firmware 0.20.4). -->
 						<figure id="pad-view" class="pad-view off">
@@ -3455,6 +3459,20 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 								<span class="led" aria-hidden="true"></span>
 								<span id="pad-power-label">Enable game controller</span>
 							</button>
+							<button id="pad-gear" class="icon-button gesture-tool settings-gear" type="button" data-read aria-expanded="false" aria-controls="pad-folded" aria-label="Buttons" data-tip="Buttons" disabled hidden></button>
+						</div>
+						<!-- Opens right below its gear (controls.js, decisions 184 and 185). -->
+						<div id="pad-folded" class="card-body-group pointer-settings" hidden>
+							<!-- What presses each button (firmware 0.21.1; controls.js, padbuttons.js). -->
+							<div id="pad-buttons-group" hidden>
+								<h3 class="card-subhead">Buttons</h3>
+								<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper, Gestures and Movement tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
+								<div id="pad-buttons" class="pad-buttons"></div>
+								<div class="row">
+									<button id="pad-standard" disabled>Standard buttons</button>
+									<span id="pad-standard-note" class="note"></span>
+								</div>
+							</div>
 						</div>
 						<div class="row pad-on" hidden>
 							<label for="pad-deadzone" class="tip" data-tip="Tilting your head less than this from where it rests leaves the stick in the middle. While you rest inside it, the middle slowly follows your head. The Pointer tab's joystick has the same">Dead zone</label>
@@ -3469,18 +3487,6 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 						<div class="row pad-on" hidden>
 							<button id="pad-center" disabled>Center</button>
 							<span class="note">Takes where your head is now as the middle.</span>
-						</div>
-					</div>
-					<div class="part rest">
-						<!-- What presses each button (firmware 0.21.1; controls.js, padbuttons.js). -->
-						<div id="pad-buttons-group" hidden>
-							<h3 class="card-subhead">Buttons</h3>
-							<p class="note">What presses each button while this device's game controller is on. Its taps and gestures then press these buttons instead of doing what the Tapper, Gestures and Movement tabs set, which come back when its pointer is on. Each tap or gesture presses one button. Click a button in the picture to find it here.</p>
-							<div id="pad-buttons" class="pad-buttons"></div>
-							<div class="row">
-								<button id="pad-standard" disabled>Standard buttons</button>
-								<span id="pad-standard-note" class="note"></span>
-							</div>
 						</div>
 					</div>
 					<p class="note">A computer, phone or tablet that paired with the Cato before firmware 0.20.2 may only show the game controller after you forget the Cato there and pair it again.</p>
@@ -3665,9 +3671,12 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 						<div id="tv-list" class="tv-list" role="radiogroup" aria-label="TV the remote is for" hidden></div>
 						<p id="tv-outside" class="note" role="status" hidden></p>
 						<div class="row">
+							<span data-info="tv-pair-help" data-about="pairing a TV"></span>
 							<button id="tv-pair" disabled>Pair a TV…</button>
 							<select id="tv-other" aria-label="Use a paired device as a TV" hidden></select>
 						</div>
+						<!-- Where the TV's Bluetooth menu is, by its brand (tv.js): behind the (i) before the button. -->
+						<p id="tv-pair-help" class="note info-text" hidden></p>
 						<div class="row">
 							<label for="tv-brand" id="tv-brand-label">Brand</label>
 							<select id="tv-brand" class="grow"></select>
@@ -3748,7 +3757,8 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 						</div>
 						<p id="tv-message" class="message"></p>
 					</div>
-					<div class="part rest">
+					<!-- Any other key, by name or number: with Developer mode only. -->
+					<div class="part rest developer-hidden">
 						<div class="row">
 							<label for="tv-usage">Consumer control</label>
 							<input id="tv-usage" data-clean="ascii" class="grow mono" type="text" list="tv-usages"
@@ -3763,16 +3773,16 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 							       spellcheck="false" autocapitalize="off" disabled>
 							<button id="tv-key-send" disabled>Tap</button>
 						</div>
-						<p id="tv-pair-help" class="note"></p>
 						<p class="note">
 							The Cato is the TV's Bluetooth keyboard and remote, on a connection of its
 							own, and presses what you press here, for as long as you hold it. To pair,
 							press Pair a TV, choose its brand, then look for the Cato in the TV's Bluetooth
 							menu. Pair as many TVs as you like, up to ten devices in all: the remote is for
 							the one chosen in the list. What each button sends depends on
-							the TV's brand, and each TV keeps its own. Any other consumer control (HID usage
-							page 0x0C) or key can be sent beside the remote, or below it. With a keyboard paired, some TVs
-							hide their on-screen keyboard.
+							the TV's brand, and each TV keeps its own. <span class="developer-hidden">Any other
+							consumer control (HID usage page 0x0C) or key can be sent from the boxes beside the
+							remote, or below it. </span>With a keyboard paired, some TVs hide their on-screen
+							keyboard.
 						</p>
 					</div>
 				</div>
@@ -3782,18 +3792,19 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<section class="card" data-card="profiles">
 			<div class="card-head"><h2>Profiles</h2></div>
 			<div class="card-body">
-				<p class="note">A profile is a set of your paired devices, such as the computer and tablet at work. While one is in use, only its devices get anything from the Cato: the pointer, taps, gestures, game controller, sensors and TV buttons. The others get nothing. One of the four connections is kept free for the profile's devices, and the others may be disconnected for it, the least recently used first. Choose the one in use at the top of the page, beside the Cato. Its gear here opens its name and devices, up to four. A device you pair while a profile is in use joins it, if it has room.</p>
+				<p class="note">A profile is a set of your paired devices. Only those of the active profile get anything from the Cato. Choose the active one at the top of the page. Press one here to change its name and devices, up to four.</p>
 				<p id="profiles-none" class="note" hidden>Profiles need firmware 0.29.1 or later: press Upgrade on the General tab.</p>
-				<div id="profiles-body" class="card-body-group" hidden>
+				<div id="profiles-body" class="card-body-group" data-own-state hidden>
 					<div id="profiles-list" class="profiles" role="group" aria-label="Profiles">
 						<div id="profile-edit" class="profile-edit" role="group" aria-label="Settings of the profile" hidden>
 							<div class="row">
 								<label for="profile-name">Name</label>
 								<input id="profile-name" type="text" maxlength="31" autocomplete="off">
-								<button id="profile-delete" class="icon-button" type="button" aria-label="Delete this profile" data-tip="Delete this profile"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
+								<button id="profile-delete" class="icon-button danger" type="button" aria-label="Delete this profile" data-tip="Delete this profile"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
 							</div>
 							<p id="profile-name-message" class="message" role="status"></p>
 							<div id="profile-devices" class="profile-devices" role="group" aria-label="Devices in it"></div>
+							<p id="profile-fixed" class="note" hidden>The bin makes the Cato forget a device. To pair it again, first forget the Cato in that device's Bluetooth settings.</p>
 							<p id="profile-full" class="note" role="status" hidden>A profile has room for four devices. Untick one to choose another.</p>
 						</div>
 					</div>
@@ -3952,7 +3963,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 							<label for="role-name">Name</label>
 							<div class="role-pick">
 								<input id="role-name" type="text" autocomplete="off">
-								<button id="role-delete" class="icon-button" type="button" aria-label="Delete this role" data-tip="Delete this role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
+								<button id="role-delete" class="icon-button danger" type="button" aria-label="Delete this role" data-tip="Delete this role"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.8h11M7 4.8V3h4v1.8M4.8 4.8l.7 10.2h7l.7-10.2M7.7 7.5v5M10.3 7.5v5"/></svg></button>
 							</div>
 						</div>
 						<p id="roles-message" class="message" role="status"></p>
@@ -4294,7 +4305,7 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 		<div class="setting">
 			<div>
 				<label for="setting-developer">Developer mode</label>
-				<p class="note">Adds the IMU, HID, Files, Mic and Roles tabs. In the top row, keeps the Console button there while the console is hidden, and adds Link buffers after it. Shows the Bluetooth addresses of paired devices on the Connections tab; the crash log, the transfer details of an upgrade and Revert over USB on the General tab; and here, Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics. While you are signed in, MyCato also puts your Catos' crash logs on GitHub by itself, where anyone can read them. They don't name you or your Cato.</p>
+				<p class="note">Adds the Connections, IMU, HID, Files, Mic and Roles tabs. In the top row, keeps the Console button there while the console is hidden, and adds Link buffers after it. Shows the Bluetooth addresses of paired devices on the Connections tab; the crash log, the transfer details of an upgrade and Revert over USB on the General tab; Consumer control and Key on the TV tab; and here, Remembered USB drives, This browser's key for the Cato and Allow remote diagnostics. While you are signed in, MyCato also puts your Catos' crash logs on GitHub by itself, where anyone can read them. They don't name you or your Cato.</p>
 			</div>
 			<input id="setting-developer" type="checkbox">
 		</div>

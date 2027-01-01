@@ -1,6 +1,6 @@
 # 156. Several TVs, and one remote for the one chosen
 
-- **Status:** Accepted; adds to [139](0139-each-tv-keeps-its-own-brand.md)
+- **Status:** Accepted; adds to [139](0139-each-tv-keeps-its-own-brand.md); its cross replaced by a bin in [178](0178-the-tv-tab-shows-what-is-used-every-day.md)
 - **Date:** 2026-12-29
 - **Part:** MyCato
 - **Source:** web app 0.38.2: web/tv.js (`tvs()`, `choose()`, `leaveOut()`, `keepListed()`), web/controls.js (`setTvs()`)

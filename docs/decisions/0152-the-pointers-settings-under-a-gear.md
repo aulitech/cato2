@@ -1,6 +1,7 @@
 # 152. The pointer's settings fold away under a gear
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [184](0184-the-game-controllers-buttons-under-a-gear.md);
+  changed by [185](0185-settings-open-right-below-their-gear.md)
 - **Date:** 2026-12-29
 - **Part:** MyCato
 - **Source:** web app 0.38.1: web/index.html (`#pointer-side`, `#pointer-settings`), web/controls.js (`unfold()`, `showGear()`)

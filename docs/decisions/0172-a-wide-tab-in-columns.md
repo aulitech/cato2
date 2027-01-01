@@ -1,6 +1,7 @@
 # 172. A wide tab shows its parts in columns
 
-- **Status:** Accepted; changes the width in [133](0133-a-tabs-content-is-a-centered-block.md)
+- **Status:** Accepted; changes the width in [133](0133-a-tabs-content-is-a-centered-block.md);
+  changed by [185](0185-settings-open-right-below-their-gear.md)
 - **Date:** 2026-12-31
 - **Part:** MyCato
 - **Source:** web app 0.41.1: web/index.html (`.parts`), web/taborder.js

@@ -90,6 +90,7 @@ button {
 		}
 	};
 	let docked = false;
+	const place = () => ({ left: screenX, top: screenY, width: innerWidth, height: innerHeight });
 
 	term.loadAddon(fit);
 	term.open(document.getElementById("terminal"));
@@ -126,12 +127,12 @@ button {
 	});
 	document.getElementById("dock").addEventListener("click", () => {
 		docked = true;
-		tell({ type: "console-dock" });
+		tell({ type: "console-dock", at: place() });
 		window.close();
 	});
 	window.addEventListener("pagehide", () => {
 		if (!docked) {
-			tell({ type: "console-closed" });
+			tell({ type: "console-closed", at: place() });
 		}
 	});
 	setInterval(() => {

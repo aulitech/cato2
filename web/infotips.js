@@ -11,13 +11,16 @@
 // page's own. In Settings, the (i) follows the setting's name. A heading with
 // more than one explanation gets one (i) for them all.
 //
+// Explanations at one place, of one heading, are in one frame (decision 183).
+//
 // An explanation opens right below its heading, wherever it is written: the
 // Roles tab's is written after 15 rows of settings (web app 0.38.2).
 //
 // What explains a whole tab has its (i) in the tab's top right corner, always
 // at the same place, and shows right under it, at the top, wherever it is
 // written: the tab's own heading does not show (its tab names it), and further
-// down it could open out of sight (the TV tab's is under the remote).
+// down it could open out of sight (the TV tab's is under the remote). It stands
+// in the centre of the tab, its words from the left (decision 181).
 //
 // An explanation of more than one paragraph is a part of its own, hidden in the
 // page, with its (i) where an element says so: data-info, the part's id, and
@@ -153,8 +156,7 @@ export function infoButton(about, pressed = () => {}) {
 /** Puts the long explanations under root behind an (i) each, open or shut as they were left. */
 export function initInfoTips(root = document) {
 	const byHeading = new Map();
-	const lastBelow = new Map(); // by heading: the last of its explanations, right below it
-	const atTop = new Map(); // by tab: the last of its explanations, at its top
+	const frames = new Map(); // by heading: what holds its explanations, right below it or at its tab's top
 	const all = new Map(); // which one -> its (i)
 	/** An (i) that is remembered: by its tab or page, and what it is about there. */
 	const add = (place, about, tab) => {
@@ -175,31 +177,38 @@ export function initInfoTips(root = document) {
 		place.append(button);
 	}
 	for (const p of explanations(root)) {
-		p.id = `info-${++made}`;
-		p.hidden = true;
-		p.classList.add("info-text");
 		const { heading, tab, before, below } = placeFor(p);
+		const about = heading ? words(heading) : nameBefore(p);
 
-		if (tab) {
-			if (atTop.has(tab)) {
-				atTop.get(tab).after(p);
+		if (frames.has(heading) && (tab || below)) {
+			frames.get(heading).append(p);
+			continue;
+		}
+		let shown = p; // what the (i) shows and hides
+
+		if (tab || below) {
+			shown = document.createElement("div");
+			shown.className = "note";
+			if (tab) {
+				shown.classList.add("tab-info");
+				tab.querySelector(":scope > .card-body").prepend(shown);
 			} else {
-				tab.querySelector(":scope > .card-body").prepend(p);
+				heading.after(shown);
 			}
-			atTop.set(tab, p);
+			shown.append(p);
+			frames.set(heading, shown);
 		}
-		if (below) {
-			(lastBelow.get(heading) ?? heading).after(p);
-			lastBelow.set(heading, p);
-		}
+		shown.id = `info-${++made}`;
+		shown.hidden = true;
+		shown.classList.add("info-text");
 		let button = byHeading.get(heading);
 
 		if (button) {
-			button.setAttribute("aria-controls", `${button.getAttribute("aria-controls")} ${p.id}`);
+			button.setAttribute("aria-controls", `${button.getAttribute("aria-controls")} ${shown.id}`);
 			continue;
 		}
-		button = add(p, heading ? words(heading) : nameBefore(p), tab);
-		button.setAttribute("aria-controls", p.id);
+		button = add(shown, about, tab);
+		button.setAttribute("aria-controls", shown.id);
 		if (tab) {
 			tab.querySelector(":scope > .card-head").append(button);
 		} else if (heading) {

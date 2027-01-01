@@ -1,7 +1,8 @@
 # 174. The Cato and the profile are chosen in the top bar
 
 - **Status:** Accepted; changes [58](0058-several-catos.md), [89](0089-message-row-only-when-crowded.md),
-  [155](0155-profiles-choose-who-gets-reports.md) and [164](0164-the-profile-is-chosen-on-each-tab.md)
+  [155](0155-profiles-choose-who-gets-reports.md) and [164](0164-the-profile-is-chosen-on-each-tab.md);
+  changed by [180](0180-the-profile-in-use-is-selected-on-its-tab.md) and [182](0182-all-devices-is-in-the-list-of-profiles.md)
 - **Date:** 2026-12-31
 - **Part:** MyCato
 - **Source:** web app 0.41.1: web/catos.js, web/profiles.js (`drawChoice()`), web/topmessages.js, web/waiting.js,

@@ -15,7 +15,8 @@
  * A bond is known by its address, which says little, so each can be given a
  * name of up to BOND_NAME_MAX characters ("bonds name"), kept with it. A bond
  * without one takes the name the device itself gives: phones and computers
- * have a Device Name characteristic, which is read when they connect.
+ * have a Device Name characteristic, which is read when they connect. What else
+ * a device says of itself is read once it has paired (peerinfo.c, "bonds info").
  */
 
 #include <ctype.h>
@@ -126,6 +127,7 @@ static void bond_deleted(uint8_t id, const bt_addr_le_t *peer)
 {
 	stale_remember(peer, bonds_name(peer));
 	(void)bond_name_set(peer, "");
+	peerinfo_forget(peer);
 	control_changed(CHANGED_BONDS);
 }
 
@@ -153,7 +155,7 @@ static void find_bond(const struct bt_bond_info *info, void *user_data)
 	}
 }
 
-static bool is_bonded(const bt_addr_le_t *addr)
+bool bonds_paired(const bt_addr_le_t *addr)
 {
 	const bt_addr_le_t *wanted = addr;
 
@@ -201,7 +203,7 @@ static uint8_t peer_name_read(struct bt_conn *conn, uint8_t err,
 	k_spin_unlock(&names_lock, key);
 
 	/* Only a default: a name already given stays. */
-	if (len > 0 && is_bonded(addr) && bond_name_find(addr) == NULL) {
+	if (len > 0 && bonds_paired(addr) && bond_name_find(addr) == NULL) {
 		if (bond_name_set(addr, name) == 0) {
 			LOG_INF("Paired device named \"%s\", as it calls itself", name);
 		}
@@ -225,9 +227,9 @@ static uint8_t peer_name_read(struct bt_conn *conn, uint8_t err,
  * Asks a device what it calls itself, once its link is encrypted. A bonded
  * one without a name takes it as its name; any other keeps it for as long as
  * it is connected. Never on a link that isn't encrypted: a host may answer
- * that it needs encryption, and the stack would then ask the host to pair
- * (BT_ATT_RETRY_ON_SEC_ERR), which on the Admin Link, never paired, broke the
- * connection (firmware 0.14.1). Such a link is named after a bond at the same
+ * that it needs encryption, and the stack then asked the host to pair, which on
+ * the Admin Link, never paired, broke the connection (firmware 0.14.1; it no
+ * longer asks: BT_ATT_RETRY_ON_SEC_ERR, prj.conf). Such a link is named after a bond at the same
  * address, if any (bonds_link_name()).
  */
 static void peer_name_request(struct bt_conn *conn)
@@ -237,7 +239,7 @@ static void peer_name_request(struct bt_conn *conn)
 	const bt_addr_le_t *addr = bt_conn_get_dst(conn);
 
 	if (name_read_busy[index] || bt_conn_get_security(conn) < BT_SECURITY_L2 ||
-	    (link_names[index][0] != '\0' && (!is_bonded(addr) || bond_name_find(addr) != NULL))) {
+	    (link_names[index][0] != '\0' && (!bonds_paired(addr) || bond_name_find(addr) != NULL))) {
 		return;
 	}
 
@@ -263,6 +265,7 @@ static void security_changed(struct bt_conn *conn, bt_security_t level,
 {
 	if (!err && level >= BT_SECURITY_L2) {
 		peer_name_request(conn);
+		peerinfo_secured(conn);
 	}
 }
 
@@ -378,6 +381,7 @@ static void pairing_complete(struct bt_conn *conn, bool bonded)
 	/* The bond exists only now, after the link was encrypted. */
 	if (bonded) {
 		peer_name_request(conn);
+		peerinfo_paired(conn);
 		pair_close(false);
 	}
 }
@@ -617,6 +621,45 @@ static int cmd_bonds_broken(const struct shell *sh, size_t argc, char **argv)
 }
 
 /*
+ * "bonds info": each paired device, as "bonds" has it, and below it what it says
+ * of itself (peerinfo.c). Not in "bonds" itself: MyCato refuses a list with more in it.
+ */
+static int cmd_bonds_info(const struct shell *sh, size_t argc, char **argv)
+{
+	char text[BT_ADDR_LE_STR_LEN];
+	bt_addr_le_t addr;
+	int err = 0;
+	const int only = argc > 1 ? shell_strtol(argv[1], 10, &err) : 0;
+
+	if (argc > 1 && (err || !bonds_address(only, &addr))) {
+		shell_error(sh, "Give a bond number from the \"bonds\" list");
+		return -EINVAL;
+	}
+	for (int i = only ? only : 1; bonds_address(i, &addr); i++) {
+		char name[BOND_NAME_MAX + 1] = "";
+		k_spinlock_key_t key = k_spin_lock(&names_lock);
+		const struct bond_name *named = bond_name_find(&addr);
+
+		if (named != NULL) {
+			strcpy(name, named->name);
+		}
+		k_spin_unlock(&names_lock, key);
+
+		bt_addr_le_to_str(&addr, text, sizeof(text));
+		shell_print(sh, "%d  %s%s%s%s%s", i, text, hosts_has(&addr) ? "  (connected)" : "",
+			    name[0] ? "  \"" : "", name, name[0] ? "\"" : "");
+		peerinfo_print(sh, &addr);
+		if (only) {
+			return 0;
+		}
+	}
+	if (bond_count() == 0) {
+		shell_print(sh, "No paired devices");
+	}
+	return 0;
+}
+
+/*
  * "bonds pair" alone says how it is, for MyCato's Connections tab (shell.js,
  * parsePairing()): "pairing on" (anyone may connect), "pairing closed" (only the
  * missing devices of the profile in use may) or "pairing open, 100 s left".
@@ -680,7 +723,7 @@ static bool next_device(const struct shell *sh, size_t *argc, char ***argv, bt_a
 	const bool typed = strchr(at[0], ':') != NULL;
 	const size_t words = typed ? 2 : 1;
 
-	if (*argc < words || (typed ? bt_addr_le_from_str(at[0], at[1], addr) != 0 || !is_bonded(addr)
+	if (*argc < words || (typed ? bt_addr_le_from_str(at[0], at[1], addr) != 0 || !bonds_paired(addr)
 				    : !bonds_address(atoi(at[0]), addr))) {
 		shell_error(sh, "No such paired device (see \"bonds\")");
 		return false;
@@ -759,6 +802,9 @@ SHELL_STATIC_SUBCMD_SET_CREATE(bonds_cmds,
 		      "second if all are taken (each its number, or its address and public or random); "
 		      "alone: who is connected, the one used least recently first",
 		      cmd_bonds_call, 1, 4),
+	SHELL_CMD_ARG(info, NULL, "[<number>]  What each paired device says of itself: maker, model, versions "
+		      "and more, as far as it offers them",
+		      cmd_bonds_info, 1, 1),
 	SHELL_CMD_ARG(name, NULL, "<number> [name]  Name a bonded device, or take its name away",
 		      cmd_bonds_name, 2, SHELL_OPT_ARG_CHECK_SKIP),
 	SHELL_CMD_ARG(pair, NULL, "[start|stop|<seconds>]  Let any device connect for a while, to pair, "

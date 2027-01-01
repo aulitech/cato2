@@ -18,9 +18,10 @@ import { mostRecent, noteRecent } from "./recent.js";
 import { parseStart } from "./start.js";
 import { GESTURE_ICONS } from "./gestures.js";
 
-// "true": the settings under the gear are unfolded, of the Pointer tab and of the Tapper tab
+// "true": what is under the gear is unfolded, of the Pointer tab, the Tapper tab and the Game controller tab
 const SETTINGS_OPEN_KEY = "cato-pointer-settings";
 const TAP_SETTINGS_OPEN_KEY = "cato-tapper-settings";
+const PAD_SETTINGS_OPEN_KEY = "cato-gamepad-settings";
 
 const $ = (id) => document.getElementById(id);
 
@@ -304,7 +305,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	// Controls inside .developer-only stay disabled without Developer mode
 	// (Settings): what they show can be read, not changed. Those inside
 	// [data-own-state] are left to the module that owns them: on the General
-	// tab, the names (start.js) and Upgrade (app.js).
+	// tab, the names (start.js) and Upgrade (app.js), and the profiles (profiles.js).
 	const developerMode = () => document.body.classList.contains("developer");
 
 	function setEnabled(enabled) {
@@ -808,24 +809,35 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 	// -------------------------------------------------------------- bonds ---
 
-	async function removeBond(bond) {
-		const warning = isMe(bond)
-			? "\n\nThis is the device you are connected with: removing it disconnects you, " +
-			  "and you must also forget the Cato in this device's Bluetooth settings " +
-			  "before pairing again."
-			: "";
+	/** What is asked before a paired device is removed, here and on the Profiles tab. */
+	const forgetQuestion = (bond) => `Remove ${describeBond(bond)}?\n\nThe Cato forgets it, in every profile.` +
+		(bond.connected ? " It is connected now, and is disconnected. If MyCato is open on it, MyCato is disconnected too." : "") +
+		"\n\nTo pair it again, first forget the Cato in its Bluetooth settings.";
 
+	/**
+	 * Has the Cato of this link forget a paired device. The Cato goes by its number in the
+	 * list, which changes as devices come and go: it is looked up by the address just before.
+	 */
+	async function forgetDevice(address, link) {
+		const when = () => cato() === link;
+		const bond = parseBonds(await shell.run("bonds", { quiet: true, when })).bonds.find((one) => one.address === address);
+
+		if (bond && isMe(bond)) {
+			await fire(`bonds remove ${bond.index}`, link); // the link may go with it: no reply is waited for
+		} else if (bond) {
+			await shell.run(`bonds remove ${bond.index}`, { when });
+		}
+	}
+
+	async function removeBond(bond) {
 		const link = cato();
 
-		if (!(await ask(`Remove ${describeBond(bond)}?${warning}`,
-				{ action: "Remove", danger: true }))) {
+		if (!(await ask(forgetQuestion(bond), { action: "Remove", danger: true, still: () => cato() === link }))) {
 			return;
 		}
 		act("bonds", async () => {
-			if (isMe(bond)) {
-				await fire(`bonds remove ${bond.index}`, link);
-			} else {
-				await shell.run(`bonds remove ${bond.index}`, { when: () => cato() === link });
+			await forgetDevice(bond.address, link);
+			if (!isMe(bond)) {
 				await loadBonds();
 			}
 		});
@@ -1239,6 +1251,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 	foldUnder($("pointer-gear"), $("pointer-settings"), SETTINGS_OPEN_KEY);
 	foldUnder($("tap-gear"), $("tap-settings"), TAP_SETTINGS_OPEN_KEY);
+	foldUnder($("pad-gear"), $("pad-folded"), PAD_SETTINGS_OPEN_KEY);
 
 	/** The Pointer tab's gear is there if there is anything under it. */
 	function showGear() {
@@ -1456,7 +1469,12 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	}
 
-	window.addEventListener("pad-picked", ({ detail }) => padChosen(detail, true));
+	window.addEventListener("pad-picked", ({ detail }) => {
+		if ($("pad-folded").hidden && !$("pad-gear").hidden) {
+			$("pad-gear").click(); // its row is under the gear
+		}
+		padChosen(detail, true);
+	});
 
 	async function setPadButton(number, trigger) {
 		if (padBond === null) {
@@ -1511,7 +1529,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		const device = devices?.find((d) => d.index === bond) ?? null;
 
 		padLayouts = Boolean(devices);
-		$("pad-buttons-group").hidden = !device;
+		$("pad-buttons-group").hidden = $("pad-gear").hidden = !device;
 		padBond = device ? device.index : null;
 		if (!device) {
 			return;
@@ -1703,7 +1721,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			// Not awaited with the rest: the buttons fill in when the Cato answers.
 			loadPad().catch(() => {});
 		} else {
-			$("pad-buttons-group").hidden = true;
+			$("pad-buttons-group").hidden = $("pad-gear").hidden = true;
 		}
 		$("pointer-none").hidden = Boolean(hid.pointer);
 		$("pointer-none").textContent = TOO_OLD;
@@ -2097,7 +2115,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			const bond = panelBond();
 
 			if (!bond) {
-				throw new Error("Pair a device first (Connections tab).");
+				throw new Error("Pair a device first: choose the Cato in its Bluetooth settings.");
 			}
 			await shell.run(`tap panel do ${bond} ${command}` +
 					(modifiers ? ` mods ${hex2(modifiers)}` : "") + (noguard ? " noguard" : "") +
@@ -2720,7 +2738,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		tapShown = device?.index;
 		$("tap-layout").hidden = !device;
 		$("tap-none").hidden = Boolean(device);
-		$("tap-none").textContent = "No paired devices yet: pair one (Connections tab) to give taps something to do.";
+		$("tap-none").textContent = "No paired devices yet. To give taps something to do, choose the Cato in a device's Bluetooth settings.";
 		if (!device) {
 			tapDrawn = "";
 			list.replaceChildren();
@@ -2902,6 +2920,8 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		/** One was chosen in a list: the other lists go to it too. */
 		noteDevice,
 		isTv,
+		forgetQuestion,
+		forgetDevice,
 		/** The board says these topics changed (a mask of links.CHANGED). */
 		changed(mask) {
 			for (const reader of readers) {

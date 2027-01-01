@@ -425,7 +425,7 @@ new ResizeObserver(() => fit.fit()).observe(ui.terminal);
 // Typed in the console, here or in its popped-out window.
 function sendInput(data) {
 	if (linked() && !state.consoleLocked) {
-		sendConsole(encoder.encode(data)).catch(() => {});
+		shell.type(data).catch(() => {});
 	}
 }
 
@@ -577,7 +577,7 @@ const tv = initTv({
 	busy: () => state.busy || state.upgradingAll,
 });
 const gestures = initGestures({ shell, cato: () => state.cc, controls, makeRoom });
-const profiles = initProfiles({ shell, eachPeer: controls.eachPeer, cato: () => state.cc });
+const profiles = initProfiles({ shell, controls, cato: () => state.cc });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,
 				    tvKept: tv.kept, version: self.MYCATO_VERSION });
 const start = initStart({ shell, orientation, controls, showTab: (name) => layout.show(name, "user"),
@@ -2133,7 +2133,7 @@ async function openControl(device, enrol = true, {
 			const why = {
 				"pairing-off": "The Cato is not accepting new browsers: its firmware has pairing switched off. " +
 					"Upgrade it over USB (General tab, Upgrade), then choose Add a Cato at the top: firmware 0.8.1 and later always accept them.",
-				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, or \"control keys remove\" " +
+				"full": "The Cato already has 8 MyCato keys. Remove one (Connections tab, with Developer mode on, or \"control keys remove\" " +
 					"in the console), then choose Add a Cato at the top.",
 				"not-confirmed": "Nothing was set up: 3 minutes went by without the colours or a shake. Try again when you are ready.",
 				"not-shaken": "Nothing was kept: the Cato's colours were not entered, nor was it shaken.",
@@ -3726,7 +3726,7 @@ async function catoLight(id, status) {
 		? `Connect or forget ${called(id)}?\n\nConnect: MyCato looks for the Cato and shows it. `
 		: `Disconnect or forget ${called(id)}?\n\nDisconnect: MyCato lets go of the Cato until you choose it again. `) +
 			"Forget: MyCato throws away its key for the Cato and takes it off the list; connecting again sets up a new key.",
-		{ action: off ? "Connect" : "Disconnect", alternative: "Forget" });
+		{ action: off ? "Connect" : "Disconnect", alternative: "Forget", alternativeDanger: true });
 
 	if (answer === true) {
 		// One just let go of is let go first: until then no tab is taken.

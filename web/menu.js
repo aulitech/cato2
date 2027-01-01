@@ -180,6 +180,7 @@ export function initMenu({ term, refit, about, away, open }) {
 			localStorage.removeItem("cato-help-panel");
 			localStorage.removeItem("cato-pointer-settings");
 			localStorage.removeItem("cato-tapper-settings");
+			localStorage.removeItem("cato-gamepad-settings");
 		} catch {
 			// Nothing was remembered, then.
 		}

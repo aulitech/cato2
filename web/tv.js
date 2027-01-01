@@ -24,6 +24,7 @@
 // They are listed with radio buttons. So that one stays in the list when another
 // is chosen, it is given the brand shown for it if it has none of its own.
 
+import { ICONS } from "./archiveparts.js";
 import { ask } from "./dialog.js";
 import { debouncer } from "./debounce.js";
 import { inProfile } from "./inprofile.js";
@@ -311,7 +312,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 	const tvs = () => (status ? bonds.filter(({ address }) => address === status.tv?.address ||
 		branded.some((one) => one.address === address)) : []);
 
-	/** A TV's line: a radio button, what is known of it, and a cross. Made once, then kept, so that it stays under the pointer. */
+	/** A TV's line: a radio button, what is known of it, and a bin that takes it off the list. Made once, then kept, so that it stays under the pointer. */
 	function rowFor(address) {
 		const have = [...ui.list.children].find((row) => row.dataset.address === address);
 
@@ -322,7 +323,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		const label = document.createElement("label");
 		const radio = Object.assign(document.createElement("input"), { type: "radio", name: "tv-chosen", value: address });
 		const words = document.createElement("span");
-		const cross = document.createElement("button");
+		const bin = document.createElement("button");
 
 		row.className = "tv-one";
 		row.dataset.address = address;
@@ -330,14 +331,13 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		words.className = "tv-words";
 		words.append(document.createElement("strong"), Object.assign(document.createElement("span"), { className: "note" }));
 		label.append(radio, words);
-		cross.type = "button";
-		cross.className = "icon-button tv-not";
-		cross.dataset.tip = "Not a TV";
-		cross.innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" ' +
-			'aria-hidden="true" focusable="false"><path d="M4.5 4.5l9 9M13.5 4.5l-9 9"/></svg>';
+		bin.type = "button";
+		bin.className = "icon-button tv-not danger";
+		bin.dataset.tip = "Take off the list…";
+		bin.innerHTML = ICONS.delete;
 		radio.addEventListener("change", () => pick(address));
-		cross.addEventListener("click", () => leaveOut(address));
-		row.append(label, cross);
+		bin.addEventListener("click", () => leaveOut(address));
+		row.append(label, bin);
 		return row;
 	}
 
@@ -359,7 +359,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			const row = rows[i];
 			const [name, note] = row.querySelectorAll(".tv-words > *");
 			const radio = row.querySelector("input");
-			const cross = row.querySelector(".tv-not");
+			const bin = row.querySelector(".tv-not");
 			const now = bond.address === status.tv?.address;
 			const id = now ? tvBrand() : branded.find((one) => one.address === bond.address)?.brand;
 
@@ -367,8 +367,8 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			note.textContent = `${brandName(id)} · ${now && status.tv.connected && !status.tv.listening ? "connecting"
 				: (now ? status.tv.connected : bond.connected) ? "connected" : "not connected"}`;
 			radio.checked = bond.address === (switching ? chosen : status.tv?.address);
-			radio.disabled = cross.disabled = !ready;
-			cross.setAttribute("aria-label", `${tvName(bond)} is not a TV`);
+			radio.disabled = bin.disabled = !ready;
+			bin.setAttribute("aria-label", `Take ${tvName(bond)} off the list of TVs…`);
 			row.classList.toggle("in-use", radio.checked);
 		}
 		// Not while it is open: it would close.
@@ -621,7 +621,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 
 		if (!name || !await ask(`Take ${name} off the list of TVs?\n\nIt stays paired with the Cato, but its brand is forgotten.` +
 			(status.tv?.address === address ? " The remote is for no TV then, until you choose one." : ""),
-		{ action: "Take it off", still: () => Boolean(listed()) }) || !listed()) {
+		{ action: "Take it off", danger: true, still: () => Boolean(listed()) }) || !listed()) {
 			return;
 		}
 		const bond = listed();

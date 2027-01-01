@@ -84,7 +84,8 @@ const TOPICS = Object.entries(CHANGED).filter(([name]) => !["DEVICES", "BROKEN",
 const KINDS = [
 	["bt/name", ""], ["start/user", ""], ["start/helper", ""], ["bt/keys/", ""], // told by name
 	["bt/", null], ["start/", null],
-	["app/bond/", "names of paired devices"], ["blink/", "the light"], ["hid/", "pointer and connection settings"],
+	["app/bond/", "names of paired devices"],
+	["app/info/", "what paired devices say of themselves"], ["blink/", "the light"], ["hid/", "pointer and connection settings"],
 	["tap/", "taps"], ["gesture/", "gestures and movement"], ["pad/", "the game controller"], ["profile/", "profiles"],
 	["imu/", "the motion sensor"], ["mic/", "the microphone"], ["tv/", "the TV and its brand"], ["", "other settings"],
 ];
@@ -896,7 +897,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 
 	async function undo(link) {
 		if (await ask(`Undo the last restore of ${link.name || "this Cato"}?\n\nEverything goes back to how it was just before the restore. Changes made since then are lost. The Cato restarts, and its devices disconnect for up to a minute. This cannot be undone.`,
-			{ action: "Undo the restore" })) {
+			{ action: "Undo the restore", danger: true })) {
 			await restartAs(link, "backup undo", { undo: true }, () => tvButtons.undoPut(link));
 			say(link, "Undoing: the Cato is restarting…");
 		}
@@ -997,7 +998,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 			return;
 		}
 		const answer = await ask(`Turn off online backup of ${link.name || "this Cato"}?\n\nChanges you make from now on are not backed up. The backups already made can stay, or be deleted now.`,
-			{ action: "Turn off", alternative: "Turn off and delete them" });
+			{ action: "Turn off", alternative: "Turn off and delete them", alternativeDanger: true });
 
 		if (answer === "alternative") {
 			await erase(link, card);
