@@ -1068,7 +1068,7 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 /* Drawn as a remote in the hand: a dark body, rubber keys that press in, a
    ring for the directions round a raised OK, rockers for volume and channel. */
 #tv-pad {
-	display: flex; flex-direction: column; align-items: center; gap: 14px;
+	position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px;
 	inline-size: min(100%, 316px); margin: 10px auto 18px; padding: 20px 16px 24px;
 	border-radius: 44px 44px 56px 56px;
 	background: linear-gradient(160deg, #3d434d 0%, #23272e 45%, #16191e 100%);
@@ -1110,6 +1110,7 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 #tv-pad .tv-app-panel .note, #tv-app-reading, #tv-pad #tv-app-message { color: rgb(255 255 255 / 0.75); }
 #tv-pad #tv-app-message.error { color: #ff9b94; }
 .tv-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
+.tv-top { min-block-size: 44px; } /* beside Power, also for a brand with no Input and Settings */
 /* Volume and channel: one pill each, + above, − below, its name between. */
 .tv-rocker { display: flex; flex-direction: column; align-items: center; padding: 3px;
 	border-radius: 26px; background: #121418; box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.6), 0 1px 0 rgb(255 255 255 / 0.1); }
@@ -1138,7 +1139,7 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 			inline-size: min(100%, 680px); padding: 20px 14px; border-radius: 48px;
 		}
 		.tv-top, .tv-nav { gap: 7px; }
-		.tv-top { grid-area: top; align-self: end; }
+		.tv-top { grid-area: top; align-self: end; inline-size: 184px; justify-content: flex-end; } /* clear of Power; its right end in line with the row below */
 		.tv-nav { grid-area: nav; align-self: start; }
 		.tv-dpad { grid-area: ring; }
 		.tv-volume { grid-area: volume; align-self: center; }
@@ -1249,8 +1250,8 @@ dialog.tune .tv-step-add { justify-content: flex-start; }
 #tv-pad .tv-dpad .tv-ok:active:not(:disabled), #tv-pad .tv-dpad .tv-ok.held { transform: translateY(2px);
 	box-shadow: 0 1px 0 #0d0f12, inset 0 2px 5px rgb(0 0 0 / 0.5); }
 #tv-pad .tv-dpad .tv-ok.held { background: radial-gradient(circle at 45% 30%, #2b82c9, #17578d 75%); }
-/* Power: red, round. */
-#tv-pad button.tv-power { min-width: 44px; inline-size: 44px; padding: 0; border-radius: 50%; color: #fff; font-size: 18px;
+/* Power: red, round, in the remote's top left corner, away from the other keys. */
+#tv-pad button.tv-power { position: absolute; inset: 12px auto auto 12px; min-width: 44px; inline-size: 44px; padding: 0; border-radius: 50%; color: #fff; font-size: 18px;
 	background: linear-gradient(180deg, #d0453d, #9e2a23); }
 #tv-pad button.tv-power:disabled { color: rgb(255 255 255 / 0.55); background: linear-gradient(180deg, #7a3a36, #5a2723); }
 

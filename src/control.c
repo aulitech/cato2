@@ -553,6 +553,19 @@ static struct smp_transport transport;
 
 static shell_transport_handler_t shell_handler;
 static void *shell_context;
+/*
+ * What a command prints waits for room in cc_shell_out: a long reply, such as
+ * "backup seal", is made faster than a busy link takes it. Until firmware
+ * 0.33.1 what did not fit was dropped, the prompt at its end too, and MyCato
+ * waited for that in vain. Not for ever, as a command may print with a lock
+ * held: once nothing has been taken for SHELL_STALL_MS, the rest is dropped as
+ * before, until there is room again.
+ */
+#define SHELL_STALL_MS 5000
+#define SHELL_POLL_MS  100 /* a session that ends meanwhile is seen at the latest then */
+static K_SEM_DEFINE(shell_room, 0, 1);
+static uint32_t shell_session; /* lock: counts up when what waits is thrown away */
+static bool shell_stalled;     /* lock */
 
 static K_SEM_DEFINE(tx_wake, 0, 1);
 static K_SEM_DEFINE(tx_credits, CONTROL_TX_SLOTS, CONTROL_TX_SLOTS); /* notifications sent and not yet done */
@@ -611,6 +624,9 @@ static void flush_locked(void)
 
 	ring_buf_reset(&cc_shell_out);
 	ring_buf_reset(&cc_shell_in);
+	shell_session++;
+	shell_stalled = false;
+	k_sem_give(&shell_room);
 	if (smp_current) {
 		smp_packet_free(smp_current);
 		smp_current = NULL;
@@ -1451,7 +1467,10 @@ static size_t next_locked(uint8_t *channel, uint8_t *out, bool *clear,
 	}
 	if (!ring_buf_is_empty(&cc_shell_out)) {
 		*channel = CH_SHELL;
-		return ring_buf_get(&cc_shell_out, out, max);
+		len = ring_buf_get(&cc_shell_out, out, max);
+		shell_stalled = false;
+		k_sem_give(&shell_room);
+		return len;
 	}
 	if (cc.orientation && cc.orient_fresh) {
 		cc.orient_fresh = false;
@@ -1646,18 +1665,48 @@ static int shell_enable_fn(const struct shell_transport *transport_, bool blocki
 	return 0;
 }
 
+/* Not while the Cato is going down: nothing may wait then. */
+static bool shell_may_wait(void);
+
 static int shell_write_fn(const struct shell_transport *transport_, const void *data,
 			  size_t length, size_t *count)
 {
-	k_spinlock_key_t key = k_spin_lock(&lock);
+	const uint8_t *bytes = data;
+	const bool may_wait = shell_may_wait();
+	int64_t moved = k_uptime_get();
+	uint32_t session = 0;
+	size_t put = 0;
 
-	/* With no session, or more than MyCato has taken yet, the rest is dropped. */
-	if (cc.state == ST_OPEN) {
-		(void)ring_buf_put(&cc_shell_out, data, length);
+	*count = length; /* all of it is dealt with here: kept, or dropped */
+	for (bool first = true;; first = false) {
+		k_spinlock_key_t key = k_spin_lock(&lock);
+		size_t now = 0;
+		bool wait;
+
+		if (first) {
+			session = shell_session;
+		}
+		/* With no session the rest is dropped, and with another one: it is not for that. */
+		wait = cc.state == ST_OPEN && session == shell_session;
+		if (wait) {
+			now = ring_buf_put(&cc_shell_out, &bytes[put], length - put);
+			put += now;
+			if (put == length) {
+				wait = false;
+			} else if (now > 0) {
+				moved = k_uptime_get();
+			} else if (k_uptime_get() - moved >= SHELL_STALL_MS) {
+				shell_stalled = true;
+			}
+			wait = wait && may_wait && !shell_stalled;
+		}
+		k_spin_unlock(&lock, key);
+		wake_tx();
+		if (!wait) {
+			break;
+		}
+		(void)k_sem_take(&shell_room, K_MSEC(SHELL_POLL_MS));
 	}
-	k_spin_unlock(&lock, key);
-	*count = length;
-	wake_tx();
 	if (shell_handler) {
 		shell_handler(SHELL_TRANSPORT_EVT_TX_RDY, shell_context);
 	}
@@ -1687,6 +1736,11 @@ static struct shell_transport shell_transport_cc = {
 };
 
 SHELL_DEFINE(shell_cc, "cc:~$ ", &shell_transport_cc, 256, 0, SHELL_FLAG_OLF_CRLF);
+
+static bool shell_may_wait(void)
+{
+	return !k_is_in_isr() && shell_cc.ctx->state != SHELL_STATE_PANIC_MODE_ACTIVE;
+}
 
 int control_set_prompt(const char *prompt)
 {

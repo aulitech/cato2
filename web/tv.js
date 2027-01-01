@@ -43,7 +43,8 @@ const POLL_MS = 4000;
 const PAIR_POLL_MS = 1500;
 const GO_MS = 400; // for the profile and the TV both to be read, see goToRecent()
 // A second press on these undoes the first (debounce.js).
-const UNDOES = ["power", "mute", "playpause"];
+const UNDOES = ["mute", "playpause"];
+const POWER_SETTLE_MS = 600; // a second press on Power by mistake does not answer its question
 
 // What each button sends, by brand: a consumer control (name or number, as
 // "tv" takes it) or "key <key>". null: the brand has no such button.
@@ -203,6 +204,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 	let branded = []; // the paired devices that have a brand: parseBrands()
 	let told = ""; // the TVs the other tabs were told of
 	let held = null; // { target, button, timer }
+	let powerAsked = null; // while Power is asked about: looks whether it still can be
 	// Changes made here. Until the Cato has answered, and has been read once more after that, what is shown is what
 	// was chosen, and the remote is not used for a TV whose brand it does not know: what was read before does not count.
 	let changing = 0; // how many are under way
@@ -301,6 +303,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		}
 		ui.pairHelp.textContent = BRANDS[shownBrand()].pair;
 		shortcuts?.update();
+		powerAsked?.();
 	}
 
 	const tvName = (bond) => bond.name || `Device ${bond.index}`;
@@ -723,7 +726,40 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 	const which = (button) => `${kept.cato()?.device?.id} ${status?.tv?.address} ${button.dataset.tv}`;
 	const counts = (button, event) => twice.counts(which(button), event.timeStamp, UNDOES.includes(button.dataset.tv));
 
+	/**
+	 * Power is asked about first: off, a TV takes nothing from the Cato any more,
+	 * so that it can't be turned on again from here. The question goes away if
+	 * the remote is for another TV meanwhile, or for none that is connected.
+	 */
+	async function askPower(button) {
+		const { address, name } = status?.tv ?? {};
+		const id = kept.cato()?.device?.id;
+		const still = () => !button.disabled && status?.tv?.address === address && kept.cato()?.device?.id === id;
+
+		if (powerAsked || !still()) {
+			return;
+		}
+		message();
+		const gone = new Promise((resolve) => {
+			powerAsked = () => still() || resolve(false);
+		});
+
+		try {
+			if (await ask(`Turn off ${name || "the TV"}?\n\nIt can't be turned back on from here. ` +
+				"You will need the TV's own remote, or the button on the TV.",
+			{ action: "Turn off", danger: true, until: gone, settle: POWER_SETTLE_MS, still }) && still()) {
+				await run(`tv tap ${brand().keys.power}`, { quiet: true });
+			}
+		} finally {
+			powerAsked = null;
+		}
+	}
+
 	for (const button of ui.pad.querySelectorAll("button[data-tv]")) {
+		if (button.dataset.tv === "power") {
+			button.addEventListener("click", () => askPower(button));
+			continue;
+		}
 		button.addEventListener("pointerdown", (event) => {
 			const target = brand().keys[button.dataset.tv];
 

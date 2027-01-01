@@ -1233,9 +1233,11 @@ Your Cato can be paired with ten devices in all, computers, phones and TVs toget
 
 **On a wide, low screen the remote lies on its side,** so that more of it fits: on most computers, and on a tablet or phone held sideways. It has the same buttons, with the arrows in the middle. It turns by itself when the window's size changes.
 
-Its buttons work like your TV remote's. A button is held down on the TV for as long as you hold it, so volume and scrolling repeat.
+**Power asks first.** Once the TV is off, you can't turn it back on from here: you need its own remote, or the button on the TV. Press **Turn off** to go on, or **Cancel**.
 
-A second press on the same button by mistake, right after the first, does nothing. To press it twice on purpose, wait a moment: a quarter of a second, or just over half a second for power, mute, play/pause and the app buttons.
+The other buttons work like your TV remote's. A button is held down on the TV for as long as you hold it, so volume and scrolling repeat.
+
+A second press on the same button by mistake, right after the first, does nothing. To press it twice on purpose, wait a moment: a quarter of a second, or just over half a second for mute, play/pause and the app buttons.
 
 **For anything the buttons miss,** use the two boxes beside the remote, or below it on a narrow screen: **Consumer control** sends any media key by name or number, and **Key** sends any keyboard key.
 

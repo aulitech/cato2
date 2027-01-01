@@ -85,6 +85,9 @@ let open = null; // the question open now, if one is: settles once it is answere
  *                helps but need not be read first, behind an (i) at the end
  *                of the question. What an answer costs is never put there:
  *                that belongs in the message (decision 120)
+ * @param settle  optional: for so many ms after it opens, no press answers it.
+ *                For a question whose button is easily pressed twice: the
+ *                second press would land on the question
  * @param still   optional () => boolean, for one that had to wait: whether
  *                it is still to be asked. If not, it is answered with false
  * @returns a promise of true (or the value of the choice) if confirmed,
@@ -104,7 +107,7 @@ export async function ask(message, options = {}) {
 
 /** Opens the dialog with a question: see ask(). */
 function show(message, { action = "OK", danger = false, link = null, alternative = null, nodes = [],
-	choices = null, cancel = "Cancel", until = null, more = "" }) {
+	choices = null, cancel = "Cancel", until = null, more = "", settle = 0 }) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
 
@@ -137,6 +140,7 @@ function show(message, { action = "OK", danger = false, link = null, alternative
 	confirm.className = danger ? "danger" : "primary";
 
 	const answered = new Promise((resolve) => {
+		const openedAt = performance.now();
 		let done = false;
 		const finish = (value) => {
 			if (done) {
@@ -152,6 +156,9 @@ function show(message, { action = "OK", danger = false, link = null, alternative
 			resolve(value);
 		};
 		const answer = (event) => {
+			if (event.type === "click" && event.timeStamp - openedAt < settle) {
+				return;
+			}
 			// The link does its own thing, and the question stays open; so do
 			// the buttons of what is shown in the details (nodes), and the (i).
 			if (event.type === "click" && event.target.closest("#ask-link, #ask-details, .info-button")) {
