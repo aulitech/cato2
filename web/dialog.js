@@ -66,10 +66,12 @@ let open = null; // the question open now, if one is: settles once it is answere
  *
  * @param action  the label of the confirming button, or null for none (only
  *                Cancel: the question waits for until)
- * @param danger  true if the action destroys something
+ * @param danger  true if the action removes or destroys something: its button is
+ *                red, and Cancel has the focus (decision 179)
  * @param link    optional { label, href }: a link beside the buttons, for
  *                something to do first (such as ms-settings:bluetooth)
  * @param alternative  optional label of a second answer, beside the action
+ * @param alternativeDanger  true if that one removes or destroys something
  * @param nodes   optional elements shown after the details; one with
  *                autofocus has the focus at first
  * @param choices optional { title, options: [{ value, label, about, action }] }:
@@ -106,7 +108,7 @@ export async function ask(message, options = {}) {
 }
 
 /** Opens the dialog with a question: see ask(). */
-function show(message, { action = "OK", danger = false, link = null, alternative = null, nodes = [],
+function show(message, { action = "OK", danger = false, link = null, alternative = null, alternativeDanger = false, nodes = [],
 	choices = null, cancel = "Cancel", until = null, more = "", settle = 0 }) {
 	const dialog = $("ask");
 	const confirm = $("ask-confirm");
@@ -117,6 +119,7 @@ function show(message, { action = "OK", danger = false, link = null, alternative
 
 	other.hidden = !alternative;
 	other.textContent = alternative || "";
+	other.className = alternativeDanger ? "danger" : "";
 
 	extra.hidden = !link;
 	extra.textContent = link?.label || "";

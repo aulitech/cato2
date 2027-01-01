@@ -463,6 +463,20 @@ int hosts_connected(void);
 /* bonds.c: whether this paired device is one of them. */
 bool hosts_has(const bt_addr_le_t *addr);
 
+/* bonds.c: whether a device is paired. */
+bool bonds_paired(const bt_addr_le_t *addr);
+
+/*
+ * peerinfo.c: what a paired device says of itself. Read a few seconds after it
+ * has paired (peerinfo_paired()), or after its link was encrypted if that was never
+ * done; kept until its bond is removed (peerinfo_forget()); shown by "bonds info".
+ */
+struct shell;
+void peerinfo_paired(struct bt_conn *conn);
+void peerinfo_secured(struct bt_conn *conn);
+void peerinfo_forget(const bt_addr_le_t *addr);
+void peerinfo_print(const struct shell *sh, const bt_addr_le_t *addr);
+
 /*
  * stale.c: a device failed to encrypt (its pairing is gone here): logged with
  * its address and name, and dropped.

@@ -1,6 +1,6 @@
 # 67. The IMU, HID, Mic and Files tabs show only in Developer mode
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [186](0186-the-connections-tab-is-for-developer-mode.md)
 - **Date:** 2026-12-22
 - **Part:** MyCato
 - **Source:** web app 0.25.2

@@ -800,7 +800,7 @@ export function initTvShortcuts({ run, brand, buttons, ready, message, store, sa
 		const of = store.of();
 
 		if (!await ask(`Put the default app buttons back as they came${whose() && ` for ${whose()}`}?\n\nChanges to them are lost, and any of them deleted come back. Apps you added stay, after them.`,
-			{ action: "Default apps" })) {
+			{ action: "Default apps", danger: true })) {
 			return;
 		}
 		// The default ones have ids "app<n>…" (defaultApps); the rest were added.

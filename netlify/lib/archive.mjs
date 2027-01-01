@@ -58,7 +58,7 @@ const PUBLIC = {
 	preview: "BLtJKyckNXC3E0eFwsRWz5whMAQSAQUyhUDAydcE+p8wLkvaEqLTPdxqpvZ9A4qI0ihrubJ+31Ws3rClu7473yI=",
 };
 export const NUMBER_MS = 60_000;
-export const MESSAGE_MAX = 12288; // bytes; a Cato's is 10 kB at most (src/backup.c, SIZE_MAX_B)
+export const MESSAGE_MAX = 16384; // bytes; a Cato's is 14 kB at most (src/backup.c, SIZE_MAX_B)
 export const BACKUPS_MAX = 20;
 const ACCOUNTS_MAX = 50;
 const TRIES = 6; // to write a record others are writing

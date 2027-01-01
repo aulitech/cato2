@@ -6,17 +6,19 @@
 // keys, taps, gestures, game controller, sensors or TV buttons.
 //
 // The one in use is chosen in the top bar, beside the Cato, on every tab. The
-// Profiles tab makes, changes and deletes them: a gear opens a profile's name and
-// its devices below it, in use or not. A change counts at once. The lists of
+// Profiles tab makes, changes and deletes them: the one pressed is selected, in use
+// or not, with its name and devices below it. The tab opens with the one in use
+// selected (decision 180). "All devices" is first in the list, and can't be changed
+// or deleted; each paired device has a bin there, to remove it from the Cato (decision 182). A change counts at once. The lists of
 // devices on the other tabs have only those of the profile in use (inprofile.js).
 //
 // A profile can leave out the very computer that is worked with the Cato's
 // pointer: that is asked about first, since what is under the pointer can't be
 // pressed any more after it.
 
+import { iconButton } from "./archiveparts.js";
 import { ask } from "./dialog.js";
 import { CHANGED } from "./links.js";
-import { GESTURE_ICONS } from "./gestures.js";
 import { PROFILE_DEVICES, setProfileDevices } from "./inprofile.js";
 import { cleanPersonName } from "./namefield.js";
 import { Cancelled, isMissing, parseBonds, parseHid } from "./shell.js";
@@ -25,7 +27,7 @@ import { waitFor } from "./waiting.js";
 
 const NAME_BYTES = 31; // as in src/profile.c
 const ALL = "all";
-const SETTLE_MS = 400; // after + or a gear, a second press by mistake is none
+const SETTLE_MS = 400; // after + or a profile, a second press by mistake is none
 // The tabs with a list of devices, or of what each does: they go by the profile in use.
 const PICKING = ["pointer", "tapper", "gestures", "movement", "gamepad", "tv", "hid"];
 
@@ -55,10 +57,10 @@ export function parseProfiles(lines) {
 
 /**
  * shell:    app.js's ShellRunner
- * eachPeer: controls.js's: runs a task for each paired device in turn
+ * controls: controls.js's: eachPeer() runs a task for each paired device in turn, forgetDevice() removes one
  * cato:     () => the link to the Cato shown, or nothing
  */
-export function initProfiles({ shell, eachPeer, cato }) {
+export function initProfiles({ shell, controls, cato }) {
 	const ui = {
 		body: $("profiles-body"),
 		none: $("profiles-none"),
@@ -71,6 +73,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 		nameMessage: $("profile-name-message"),
 		devices: $("profile-devices"),
 		full: $("profile-full"),
+		fixed: $("profile-fixed"),
 		empty: $("profiles-empty"),
 		choice: $("profile-choice"),
 		now: $("profile-now"),
@@ -80,7 +83,7 @@ export function initProfiles({ shell, eachPeer, cato }) {
 	let generation = 0; // counts the Catos: a reply for the last one is not shown
 	let state = null; // { inUse, room, profiles, bonds }
 	let missing = false; // the Cato's firmware has no profiles
-	let open = null; // the number of the profile whose settings are open
+	let open = null; // the number of the profile selected; none: the one in use is, once drawn
 	let busy = false; // a press is being carried out, or asked about
 	let loading = null;
 	let again = false;
@@ -90,6 +93,9 @@ export function initProfiles({ shell, eachPeer, cato }) {
 	const showing = () => document.querySelector("#panels > .card.open")?.dataset.card;
 	const wanted = () => ["profiles", ...PICKING].includes(showing());
 	const profileAt = (number) => state?.profiles.find((profile) => profile.number === number);
+	/** As profileAt(), with "All devices" too, which the Cato keeps no list for. */
+	const shownAt = (number) => state && number === ALL
+		? { number: ALL, name: "All devices", devices: state.bonds.map((bond) => bond.address) } : profileAt(number);
 
 	function say(text = "", isError = false, where = ui.message) {
 		where.textContent = text;
@@ -115,24 +121,19 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			return have;
 		}
 		const row = document.createElement("div");
-		const pick = document.createElement("div");
+		const pick = document.createElement("button");
 		const words = document.createElement("span");
-		const gear = document.createElement("button");
 
 		row.className = "profile";
 		row.dataset.number = number;
+		pick.type = "button";
 		pick.className = "profile-pick";
+		pick.dataset.read = ""; // to look at in a role that only reads the tab
 		words.className = "profile-words";
 		words.append(document.createElement("strong"), Object.assign(document.createElement("span"), { className: "note" }));
 		pick.append(words);
-		pick.addEventListener("click", () => unfold(number)); // as its gear, which the keyboard has
-		gear.type = "button";
-		gear.className = "icon-button profile-gear";
-		gear.dataset.read = ""; // to look at in a role that only reads the tab
-		gear.setAttribute("aria-controls", "profile-edit");
-		gear.innerHTML = GESTURE_ICONS.tune;
-		gear.addEventListener("click", () => unfold(number));
-		row.append(pick, gear);
+		pick.addEventListener("click", () => select(number));
+		row.append(pick);
 		return row;
 	}
 
@@ -140,21 +141,21 @@ export function initProfiles({ shell, eachPeer, cato }) {
 		ui.none.hidden = !missing;
 		ui.body.hidden = missing || !state;
 		if (state) {
-			const rows = state.profiles.map((profile) => rowFor(profile.number));
+			const rows = [ALL, ...state.profiles.map((profile) => profile.number)].map(rowFor);
 
 			for (const row of [...ui.list.querySelectorAll(":scope > .profile")]) {
 				if (!rows.includes(row)) {
 					row.remove();
 				}
 			}
-			if (!profileAt(open)) {
-				open = null;
+			if (!shownAt(open)) {
+				open = profileAt(state.inUse) ? state.inUse : ALL;
 			}
 			// In their order, moving only what is not in its place.
 			let at = ui.list.firstElementChild;
 
 			for (const row of rows) {
-				for (const part of Number(row.dataset.number) === open ? [row, ui.edit] : [row]) {
+				for (const part of row.dataset.number === String(open) ? [row, ui.edit] : [row]) {
 					if (part === at) {
 						at = at.nextElementSibling;
 					} else {
@@ -163,8 +164,8 @@ export function initProfiles({ shell, eachPeer, cato }) {
 				}
 				drawRow(row);
 			}
-			ui.edit.hidden = open === null;
-			ui.empty.hidden = rows.length > 0;
+			ui.edit.hidden = false;
+			ui.empty.hidden = state.profiles.length > 0;
 			drawEdit();
 			ui.add.disabled = !available || state.profiles.length >= state.room;
 			ui.add.dataset.tip = state.profiles.length >= state.room ? `The Cato has room for ${state.room}` : "Add a profile";
@@ -175,26 +176,28 @@ export function initProfiles({ shell, eachPeer, cato }) {
 	}
 
 	function drawRow(row) {
-		const profile = profileAt(Number(row.dataset.number));
+		const all = row.dataset.number === ALL;
+		const profile = shownAt(all ? ALL : Number(row.dataset.number));
 		const [name, devices] = row.querySelectorAll(".profile-words > *");
-		const gear = row.querySelector(".profile-gear");
+		const pick = row.querySelector(".profile-pick");
 		const inUse = state.inUse === profile.number;
 		const on = profile.number === open;
 
-		name.textContent = profile.name;
-		devices.textContent = devicesOf(profile).map(deviceName).join(", ") || "No devices yet";
+		name.textContent = `${profile.name}${inUse ? " (active)" : ""}`;
+		devices.textContent = all ? "Every paired device" : devicesOf(profile).map(deviceName).join(", ") || "No devices yet";
 		row.classList.toggle("in-use", inUse);
-		row.setAttribute("aria-current", String(inUse));
-		gear.setAttribute("aria-expanded", String(on));
-		gear.setAttribute("aria-label", `Settings of ${profile.name}${inUse ? ", in use" : ""}`);
-		gear.dataset.tip = on ? "Close" : "Name and devices";
+		row.classList.toggle("selected", on);
+		pick.setAttribute("aria-current", String(inUse));
+		pick.setAttribute("aria-pressed", String(on));
 	}
 
 	function drawEdit() {
-		const profile = profileAt(open);
+		const profile = shownAt(open);
+		const all = open === ALL;
 
-		if (!profile) {
-			return;
+		// The one whose name was being typed is gone: what is typed on is not this one's.
+		if (ui.name.dataset.number !== String(open) && document.activeElement === ui.name) {
+			ui.name.blur();
 		}
 		// Not under someone typing, nor what is to be put right.
 		if (ui.name.dataset.number !== String(open) || (document.activeElement !== ui.name && !nameHeld)) {
@@ -203,7 +206,15 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			say("", false, ui.nameMessage);
 		}
 		ui.name.dataset.number = open;
-		ui.name.disabled = ui.remove.disabled = !available;
+		ui.name.disabled = ui.remove.disabled = all || !available;
+		ui.remove.hidden = all;
+		ui.fixed.hidden = true;
+		if (all) {
+			ui.full.hidden = true;
+			ui.fixed.hidden = !state.bonds.length;
+			show(state.bonds.map(pairedRow));
+			return;
+		}
 		const full = profile.devices.length >= PROFILE_DEVICES;
 		const boxes = new Map([...ui.devices.querySelectorAll("input")].map((box) => [box.value, box]));
 		const labels = state.bonds.map((bond) => {
@@ -222,12 +233,36 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			box.nextElementSibling.textContent = deviceName(bond);
 			return box.parentElement;
 		});
-		const now = [...ui.devices.children];
 
 		ui.full.hidden = !full || state.bonds.length <= profile.devices.length;
+		show(labels);
+	}
 
-		if (labels.length !== now.length || labels.some((label, i) => label !== now[i])) {
-			ui.devices.replaceChildren(...labels.length ? labels
+	/** One of "All devices": its name, and a bin. Made once, then kept, so that it stays under the pointer. */
+	function pairedRow(bond) {
+		let row = [...ui.devices.querySelectorAll(":scope > [data-address]")].find((one) => one.dataset.address === bond.address);
+
+		if (!row) {
+			row = document.createElement("div");
+			row.className = "profile-paired";
+			row.dataset.address = bond.address;
+			row.append(document.createElement("span"),
+				iconButton("delete", "Remove…", "", () => forget(bond.address), "danger"));
+		}
+		const [name, bin] = row.children;
+
+		name.textContent = deviceName(bond);
+		bin.setAttribute("aria-label", `Remove ${deviceName(bond)} from the Cato…`);
+		bin.disabled = !available;
+		return row;
+	}
+
+	/** Puts these lines in the list of devices, if it has others. */
+	function show(lines) {
+		const now = [...ui.devices.children];
+
+		if (lines.length !== now.length || lines.some((line, i) => line !== now[i])) {
+			ui.devices.replaceChildren(...lines.length ? lines
 				: [Object.assign(document.createElement("p"), { className: "note", textContent: "No device is paired yet." })]);
 		}
 	}
@@ -269,6 +304,10 @@ export function initProfiles({ shell, eachPeer, cato }) {
 			const { bonds } = parseBonds(await shell.run("bonds", { quiet: true }));
 
 			if (mine === generation) {
+				// Another is in use now: that one is selected, unless a name is being typed.
+				if (state && state.inUse !== profiles.inUse && document.activeElement !== ui.name && !nameHeld) {
+					open = profiles.inUse;
+				}
 				state = { ...profiles, bonds };
 				missing = false;
 			}
@@ -350,20 +389,46 @@ export function initProfiles({ shell, eachPeer, cato }) {
 	 * has the Cato's pointer on, or the user goes on all the same.
 	 */
 	async function mayLeaveOut(bonds, { title, action, same }) {
-		const now = parseBonds(await shell.run("bonds", { quiet: true, when: same })).bonds;
-		const connected = now.filter((bond) => bond.connected && bonds.some((one) => one.address === bond.address));
-
-		if (!connected.length) {
-			return true;
-		}
-		const pointers = (await eachPeer(async () => parseHid(await shell.run("hid", { quiet: true, when: same }))))
-			.filter(({ bond, value }) => bond && connected.some((one) => one.address === bond.address) &&
-				value.pointer?.on && value.enabled.includes("mouse"))
-			.map(({ bond }) => deviceName(bond));
+		const pointers = await pointersOn(bonds, same);
 
 		return !pointers.length || !same() ? same() : ask(`${title}\n\n` +
 			`The Cato's pointer stops on ${list(pointers)} at once. To change it back there, you need another mouse, ` +
 			"or MyCato on another device.", { action, danger: true, still: same });
+	}
+
+	/** Those of these devices, by name, that are connected now and have the Cato's pointer on. */
+	async function pointersOn(bonds, same) {
+		const now = parseBonds(await shell.run("bonds", { quiet: true, when: same })).bonds;
+		const connected = now.filter((bond) => bond.connected && bonds.some((one) => one.address === bond.address));
+
+		if (!connected.length) {
+			return [];
+		}
+		return (await controls.eachPeer(async () => parseHid(await shell.run("hid", { quiet: true, when: same }))))
+			.filter(({ bond, value }) => bond && connected.some((one) => one.address === bond.address) &&
+				value.pointer?.on && value.enabled.includes("mouse"))
+			.map(({ bond }) => deviceName(bond));
+	}
+
+	/** The bin of a paired device, in "All devices": the Cato forgets it. */
+	function forget(address) {
+		const link = cato();
+
+		act(async (send, same) => {
+			// Read again: whether it is connected is asked about.
+			const bond = parseBonds(await shell.run("bonds", { quiet: true, when: same })).bonds
+				.find((one) => one.address === address);
+
+			if (!bond) {
+				return;
+			}
+			const pointer = (await pointersOn([bond], same)).length
+				? "\n\nThe Cato's pointer stops there at once: to point on it, you need another mouse." : "";
+
+			if (same() && await ask(controls.forgetQuestion(bond) + pointer, { action: "Remove", danger: true, still: same })) {
+				await controls.forgetDevice(address, link);
+			}
+		});
 	}
 
 	/** Chosen in the top bar: what goes wrong is said right below it. */
@@ -395,12 +460,12 @@ export function initProfiles({ shell, eachPeer, cato }) {
 		});
 	}
 
-	function unfold(number) {
+	function select(number) {
 		if (performance.now() - pressedAt < SETTLE_MS) {
 			return;
 		}
 		pressedAt = performance.now();
-		open = open === number ? null : number;
+		open = number;
 		draw();
 	}
 
@@ -477,6 +542,10 @@ export function initProfiles({ shell, eachPeer, cato }) {
 	window.addEventListener("tab-shown", () => {
 		say("");
 		say("", false, ui.says);
+		if (showing() === "profiles") {
+			open = null; // the one in use
+			draw();
+		}
 		drawChoice();
 		if (wanted()) {
 			load();

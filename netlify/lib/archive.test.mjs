@@ -98,7 +98,7 @@ test("another number, another site's key, or another site is refused", () => {
 });
 
 test("as much as a Cato can send is taken: ten devices, each with all settings", () => {
-	const size = 10240; // SIZE_MAX_B in src/backup.c
+	const size = 14336; // SIZE_MAX_B in src/backup.c
 	const start = Buffer.concat([Buffer.from([1]), Buffer.alloc(8, 1), Buffer.alloc(16, 7), Buffer.alloc(8, 3), text("0.29.1"), text("standard")]);
 	const parts = [start];
 

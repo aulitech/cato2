@@ -5,6 +5,11 @@
 // A command is typed for the user (after Ctrl-U, to clear anything already on
 // the line), and everything the board sends until its next prompt is collected
 // as the reply. No browser APIs, so this module also runs under Node.
+//
+// What someone types in the console goes through here too (type()), as both use
+// the one line the Cato has. A command of the GUI's waits for the reply to what
+// was typed; what is typed while one runs is sent after it; and a line typed
+// halfway, which Ctrl-U cleared, is put back.
 
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
 const ERROR_COLOUR = "\x1b[1;31m";
@@ -12,6 +17,12 @@ const ERROR_COLOUR = "\x1b[1;31m";
 const PROMPT = /:~\$ $/;
 const LOG_LINE = /^\[\d\d:\d\d:\d\d\.\d{3},\d{3}\] <\w+> /;
 const CLEAR_LINE = "\x15";
+const TYPED_MS = 4000; // for the reply to what was typed: some run on and on
+const EDITED_MS = 5000; // after the last key, for a line that can't be put back to be finished
+const ECHO_MS = 1000; // for the Cato to show a line put back
+const SHOWN_MS = 500; // after the last key, for it to show on the screen
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class ShellError extends Error {}
 
@@ -101,6 +112,18 @@ export class ShellRunner {
 		this.active = null;
 		this.queue = Promise.resolve();
 		this.asked = new Set(); // () => gives one up: those not answered yet
+		// The console's line: what is typed and not entered yet, or null once it
+		// was edited in a way not followed here (arrows, Tab, the history).
+		this.line = "";
+		this.keyAt = 0;
+		this.unseen = 0; // keys sent that the Cato has not shown yet
+		this.entered = 0; // lines entered and not answered yet
+		this.enteredAt = 0;
+		this.after = ""; // what came since
+		this.holding = false; // a command of the GUI's has the line: what is typed waits
+		this.held = "";
+		this.cleared = false; // the line was cleared for it
+		this.echo = null; // { text, seen, done } of a line put back, kept off the screen
 		// In a helper's page (helper.js): (command, { quiet, timeout, fire })
 		// => Promise<lines>, run by the user's page on its Cato instead.
 		this.via = null;
@@ -110,10 +133,28 @@ export class ShellRunner {
 	feed(bytes) {
 		const active = this.active;
 
+		if (this.echo) {
+			const echo = this.echo;
+
+			echo.seen += this.decoder.decode(bytes, { stream: true });
+			if (echo.seen.replace(ANSI, "").replace(/[\r\n]/g, "").includes(echo.text)) {
+				echo.done();
+			}
+			return;
+		}
 		if (!active || !active.quiet) {
 			this.display(bytes);
 		}
 		if (!active) {
+			const text = this.decoder.decode(bytes, { stream: true });
+
+			this.unseen = Math.max(0, this.unseen - Math.max(1, text.replace(ANSI, "").length));
+			if (this.entered) {
+				this.after += text;
+				if (this.after.replace(ANSI, "").split(":~$ ").length > this.entered) {
+					this.entered = 0;
+				}
+			}
 			return;
 		}
 
@@ -148,6 +189,78 @@ export class ShellRunner {
 		this.finish(active, failed(raw)
 			? new ShellError(lines.join(" ") || "Command failed")
 			: null, lines);
+	}
+
+	/** What was typed in the console: sent now, or once the GUI's command is done. */
+	type(text) {
+		if (this.holding) {
+			this.held += text;
+			return Promise.resolve();
+		}
+		this.keyAt = Date.now();
+		this.unseen += text.length;
+		for (const key of text) {
+			if (key === "\r" || key === "\n") {
+				this.after = this.entered ? this.after : "";
+				this.entered++;
+				this.enteredAt = this.keyAt;
+				this.line = "";
+			} else if (key === "\x03" || key === CLEAR_LINE) {
+				this.line = "";
+			} else if (key === "\x7f" || key === "\b") {
+				this.line = this.line && this.line.slice(0, -1);
+			} else if (key < " " || key > "~") {
+				this.line = null;
+			} else if (this.line !== null) {
+				this.line += key;
+			}
+		}
+		return this.send(text);
+	}
+
+	/** Until the GUI may have the line: what was entered is answered, and no line is lost that could be finished. */
+	async free() {
+		while ((this.unseen && Date.now() - this.keyAt < SHOWN_MS) ||
+		       (this.entered && Date.now() - this.enteredAt < TYPED_MS) ||
+		       (this.line === null && Date.now() - this.keyAt < EDITED_MS)) {
+			await pause(20);
+		}
+		this.entered = this.unseen = 0;
+	}
+
+	/** After a command of the GUI's: the line as it was, then what was typed meanwhile. */
+	async giveBack(quiet) {
+		const line = this.line;
+		const cleared = this.cleared;
+
+		this.cleared = false;
+		try {
+			if (cleared && line === null) {
+				// Not known, so gone: a new prompt shows it.
+				this.line = "";
+				await this.send("\r");
+			} else if (cleared && line) {
+				let timer = null;
+				const shown = quiet && new Promise((resolve) => {
+					timer = setTimeout(resolve, ECHO_MS);
+					this.echo = { text: line, seen: "", done: resolve };
+				});
+
+				await this.send(line);
+				await shown;
+				clearTimeout(timer);
+			}
+		} catch {
+			// The link went: reset() follows.
+		}
+		this.echo = null;
+		this.holding = false;
+		const held = this.held;
+
+		this.held = "";
+		if (held) {
+			await this.type(held).catch(() => {});
+		}
 	}
 
 	finish(active, error, lines) {
@@ -220,20 +333,22 @@ export class ShellRunner {
 			this.queue = result.catch(() => {});
 			return result;
 		}
-		const result = this.queue.then(check).then(() => new Promise((resolve, reject) => {
+		const result = this.queue.then(() => this.free()).then(check).then(() => new Promise((resolve, reject) => {
 			const active = { text: "", echo: echoOf(command), quiet, resolve, reject, timer: null };
 
 			active.timer = setTimeout(() => {
 				this.finish(active, new Error(`No reply to "${command}"`));
 			}, timeout);
 			this.active = active;
+			this.holding = true;
+			this.cleared = true;
 
 			Promise.resolve(this.send(`${CLEAR_LINE}${command}\r`)).catch((err) => {
 				this.finish(active, err);
 			});
 		}));
 
-		this.queue = result.catch(() => {});
+		this.queue = result.catch(() => {}).then(() => this.giveBack(quiet));
 		return result;
 	}
 
@@ -257,6 +372,11 @@ export class ShellRunner {
 		if (this.active) {
 			this.finish(this.active, new Error("Disconnected"));
 		}
+		// The next line is another one, perhaps another Cato's.
+		this.echo?.done();
+		this.line = this.held = this.after = "";
+		this.entered = this.unseen = 0;
+		this.cleared = false;
 		this.decoder = new TextDecoder();
 	}
 }

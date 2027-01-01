@@ -36,7 +36,8 @@ MyCato runs in a web browser, on a computer or on an Android phone or tablet. Fo
 | Use the Cato as a TV remote | [TV tab](#tv-tab) |
 | Play games with it | [Game controller tab](#game-controller-tab) |
 | Name the Cato, or change its colours | [General tab](#general-tab) |
-| Pair it with a computer, phone or TV, or remove one | [Connections tab](#connections-tab) |
+| Pair it with a computer, phone or TV | [Your devices](#your-devices) |
+| Remove a paired device | [Profiles tab](#remove-a-device-from-the-cato) |
 | Install new firmware | [Upgrade](#upgrade) |
 | Choose which devices the Cato works with, such as at work or at home | [Profiles tab](#profiles-tab) |
 | Keep a backup, in case the Cato is lost or reset | [Archive tab](#archive-tab) |
@@ -145,7 +146,7 @@ You can drag a tab sideways to change the order, or [use the handles on the Role
 
 **While no Cato is connected,** most tabs are hidden. General (for Upgrade) and Archive (to find a Cato's online backups) still work, and so does Roles when Developer mode is on. While the welcome message shows, open them from the menu; your browser's **Back** button brings the message back. Upgrade has a button in it. Help, in the top row, is always there.
 
-**The technical tabs,** IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under [Settings](#settings-and-about)).
+**The technical tabs,** Connections, IMU, HID, Files, Mic and Roles, show only with **Developer mode** on (under [Settings](#settings-and-about)).
 
 ### Install MyCato like an app
 <!-- fold -->
@@ -248,7 +249,7 @@ A Cato that was reset to factory defaults is found only the second way, because 
 
 **If it is still not there,** its firmware may be older than the Control channel, which MyCato needs. Upgrade it over USB: press **Upgrade** on the General tab, or **Upgrade an older Cato** in the welcome message. Then press **Add a Cato**. Firmware before 0.8.1 could also have pairing switched off, and then refuses new browsers: upgrade it over USB too.
 
-**If all its keys are used:** the Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. You can also remove one yourself on the [Connections tab](#connections-tab).
+**If all its keys are used:** the Cato keeps keys for up to eight browsers. Once all eight are used, setting up another removes the key used least recently; MyCato tells you before it happens. With Developer mode on, you can also remove one yourself on the [Connections tab](#connections-tab).
 
 ### After Reset to factory defaults
 <!-- fold -->
@@ -751,7 +752,7 @@ Each version comes in a few **builds**. The one on your Cato is marked **On the 
 
 ## Connections tab
 
-The computers, phones and TVs paired with the Cato.
+The computers, phones and TVs paired with the Cato. The tab shows with **Developer mode** on (under [Settings](#settings-and-about)). Pairing a device does not need it.
 
 <!-- picture: links | The Cato remembers ten devices, and is connected to up to four at once. MyCato has a link of its own. -->
 
@@ -759,10 +760,10 @@ The Cato remembers up to ten devices (five before firmware 0.29.1). Up to four o
 
 ### Your devices
 
-- **To pair a new one,** choose the Cato in that device's own Bluetooth settings. New devices may always pair with the Cato, as long as a place is free. If a **Pair a new device** button shows below the list, press it first: the last place is being kept for the devices of the [profile](#profiles-tab) in use. You then have two minutes, and other devices may be disconnected meanwhile to make room. For a phone or tablet, see [Use the Cato with a phone or tablet](#use-the-cato-with-a-phone-or-tablet).
+- **To pair a new one,** choose the Cato in that device's own Bluetooth settings. New devices may always pair with the Cato, as long as a place is free. If the device can't find the Cato while a [profile](#profiles-tab) is in use, the last place is being kept for that profile's devices: choose **All devices** at the top of the page first. Or press **Pair a new device** on this tab, below the list. You then have two minutes, and other devices may be disconnected meanwhile to make room. For a phone or tablet, see [Use the Cato with a phone or tablet](#use-the-cato-with-a-phone-or-tablet).
 - **To name one,** type in its name box, up to 14 characters, a name you will recognise. Each device has a number and a name.
 - **The one connected now,** as a rule the one you are using, is marked with a small laptop icon (point at it: **Connected**), here and in every list of devices. A TV is marked **TV**.
-- **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again.
+- **Remove** makes the Cato forget a device; **Remove all** forgets them all. A removed device must also forget the Cato in its own Bluetooth settings before it can pair again. One device can also be removed on the [Profiles tab](#remove-a-device-from-the-cato), without Developer mode.
 
 ### Connect a fifth device
 <!-- fold -->
@@ -824,7 +825,7 @@ MyCato asks you to tune the Cato once, before the pointer is first used with a d
 
 Press the gear beside **Enable pointer**, or beside the large **Tune**. <!-- icon: pointer-settings -->
 
-They open below it, or beside the mouse where there is room, in two sections. Press the gear again to close them. MyCato remembers, in this browser, whether they were open.
+They open right below it, in two sections. Press the gear again to close them. MyCato remembers, in this browser, whether they were open.
 
 - **Pointer**: how your head moves the pointer, for the device chosen under **Device**. The next sections explain each setting.
 - **On-screen controls**: how the mouse on the tab works. See [Mouse buttons](#mouse-buttons).
@@ -980,7 +981,7 @@ Press the gear beside **Enable taps** for the two settings. They are the same fo
 - **Longest wait**: how long the Cato waits for another tap before it counts them, in milliseconds (100 to 1500). Shorter is quicker to act; longer is easier to tap.
 - **Hardness**: how hard a tap must be. 1 is the lightest touch, 31 the hardest knock.
 
-**To try it,** tap the Cato while this tab shows. The heading shows the last taps: how many, and the direction of each, such as **−Z** (a knock on the front) or **+X** (see [What X, Y and Z are](#what-x-y-and-z-are)). Use it to find a tap that counts reliably.
+**To try it,** tap the Cato while this tab shows. The line below the two settings shows the last taps: how many, and the direction of each, such as **−Z** (a knock on the front) or **+X** (see [What X, Y and Z are](#what-x-y-and-z-are)). Use it to find a tap that counts reliably.
 
 ### When the Cato listens for taps
 <!-- fold -->
@@ -1173,7 +1174,9 @@ These are the standard buttons:
 | The sticks, pressed in | 11, 12 | Nothing at first |
 | The pad: up, down, left, right | 13 to 16 | Double flick up, down, left and right |
 
-**To change them,** go to **Buttons**, and choose a tap (1 to 4 taps), a gesture or a movement, or **Nothing**, for each. They are kept for the device chosen under **Device**. Click a button in the picture to find its row; hovering over a button in the picture says what presses it.
+**To change them,** press the gear beside **Enable game controller**: the list opens right below it. MyCato remembers, in this browser, whether the list was open. <!-- icon: pointer-settings -->
+
+Under **Buttons**, choose a tap (1 to 4 taps), a gesture or a movement, or **Nothing**, for each. They are kept for the device chosen under **Device**. Click a button in the picture to find its row, also while the list is shut; hovering over a button in the picture says what presses it.
 
 Each tap or gesture presses one button: giving it to another button takes it from the first, and MyCato says so. **Standard buttons** puts them all back.
 
@@ -1202,8 +1205,10 @@ The Cato can be your TV's remote control. It pairs with the TV as a Bluetooth ke
 <!-- picture: tv | Pairing a TV. -->
 
 1. Press **Pair a TV…**
-2. Choose the TV's **Brand**. The tab says, right below, where to find the TV's Bluetooth menu.
+2. Choose the TV's **Brand**. The tab then says, right below, where to find the TV's Bluetooth menu.
 3. Within two minutes, open that menu on the TV and choose the Cato. The remote is for this TV now.
+
+The **(i)** before the button says where that menu is, too, for the brand that is chosen.
 
 If the TV is already paired, choose it from **Use a paired device…** instead.
 
@@ -1214,7 +1219,7 @@ Press **Pair another TV…** and follow the same steps. The tab lists your TVs, 
 - **To use another TV,** press its line. The remote is for one TV at a time.
 - **Each TV keeps its own brand.** The **Brand** below the list is that of the TV you chose. This needs firmware 0.28.1.
 - **Each TV has its own app buttons.** Those under the remote are for the TV you chose. A new TV starts with the buttons your Cato already has. After that, a change is for the chosen TV only. This needs MyCato 0.39.5.
-- **If a device in the list is not a TV,** press the cross beside it, then **Take it off**. It stays paired.
+- **If a device in the list is not a TV,** press the bin beside it, then **Take it off**. It stays paired. <!-- icon: delete -->
 
 Your Cato can be paired with ten devices in all, computers, phones and TVs together, and four can be connected at the same time: see [Connections tab](#connections-tab).
 
@@ -1239,7 +1244,7 @@ The other buttons work like your TV remote's. A button is held down on the TV fo
 
 A second press on the same button by mistake, right after the first, does nothing. To press it twice on purpose, wait a moment: a quarter of a second, or just over half a second for mute, play/pause and the app buttons.
 
-**For anything the buttons miss,** use the two boxes beside the remote, or below it on a narrow screen: **Consumer control** sends any media key by name or number, and **Key** sends any keyboard key.
+**For anything the buttons miss,** turn on **Developer mode** (under [Settings](#settings-and-about)). Two boxes then show beside the remote, or below it on a narrow screen: **Consumer control** sends any media key by name or number, and **Key** sends any keyboard key.
 
 ### Which TVs it works with
 <!-- fold -->
@@ -1324,7 +1329,7 @@ A profile is a set of your paired devices, such as the computer and tablet at wo
 
 ### Choose a profile
 
-Choose it under **Profile** at the top of the page, beside the Cato, on any tab. The list is there once you have made a profile. One is in use at a time; on the Profiles tab, it has a coloured outline. **All devices** is always in the list: with it, every paired device gets what you set up for it.
+Choose it under **Profile** at the top of the page, beside the Cato, on any tab. The list is there once you have made a profile. One is in use at a time; on the Profiles tab, its name is coloured and marked **(active)**. **All devices** is always in the list: with it, every paired device gets what you set up for it.
 
 If a profile leaves out a computer whose pointer your Cato moves, MyCato asks first. The pointer there stops at once, so to change it back you need another mouse, or MyCato on another device.
 
@@ -1351,15 +1356,23 @@ This needs firmware 0.30.3.
 1. Press **+** below the list, and type a name.
 2. Tick the devices that belong to it, up to four: as many as can be connected at once.
 
-To change a profile later, press it, or the gear beside it. To delete it, open the gear and press the bin. If it was in use, **All devices** takes its place.
+To change a profile later, press it: its name and devices show below it, or beside the list on a wide screen. The one you pressed has the outline. When you open the tab, that is the one in use. To delete a profile, press it, then the bin beside its name. If it was in use, **All devices** takes its place.
 
 A device can be in more than one profile. There is room for 8 profiles.
+
+### Remove a device from the Cato
+
+1. Press **All devices**, the first in the list. It has every device paired with your Cato, and can't be changed or deleted itself.
+2. Press the bin beside the device. MyCato asks first. <!-- icon: delete -->
+3. Forget the Cato in that device's own Bluetooth settings too. Until then it can't pair again.
+
+The device leaves every profile. If MyCato is open on it, MyCato is disconnected.
 
 ### New devices
 
 A device you pair while a profile is in use joins that profile, if it has fewer than four devices. If it is full, the new device gets nothing until you make room for it or choose another profile. A device you forget leaves every profile.
 
-While the last place is kept for the profile's devices, a new device cannot find your Cato. Press **Pair a new device** on the **Connections** tab first: see [Your devices](#your-devices).
+While the last place is kept for the profile's devices, a new device cannot find your Cato. Choose **All devices** at the top of the page first. To have it join the profile instead, turn on Developer mode and press **Pair a new device** on the **Connections** tab: see [Your devices](#your-devices).
 
 Profiles are kept on the Cato, so they are the same from every browser. They need firmware 0.29.1 or later.
 
@@ -1691,10 +1704,12 @@ It throws away this browser's key for the Cato, and the Cato's key for this brow
 ### What Developer mode adds
 <!-- fold -->
 
-- more advanced controls on the IMU and Connections tabs and in Upgrade;
+- the technical tabs: Connections, IMU, HID, Files, Mic and Roles;
+- more advanced controls in Upgrade;
 - the upgrade's transfer details, and the crash log. While you are signed in, MyCato also puts crash logs on GitHub by itself, where anyone can read them. They don't name you or your Cato;
 - in Settings, forgetting the USB drives and **Forget this Cato**;
 - the Link buffers panel, and the **Console** button also while the console is hidden, both in the top row;
+- on the TV tab, **Consumer control** and **Key**, for keys the remote lacks;
 - the IMU, HID, Files, Mic and Roles tabs.
 
 <!-- group: Developer mode -->
@@ -1827,6 +1842,8 @@ The buttons in the console's heading put it:
 - or hide it. <!-- icon: console-hide -->
 
 Drag the bar between the console and the tabs to change its size.
+
+MyCato remembers where the console is and its size, and the same for its own window.
 
 ### Bring the console back
 <!-- fold -->

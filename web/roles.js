@@ -28,7 +28,7 @@ const STORE_KEY = "cato-roles";
 const FULL_OFFLINE = ["roles", "device", "archive"];
 const FULL = "full"; // the built-in role's id
 // Technical tabs, shown only with Developer mode on (Settings), whatever the role (web app 0.25.2).
-const DEVELOPER_TABS = ["roles", "imu", "hid", "mic", "files"];
+const DEVELOPER_TABS = ["roles", "imu", "bonds", "hid", "mic", "files"];
 const LEVELS = [["none", "Hidden"], ["read", "Read only"], ["write", "Read and write"]];
 // Labels too: a press on the words beside a box that is inert still changes it (web app 0.38.2).
 const CONTROLS = "button, input, select, textarea, label";

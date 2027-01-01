@@ -76,7 +76,7 @@ are when each decision was first made.
 | [64](0064-calibrate-as-a-guided-setup.md) | Calibrate as a guided setup, one screen at a time | 2026-12-22 | MyCato | Accepted, changed by [65](0065-calibrate-from-the-pointer-tab.md), [99](0099-names-can-be-blank.md), [150](0150-tune-has-back-start-and-skip.md) |
 | [65](0065-calibrate-from-the-pointer-tab.md) | Calibrate opens from the Pointer tab, in a window of its own | 2026-12-22 | MyCato | Accepted, changed by [149](0149-tune-before-the-pointers-first-use.md) |
 | [66](0066-readable-line-length.md) | Readable line length, and no sideways scrolling, at any width | 2026-12-22 | MyCato | Accepted; added to by 133 |
-| [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted |
+| [67](0067-technical-tabs-in-developer-mode.md) | The IMU, HID, Mic and Files tabs show only in Developer mode | 2026-12-22 | MyCato | Accepted; extended by [186](0186-the-connections-tab-is-for-developer-mode.md) |
 | [68](0068-joystick-pointer.md) | A joystick pointer: tilt from rest sets the speed | 2026-12-22 | Firmware and MyCato | Accepted |
 | [69](0069-game-controller.md) | The Cato is also a game controller | 2026-12-22 | Firmware and MyCato | Accepted, changed by [70](0070-game-controller-tab.md), [71](0071-pointer-or-game-controller.md), [73](0073-game-controller-button-layouts.md) and [170](0170-game-controller-only-where-it-is-on.md) |
 | [70](0070-game-controller-tab.md) | The game controller has a tab of its own | 2026-12-22 | MyCato | Accepted |
@@ -161,11 +161,11 @@ are when each decision was first made.
 | [149](0149-tune-before-the-pointers-first-use.md) | Tune comes before the pointer's first use | 2026-12-29 | MyCato | Accepted; changes [65](0065-calibrate-from-the-pointer-tab.md) |
 | [150](0150-tune-has-back-start-and-skip.md) | Tune's steps have Back, Start and Skip | 2026-12-29 | MyCato | Accepted; changes [64](0064-calibrate-as-a-guided-setup.md) |
 | [151](0151-calibrate-is-called-tune.md) | Calibrate is called Tune | 2026-12-29 | MyCato, docs | Accepted |
-| [152](0152-the-pointers-settings-under-a-gear.md) | The pointer's settings fold away under a gear | 2026-12-29 | MyCato | Accepted |
+| [152](0152-the-pointers-settings-under-a-gear.md) | The pointer's settings fold away under a gear | 2026-12-29 | MyCato | Accepted; extended by [184](0184-the-game-controllers-buttons-under-a-gear.md); changed by [185](0185-settings-open-right-below-their-gear.md) |
 | [153](0153-the-tabs-order-is-set-on-the-roles-tab.md) | The tabs' order is set on the Roles tab, one for every role | 2026-12-29 | MyCato | Accepted |
 | [154](0154-the-roles-tab-shows-one-role.md) | The Roles tab shows one role, and changes it at once | 2026-12-29 | MyCato | Accepted |
 | [155](0155-profiles-choose-who-gets-reports.md) | Profiles choose which devices get reports | 2026-12-29 | MyCato, firmware | Accepted; changed by [163](0163-only-the-profiles-devices-are-answered.md), [164](0164-the-profile-is-chosen-on-each-tab.md), [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) |
-| [156](0156-several-tvs-one-remote.md) | Several TVs, and one remote for the one chosen | 2026-12-29 | MyCato | Accepted; adds to 139 |
+| [156](0156-several-tvs-one-remote.md) | Several TVs, and one remote for the one chosen | 2026-12-29 | MyCato | Accepted; adds to 139; changed by [178](0178-the-tv-tab-shows-what-is-used-every-day.md) |
 | [157](0157-ten-paired-devices-four-at-once.md) | Ten paired devices, four connected at once | 2026-12-29 | Firmware, site | Accepted; changes 3; changed by [161](0161-a-profile-makes-room-for-its-devices.md) |
 | [158](0158-tapper-laid-out-as-pointer.md) | The Tapper tab is laid out as the Pointer tab | 2026-12-29 | MyCato | Accepted |
 | [159](0159-a-gestures-window-laid-out-as-pointer.md) | What a gesture does is chosen as on the Pointer tab | 2026-12-29 | MyCato | Accepted |
@@ -181,12 +181,24 @@ are when each decision was first made.
 | [169](0169-a-chosen-device-gets-the-place-of-another.md) | A chosen device gets the place of another, which the user picks | 2026-12-30 | Firmware, MyCato | Accepted |
 | [170](0170-game-controller-only-where-it-is-on.md) | A device is told of the game controller only while it is on there | 2026-12-30 | Firmware, MyCato | Accepted |
 | [171](0171-the-tv-remote-on-its-side.md) | The TV remote lies on its side where the upright one does not fit | 2026-12-31 | MyCato | Accepted (Power changed by [176](0176-power-on-the-tv-remote-asks-first.md)) |
-| [172](0172-a-wide-tab-in-columns.md) | A wide tab shows its parts in columns | 2026-12-31 | MyCato | Accepted |
+| [172](0172-a-wide-tab-in-columns.md) | A wide tab shows its parts in columns | 2026-12-31 | MyCato | Accepted; changed by [185](0185-settings-open-right-below-their-gear.md) |
 | [173](0173-no-name-on-the-controllers.md) | The remote and the game controller carry no name | 2026-12-31 | MyCato | Accepted |
-| [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) | The Cato and the profile are chosen in the top bar | 2026-12-31 | MyCato | Accepted; changes 58, 89, 155 and 164 |
+| [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) | The Cato and the profile are chosen in the top bar | 2026-12-31 | MyCato | Accepted; changes 58, 89, 155 and 164; changed by [180](0180-the-profile-in-use-is-selected-on-its-tab.md), [182](0182-all-devices-is-in-the-list-of-profiles.md) |
 | [175](0175-every-report-starts-off.md) | Every HID report starts off | 2026-12-31 | Firmware, MyCato | Accepted |
 | [176](0176-power-on-the-tv-remote-asks-first.md) | Power on the TV remote is in the corner, and asks first | 2026-12-31 | MyCato | Accepted; changes 165 and 171 |
 | [177](0177-a-long-reply-waits-for-the-link.md) | A long reply waits for the link | 2026-12-31 | Firmware, MyCato | Accepted |
+| [178](0178-the-tv-tab-shows-what-is-used-every-day.md) | The TV tab shows what is used every day | 2027-01-01 | MyCato | Accepted |
+| [179](0179-what-removes-something-is-red.md) | A button that removes something is red | 2027-01-01 | MyCato | Accepted |
+| [180](0180-the-profile-in-use-is-selected-on-its-tab.md) | The profile in use is selected on its tab | 2027-01-01 | MyCato | Accepted; changes [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) |
+| [181](0181-a-tabs-explanation-stands-in-its-centre.md) | A tab's explanation stands in its centre | 2027-01-01 | MyCato | Accepted |
+| [182](0182-all-devices-is-in-the-list-of-profiles.md) | "All devices" is in the list of profiles | 2027-01-01 | MyCato | Accepted; changes [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) |
+| [183](0183-an-explanation-has-a-thin-grey-frame.md) | An explanation has a thin grey frame | 2027-01-01 | MyCato | Accepted |
+| [184](0184-the-game-controllers-buttons-under-a-gear.md) | The game controller's buttons fold away under a gear | 2027-01-01 | MyCato | Accepted; extends [152](0152-the-pointers-settings-under-a-gear.md) |
+| [185](0185-settings-open-right-below-their-gear.md) | Settings open right below their gear | 2027-01-01 | MyCato | Accepted; changes [152](0152-the-pointers-settings-under-a-gear.md), [172](0172-a-wide-tab-in-columns.md) |
+| [186](0186-the-connections-tab-is-for-developer-mode.md) | The Connections tab shows only in Developer mode | 2027-01-01 | MyCato | Accepted; extends [67](0067-technical-tabs-in-developer-mode.md) |
+| [187](0187-what-a-paired-device-says-of-itself.md) | What a paired device says of itself is kept with its bond | 2027-01-01 | Firmware, site, MyCato | Accepted |
+| [188](0188-typing-in-the-console-and-mycatos-questions-take-turns.md) | Typing in the console and MyCato's own questions take turns | 2027-01-01 | MyCato | Accepted |
+| [189](0189-the-consoles-window-opens-where-it-was.md) | The console's own window opens where it was | 2027-01-01 | MyCato | Accepted |
 
 ## Adding a record
 

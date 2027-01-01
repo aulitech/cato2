@@ -481,7 +481,7 @@ export function initGestures({ shell, cato, controls, makeRoom = () => {} }) {
 		page.hint.hidden = !device;
 		if (!device) {
 			page.actions.replaceChildren(...(acts ? [Object.assign(document.createElement("p"), {
-				className: "note", textContent: "No paired devices yet: pair one (Connections tab), and choose here what it does there.",
+				className: "note", textContent: "No paired devices yet. Choose the Cato in a device's Bluetooth settings, and then here what it does there.",
 			})] : []));
 			return;
 		}

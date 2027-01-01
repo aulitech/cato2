@@ -28,6 +28,7 @@ target_sources(app PRIVATE
   src/imu.c
   src/link.c
   src/pad.c
+  src/peerinfo.c
   src/profile.c
   src/reset.c
   src/sleep.c
