@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "version": "0.33.6",
+  "commit": "ac17bc0efc450f6cb3a36879c76d2dc518f72ec9",
+  "built": "2027-01-02T13:15:30Z",
+  "channel": "preview",
+  "variants": [
+    {
+      "id": "standard",
+      "title": "Standard",
+      "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+      "features": [
+        "mic",
+        "tv"
+      ],
+      "dfu": "standard-cato.zip",
+      "usb": "standard-usb-upgrade.uf2"
+    }
+  ]
+}

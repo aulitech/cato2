@@ -1,0 +1,92 @@
+[
+  {
+    "tag": "firmware-preview",
+    "name": "Preview firmware 0.33.6",
+    "prerelease": true,
+    "published": "2027-01-02T13:15:40Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-preview",
+    "notes": "Preview firmware 0.33.6, built from the preview branch at ac17bc0efc450f6cb3a36879c76d2dc518f72ec9 and signed with the project key. Replaced on every push to preview.\n\n## Summary\n\n**Merge pull request #229 from aulitech/reference-documents**\n\nFirmware 0.33.6: the makers' documents, and drain's answer ends its line\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n\nTo install it, press **Upgrade** on MyCato's General tab, then **Select different version**, and tick **Show preview builds**. Or plug the Cato into a computer, double-tap its white button, and copy the build's `.uf2` file onto the drive that appears.\n\n## Changes since preview 0.33.5\n\n- Firmware 0.33.6: the makers' documents, and drain's answer ends its line ([`99d3e4a`](https://github.com/aulitech/cato2/commit/99d3e4a23ee6b3eaa3ca6ac56ae4986e992389a1), 2027-01-02)",
+    "path": "catalog/firmware-preview/ac17bc0",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.33.6",
+      "commit": "ac17bc0efc450f6cb3a36879c76d2dc518f72ec9",
+      "built": "2027-01-02T13:15:30Z",
+      "channel": "preview",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.33.0",
+    "name": "Firmware 0.33.0",
+    "prerelease": false,
+    "published": "2026-12-31T15:12:03Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.33.0",
+    "notes": "Firmware 0.33.0, built from 2aeb289dba7bd8140b92ec445981da061689f17a and signed with the project key.\n\n## Summary\n\n**MyCato 0.42.0, firmware 0.33.0: your Cato and profile at the top** ([#220](https://github.com/aulitech/cato2/pull/220))\n\nWhat's new in MyCato 0.42.0 and Cato firmware 0.33.0.\n\n**Your Cato and its profile are at the top**\n- The top row shows your Cato. Press it to see all your Catos, choose another, or press **Add a Cato**. The list at the side of the page is gone, so every tab has more room.\n- Beside it you choose the profile, on any tab, once you have made one. The **Profiles** tab is now only for making, changing and deleting profiles.\n- If a Cato doesn't connect, MyCato says why right under the top row.\n\n**Wide screens are put to use**\n- On a wide screen, a tab shows its parts beside each other, in two or three columns.\n- On a wide, low screen the TV remote lies on its side, so that it fits without scrolling. It has the same buttons.\n\n**Nothing is sent until you switch it on**\n- A device you pair now gets nothing from your Cato until you switch something on, such as the pointer. On some Catos that had very old firmware, new devices got more than that.\n- Devices you have paired already keep what they have.\n- The first step of **Tune** now switches off everything your Cato sends, its motion included.\n\n**Upgrade your Cato to 0.33.0:** press **Upgrade** on the General tab. Your settings and paired devices are kept.\n\nThe user guide, under Help, has the details.\n\nDecision records 171 to 175.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n\nTo install it, press **Upgrade** on MyCato's General tab. If it isn't the latest version, choose it there under **Select different version**; MyCato keeps only the newest ones. Or plug the Cato into a computer, double-tap its white button, and copy the build's `.uf2` file onto the drive that appears.\n\n## Changes since 0.32.0\n\n- Release: firmware 0.33.0, web app 0.42.0 ([`8d4762f`](https://github.com/aulitech/cato2/commit/8d4762f29bf6928e308cc35991b461d939df4aee), 2026-12-31)\n- Firmware 0.32.1, web app 0.41.1: Cato and profile chosen in the top bar, reports off by default ([`7c2b7d2`](https://github.com/aulitech/cato2/commit/7c2b7d27bd55ff8355c1c0c07b68f4e55fe31571), 2026-12-31)",
+    "path": "catalog/firmware-v0.33.0/2aeb289",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.33.0",
+      "commit": "2aeb289dba7bd8140b92ec445981da061689f17a",
+      "built": "2026-12-31T15:11:57Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        }
+      ]
+    }
+  },
+  {
+    "tag": "firmware-v0.32.0",
+    "name": "Firmware 0.32.0",
+    "prerelease": false,
+    "published": "2026-12-31T01:25:13Z",
+    "url": "https://github.com/aulitech/cato2/releases/tag/firmware-v0.32.0",
+    "notes": "Firmware 0.32.0, built from c63954c88818eadfc61c791ffbaf11082e388097 and signed with the project key.\n\n## Summary\n\n**MyCato 0.41.0, firmware 0.32.0: the pointer works on iPads** ([#217](https://github.com/aulitech/cato2/pull/217))\n\nWhat's new in MyCato 0.41.0 and Cato firmware 0.32.0.\n\n**The pointer works on iPads**\n- With earlier firmware, from 0.20.2 on, an iPad could be connected to your Cato and still show no pointer. That is put right.\n- **Upgrade your Cato to 0.32.0:** press **Upgrade** on the General tab. Your settings and paired devices are kept.\n- You don't need to pair the iPad again. Give it about 15 seconds after your Cato reconnects, then turn your Cato.\n- If the pointer still doesn't move, forget the Cato in the iPad's Bluetooth settings, and pair it again.\n\n**Game controller**\n- Leave the game controller off for an iPad. iPads don't take it, and while it is on, the pointer doesn't work there either.\n- When you switch the game controller on or off, that device may disconnect for a moment and come back.\n\nThe user guide, under Help, has the details.\n\nDecision record 170.\n\n## Builds\n\n- **Standard** (`standard`): Everything: mouse, keyboard and sensors, the microphone stream and the TV remote. `standard-cato.zip` over Bluetooth, `standard-usb-upgrade.uf2` over USB.\n\nTo install it, press **Upgrade** on MyCato's General tab. If it isn't the latest version, choose it there under **Select different version**; MyCato keeps only the newest ones. Or plug the Cato into a computer, double-tap its white button, and copy the build's `.uf2` file onto the drive that appears.\n\n## Changes since 0.31.0\n\n- Release: firmware 0.32.0, web app 0.41.0 ([`5652ede`](https://github.com/aulitech/cato2/commit/5652ede8feb05f302b21980992db69815d2e2ef0), 2026-12-30)\n- Firmware 0.31.2, web app 0.40.1: the pointer moves on an iPad ([`0f73922`](https://github.com/aulitech/cato2/commit/0f73922dbee9f8324b1d5252b009fb40492f84a0), 2026-12-30)",
+    "path": "catalog/firmware-v0.32.0/c63954c",
+    "complete": true,
+    "catalog": {
+      "schema": 1,
+      "version": "0.32.0",
+      "commit": "c63954c88818eadfc61c791ffbaf11082e388097",
+      "built": "2026-12-31T01:25:02Z",
+      "channel": "stable",
+      "variants": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Everything: mouse, keyboard and sensors, the microphone stream and the TV remote.",
+          "features": [
+            "mic",
+            "tv"
+          ],
+          "dfu": "standard-cato.zip",
+          "usb": "standard-usb-upgrade.uf2"
+        }
+      ]
+    }
+  }
+]
