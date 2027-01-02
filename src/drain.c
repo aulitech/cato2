@@ -253,8 +253,14 @@ static int cmd_drain(const struct shell *sh, size_t argc, char **argv)
 	const int now = atomic_get(&state);
 	const uint32_t passed_s = (k_uptime_get_32() - (uint32_t)atomic_get(&since_ms)) / 1000;
 
-	shell_print(sh, now == DRAIN_ON ? "drain on, for %u s"
-			: now == DRAIN_READY ? "drain ready, for %u s: starts off USB" : "drain off", passed_s);
+	/* One text a call: shell_print() adds the line's end to the last one only. */
+	if (now == DRAIN_ON) {
+		shell_print(sh, "drain on, for %u s", passed_s);
+	} else if (now == DRAIN_READY) {
+		shell_print(sh, "drain ready, for %u s: starts off USB", passed_s);
+	} else {
+		shell_print(sh, "drain off");
+	}
 	return 0;
 }
 
