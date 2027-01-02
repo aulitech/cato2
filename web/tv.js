@@ -68,6 +68,7 @@ const WAITS_KEY = "cato-tv-waits";
 const WAITS = { ok: 1, sides: 1, repeat: 1.5 };
 const WAIT_MIN = 0.2;
 const WAIT_MAX = 5; // no longer than "tv repeat" takes
+const SPEED_TRIES = 5;
 const POLL_MS = 4000;
 const PAIR_POLL_MS = 1500;
 const GO_MS = 400; // for the profile and the TV both to be read, see goToRecent()
@@ -242,6 +243,8 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 	const waits = { ...WAITS }; // as set under the gear
 	const waitOf = (name) => waits[name === "ok" ? "ok" : "sides"]; // one of HOVERS
 	const inMs = (seconds) => Math.round(seconds * 1000);
+	let speedsOf = null; // the Cato they are of
+	let speedsUnread = 0; // how often in a row reading them failed: once more soon, SPEED_TRIES times
 	let speedsNotOn = null; // the Cato known to have none
 	let listOf = null; // the Cato they were read from: a press on its list is not for another
 	let branded = []; // the paired devices that have a brand: parseBrands()
@@ -449,6 +452,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			const says = parseTv(lines);
 			const brands = says.brands ? parseBrands(await shell.run("tv brand", { quiet: true })) : [];
 			const fast = speedsNotOn === link ? null : await readSpeeds(link);
+			const unread = fast === undefined;
 
 			supported = true;
 			if (changing || read < fresh || kept.cato() !== link) {
@@ -458,11 +462,14 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			bonds = paired;
 			listOf = link;
 			branded = brands;
-			speeds = fast;
+			speeds = unread && speedsOf === link ? speeds : fast ?? null; // one reading that failed takes none away
+			speedsOf = link;
+			speedsUnread = unread ? speedsUnread + 1 : 0;
 			choosing = null;
 			switching = false;
 			showStatus(says);
 		} catch (err) {
+			speedsUnread += speedsOf !== link; // not come to
 			if (!changing && read >= fresh) {
 				status = switching && status ? { ...status, tv: null, lost: true } : status; // which it is, is not known
 				choosing = null;
@@ -488,31 +495,40 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		}
 	}
 
-	/** What "repeat" says, or null: this Cato's firmware is without it. */
+	/** What "repeat" says; null: this Cato's firmware is without it; undefined: not known, as the reading failed. */
 	async function readSpeeds(link) {
 		try {
-			return parseRepeat(await shell.run("repeat", { quiet: true }));
+			const says = parseRepeat(await shell.run("repeat", { quiet: true }));
+
+			return ["arrows", "volume", "channel"].every((name) => says[name]) ? says : undefined; // or cut short
 		} catch (err) {
 			if (err instanceof Cancelled) {
 				throw err;
 			}
 			if (isMissing(err)) {
 				speedsNotOn = link;
+				return null;
 			}
-			return null; // also where a helper may not ask, by an older MyCato at the Cato's: the rest of the tab works
+			return undefined; // also where a helper may not ask, by an older MyCato at the Cato's: the rest of the tab works
 		}
 	}
 
 	const speedFields = [...ui.speeds.querySelectorAll("input[data-speed]")]; // data-speed: "arrows from"
 
 	function drawSpeeds() {
-		$("tv-speed-part").hidden = !speeds;
+		// Always there, so that nothing comes and goes: of no use yet, or why it is of none.
+		const without = available && speedsNotOn !== null && speedsNotOn === kept.cato();
+
+		$("tv-speed-old").hidden = !without;
+		$("tv-speed-have").hidden = without;
 		for (const field of speedFields) {
 			const [name, what] = field.dataset.speed.split(" ");
 
 			field.disabled = !available || !speeds?.[name];
 			if (speeds?.[name] && field !== document.activeElement) {
 				field.value = speeds[name][what];
+			} else if (!speeds && speedsUnread) {
+				field.value = ""; // not another Cato's
 			}
 		}
 	}
@@ -527,10 +543,11 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 
 		say();
 		await run(command, { quiet: true, say });
-		const now = available && kept.cato() === link && await readSpeeds(link).catch(() => null);
+		const now = available && kept.cato() === link && await readSpeeds(link).catch(() => undefined);
 
 		if (now && kept.cato() === link) {
 			speeds = now;
+			speedsOf = link;
 			for (const field of speedFields) { // the one typed in too: what it could not take is not left standing
 				const [name, what] = field.dataset.speed.split(" ");
 
@@ -654,7 +671,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 	function schedulePoll() {
 		clearTimeout(pollTimer);
 		pollTimer = null;
-		if (available && supported && (!notices || (status && status.pairingLeft))) {
+		if (available && supported && (!notices || (speedsUnread > 0 && speedsUnread <= SPEED_TRIES) || (status && status.pairingLeft))) {
 			pollTimer = setTimeout(() => {
 				if (visible() && !held) {
 					load();
@@ -1216,6 +1233,8 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 					bonds = [];
 					branded = [];
 					speeds = null;
+					speedsNotOn = null; // it may come back with newer firmware
+					speedsUnread = 0;
 					choosing = null;
 					supported = true;
 					message();
