@@ -18,7 +18,7 @@ import { GESTURES, TUNES, parseActs, parseGesture, tabOf, triggersOf, tuneTab } 
 import { parseProfiles } from "./profiles.js";
 import { parseBlink, parseBonds, parseControlKeys, parseHid, parseImu, parsePanel, parseTap } from "./shell.js";
 import { CHANGED } from "./links.js";
-import { brandName, parseBrands, parseTv } from "./tv.js";
+import { brandName, parseBrands, parseRepeat, parseTv } from "./tv.js";
 import { PAD_BUTTON_NAMES, padTriggerLabel, parsePad } from "./padbuttons.js";
 
 const $ = (id) => document.getElementById(id);
@@ -331,11 +331,16 @@ export function initSettings({ shell, eachPeer, describeAction, tvKept, version 
 				const brand = brands?.tv ? brandName(brands.tv) : tv || !brands ? kept?.brand : "";
 				const others = brands ? parseBrands(await run("tv brand")).filter(({ address }) => address !== tv?.address) : [];
 
+				// Firmware 0.33.3 and later: left out before.
+				const speeds = Object.entries(await run("repeat").then(parseRepeat).catch(() => ({})));
+
 				return {
 					rows: [
 						["Chosen TV", tv ? tv.name || tv.address : "None"],
 						...(brand ? [["Brand", brand]] : []),
 						...(kept ? [["App buttons", list(kept.apps)]] : []),
+						...(speeds.length ? [["Repeat speed", speeds.map(([name, { from, to, after }]) =>
+							`${name} ${from} to ${to} a second in ${after} s`).join(", ")]] : []),
 					],
 					devices: others.map((other) => ({
 						title: deviceName(other.index, other.address), rows: [["Brand", brandName(other.brand)]],

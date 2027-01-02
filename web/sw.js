@@ -52,6 +52,7 @@ const FILES = [
 	"profiles.js",
 	"inprofile.js",
 	"debounce.js",
+	"foldunder.js",
 	"waiting.js",
 	"pointerfirst.js",
 	"recent.js",

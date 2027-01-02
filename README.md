@@ -180,7 +180,7 @@ microphone stream and the TV remote are optional, Kconfig options in the
 | Option | Default | Part |
 | --- | --- | --- |
 | `CONFIG_APP_MIC` | y | microphone stream and `mic` (`src/mic.c`), with the audio drivers |
-| `CONFIG_APP_TV` | y | TV remote and `tv` (`src/tv.c`) |
+| `CONFIG_APP_TV` | y | TV remote, `tv` and `repeat` (`src/tv.c`, `src/repeat.c`) |
 | `CONFIG_APP_BUILD_NAME` | `custom` | the build's name, which `version` reports |
 
 The builds there are, are listed in `variants/variants.json`,
@@ -1412,6 +1412,17 @@ Cato_1A2B:~$ tv tap key f5
 - `tv press <usage>`, `tv press key <key>` – press and hold; `tv release` lets
   go. A key held lets go by itself 3 s after the last `tv press`, so that a
   page that goes away mid-press cannot leave it stuck: press again to hold on
+- `tv repeat <usage>|key <key> [arrows|volume|channel [<delay ms> [<most>]]]`
+  (firmware 0.33.3) – press again and again, faster and faster
+  ([decision 191](docs/decisions/0191-the-cato-repeats-keys-itself.md)): at once,
+  after the delay, then at that kind of key's speeds, `most` times in all (0: no
+  end). It stops with `tv release`, with anything else pressed, or 1.5 s after
+  this was last said: say it again to go on. When it is over, that answers
+  `repeat over`
+- `repeat` – the speeds: presses a second at first, at the end, and the ms from
+  the one to the other. `repeat set <arrows|volume|channel> <from> <to> <ms>`
+  changes one (0.5 to 20 a second, up to 30000 ms), `repeat defaults` all back.
+  Kept in flash, and in backups (`src/repeat.c`)
 
 TVs differ in what they act on. MyCato's TV tab sends, by the TV's brand:
 

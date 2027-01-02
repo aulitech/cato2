@@ -452,6 +452,46 @@ bool tv_pairing_open(void);
 static inline bool tv_pairing_open(void) { return false; }
 #endif
 
+/*
+ * repeat.c: auto-repeat, faster and faster, of whatever its user presses. A
+ * curve: presses a second, in tenths, at first and after ramp_ms. One for each
+ * kind of key is kept (repeat_curve()).
+ *
+ * repeat_begin(): the first press is due at once, the second after delay_ms (0:
+ * as the curve has it), and there are most of them (0: until it is ended).
+ * repeat_wait(): the ms until something is due, 0 once it is, with *down whether
+ * to press or to let go; or REPEAT_OVER. repeat_done(): it was done. No locks:
+ * one caller at a time. now: k_uptime_get().
+ */
+enum repeat_kind { REPEAT_ARROWS, REPEAT_VOLUME, REPEAT_CHANNEL, REPEAT_KINDS };
+
+struct repeat_curve {
+	uint16_t from;
+	uint16_t to;
+	uint16_t ramp_ms;
+} __packed;
+
+struct repeat {
+	struct repeat_curve curve;
+	uint32_t delay_ms;
+	uint32_t most;
+	uint32_t count; /* presses so far */
+	bool down;
+	int64_t due;    /* the next press or letting go */
+	int64_t next;   /* the next press */
+	int64_t ramp_from;
+};
+
+#define REPEAT_OVER (-1)
+
+void repeat_begin(struct repeat *r, const struct repeat_curve *curve, uint32_t delay_ms,
+		  uint32_t most, int64_t now);
+int32_t repeat_wait(const struct repeat *r, int64_t now, bool *down);
+void repeat_done(struct repeat *r, int64_t now);
+/* "arrows", "volume", "channel". */
+bool repeat_kind(const char *name, enum repeat_kind *kind);
+struct repeat_curve repeat_curve(enum repeat_kind kind);
+
 /* main.c: advertise again with what is to be advertised now. Any context. */
 void app_advertising_update(void);
 /*

@@ -174,7 +174,7 @@ are when each decision was first made.
 | [162](0162-each-tv-has-its-own-app-buttons.md) | Each TV has its own app buttons, with common logos | 2026-12-29 | MyCato, site | Accepted; changes [122](0122-tv-buttons-are-kept-on-the-cato.md), [139](0139-each-tv-keeps-its-own-brand.md) |
 | [163](0163-only-the-profiles-devices-are-answered.md) | Only the profile's devices are answered | 2026-12-29 | Firmware, MyCato | Accepted; replaces [161](0161-a-profile-makes-room-for-its-devices.md) |
 | [164](0164-the-profile-is-chosen-on-each-tab.md) | The profile is chosen on each tab, and has four devices | 2026-12-30 | MyCato, firmware | Accepted; changes [155](0155-profiles-choose-who-gets-reports.md); changed by [168](0168-lists-start-on-the-device-used-last.md), [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) |
-| [165](0165-a-second-press-on-the-tv-remote-by-mistake-is-none.md) | A second press on the TV remote by mistake is none | 2026-12-30 | MyCato | Accepted (Power changed by [176](0176-power-on-the-tv-remote-asks-first.md)) |
+| [165](0165-a-second-press-on-the-tv-remote-by-mistake-is-none.md) | A second press on the TV remote by mistake is none | 2026-12-30 | MyCato | Accepted (Power changed by [176](0176-power-on-the-tv-remote-asks-first.md), holding by [190](0190-tv-remote-repeats-and-ok-by-resting.md)) |
 | [166](0166-no-input-while-the-cato-is-waited-for.md) | No input while the Cato is waited for, and Cancel | 2026-12-30 | MyCato | Accepted |
 | [167](0167-cancel-for-what-takes-long.md) | Cancel for what takes long, until it would do harm | 2026-12-30 | MyCato | Accepted |
 | [168](0168-lists-start-on-the-device-used-last.md) | Lists of devices start on the one used last | 2026-12-30 | MyCato | Accepted; changes [164](0164-the-profile-is-chosen-on-each-tab.md) |
@@ -199,6 +199,8 @@ are when each decision was first made.
 | [187](0187-what-a-paired-device-says-of-itself.md) | What a paired device says of itself is kept with its bond | 2027-01-01 | Firmware, site, MyCato | Accepted |
 | [188](0188-typing-in-the-console-and-mycatos-questions-take-turns.md) | Typing in the console and MyCato's own questions take turns | 2027-01-01 | MyCato | Accepted |
 | [189](0189-the-consoles-window-opens-where-it-was.md) | The console's own window opens where it was | 2027-01-01 | MyCato | Accepted |
+| [190](0190-tv-remote-repeats-and-ok-by-resting.md) | The TV remote: arrows, volume and channel repeat, and Left, Right and OK need no click | 2027-01-01 | MyCato | Accepted; changes 165 |
+| [191](0191-the-cato-repeats-keys-itself.md) | The Cato repeats keys itself, at speeds that can be set | 2027-01-01 | Firmware, MyCato | Accepted |
 
 ## Adding a record
 

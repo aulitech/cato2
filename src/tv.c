@@ -16,7 +16,9 @@
  *   tv tap <usage> [ms]          press and release a consumer control
  *   tv tap key <key> [ms]        ... or a keyboard key ("hid key" names)
  *   tv press <usage>|key <key>   press and hold
- *   tv release                   let go
+ *   tv repeat <usage>|key <key> [arrows|volume|channel [<delay ms> [<most>]]]
+ *                                press again and again, faster and faster
+ *   tv release                   let go, or stop repeating
  *
  * A usage is a name ("volup", "home", see hid.c) or a number up to 0x3ff.
  *
@@ -29,6 +31,12 @@
  * A key that is held lets go by itself HOLD_MAX_MS after the last "tv press",
  * so that a page that goes away mid-press cannot leave the TV with a key
  * stuck down: hold longer by repeating the press.
+ *
+ * "tv repeat" presses at once, again after the delay, and then as fast as that
+ * kind of key does (repeat.c). It goes on by itself, and so at an even pace
+ * however slow the link to MyCato is, but only REPEAT_KEEP_MS after the last
+ * "tv repeat" of the same key: say it again to go on. After <most> presses it
+ * is over, and saying it again answers "repeat over", or why it stopped.
  *
  * Which key does what depends on the TV's brand, so MyCato's remote has to know
  * it. The Cato only keeps it: one word for each paired device.
@@ -52,6 +60,9 @@ LOG_MODULE_REGISTER(tv, LOG_LEVEL_INF);
 #define TAP_MS_DEFAULT   60
 #define TAP_MS_MAX       2000
 #define HOLD_MAX_MS      3000
+#define REPEAT_KEEP_MS   1500
+#define REPEAT_DELAY_MAX 5000
+#define REPEAT_MOST_MAX  1000
 #define PAIR_S_DEFAULT   120
 #define PAIR_S_MIN       10
 #define PAIR_S_MAX       600
@@ -83,6 +94,22 @@ static struct {
 
 static void release_expired(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(release_work, release_expired);
+
+/* What is repeated ("tv repeat"), under tv_lock too; while it is down it is held as well. */
+static struct {
+	enum { REP_NONE, REP_GOING, REP_ENDED } state; /* ended: until it is asked about no more */
+	int err;       /* why it ended, or 0: it was over */
+	int64_t until; /* unless it is asked for again */
+	enum held_kind kind;
+	uint16_t usage;
+	uint8_t modifiers;
+	bt_addr_le_t to;
+	enum repeat_kind curve;
+	struct repeat timing;
+} rep;
+
+static void repeat_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(repeat_work, repeat_handler);
 
 /* Pairing for a TV: open until pair_end_work runs, or the first bond. */
 static atomic_t pair_open;
@@ -278,11 +305,13 @@ static int send_held(void)
 	return err;
 }
 
-/* Lets go of whatever is held. Call with tv_lock held. */
+/* Lets go of whatever is held, and repeats nothing. Call with tv_lock held. */
 static int release_held(void)
 {
 	int err = 0;
 
+	rep.state = REP_NONE;
+	(void)k_work_cancel_delayable(&repeat_work);
 	if (held.kind == HELD_NONE) {
 		return 0;
 	}
@@ -298,19 +327,18 @@ static int release_held(void)
 	return err == -ENOTCONN ? 0 : err; /* a TV that has gone needs no release */
 }
 
-/*
- * On the system work queue, which must not wait: neither for the lock (a
- * shell may hold it through a tap) nor for a buffer. Either way, again soon.
- */
-static void release_expired(struct k_work *work)
+/* No buffer was free: the same again soon. */
+static bool link_busy(int err)
+{
+	return err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN;
+}
+
+/* Lets go of what is held without waiting: false if there was no buffer. Call with tv_lock held. */
+static bool let_go(void)
 {
 	struct bt_conn *conn;
 	int err = 0;
 
-	if (k_mutex_lock(&tv_lock, K_NO_WAIT) != 0) {
-		k_work_reschedule(&release_work, K_MSEC(RETRY_MS));
-		return;
-	}
 	if (held.kind != HELD_NONE) {
 		conn = tv_conn(&held.to);
 		if (conn != NULL) {
@@ -318,13 +346,94 @@ static void release_expired(struct k_work *work)
 							 : hid_send_key(conn, 0, 0);
 			bt_conn_unref(conn);
 		}
-		if (err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN) {
-			k_work_reschedule(&release_work, K_MSEC(RETRY_MS));
-		} else {
-			held.kind = HELD_NONE;
+		if (link_busy(err)) {
+			return false;
+		}
+		held.kind = HELD_NONE;
+	}
+	return true;
+}
+
+/*
+ * On the system work queue, which must not wait: neither for the lock (a
+ * shell may hold it through a tap) nor for a buffer. Either way, again soon.
+ */
+static void release_expired(struct k_work *work)
+{
+	if (k_mutex_lock(&tv_lock, K_NO_WAIT) != 0) {
+		k_work_reschedule(&release_work, K_MSEC(RETRY_MS));
+		return;
+	}
+	/* What is down for a repeat is let go by that. */
+	if (held.kind != HELD_NONE && rep.state != REP_GOING) {
+		if (let_go()) {
 			LOG_INF("Key let go: not pressed again within %d ms", HOLD_MAX_MS);
+		} else {
+			k_work_reschedule(&release_work, K_MSEC(RETRY_MS));
 		}
 	}
+	k_mutex_unlock(&tv_lock);
+}
+
+/* Does what is due of the repeat, and sees to it that the rest follows. Call with tv_lock held. */
+static void repeat_run(void)
+{
+	int32_t wait;
+	bool down;
+
+	while (rep.state == REP_GOING) {
+		wait = repeat_wait(&rep.timing, k_uptime_get(), &down);
+		if (wait == REPEAT_OVER) {
+			rep.state = REP_ENDED;
+			rep.err = 0;
+			return;
+		}
+		if (wait > 0) {
+			k_work_reschedule(&repeat_work, K_MSEC(wait));
+			return;
+		}
+		if (!down) {
+			if (!let_go()) {
+				k_work_reschedule(&repeat_work, K_MSEC(RETRY_MS));
+				return;
+			}
+		} else if (k_uptime_get() > rep.until) {
+			rep.state = REP_NONE;
+			LOG_INF("Repeating stopped: not asked for again within %d ms", REPEAT_KEEP_MS);
+			return;
+		} else {
+			int err;
+
+			held.kind = rep.kind;
+			held.usage = rep.usage;
+			held.modifiers = rep.modifiers;
+			bt_addr_le_copy(&held.to, &rep.to);
+			err = send_held();
+			if (err) {
+				held.kind = HELD_NONE;
+			}
+			if (link_busy(err)) {
+				k_work_reschedule(&repeat_work, K_MSEC(RETRY_MS));
+				return;
+			}
+			if (err) {
+				rep.state = REP_ENDED;
+				rep.err = err;
+				return;
+			}
+		}
+		repeat_done(&rep.timing, k_uptime_get());
+	}
+}
+
+/* On the system work queue: as release_expired(). */
+static void repeat_handler(struct k_work *work)
+{
+	if (k_mutex_lock(&tv_lock, K_NO_WAIT) != 0) {
+		k_work_reschedule(&repeat_work, K_MSEC(RETRY_MS));
+		return;
+	}
+	repeat_run();
 	k_mutex_unlock(&tv_lock);
 }
 
@@ -807,7 +916,10 @@ static int press(enum held_kind kind, uint16_t usage, uint8_t modifiers)
 	if (!tv_get(&addr)) {
 		return -ENOENT;
 	}
-	/* Something else held, or on another TV, is let go first. */
+	/* Something else held, or on another TV, or repeated, is let go first. */
+	if (rep.state != REP_NONE) {
+		(void)release_held();
+	}
 	if (held.kind != HELD_NONE &&
 	    (held.kind != kind || held.usage != usage || held.modifiers != modifiers ||
 	     !bt_addr_le_eq(&held.to, &addr))) {
@@ -878,6 +990,72 @@ static int cmd_press(const struct shell *sh, size_t argc, char **argv)
 	return report_error(sh, err);
 }
 
+/* tv repeat <usage>|key <key> [<curve> [<delay ms> [<most>]]] */
+static int cmd_repeat(const struct shell *sh, size_t argc, char **argv)
+{
+	enum held_kind kind;
+	uint16_t usage;
+	uint8_t modifiers;
+	enum repeat_kind curve = REPEAT_ARROWS;
+	unsigned long delay_ms = 0;
+	unsigned long most = 0;
+	struct repeat_curve how;
+	bt_addr_le_t addr;
+	int64_t now;
+	bool over;
+	int err = 0;
+	size_t at = parse_target(sh, argc, argv, 1, &kind, &usage, &modifiers);
+
+	if (at == 0) {
+		return -EINVAL;
+	}
+	at++;
+	if (argc > at && !repeat_kind(argv[at], &curve)) {
+		shell_error(sh, "Give arrows, volume or channel for how fast (see \"repeat\")");
+		return -EINVAL;
+	}
+	if (argc > at + 1) {
+		delay_ms = shell_strtoul(argv[at + 1], 10, &err);
+	}
+	if (argc > at + 2) {
+		most = shell_strtoul(argv[at + 2], 10, &err);
+	}
+	if (err || argc > at + 3 || delay_ms > REPEAT_DELAY_MAX || most > REPEAT_MOST_MAX) {
+		shell_error(sh, "Give a delay of up to %d ms, then how many presses, up to %d (0: no end)",
+			    REPEAT_DELAY_MAX, REPEAT_MOST_MAX);
+		return -EINVAL;
+	}
+	if (!tv_get(&addr)) {
+		return report_error(sh, -ENOENT);
+	}
+	how = repeat_curve(curve);
+
+	k_mutex_lock(&tv_lock, K_FOREVER);
+	now = k_uptime_get();
+	if (rep.state == REP_NONE || now > rep.until || rep.kind != kind || rep.usage != usage ||
+	    rep.modifiers != modifiers || rep.curve != curve || !bt_addr_le_eq(&rep.to, &addr)) {
+		/* A new one. */
+		(void)release_held();
+		rep.kind = kind;
+		rep.usage = usage;
+		rep.modifiers = modifiers;
+		rep.curve = curve;
+		bt_addr_le_copy(&rep.to, &addr);
+		rep.until = now + REPEAT_KEEP_MS;
+		rep.state = REP_GOING;
+		repeat_begin(&rep.timing, &how, delay_ms, most, now);
+		repeat_run();
+	}
+	rep.until = now + REPEAT_KEEP_MS;
+	over = rep.state == REP_ENDED;
+	err = over ? rep.err : 0;
+	k_mutex_unlock(&tv_lock);
+	if (over && !err) {
+		shell_print(sh, "repeat over");
+	}
+	return report_error(sh, err);
+}
+
 static int cmd_release(const struct shell *sh, size_t argc, char **argv)
 {
 	int err;
@@ -900,7 +1078,10 @@ SHELL_STATIC_SUBCMD_SET_CREATE(tv_cmds,
 		      "control (volup, home, back, power, 0xe9...) or a key", cmd_tap, 2, 2),
 	SHELL_CMD_ARG(press, NULL, "<usage> | key <key>  Press and hold; it lets go by itself "
 		      "3 s after the last press", cmd_press, 2, 1),
-	SHELL_CMD(release, NULL, "Let go of what is held", cmd_release),
+	SHELL_CMD_ARG(repeat, NULL, "<usage> | key <key>, [arrows|volume|channel [<delay ms> "
+		      "[<most>]]]  Press again and again, faster and faster (\"repeat\"); it stops "
+		      "by itself 1.5 s after this was last said", cmd_repeat, 2, 4),
+	SHELL_CMD(release, NULL, "Let go of what is held, or stop repeating", cmd_release),
 	SHELL_SUBCMD_SET_END
 );
 
