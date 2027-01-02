@@ -1,6 +1,7 @@
 # 171. The TV remote lies on its side where the upright one does not fit
 
-- **Status:** Accepted; Power changed by [176](0176-power-on-the-tv-remote-asks-first.md)
+- **Status:** Accepted; Power changed by [176](0176-power-on-the-tv-remote-asks-first.md), the order by
+  [193](0193-search-to-guide-above-the-arrows.md)
 - **Date:** 2026-12-31
 - **Part:** MyCato
 - **Source:** web app 0.41.1
