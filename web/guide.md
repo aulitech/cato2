@@ -1267,7 +1267,7 @@ They come as 1, 1 and 1.5. They are kept in this browser, as they depend on the 
 - **Full speed:** presses a second at the end. It can be lower than the start.
 - **After:** how many seconds it takes to get from one to the other.
 
-The arrows come with 3, 10 and 5; volume and channel with 2.5, 5 and 3. Your Cato keeps them, and they are the same for every TV. This needs firmware 0.33.3. With an older one, keys repeat five times a second.
+The arrows come with 3, 10 and 5; volume and channel with 2.5, 5 and 3. Your Cato keeps them, and they are the same for every TV. This needs firmware 0.33.3: with an older one, the tab asks you to upgrade instead, and keys repeat five times a second.
 
 **Defaults** puts both the waits and the speeds back.
 
