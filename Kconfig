@@ -42,6 +42,14 @@ config APP_TV
 	  shell command. The consumer control HID report is part of the core
 	  and stays either way.
 
+config APP_BATTERY_TEST
+	bool "Battery test (src/drain.c)"
+	depends on APP_MIC
+	help
+	  A mode that empties the battery fast, a log of the battery in a
+	  file, and the "drain" shell command. For testing batteries: in the
+	  battery-test build alone.
+
 endmenu
 
 source "Kconfig.zephyr"

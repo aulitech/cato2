@@ -316,6 +316,88 @@ out:
 	return err;
 }
 
+#if IS_ENABLED(CONFIG_APP_BATTERY_TEST)
+/*
+ * For the log of drain.c, which grows by a few lines at a time: written in place,
+ * unlike all else here. LittleFS keeps what was there if it is cut short.
+ */
+int files_append(const char *name, const char *head, const char *data, size_t len, size_t most)
+{
+	char path[PATH_MAX_LEN + 1];
+	struct fs_file_t file;
+	ssize_t put = 0;
+	off_t size;
+	int err;
+
+	if (!name_valid(name)) {
+		return -EINVAL;
+	}
+	make_path(path, sizeof(path), name, "");
+
+	k_mutex_lock(&lock, K_FOREVER);
+	if (!mounted || transfer_uses(name)) {
+		err = mounted ? -EBUSY : -ENODEV;
+		goto out;
+	}
+	fs_file_t_init(&file);
+	err = fs_open(&file, path, FS_O_CREATE | FS_O_WRITE | FS_O_APPEND);
+	if (err) {
+		goto out;
+	}
+	err = fs_seek(&file, 0, FS_SEEK_END);
+	size = err ? err : fs_tell(&file);
+	if (size < 0) {
+		put = size;
+	} else if (size + len > most) {
+		put = -EFBIG;
+	} else {
+		put = size == 0 ? fs_write(&file, head, strlen(head)) : 0;
+		put = put < 0 ? put : fs_write(&file, data, len);
+	}
+	err = fs_close(&file);
+	err = put < 0 ? (int)put : err ? err : (size_t)put != len ? -ENOSPC : 0;
+out:
+	k_mutex_unlock(&lock);
+	return err;
+}
+
+/* As files_read(), from at on; *len is 0 at its end. */
+int files_read_at(const char *name, size_t at, void *buf, size_t size, size_t *len)
+{
+	char path[PATH_MAX_LEN + 1];
+	struct fs_file_t file;
+	ssize_t got;
+	int err;
+
+	if (!name_valid(name)) {
+		return -EINVAL;
+	}
+	make_path(path, sizeof(path), name, "");
+
+	k_mutex_lock(&lock, K_FOREVER);
+	err = !mounted ? -ENODEV : !exists(name) ? -ENOENT : 0;
+	if (err) {
+		goto out;
+	}
+	fs_file_t_init(&file);
+	err = fs_open(&file, path, FS_O_READ);
+	if (err) {
+		goto out;
+	}
+	got = fs_seek(&file, at, FS_SEEK_SET);
+	got = got < 0 ? got : fs_read(&file, buf, size);
+	err = fs_close(&file);
+	if (got < 0) {
+		err = got;
+	} else if (!err) {
+		*len = got;
+	}
+out:
+	k_mutex_unlock(&lock);
+	return err;
+}
+#endif
+
 int files_remove(const char *name)
 {
 	char path[PATH_MAX_LEN + 1];

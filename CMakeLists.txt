@@ -41,6 +41,7 @@ target_sources(app PRIVATE
 
 # Optional parts (Kconfig): left out of builds that do without them.
 target_sources_ifdef(CONFIG_APP_MIC app PRIVATE src/mic.c)
+target_sources_ifdef(CONFIG_APP_BATTERY_TEST app PRIVATE src/drain.c)
 target_sources_ifdef(CONFIG_APP_TV app PRIVATE src/repeat.c src/tv.c)
 
 # Stops a build whose memory reaches the place where crashes are recorded.

@@ -204,6 +204,8 @@ are when each decision was first made.
 | [192](0192-restarting-the-cato-is-confirmed-in-red.md) | Restarting the Cato is confirmed in red | 2027-01-01 | MyCato | Accepted; adds to 179 |
 | [193](0193-search-to-guide-above-the-arrows.md) | Search to Guide are above the arrows on the upright TV remote | 2027-01-01 | MyCato | Accepted; changes 171 |
 | [194](0194-a-reset-cato-waits-for-its-backup.md) | After a reset, the Cato answers no device until its backup is restored | 2027-01-01 | firmware, MyCato | Accepted; changes 121 and 124 |
+| [195](0195-an-empty-battery-puts-the-cato-to-sleep.md) | An empty battery puts the Cato to sleep | 2027-01-02 | firmware | Accepted |
+| [196](0196-battery-tests-have-a-build-of-their-own.md) | Battery tests have a build of their own | 2027-01-02 | firmware | Accepted |
 
 ## Adding a record
 

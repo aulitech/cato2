@@ -90,7 +90,7 @@ static FUNC_NORETURN void power_off(const struct gpio_dt_spec *wake)
 	sys_poweroff();
 }
 
-/* Deep sleep until the reset button: no return. */
+/* Deep sleep until the reset button, or USB power, which always wakes the chip: no return. */
 void sleep_until_reset(void)
 {
 	k_msleep(SETTLE_MS);

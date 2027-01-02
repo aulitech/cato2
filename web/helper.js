@@ -96,6 +96,7 @@ const READS = [
 	/^imu$/, /^imu read$/, /^imu reg read \S+$/, /^tap$/, /^tap panel$/, /^tap watch \d+$/,
 	/^gesture$/, /^gesture watch \d+$/, /^gesture acts$/, /^gesture triggers$/, /^mic$/, /^tv$/, /^tv brand$/, /^repeat$/, /^start$/, /^crash$/, /^profile$/,
 	/^link (stats|info|buffers)$/, /^battery$/, /^clock$/, /^uptime$/, /^control$/, /^button$/, /^backup$/, /^free$/,
+	/^drain$/, /^drain log$/, // the battery-test build (src/drain.c)
 ];
 // Commands that never go over a session: the user runs them on their own page.
 // "backup seal" would let a helper list and delete the Cato's online backups.
@@ -1306,7 +1307,8 @@ export function initHelper(deps) {
 
 	async function hostRun(s, { id, command, quiet, timeout, term, fire }) {
 		const why = refusal(command, term, s.control, s.user, s.grant);
-		const reply = (body) => s.channel.send({ t: "answer", id, ...body });
+		const reply = (body) => (JSON.stringify(body).length > PART_CHARS ? sendLarge(s, id, body)
+			: s.channel.send({ t: "answer", id, ...body }));
 		const clean = typeof command === "string" ? command.trim().replace(/\s+/g, " ") : "";
 		const reads = READS.some((pattern) => pattern.test(clean));
 

@@ -41,7 +41,10 @@ const CHROME = process.env.CHROME || [
 const READS = [
 	"version", "name", "battery", "control", "control keys", "bonds", "bonds broken", "hid", "blink",
 	"button", "tap", "start", "uptime", "crash", "mic", "tv", "repeat", "imu", "link info", "link stats", "link buffers",
+	"drain", "drain log", // the battery-test build alone
 ];
+// How long a command's answer may take: a battery's log can be long.
+const waitFor = (command) => (command.trim() === "drain log" ? 30000 : 10000);
 
 function usage(message) {
 	if (message) {
@@ -195,7 +198,7 @@ async function main() {
 			for (const command of commands) {
 				console.log(`$ ${command}`);
 				try {
-					console.log((await call(page, "run", command, 10000)).join("\n"));
+					console.log((await call(page, "run", command, waitFor(command))).join("\n"));
 				} catch (err) {
 					console.log(`(${err.message})`);
 				}
@@ -207,7 +210,7 @@ async function main() {
 		result.facts = await call(page, "collect").catch((err) => ({ error: err.message }));
 		result.commands = {};
 		for (const command of joined?.linked ? READS : []) {
-			result.commands[command] = await call(page, "run", command, 10000).catch((err) => ({ error: err.message }));
+			result.commands[command] = await call(page, "run", command, waitFor(command)).catch((err) => ({ error: err.message }));
 		}
 		await mkdir(options.out, { recursive: true, mode: 0o700 });
 		const file = join(options.out, `${(chosen.cato || "cato").replace(/[^\w.-]+/g, "_")}-${stamp()}.json`);

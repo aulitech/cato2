@@ -199,6 +199,15 @@ static inline void mic_set_wanted(bool on) {}
 
 /* battery.c: the level published, in percent. */
 uint8_t battery_level(void);
+/* battery.c: measures it now: its voltage, and the level published. 0, or an error. */
+int battery_now(int32_t *mv, uint8_t *percent);
+/* battery.c: whether the Cato has USB power, and so runs from that. */
+bool battery_on_usb(void);
+/* For drain.c, in the battery-test build alone: the light white, the microphone on, and its log's file (files.c). */
+void blink_drain(bool on);
+void mic_keep_on(bool on);
+int files_append(const char *name, const char *head, const char *data, size_t len, size_t most);
+int files_read_at(const char *name, size_t at, void *buf, size_t size, size_t *len);
 
 /*
  * battery.c: start measuring the battery, which the Battery Service then
