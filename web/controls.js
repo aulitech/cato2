@@ -522,6 +522,27 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 	});
 
+	/**
+	 * A reset after which a backup is to be restored: the Cato answers no device until
+	 * then, or one could drop its pairing for good. False: its firmware (before
+	 * 0.33.4) can't, and has done nothing.
+	 */
+	async function resetToWait(link) {
+		try {
+			await shell.run("factory_reset confirm wait", { quiet: true, when: () => cato() === link, until: /^Restarting/m });
+			return true;
+		} catch (err) {
+			if (isMissing(err)) {
+				return false;
+			}
+			// It was sent, and the Cato was gone before its answer came.
+			if (err.message !== "Disconnected") {
+				throw err;
+			}
+			return true;
+		}
+	}
+
 	let resetAsked = false; // pressed again before the question shows, it is asked once
 
 	$("factory-reset").addEventListener("click", async () => {
@@ -540,7 +561,9 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 
 		if (sure) {
 			act("device", async () => {
-				await fire("factory_reset confirm", link);
+				if (sure !== "wait" || !(await resetToWait(link))) {
+					await fire("factory_reset confirm", link);
+				}
 				await onFactoryReset(link);
 			});
 		}
@@ -956,17 +979,34 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 	// While the Cato keeps its last place for the profile's own devices, no other
 	// can connect, so none can pair: then a button opens it to any for two minutes
 	// (firmware 0.30.3). At other times any may, and there is no button.
-	let pairing = null; // { link, open, until }
+	// After a reset that a restore is to follow, none may until then (0.33.4): that is
+	// said on the General and Archive tabs too, with a button to end it.
+	let pairing = null; // { link, open, waits, until }
 	let pairingTimer = null;
+	const waitRows = [...document.querySelectorAll("[data-wait-row]")];
 
 	function drawPairing() {
 		const mine = pairing?.link === cato() ? pairing : null;
 
 		clearTimeout(pairingTimer);
-		$("bonds-pair-row").hidden = !mine;
+		for (const row of waitRows) {
+			row.hidden = !mine?.waits;
+		}
+		$("bonds-pair-row").hidden = !mine || mine.waits;
 		$("bonds-may").textContent = mine ? "Up to four devices are connected at once."
 			: "New devices may always pair; up to four are connected at once.";
 		if (!mine) {
+			return;
+		}
+		if (mine.waits) {
+			const left = Math.max(1, Math.ceil((mine.until - performance.now()) / 60_000));
+
+			for (const row of waitRows) {
+				row.querySelector("p").textContent = "Waiting for you to restore a backup. Until then your computers, phones and TVs can't connect, " +
+					`so that they stay paired. They can in ${left} minute${left === 1 ? "" : "s"} at the latest.`;
+			}
+			// The Cato says so when it is over; the minutes are counted here.
+			pairingTimer = setTimeout(() => (performance.now() > mine.until ? act("bonds", loadPairing) : drawPairing()), 20_000);
 			return;
 		}
 		$("bonds-pair").textContent = mine.open ? "Stop" : "Pair a new device";
@@ -993,9 +1033,28 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		}
 		if (cato() === link) {
 			pairing = link && now && now.state !== "on"
-				? { link, open: now.state === "open", until: performance.now() + now.left * 1000 } : null;
+				? { link, open: now.state === "open", waits: now.state === "waits", until: performance.now() + now.left * 1000 } : null;
 			drawPairing();
 		}
+	}
+
+	for (const row of waitRows) {
+		row.querySelector("[data-wait-end]").addEventListener("click", async () => {
+			const { link, waits } = pairing ?? {};
+			const still = () => Boolean(waits && link === cato() && pairing?.waits);
+
+			if (still() && await ask("Let your devices connect now?\n\nUntil its backup is restored, this Cato doesn't know them. " +
+				"One that tries may drop its pairing, and then has to be paired again.",
+			{ action: "Let them connect", danger: true, still }) && still()) {
+				act("bonds", async () => {
+					try {
+						await shell.run("bonds pair start", { quiet: true, when: () => cato() === link });
+					} finally {
+						await loadPairing().catch(() => {});
+					}
+				});
+			}
+		});
 	}
 
 	$("bonds-pair").addEventListener("click", () => {
@@ -2841,7 +2900,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		{ topics: CHANGED.IMU, cards: ["imu"], load: loadImu },
 		{ topics: CHANGED.BONDS | CHANGED.DEVICES, cards: ["bonds"], load: loadBonds },
 		{ topics: CHANGED.BROKEN, cards: ["bonds"], load: loadBroken },
-		{ topics: CHANGED.BONDS | CHANGED.DEVICES | CHANGED.PROFILES, cards: ["bonds"], load: loadPairing },
+		{ topics: CHANGED.BONDS | CHANGED.DEVICES | CHANGED.PROFILES, cards: ["bonds", "device", "archive"], load: loadPairing },
 		{ topics: CHANGED.KEYS, cards: ["bonds"], load: loadKeys },
 		{ topics: CHANGED.HID | CHANGED.BONDS | CHANGED.DEVICES | CHANGED.START, cards: ["hid", "pointer", "gamepad"], load: loadHid },
 		{ topics: CHANGED.TAP | CHANGED.BONDS, cards: ["tapper"], load: loadTapper },

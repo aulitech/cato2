@@ -702,7 +702,8 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 	/**
 	 * Asks before the Cato shown is reset, with what is to become of its online
 	 * backups, and does that first: one more is made, or all are deleted. True: reset
-	 * it now. forget: what to do on its paired devices, unless it is restored: its
+	 * it now; "wait": and a backup can be restored, until when no device is to be
+	 * turned away. forget: what to do on its paired devices, unless it is restored: its
 	 * pairings come back with it, and a device that has forgotten the Cato would
 	 * not know it.
 	 */
@@ -771,7 +772,9 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 			answer = "delete";
 		}
 		if (answer !== "backup" && answer !== "delete") {
-			return Boolean(answer) && isHere();
+			const waits = answer === "leave" && Boolean(card.backups?.some(({ before }) => !before)) && isNoted(card);
+
+			return Boolean(answer) && await isHere() && (waits ? "wait" : true);
 		}
 		const deletes = answer === "delete";
 		const its = new Stop();
@@ -798,7 +801,7 @@ export function initArchive({ run, shown, links, busy, account, tvButtons, onOff
 				: `The backup could not be made. Reset the Cato all the same?\n\n${done.message}`,
 			{ action: deletes ? "Reset without deleting them" : "Reset without a backup", danger: true });
 		}
-		return done === "done" && isHere(deletes ? " Its online backups are deleted." : "");
+		return done === "done" && await isHere(deletes ? " Its online backups are deleted." : "") && (deletes ? true : "wait");
 	}
 
 	// ------------------------------------------------------------ restoring ---

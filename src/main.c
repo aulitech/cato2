@@ -249,10 +249,11 @@ static void adv_work_handler(struct k_work *work)
 	if (!to.call || !same) {
 		(void)k_work_cancel_delayable(&call_work);
 	}
-	if (to.full) {
+	if (to.full || to.none) {
 		(void)bt_le_adv_stop();
 		atomic_clear(&adv_runs);
-		blink_advertising(false);
+		/* The pattern tells which Cato it is: a wait for a backup isn't "no room". */
+		blink_advertising(!to.full);
 		return;
 	}
 
@@ -832,6 +833,8 @@ int main(void)
 	(void)files_init();
 	/* Before anything uses the settings it may replace. */
 	backup_apply();
+	/* A backup that was put back has restarted the Cato, and ended this. */
+	reset_wait_start();
 	/* The names of devices once linked (stale.c), before any can connect. */
 	stale_init();
 	link_init();

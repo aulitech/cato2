@@ -662,7 +662,8 @@ static int cmd_bonds_info(const struct shell *sh, size_t argc, char **argv)
 /*
  * "bonds pair" alone says how it is, for MyCato's Connections tab (shell.js,
  * parsePairing()): "pairing on" (anyone may connect), "pairing closed" (only the
- * missing devices of the profile in use may) or "pairing open, 100 s left".
+ * missing devices of the profile in use may), "pairing open, 100 s left", or
+ * "pairing waits, 870 s left" (nobody may: reset.c).
  */
 static int cmd_bonds_pair(const struct shell *sh, size_t argc, char **argv)
 {
@@ -673,6 +674,8 @@ static int cmd_bonds_pair(const struct shell *sh, size_t argc, char **argv)
 		if (atomic_get(&pair_open)) {
 			shell_print(sh, "pairing open, %d s left",
 				    (int)MAX((pair_until - k_uptime_get() + 999) / 1000, 0));
+		} else if (reset_waits() && !pairing_open()) {
+			shell_print(sh, "pairing waits, %d s left", reset_wait_left_s());
 		} else {
 			shell_print(sh, "pairing %s", !pairing_open() && profile_shuts_out() ? "closed" : "on");
 		}

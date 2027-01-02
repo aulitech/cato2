@@ -471,6 +471,11 @@ their Bluetooth settings. The Admin Link comes back with a new address and no
 keys, so each browser chooses the Cato again and sets up a new key (the blink
 check).
 
+`factory_reset confirm wait` (firmware 0.33.4) does the same, for a Cato whose
+backup is to be restored: until then no device but MyCato is answered, so that
+none finds itself unknown and drops its pairing. That ends with the restore, when
+pairing is opened (`bonds pair start`, `tv pair`), or 15 minutes after the last start.
+
 The command only restarts the Cato. Erasing is the first thing the Cato then does,
 before it uses its settings, its files or Bluetooth, so nothing can be written in
 between. A mark on the QSPI flash, removed last, has the next start finish a
@@ -619,8 +624,9 @@ Cato_1A2B:~$ bonds
 - `bonds pair [start|stop|<10-300>]` – while the last free connection is kept
   for the devices of the profile in use, let any device connect, to pair: for
   two minutes, or that many seconds, or until one has paired. Alone it says
-  `pairing on` (any may connect), `pairing closed` or `pairing open, 95 s
-  left`. MyCato's Connections tab has it as **Pair a new device** (firmware
+  `pairing on` (any may connect), `pairing closed`, `pairing open, 95 s
+  left`, or `pairing waits, 870 s left` after `factory_reset confirm wait`,
+  which opening it ends. MyCato's Connections tab has it as **Pair a new device** (firmware
   0.30.3)
 
 New devices may always pair while a slot is free (firmware 0.8.1 and later:

@@ -1957,6 +1957,10 @@ input[type="number"].digits4 { width: calc(4ch + 28px); padding: 5px 4px 5px 6px
 input[type="number"].digits5 { width: calc(5ch + 28px); padding: 5px 4px 5px 6px; }
 /* A narrow tab: the pointer's speeds side by side, or Y is parted from its field. */
 @container tab (max-width: 340px) { #pointer-speed-x, #pointer-speed-y { width: calc(4ch + 28px); padding: 5px 4px 5px 6px; } }
+/* A Cato that waits for its backup (General and Archive). */
+.wait-row { padding: 12px; border: 1px solid var(--border); border-left: 3px solid var(--warn, #b45309); border-radius: 8px; }
+.wait-row[hidden] { display: none; }
+.wait-row p { margin: 0 0 10px; }
 /* TV: how fast its keys repeat. */
 .tv-wait-grid { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 8px 12px; }
 .tv-speed-grid { display: grid; grid-template-columns: minmax(4em, auto) repeat(3, auto); justify-content: start; align-items: center; gap: 8px 12px; }
@@ -2892,6 +2896,11 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 			<div class="card-body">
 				<div class="parts two">
 					<div class="part">
+						<!-- After a reset that a restore is to follow (controls.js). -->
+						<div class="wait-row" data-wait-row role="status" hidden>
+							<p></p>
+							<div class="row"><button type="button" id="wait-archive">Go to Archive</button><button type="button" data-wait-end>Let them connect now…</button></div>
+						</div>
 						<!-- The names are Tune's (start.js), kept here at the top. -->
 						<div data-own-state>
 							<!-- Each name field saves itself when left (namefield.js); at most 32 characters wide. -->
@@ -3539,6 +3548,10 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 			<div class="card-body">
 				<div class="parts three">
 					<div class="part">
+						<div class="wait-row" data-wait-row role="status" hidden>
+							<p></p>
+							<div class="row"><button type="button" data-wait-end>Let them connect now…</button></div>
+						</div>
 						<p id="archive-state" class="note" role="status"></p>
 						<div id="archive-retired" hidden>
 							<p id="archive-retired-text"></p>
