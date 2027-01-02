@@ -156,7 +156,8 @@ west build -p -b xiao_ble/nrf52840/sense --sysbuild -- -DEXTRA_CONF_FILE=$PWD/va
   builds of the same configuration can be `west build -d build`.
 - Variants: `standard`, `remote` and `core`, each a `variants/<id>.conf`
   listed in `variants/variants.json`. Only `standard` is built, here and by CI,
-  unless another is asked for. See the README's
+  unless another is asked for. `variants/battery-test.conf` is for
+  [battery tests](README.md#battery-tests), by hand only. See the README's
   [Builds](README.md#builds-variants) to add one.
 - Outputs: `build/usb-upgrade.uf2` (MCUboot and the signed firmware, for USB)
   and `build/cato.zip` (the Bluetooth upgrade package).

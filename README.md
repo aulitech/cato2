@@ -22,6 +22,7 @@ it up, controls it and upgrades it (<https://cng.auli.tech>, source in
   - [Blink](#blink)
   - [Name](#name)
   - [Battery](#battery)
+  - [Battery tests](#battery-tests)
   - [Restart, version and factory reset](#restart-version-and-factory-reset)
   - [Free memory](#free-memory)
   - [IMU](#imu)
@@ -181,6 +182,7 @@ microphone stream and the TV remote are optional, Kconfig options in the
 | --- | --- | --- |
 | `CONFIG_APP_MIC` | y | microphone stream and `mic` (`src/mic.c`), with the audio drivers |
 | `CONFIG_APP_TV` | y | TV remote, `tv` and `repeat` (`src/tv.c`, `src/repeat.c`) |
+| `CONFIG_APP_BATTERY_TEST` | n | `drain` (`src/drain.c`), for testing batteries |
 | `CONFIG_APP_BUILD_NAME` | `custom` | the build's name, which `version` reports |
 
 The builds there are, are listed in `variants/variants.json`,
@@ -204,6 +206,10 @@ A build of a part left out has no shell command for it, and MyCato's tab for
 it says so. Settings of a part are kept while a build without it runs, and
 apply again when a build with it is installed. To add a build, add its
 `.conf` and an entry in `variants.json`.
+
+`variants/battery-test.conf` is not among them, as it is not for daily use: it
+is Standard with what [battery tests](#battery-tests) need, built and installed
+by hand alone.
 
 Only Standard is built and published by itself. Remote and Core are built on
 request: run the workflow by hand, on the branch wanted, with all builds:
@@ -440,6 +446,34 @@ while there is USB power. The charging current is left at the Cato's
 default of 50 mA. From firmware 0.16.4 the pin is read every second, and a
 change goes to MyCato in the Admin Link's status, so its battery gauge shows
 a bolt while the Cato charges (`web/battery.js`).
+
+Off USB, six readings in a row (two minutes) at 3.3 V or below put the Cato to
+sleep (firmware 0.33.5,
+[decision 195](docs/decisions/0195-an-empty-battery-puts-the-cato-to-sleep.md)):
+emptied further, the battery would be harmed. USB power starts it again. So does
+the reset button, for two minutes more.
+
+### Battery tests
+
+The battery-test build (firmware 0.33.5, `variants/battery-test.conf`,
+`src/drain.c`,
+[decision 196](docs/decisions/0196-battery-tests-have-a-build-of-their-own.md))
+empties a battery fast, and logs it on the Cato:
+
+- `drain on` – once the Cato is off USB, keep the processor and the flash busy,
+  the radio listening, the microphone on and the light white, until the battery
+  is down to 3.5 V. What the radio and the microphone hear goes nowhere. It
+  waits up to an hour for the cable to be pulled, and drains for 12 hours at most. USB
+  power, `drain off` or a restart ends it.
+- `drain off` – end it.
+- `drain` – `drain off`, `drain ready, for 20 s: starts off USB` or `drain on,
+  for 340 s`.
+- `drain log` – print `battery-test.csv`, which the Files tab downloads too: a
+  line a minute, draining or not, with the time, the seconds since the start,
+  the voltage, the level, and whether the Cato was on USB, charging and
+  draining. It stops growing at 256 KB, about a week: `files rm
+  battery-test.csv` starts a new one. MyCato's diagnostics read it too
+  (`drain` and `drain log`, web app 0.42.7).
 
 ### Restart, version and factory reset
 

@@ -152,6 +152,17 @@ void mic_set_wanted(bool on)
 	k_sem_give(&wake);
 }
 
+/* On for its power alone (drain.c): control_audio() takes a frame only if MyCato has asked. */
+static atomic_t kept_on;
+
+#if IS_ENABLED(CONFIG_APP_BATTERY_TEST)
+void mic_keep_on(bool on)
+{
+	atomic_set(&kept_on, on);
+	k_sem_give(&wake);
+}
+#endif
+
 /* ---------------------------------------------------------------- thread --- */
 
 /*
@@ -268,7 +279,7 @@ static void mic_thread(void *p1, void *p2, void *p3)
 			k_sem_give(&shut_done);
 			return;
 		}
-		if (!atomic_get(&wanted)) {
+		if (!atomic_get(&wanted) && !atomic_get(&kept_on)) {
 			mic_stop();
 			(void)k_sem_take(&wake, K_FOREVER);
 			continue;

@@ -149,6 +149,7 @@ static bool advertising; /* the usual identity is (main.c) */
 static bool admin_fast; /* the Admin Link advertises fast (control.c) */
 static bool upgrade_on;
 static int64_t upgrade_seen_ms;
+static bool draining;
 static bool transfer_on;
 static uint32_t transfer_step;
 static int64_t transfer_seen_ms;
@@ -427,6 +428,11 @@ static void blink_thread(void *p1, void *p2, void *p3)
 			lit = step_leds(TRANSFER_PATTERN[transfer_step %
 							 (sizeof(TRANSFER_PATTERN) - 1)]);
 			ms = TRANSFER_QUIET_MS - quiet_ms;
+		} else if (IS_ENABLED(CONFIG_APP_BATTERY_TEST) && draining) {
+			/* The battery being emptied (drain.c): all there is, until it ends. */
+			lit = RED | GREEN | BLUE;
+			most = DIM_TOP;
+			ms = RATE_MAX_MS;
 		} else if (advertising) {
 			ms = pattern_step(&step, &lit, admin_fast ? FAST_DIVISOR : 1);
 			level = DIM_LEVEL;
@@ -513,6 +519,14 @@ void blink_transfer_done(void)
 		transfer_on = false;
 		beneath_changed();
 	}
+	k_mutex_unlock(&lock);
+}
+
+void blink_drain(bool on)
+{
+	k_mutex_lock(&lock, K_FOREVER);
+	draining = on;
+	beneath_changed();
 	k_mutex_unlock(&lock);
 }
 

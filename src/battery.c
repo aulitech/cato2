@@ -25,6 +25,11 @@
  * is sent to MyCato in the Control channel's status (firmware 0.16.4), so its
  * battery gauge shows charging within a second of the Cato being plugged in.
  *
+ * Off USB, a battery at CUTOFF_MV or below for CUTOFF_READINGS in a row puts
+ * the Cato to sleep (firmware 0.33.5): emptied further, it would be harmed.
+ * USB power wakes it, and so does the reset button, which gives it as long
+ * again. Readings below READABLE_MV are none of a battery that runs a Cato.
+ *
  * Who touches what: a measurement is made from the system work queue every
  * SAMPLE_PERIOD and from either shell (USB, Bluetooth) on command. They share
  * the converter and its buffer, so one mutex covers a whole measurement, from
@@ -59,6 +64,10 @@ LOG_MODULE_REGISTER(battery, LOG_LEVEL_INF);
 #define EMPTY_MV 3300
 #define FULL_MV  4200
 
+#define CUTOFF_MV       EMPTY_MV
+#define CUTOFF_READINGS 6 /* two minutes: a moment's load doesn't count */
+#define READABLE_MV     2500
+
 #define USER_NODE DT_PATH(zephyr_user)
 
 static const struct adc_dt_spec adc = ADC_DT_SPEC_GET(USER_NODE);
@@ -67,10 +76,15 @@ static const struct gpio_dt_spec read_enable =
 static const struct gpio_dt_spec charging =
 	GPIO_DT_SPEC_GET(USER_NODE, battery_charging_gpios);
 
+bool battery_on_usb(void)
+{
+	return nrf_power_usbregstatus_vbusdet_get(NRF_POWER);
+}
+
 /* See the top of this file for why the pin alone is not enough. */
 static bool is_charging(void)
 {
-	return nrf_power_usbregstatus_vbusdet_get(NRF_POWER) && gpio_pin_get_dt(&charging) > 0;
+	return battery_on_usb() && gpio_pin_get_dt(&charging) > 0;
 }
 
 /* Charging or not, as last looked at (charge_handler(), system work queue). */
@@ -170,6 +184,22 @@ static int measure(int32_t *now_mv, uint8_t *percent)
 static void sample_handler(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(sample_work, sample_handler);
 
+/* Sleeps if the battery is empty. On the system work queue, after each measurement. */
+static void cutoff_check(int32_t mv)
+{
+	static int low;
+
+	if (battery_on_usb() || mv > CUTOFF_MV || mv < READABLE_MV) {
+		low = 0;
+		return;
+	}
+	if (++low < CUTOFF_READINGS) {
+		return;
+	}
+	LOG_WRN("The battery is empty (%d mV): sleeping until the Cato is on USB", (int)mv);
+	sleep_until_reset();
+}
+
 static void sample_handler(struct k_work *work)
 {
 	int32_t mv;
@@ -178,6 +208,8 @@ static void sample_handler(struct k_work *work)
 
 	if (err) {
 		LOG_ERR("Could not measure the battery (err %d)", err);
+	} else {
+		cutoff_check(mv);
 	}
 	k_work_schedule(&sample_work, SAMPLE_PERIOD);
 }
@@ -194,6 +226,11 @@ static void charge_handler(struct k_work *work)
 		control_status_changed();
 	}
 	k_work_schedule(&charge_work, CHARGE_POLL);
+}
+
+int battery_now(int32_t *mv, uint8_t *percent)
+{
+	return measure(mv, percent);
 }
 
 int battery_init(void)

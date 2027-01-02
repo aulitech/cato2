@@ -437,6 +437,8 @@ Pressing the Cato's button while MyCato is not connected to it starts those 30 s
 
 The gauge in the top row shows how full the Cato's battery is. While the Cato is charging over USB, a lightning bolt shows in the gauge (firmware 0.16.4 or later), and the level reads higher than it really is, until you unplug it.
 
+When the battery is empty, the Cato switches itself off, as draining it further would harm the battery (firmware 0.33.5 or later). Plug it into USB, and it starts again by itself.
+
 Press the gauge to see a chart of the battery level over time, up to 30 days, and to save it as a spreadsheet file (CSV).
 
 <!-- picture: battery | The chart: shaded while the Cato was charging, broken while it was not connected. -->
