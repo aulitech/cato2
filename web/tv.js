@@ -3,9 +3,12 @@
 // The TV tab: a remote for a TV the board is paired with. The board is the
 // TV's Bluetooth keyboard and remote, on a connection of its own, and this
 // page tells it over the console what to press ("tv press", "tv release",
-// "tv tap"; firmware 0.6.4 on, src/tv.c). Buttons are held as long as they
-// are held here, so the TV repeats them (volume, scrolling) as it would for
-// its own remote.
+// "tv tap"; firmware 0.6.4 on, src/tv.c). A button is held on the TV as long as
+// it is held here: OK held is a long press. The arrows, volume and channel are
+// pressed again and again instead (REPEATS), as many TVs don't repeat them: by the
+// Cato, faster and faster ("tv repeat", firmware 0.33.3), at the speeds set under the
+// gear, which are kept there ("repeat"). How long it waits before that is set there too,
+// and kept in this browser (WAITS).
 //
 // TVs take different keys for the same thing: Google TV and Android TV (Sony,
 // TCL, Hisense) act on consumer controls for everything, Samsung's Tizen on
@@ -27,6 +30,7 @@
 import { ICONS } from "./archiveparts.js";
 import { ask } from "./dialog.js";
 import { debouncer } from "./debounce.js";
+import { foldUnder } from "./foldunder.js";
 import { inProfile } from "./inprofile.js";
 import { Cancelled, isMissing, parseBonds } from "./shell.js";
 import { CHANGED } from "./links.js";
@@ -40,6 +44,30 @@ const $ = (id) => document.getElementById(id);
 
 // "tv press" lets go by itself 3 s after the last one: press again sooner.
 const HOLD_RENEW_MS = 1500;
+// Held, these are pressed again and again, as fast as the Cato has it for that kind of key.
+const REPEATS = {
+	up: "arrows", down: "arrows", left: "arrows", right: "arrows",
+	volup: "volume", voldown: "volume", chup: "channel", chdown: "channel",
+};
+const REPEAT_RENEW_MS = 500; // the Cato stops by itself 1.5 s after it was last asked
+// Firmware without it: each press is sent from here, once the last is answered, at one speed.
+const REPEAT_MS = 200;
+// Clicked, and the pointer left on it: the same, for whoever can't hold a button down. It
+// ends by moving away, and by itself after so many.
+const REST_MOST = 20;
+// These need no click, and take none from a mouse. Once the pointer has been on one for
+// its wait, and until it leaves, OK is down, and Left and Right repeat. A finger and the
+// keyboard press them as any other.
+const HOVERS = ["ok", "left", "right"];
+const HOVER_MOST = 300; // half a minute at ten a second: for a pointer left there and forgotten
+const SPEEDS_KEY = "cato-tv-settings"; // "true": unfolded, in this browser
+// Under the gear too, in seconds: how long the pointer rests on OK, and on Left or Right,
+// before it is pressed; and from a key's first press until it repeats, however it is
+// pressed. Kept in this browser: they suit the pointer used with it, not the Cato.
+const WAITS_KEY = "cato-tv-waits";
+const WAITS = { ok: 1, sides: 1, repeat: 1.5 };
+const WAIT_MIN = 0.2;
+const WAIT_MAX = 5; // no longer than "tv repeat" takes
 const POLL_MS = 4000;
 const PAIR_POLL_MS = 1500;
 const GO_MS = 400; // for the profile and the TV both to be read, see goToRecent()
@@ -159,6 +187,12 @@ export function parseTv(lines) {
 	};
 }
 
+/** The reply to "repeat": { arrows: { from, to, after }, ... }, presses a second at first and at the end, and the seconds between. */
+export function parseRepeat(lines) {
+	return Object.fromEntries(lines.map((line) => /^([a-z]+) (\d+\.\d) (\d+\.\d) (\d+)$/.exec(line)).filter(Boolean)
+		.map(([, name, from, to, ms]) => [name, { from: Number(from), to: Number(to), after: Number(ms) / 1000 }]));
+}
+
 /** The reply to "tv brand": the paired devices that have one, as [{ index, address, brand }]. */
 export function parseBrands(lines) {
 	return lines.map((line) => /^(\d+)\s+(\S+ \(\w+\))\s+(\S+)$/.exec(line)).filter(Boolean)
@@ -187,6 +221,9 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		brandLabel: $("tv-brand-label"),
 		pairHelp: $("tv-pair-help"),
 		pad: $("tv-pad"),
+		gear: $("tv-gear"),
+		speeds: $("tv-speeds"),
+		speedMessage: $("tv-speed-message"),
 		usage: $("tv-usage"),
 		usages: $("tv-usages"),
 		usageSend: $("tv-usage-send"),
@@ -201,6 +238,11 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 	let supported = true;
 	let status = null; // the last parseTv()
 	let bonds = [];
+	let speeds = null; // parseRepeat(), or null: firmware that does not repeat by itself
+	const waits = { ...WAITS }; // as set under the gear
+	const waitOf = (name) => waits[name === "ok" ? "ok" : "sides"]; // one of HOVERS
+	const inMs = (seconds) => Math.round(seconds * 1000);
+	let speedsNotOn = null; // the Cato known to have none
 	let listOf = null; // the Cato they were read from: a press on its list is not for another
 	let branded = []; // the paired devices that have a brand: parseBrands()
 	let told = ""; // the TVs the other tabs were told of
@@ -297,12 +339,15 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 
 			button.hidden = target === null;
 			button.disabled = !ready || !connected || !target;
-			button.title = target ? `Sends ${target.startsWith("key ") ? `the ${target.slice(4)} key` : target}` : "";
+			button.title = target && HOVERS.includes(button.dataset.tv)
+				? `Rest the pointer here: after ${waitOf(button.dataset.tv)} s it is ${button.dataset.tv === "ok" ? "down" : "pressed, then repeats,"} until you move away`
+				: target ? `Sends ${target.startsWith("key ") ? `the ${target.slice(4)} key` : target}` : "";
 		}
 		for (const el of [ui.usage, ui.usageSend, ui.key, ui.keySend]) {
 			el.disabled = !ready || !connected;
 		}
 		ui.pairHelp.textContent = BRANDS[shownBrand()].pair;
+		drawSpeeds();
 		shortcuts?.update();
 		powerAsked?.();
 	}
@@ -403,6 +448,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			const { bonds: paired } = parseBonds(await shell.run("bonds", { quiet: true }));
 			const says = parseTv(lines);
 			const brands = says.brands ? parseBrands(await shell.run("tv brand", { quiet: true })) : [];
+			const fast = speedsNotOn === link ? null : await readSpeeds(link);
 
 			supported = true;
 			if (changing || read < fresh || kept.cato() !== link) {
@@ -412,6 +458,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			bonds = paired;
 			listOf = link;
 			branded = brands;
+			speeds = fast;
 			choosing = null;
 			switching = false;
 			showStatus(says);
@@ -440,6 +487,134 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			}
 		}
 	}
+
+	/** What "repeat" says, or null: this Cato's firmware is without it. */
+	async function readSpeeds(link) {
+		try {
+			return parseRepeat(await shell.run("repeat", { quiet: true }));
+		} catch (err) {
+			if (err instanceof Cancelled) {
+				throw err;
+			}
+			if (isMissing(err)) {
+				speedsNotOn = link;
+			}
+			return null; // also where a helper may not ask, by an older MyCato at the Cato's: the rest of the tab works
+		}
+	}
+
+	const speedFields = [...ui.speeds.querySelectorAll("input[data-speed]")]; // data-speed: "arrows from"
+
+	function drawSpeeds() {
+		$("tv-speed-part").hidden = !speeds;
+		for (const field of speedFields) {
+			const [name, what] = field.dataset.speed.split(" ");
+
+			field.disabled = !available || !speeds?.[name];
+			if (speeds?.[name] && field !== document.activeElement) {
+				field.value = speeds[name][what];
+			}
+		}
+	}
+
+	/** Changes the speeds on the Cato, then shows what it has. */
+	async function setSpeeds(command) {
+		const say = (text = "", error = false) => {
+			ui.speedMessage.textContent = text;
+			ui.speedMessage.classList.toggle("error", error);
+		};
+		const link = kept.cato();
+
+		say();
+		await run(command, { quiet: true, say });
+		const now = available && kept.cato() === link && await readSpeeds(link).catch(() => null);
+
+		if (now && kept.cato() === link) {
+			speeds = now;
+			for (const field of speedFields) { // the one typed in too: what it could not take is not left standing
+				const [name, what] = field.dataset.speed.split(" ");
+
+				field.value = speeds[name]?.[what] ?? "";
+			}
+		}
+		drawSpeeds();
+	}
+
+	for (const field of speedFields) {
+		field.addEventListener("change", () => {
+			const [name] = field.dataset.speed.split(" ");
+			const value = (what) => {
+				const input = speedFields.find((one) => one.dataset.speed === `${name} ${what}`);
+				const typed = input.valueAsNumber;
+				const at = Number.isFinite(typed) ? typed : speeds[name][what];
+
+				return Math.min(Number(input.max), Math.max(Number(input.min), at));
+			};
+
+			if (speeds?.[name]) {
+				setSpeeds(`repeat set ${name} ${value("from").toFixed(1)} ${value("to").toFixed(1)} ${Math.round(value("after") * 1000)}`);
+			}
+		});
+	}
+
+	const waitFields = [...ui.speeds.querySelectorAll("input[data-wait]")];
+
+	/** The waits are these, as far as they make sense; the rest as they come. */
+	function setWaits(next) {
+		for (const field of waitFields) {
+			const name = field.dataset.wait;
+			const at = next?.[name];
+
+			waits[name] = Number.isFinite(at) ? Math.round(Math.min(WAIT_MAX, Math.max(WAIT_MIN, at)) * 10) / 10 : WAITS[name];
+			field.value = waits[name];
+		}
+		for (const name of HOVERS) {
+			ui.pad.querySelector(`[data-tv="${name}"]`).style.setProperty("--dwell-ms", `${inMs(waitOf(name))}ms`);
+		}
+	}
+
+	function readWaits() {
+		try {
+			setWaits(JSON.parse(localStorage.getItem(WAITS_KEY)));
+		} catch {
+			setWaits(null);
+		}
+	}
+
+	function keepWaits(next) {
+		setWaits(next);
+		try {
+			localStorage.setItem(WAITS_KEY, JSON.stringify(waits));
+		} catch {
+			// Until reload only.
+		}
+		update(); // what the buttons say of themselves
+	}
+
+	for (const field of waitFields) {
+		const name = field.dataset.wait;
+
+		field.addEventListener("change", () => {
+			const typed = field.valueAsNumber;
+
+			keepWaits({ ...waits, [name]: Number.isFinite(typed) ? typed : waits[name] });
+		});
+	}
+	// Changed in another window.
+	window.addEventListener("storage", ({ key }) => {
+		if (key === WAITS_KEY || key === null) {
+			readWaits();
+			update();
+		}
+	});
+	readWaits();
+	$("tv-speed-defaults").addEventListener("click", () => {
+		keepWaits(null);
+		if (available && speeds) {
+			setSpeeds("repeat defaults");
+		}
+	});
+	foldUnder(ui.gear, ui.speeds, SPEEDS_KEY);
 
 	function showStatus(next) {
 		const before = status && status.tv && status.tv.address;
@@ -535,11 +710,10 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		return store.can() ? [`tv brand ${known()} ${tv.index}`] : [];
 	}
 
-	/** For the Cato shown now: not sent if another is by the time its turn comes. */
-	async function run(command, { quiet = false, say = message, link = kept.cato() } = {}) {
+	/** What the Cato answered, or false. For the Cato shown now: not sent if another is by the time its turn comes. */
+	async function run(command, { quiet = false, say = message, link = kept.cato(), still = () => true } = {}) {
 		try {
-			await shell.run(command, { quiet, timeout: 6000, when: () => kept.cato() === link });
-			return true;
+			return await shell.run(command, { quiet, timeout: 6000, when: () => kept.cato() === link && still() }) ?? [];
 		} catch (err) {
 			if (available && kept.cato() === link && !(err instanceof Cancelled)) {
 				say(err.message, true);
@@ -682,30 +856,77 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 
 	// ------------------------------------------------------------ buttons ---
 
-	async function press(target, button) {
-		if (held) {
-			await release();
-		}
+	/**
+	 * A button goes down. resting: it goes on until the pointer leaves the button, whatever
+	 * is clicked there. delay: until a repeating one is pressed the second time, in ms, 0
+	 * for at once; most: and how often in all, 0 for as long as it is held.
+	 */
+	async function press(target, button, { resting = false, delay = inMs(waits.repeat), most = 0 } = {}) {
+		release(); // sent before what follows; not waited for, or letting go meanwhile would be missed
 		message();
-		const entry = { target, button, timer: null };
+		const entry = { target, button, timer: null, kind: REPEATS[button.dataset.tv], resting, delay, began: performance.now() };
+		const still = () => held === entry;
 
 		held = entry;
 		button.classList.add("held");
-		if (!(await run(`tv press ${target}`, { quiet: true }))) {
-			if (held === entry) {
-				endHeld();
+		if (entry.kind) {
+			await repeat(entry, still, delay, most);
+		} else if (await run(`tv press ${target}`, { quiet: true })) {
+			// Held still: keep it pressed on the Cato.
+			if (still()) {
+				entry.timer = setInterval(() => run(`tv press ${target}`, { quiet: true, still }), HOLD_RENEW_MS);
 			}
 			return;
 		}
-		// Held still: keep it pressed on the board.
-		if (held === entry) {
-			entry.timer = setInterval(() => run(`tv press ${target}`, { quiet: true }), HOLD_RENEW_MS);
+		if (still()) {
+			endHeld();
 		}
+	}
+
+	/**
+	 * The Cato presses it again and again; it is asked to go on for as long as the button is
+	 * held, and says when it is over. Firmware that can't: a press at a time, from here.
+	 */
+	async function repeat(entry, still, delay, most) {
+		const byCato = Boolean(speeds?.[entry.kind]);
+		const command = byCato ? `tv repeat ${entry.target} ${entry.kind} ${delay} ${most}` : `tv tap ${entry.target}`;
+		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+		let asked = performance.now();
+
+		entry.byCato = byCato;
+		let says = await run(command, { quiet: true }); // let go by now or not: it was pressed
+
+		for (let times = 1; says && still() && !says.includes("repeat over") && (byCato || !most || times < most); times++) {
+			await wait(asked + (byCato ? REPEAT_RENEW_MS : (times === 1 && delay) || REPEAT_MS) - performance.now());
+			if (still()) {
+				asked = performance.now();
+				says = await run(command, { quiet: true, still });
+			}
+		}
+	}
+
+	/** A click on a button that repeats, and the pointer stays on it: it goes on after a moment. */
+	function rest(event) {
+		const { target, button, kind, began, delay } = held;
+
+		// Repeating already: then letting go was to stop it.
+		if (!kind || performance.now() - began >= delay || event.type !== "pointerup" || event.pointerType !== "mouse" ||
+		    !button.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+			return false;
+		}
+		release();
+		held = {
+			target, button, resting: true, byCato: false,
+			timer: setTimeout(() => press(target, button, { resting: true, delay: 0, most: REST_MOST }), inMs(waits.repeat)),
+		};
+		button.classList.add("held");
+		return true;
 	}
 
 	function endHeld() {
 		if (held) {
-			clearInterval(held.timer);
+			clearInterval(held.timer); // or a timeout: the same to a browser
 			held.button.classList.remove("held");
 			held = null;
 		}
@@ -715,8 +936,11 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		if (!held) {
 			return;
 		}
+		// Nothing is down: a click's, until it goes on, and a press at a time.
+		const down = held.byCato ?? !held.kind;
+
 		endHeld();
-		if (available) {
+		if (available && down) {
 			await run("tv release", { quiet: true });
 		}
 	}
@@ -760,24 +984,58 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 			button.addEventListener("click", () => askPower(button));
 			continue;
 		}
-		button.addEventListener("pointerdown", (event) => {
+		const start = (event) => {
 			const target = brand().keys[button.dataset.tv];
 
-			if (event.button !== 0 || button.disabled || !target || !counts(button, event)) {
+			if (button.disabled || !target || !counts(button, event)) {
+				return false;
+			}
+			press(target, button);
+			return true;
+		};
+		const end = (event) => {
+			// Resting, these two are only the rest of a click.
+			if (held?.button !== button || (held.resting && ["pointerup", "lostpointercapture"].includes(event.type))) {
 				return;
 			}
-			button.setPointerCapture(event.pointerId);
-			press(target, button);
+			twice.ended(which(button), event.timeStamp);
+			if (!rest(event)) {
+				release();
+			}
+		};
+
+		button.addEventListener("pointerdown", (event) => {
+			if (event.button === 0 && !(HOVERS.includes(button.dataset.tv) && event.pointerType === "mouse") && start(event)) {
+				button.setPointerCapture(event.pointerId);
+			}
 		});
-		for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
-			button.addEventListener(type, (event) => {
-				if (held && held.button === button) {
-					twice.ended(which(button), event.timeStamp);
-					release();
-				}
-			});
+		for (const type of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+			button.addEventListener(type, end);
 		}
-		// From the keyboard: a tap.
+		button.addEventListener("pointerleave", (event) => {
+			if (held?.resting) {
+				end(event);
+			}
+		});
+		// From the keyboard: held as long as the key is. Another key meanwhile ends it
+		// (with Command down, a Mac does not say that the first was let go).
+		button.addEventListener("keydown", (event) => {
+			if (!["Enter", " "].includes(event.key) || event.ctrlKey || event.metaKey || event.altKey) {
+				end(event);
+				return;
+			}
+			event.preventDefault(); // no click as well
+			if (!event.repeat) {
+				start(event);
+			}
+		});
+		button.addEventListener("keyup", (event) => {
+			if (["Enter", " "].includes(event.key)) {
+				event.preventDefault();
+				end(event);
+			}
+		});
+		// From a screen reader or voice control: a tap.
 		button.addEventListener("click", (event) => {
 			const target = brand().keys[button.dataset.tv];
 
@@ -788,10 +1046,51 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 		button.addEventListener("contextmenu", (event) => event.preventDefault());
 	}
 
+	// By resting a mouse's pointer on them. Only a move starts it: the remote coming up under
+	// a pointer that is still does not. Once for each time the pointer comes to a button.
+	let hovering = null; // the button the pointer is on
+	let hoverTimer = null;
+
+	function hoverStop() {
+		clearTimeout(hoverTimer);
+		hovering?.classList.remove("dwelling");
+	}
+
+	for (const name of HOVERS) {
+		const button = ui.pad.querySelector(`[data-tv="${name}"]`);
+
+		button.addEventListener("pointermove", (event) => {
+			if (hovering === button || button.disabled || event.pointerType !== "mouse") {
+				return;
+			}
+			hoverStop();
+			hovering = button;
+			button.classList.add("dwelling");
+			hoverTimer = setTimeout(() => {
+				const target = brand().keys[name];
+
+				hoverStop();
+				if (!button.disabled && target) {
+					press(target, button, { resting: true, most: HOVER_MOST });
+				}
+			}, inMs(waitOf(name)));
+		});
+		button.addEventListener("pointerleave", () => {
+			if (hovering === button) {
+				hoverStop();
+				hovering = null;
+			}
+		});
+	}
+
 	// Let go when the page loses the pointer or the user.
-	window.addEventListener("blur", release);
+	window.addEventListener("blur", () => {
+		hoverStop();
+		release();
+	});
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) {
+			hoverStop();
 			release();
 		} else if (available) {
 			load();
@@ -916,6 +1215,7 @@ export function initTv({ shell, onTvs, onKept = () => {}, makeRoom = () => {}, .
 					status = null;
 					bonds = [];
 					branded = [];
+					speeds = null;
 					choosing = null;
 					supported = true;
 					message();

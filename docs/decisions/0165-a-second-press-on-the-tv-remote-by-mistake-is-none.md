@@ -1,6 +1,7 @@
 # 165. A second press on the TV remote by mistake is none
 
-- **Status:** Accepted; Power changed by [176](0176-power-on-the-tv-remote-asks-first.md)
+- **Status:** Accepted; Power changed by [176](0176-power-on-the-tv-remote-asks-first.md), holding by
+  [190](0190-tv-remote-repeats-and-ok-by-resting.md)
 - **Date:** 2026-12-30
 - **Part:** MyCato
 - **Source:** MyCato 0.39.6: web/debounce.js, web/tv.js, web/tvshortcuts.js

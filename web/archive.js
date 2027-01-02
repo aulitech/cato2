@@ -85,7 +85,7 @@ const KINDS = [
 	["bt/name", ""], ["start/user", ""], ["start/helper", ""], ["bt/keys/", ""], // told by name
 	["bt/", null], ["start/", null],
 	["app/bond/", "names of paired devices"],
-	["app/info/", "what paired devices say of themselves"], ["blink/", "the light"], ["hid/", "pointer and connection settings"],
+	["app/info/", "what paired devices say of themselves"], ["app/repeat/", "how fast the TV remote repeats"], ["blink/", "the light"], ["hid/", "pointer and connection settings"],
 	["tap/", "taps"], ["gesture/", "gestures and movement"], ["pad/", "the game controller"], ["profile/", "profiles"],
 	["imu/", "the motion sensor"], ["mic/", "the microphone"], ["tv/", "the TV and its brand"], ["", "other settings"],
 ];

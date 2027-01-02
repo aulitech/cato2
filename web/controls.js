@@ -16,7 +16,7 @@ import { cleanAscii } from "./textclean.js";
 import { isTuned, noteUsed, stepNeeded, wasUsed } from "./pointerfirst.js";
 import { mostRecent, noteRecent } from "./recent.js";
 import { parseStart } from "./start.js";
-import { GESTURE_ICONS } from "./gestures.js";
+import { foldUnder } from "./foldunder.js";
 
 // "true": what is under the gear is unfolded, of the Pointer tab, the Tapper tab and the Game controller tab
 const SETTINGS_OPEN_KEY = "cato-pointer-settings";
@@ -1223,31 +1223,6 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 			await loadHidNow().catch(() => {});
 		}
 	})));
-
-	/** Settings that fold away under a gear, and stay as they were left in this browser (kept under key). */
-	function foldUnder(gear, settings, key) {
-		const unfold = (open) => {
-			gear.setAttribute("aria-expanded", String(open));
-			settings.hidden = !open;
-		};
-
-		gear.innerHTML = GESTURE_ICONS.tune;
-		gear.addEventListener("click", () => {
-			const open = settings.hidden;
-
-			unfold(open);
-			try {
-				localStorage.setItem(key, String(open));
-			} catch {
-				// Remembered until reload only.
-			}
-		});
-		try {
-			unfold(localStorage.getItem(key) === "true");
-		} catch {
-			unfold(false);
-		}
-	}
 
 	foldUnder($("pointer-gear"), $("pointer-settings"), SETTINGS_OPEN_KEY);
 	foldUnder($("tap-gear"), $("tap-settings"), TAP_SETTINGS_OPEN_KEY);

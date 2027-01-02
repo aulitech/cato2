@@ -1240,7 +1240,38 @@ Your Cato can be paired with ten devices in all, computers, phones and TVs toget
 
 **Power asks first.** Once the TV is off, you can't turn it back on from here: you need its own remote, or the button on the TV. Press **Turn off** to go on, or **Cancel**.
 
-The other buttons work like your TV remote's. A button is held down on the TV for as long as you hold it, so volume and scrolling repeat.
+The other buttons work like your TV remote's. What holding one down does depends on the button:
+
+- **The arrows, volume and channel** repeat, after a second and a half, until you let go.
+- **The rest** stay down on the TV for as long as you hold them.
+
+**With a mouse or a Cato's pointer you need not hold anything down:**
+
+- **Left and Right need no click.** Rest the pointer on one for a second and it is pressed once. Stay, and after another second and a half it repeats until you move away. It stops by itself after 300 presses, which is about half a minute.
+- **OK needs no click.** Rest the pointer on it for a second: OK goes down on the TV, and comes up when you move the pointer away. Move away at once for a plain OK, or stay for a long press, which opens more choices on many TVs.
+- **Up, Down, volume and channel need one click.** Leave the pointer there, and after a second and a half it repeats. Move away to stop. It stops by itself after 20 presses; click again for more.
+
+Clicking Left, Right or OK with a mouse does nothing more.
+
+**If a key acts too soon or too late,** press the gear beside the TV's brand. Under **Waits** are three times, in seconds, from 0.2 to 5: <!-- icon: gesture-tune -->
+
+- **Rest on OK to press it:** how long the pointer rests on OK before it goes down.
+- **Rest on Left or Right to press it:** the same for these two.
+- **Then, before any key repeats:** how long after the first press the arrows, volume and channel start to repeat.
+
+They come as 1, 1 and 1.5. They are kept in this browser, as they depend on the pointer you use with it.
+
+**To change how fast keys repeat,** look under **Repeat speed**, in the same place. The arrows, volume and channel each have three numbers:
+
+- **Start:** presses a second at first.
+- **Full speed:** presses a second at the end. It can be lower than the start.
+- **After:** how many seconds it takes to get from one to the other.
+
+The arrows come with 3, 10 and 5; volume and channel with 2.5, 5 and 3. Your Cato keeps them, and they are the same for every TV. This needs firmware 0.33.3. With an older one, keys repeat five times a second.
+
+**Defaults** puts both the waits and the speeds back.
+
+On a phone or tablet, touch the buttons, and hold your finger on one to hold it. From a keyboard, hold Enter or the space bar.
 
 A second press on the same button by mistake, right after the first, does nothing. To press it twice on purpose, wait a moment: a quarter of a second, or just over half a second for mute, play/pause and the app buttons.
 
