@@ -34,7 +34,7 @@ CONTRIBUTING.md in the same pull request.
 | `.github/workflows/` | CI: `firmware.yml` (build and release), `catalog.yml` (mirror releases onto the `firmware` branch) | not versioned |
 | `tools/` | the catalog scripts, the icon maker (`tools/icons`), the legacy-firmware recovery image (`tools/recovery`), MyCato's diagnostics (`tools/diagnose`) | not versioned |
 | `brand/` | logos for use outside the site (made by `tools/icons`) | not versioned |
-| `docs/` | design notes (`docs/control-channel.md`) and [design decisions](docs/decisions/README.md), one file each | not versioned |
+| `docs/` | design notes (`docs/control-channel.md`), [design decisions](docs/decisions/README.md), one file each, and the parts' [reference documents](docs/reference/README.md): only those that may be republished, links for the rest | not versioned |
 
 ## GitHub workflow
 

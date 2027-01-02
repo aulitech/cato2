@@ -13,3 +13,6 @@ node_modules/
 # Keys and settings for running things locally: never in the repository.
 .env
 .env.*
+
+# Makers' documents that may not be republished: docs/reference/README.md links them.
+docs/reference/local/
