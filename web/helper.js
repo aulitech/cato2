@@ -1352,7 +1352,10 @@ export function initHelper(deps) {
 			} else {
 				const ms = Math.min(Math.max(Number(timeout) || 4000, 1000), RUN_TIMEOUT_MAX_MS);
 
-				lines = await shell.run(command, { quiet: Boolean(quiet), timeout: ms, when: same });
+				// The Cato restarts after that answer: no prompt comes.
+				const until = /^factory_reset\b/.test(clean) ? /^Restarting/m : null;
+
+				lines = await shell.run(command, { quiet: Boolean(quiet), timeout: ms, when: same, until });
 			}
 			if (!reads) {
 				did(s, clean, asking ? "you allowed it" : "");

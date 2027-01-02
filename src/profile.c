@@ -514,7 +514,8 @@ void profile_answers(struct answers *to)
 		k_work_schedule(&room_work, K_MSEC(ROOM_WAIT_MS));
 	}
 	to->full = census.hosts >= HOSTS_MAX;
-	if (to->full || pairing_open()) {
+	to->none = reset_waits() && !pairing_open();
+	if (to->full || to->none || pairing_open()) {
 		/* Nobody, or anybody. */
 	} else if (answers_wanted(&census, to)) {
 		/* The one that was chosen. */
@@ -556,6 +557,7 @@ void profile_pairing_opened(void)
 
 	want.on = false; /* the place is for a new one now */
 	k_spin_unlock(&allowed_lock, key);
+	reset_wait_end();
 	atomic_set(&open_drops, 0);
 }
 

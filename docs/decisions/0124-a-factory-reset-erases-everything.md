@@ -1,6 +1,6 @@
 # 124. A factory reset erases everything, first thing at the next start
 
-- **Status:** Accepted; changes [40](0040-remember-device-names-for-broken-links.md) and [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md)
+- **Status:** Accepted; changes [40](0040-remember-device-names-for-broken-links.md) and [121](0121-a-factory-reset-asks-what-becomes-of-the-backups.md); changed by [194](0194-a-reset-cato-waits-for-its-backup.md): it can wait for a backup
 - **Date:** 2026-12-27
 - **Part:** firmware, MyCato
 - **Source:** src/reset.c (firmware 0.27.1), web/controls.js, web/helper.js (web app 0.35.2)

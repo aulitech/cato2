@@ -145,6 +145,11 @@ Before a reset, MyCato asks what is to become of the online backups, and does th
 - **Leave them as they are.** It says who could restore them afterwards.
 - **Delete them**, for a Cato that someone else will have.
 
+With a backup that the one signed in can restore, MyCato resets with `factory_reset confirm wait`
+(firmware 0.33.4): the Cato then answers no paired device until the restore, pairing is opened, or
+15 minutes are over, so that none of them drops its pairing meanwhile
+([decision 194](decisions/0194-a-reset-cato-waits-for-its-backup.md)).
+
 If nobody was signed in when they were made, nobody could reach them after the reset, and they are
 deleted with it. If what was chosen can't be done, MyCato asks again before it resets the Cato.
 

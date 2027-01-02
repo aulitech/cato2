@@ -576,6 +576,13 @@ const tv = initTv({
 	pipeline,
 	busy: () => state.busy || state.upgradingAll,
 });
+$("wait-archive").addEventListener("click", () => layout.show("archive", "user"));
+// Only where there is such a tab: the role, or the site, may have none.
+const offerArchive = () => {
+	$("wait-archive").hidden = $("tab-archive").hidden;
+};
+window.addEventListener("roles-applied", offerArchive);
+offerArchive();
 const gestures = initGestures({ shell, cato: () => state.cc, controls, makeRoom });
 const profiles = initProfiles({ shell, controls, cato: () => state.cc });
 const catoSettings = initSettings({ shell, eachPeer: controls.eachPeer, describeAction: controls.describeAction,

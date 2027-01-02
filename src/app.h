@@ -44,6 +44,15 @@ int control_init(void);
  * anything reads or writes either. True if it erased the settings.
  */
 bool reset_finish(void);
+/*
+ * After "factory_reset confirm wait": whether no device is to be answered, as a
+ * backup will bring their pairings back; for how long at most; and its end.
+ * reset_wait_start(): once the settings can be used, before Bluetooth starts.
+ */
+void reset_wait_start(void);
+bool reset_waits(void);
+int reset_wait_left_s(void);
+void reset_wait_end(void);
 /* Erases all settings, and nothing else. Nothing may use them meanwhile, nor until a restart. */
 int reset_erase_settings(void);
 
@@ -128,6 +137,7 @@ void hid_profile_changed(void);
  */
 struct answers {
 	bool full; /* nobody: HOSTS_MAX are connected */
+	bool none; /* nobody: a backup is waited for (reset.c) */
 	bool call;
 	uint8_t count;
 	bt_addr_le_t who[CONFIG_BT_MAX_PAIRED];

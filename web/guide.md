@@ -1446,11 +1446,19 @@ The bin at the end of a line deletes that backup. <!-- icon: delete -->
 
 **Reset to factory defaults** (General tab) asks what to do with the online backups, and does that before the reset:
 
-- **Back it up now**, to restore the Cato afterwards. Leave the Cato in the Bluetooth settings of its computers, phones and TVs: their pairings come back with the backup. After the reset, add the Cato again (see [Connecting](#connecting)), press **Look for online backups**, and restore. The files you put on the Cato are not in a backup: download those you want to keep first, on the Files tab.
+- **Back it up now**, to restore the Cato afterwards. Leave the Cato in the Bluetooth settings of its computers, phones and TVs: their pairings come back with the backup. After the reset, add the Cato again (see [Connecting](#connecting)), press **Look for online backups**, and restore. Until then it answers none of them (see [below](#until-the-backup-is-restored)). The files you put on the Cato are not in a backup: download those you want to keep first, on the Files tab.
 - **Leave them as they are.** MyCato says whether you could restore them afterwards.
 - **Delete them**, if someone else will have the Cato. Nobody can bring them back.
 
 If nobody was signed in when the backups were made, nobody could restore them after the reset, so MyCato deletes them with it.
+
+### Until the backup is restored
+
+A Cato that was just reset doesn't know your computers, phones and TVs. Some of them drop their pairing when they notice, and then have to be paired again. So after a reset with a backup you can restore, the Cato answers none of them until you restore it. MyCato still connects.
+
+The General and Archive tabs say so, and for how long: 15 minutes at most, counted again from each restart. If you don't want to restore after all, press **Let them connect now**.
+
+This needs firmware 0.33.4 or later.
 
 ### Before you give a Cato to someone else
 <!-- fold -->

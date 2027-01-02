@@ -176,7 +176,7 @@ export class ShellRunner {
 		const raw = active.text.slice(echoEnd);
 		const reply = raw.replace(ANSI, "");
 
-		if (!PROMPT.test(reply)) {
+		if (!PROMPT.test(reply) && !(active.until?.test(reply) && !failed(raw))) {
 			return;
 		}
 
@@ -281,7 +281,8 @@ export class ShellRunner {
 	 * ShellError carrying the board's message if the command reports an error.
 	 * With quiet, the exchange is kept out of the console. With when, it is
 	 * asked once the command's turn has come: false, and it is not sent
-	 * (another Cato is shown by then).
+	 * (another Cato is shown by then). until: a reply with this in it is the
+	 * whole of it, for a command after which no prompt comes.
 	 */
 	run(command, options = {}) {
 		let given = false;
@@ -317,7 +318,7 @@ export class ShellRunner {
 	}
 
 	/** run(), in its turn, to its end. */
-	take(command, { quiet = false, timeout = 4000, when = null }, still) {
+	take(command, { quiet = false, timeout = 4000, when = null, until = null }, still) {
 		const check = () => {
 			still();
 			checkTurn(command, when);
@@ -334,7 +335,7 @@ export class ShellRunner {
 			return result;
 		}
 		const result = this.queue.then(() => this.free()).then(check).then(() => new Promise((resolve, reject) => {
-			const active = { text: "", echo: echoOf(command), quiet, resolve, reject, timer: null };
+			const active = { text: "", echo: echoOf(command), quiet, until, resolve, reject, timer: null };
 
 			active.timer = setTimeout(() => {
 				this.finish(active, new Error(`No reply to "${command}"`));
@@ -563,13 +564,14 @@ export function parsePanel(lines) {
 
 /**
  * The reply to "bonds pair" (firmware 0.30.3): { state: "on" (any device may
- * connect), "closed" (only those of the profile in use) or "open" (any, for a
- * while), left: the seconds of it }. Null from earlier firmware, which lists the bonds.
+ * connect), "closed" (only those of the profile in use), "open" (any, for a
+ * while) or "waits" (none, until a backup is restored; firmware 0.33.4), left: the
+ * seconds of the last two }. Null from earlier firmware, which lists the bonds.
  */
 export function parsePairing(lines) {
-	const match = lines.length === 1 && /^pairing (?:(on|closed)|open, (\d+) s left)$/.exec(lines[0]);
+	const match = lines.length === 1 && /^pairing (?:(on|closed)|(open|waits), (\d+) s left)$/.exec(lines[0]);
 
-	return match ? { state: match[1] ?? "open", left: Number(match[2] ?? 0) } : null;
+	return match ? { state: match[1] ?? match[2], left: Number(match[3] ?? 0) } : null;
 }
 
 /**

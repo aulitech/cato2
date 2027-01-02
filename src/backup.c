@@ -127,7 +127,8 @@ static const struct {
 };
 
 /* Not kept: MyCato's keys, what this Cato alone needs, and what is in the message anyway. */
-static const char *const LEFT_OUT[] = { "app/cc/", "app/ccu", "app/owner", "app/removed", "bk/", "crash/" };
+static const char *const LEFT_OUT[] = { "app/cc/", "app/ccu", "app/owner", "app/removed", "app/wait", "bk/",
+					 "crash/" };
 
 enum choice { NOT_CHOSEN, OFF, ON };
 static const char *const CHOICES[] = { "not chosen", "off", "on" };
@@ -965,6 +966,10 @@ void backup_apply(void)
 	err = err ? err : contents_check(len, &first, &count, version);
 	if (!err) {
 		err = put_back(first, len);
+		if (!err) {
+			/* The devices are known again: they may connect (reset.c). */
+			err = settings_delete("app/wait");
+		}
 		if (err) {
 			LOG_ERR("Restoring failed (err %d): trying again", err);
 			memset(data, 0, sizeof(data));
