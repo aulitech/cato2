@@ -517,7 +517,7 @@ export function initControls({ shell, onName, onForward, onFactoryReset, confirm
 		const link = cato();
 
 		if (await ask("Restart the Cato?\n\nYou are disconnected for a moment; settings are kept.",
-			      { action: "Restart" })) {
+			      { action: "Restart", danger: true })) {
 			act("device", () => fire("reboot", link));
 		}
 	});

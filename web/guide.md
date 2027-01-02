@@ -1229,10 +1229,10 @@ Your Cato can be paired with ten devices in all, computers, phones and TVs toget
 
 1. **Power, Input and Settings.**
 2. **Back, Home and Menu.**
-3. **The arrows and OK.**
-4. **Volume, mute and channels.**
-5. **The playing keys:** previous, rewind, play or pause, fast forward, next and stop.
-6. **Search, Voice, Info and Guide.**
+3. **Search, Voice, Info and Guide.**
+4. **The arrows and OK.**
+5. **Volume, mute and channels.**
+6. **The playing keys:** previous, rewind, play or pause, fast forward, next and stop.
 7. **Apps:** each opens an app with one press.
 8. **The pencil:** to change the apps.
 

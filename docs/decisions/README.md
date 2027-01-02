@@ -180,7 +180,7 @@ are when each decision was first made.
 | [168](0168-lists-start-on-the-device-used-last.md) | Lists of devices start on the one used last | 2026-12-30 | MyCato | Accepted; changes [164](0164-the-profile-is-chosen-on-each-tab.md) |
 | [169](0169-a-chosen-device-gets-the-place-of-another.md) | A chosen device gets the place of another, which the user picks | 2026-12-30 | Firmware, MyCato | Accepted |
 | [170](0170-game-controller-only-where-it-is-on.md) | A device is told of the game controller only while it is on there | 2026-12-30 | Firmware, MyCato | Accepted |
-| [171](0171-the-tv-remote-on-its-side.md) | The TV remote lies on its side where the upright one does not fit | 2026-12-31 | MyCato | Accepted (Power changed by [176](0176-power-on-the-tv-remote-asks-first.md)) |
+| [171](0171-the-tv-remote-on-its-side.md) | The TV remote lies on its side where the upright one does not fit | 2026-12-31 | MyCato | Accepted (Power changed by [176](0176-power-on-the-tv-remote-asks-first.md), the order by [193](0193-search-to-guide-above-the-arrows.md)) |
 | [172](0172-a-wide-tab-in-columns.md) | A wide tab shows its parts in columns | 2026-12-31 | MyCato | Accepted; changed by [185](0185-settings-open-right-below-their-gear.md) |
 | [173](0173-no-name-on-the-controllers.md) | The remote and the game controller carry no name | 2026-12-31 | MyCato | Accepted |
 | [174](0174-the-cato-and-the-profile-are-chosen-in-the-top-bar.md) | The Cato and the profile are chosen in the top bar | 2026-12-31 | MyCato | Accepted; changes 58, 89, 155 and 164; changed by [180](0180-the-profile-in-use-is-selected-on-its-tab.md), [182](0182-all-devices-is-in-the-list-of-profiles.md) |
@@ -201,6 +201,8 @@ are when each decision was first made.
 | [189](0189-the-consoles-window-opens-where-it-was.md) | The console's own window opens where it was | 2027-01-01 | MyCato | Accepted |
 | [190](0190-tv-remote-repeats-and-ok-by-resting.md) | The TV remote: arrows, volume and channel repeat, and Left, Right and OK need no click | 2027-01-01 | MyCato | Accepted; changes 165 |
 | [191](0191-the-cato-repeats-keys-itself.md) | The Cato repeats keys itself, at speeds that can be set | 2027-01-01 | Firmware, MyCato | Accepted |
+| [192](0192-restarting-the-cato-is-confirmed-in-red.md) | Restarting the Cato is confirmed in red | 2027-01-01 | MyCato | Accepted; adds to 179 |
+| [193](0193-search-to-guide-above-the-arrows.md) | Search to Guide are above the arrows on the upright TV remote | 2027-01-01 | MyCato | Accepted; changes 171 |
 
 ## Adding a record
 

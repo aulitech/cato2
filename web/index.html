@@ -1126,11 +1126,9 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 	.tv-media { max-inline-size: 150px; }
 	.tv-more { max-inline-size: 150px; }
 }
-/* The playing keys and Search to Guide: two rows of the upright remote, one of the one on its side. */
-.tv-lower { display: contents; }
 /* On its side, where the window is too low for the upright one and the tab is
    wide enough: the ring in the middle, the other keys on both sides and under
-   it, in the same order (decision 171). */
+   it (decisions 171 and 193). */
 @media (max-height: 1000px) {
 	@container tab (min-width: 630px) {
 		#tv-pad {
@@ -1145,9 +1143,9 @@ dialog.page.notes-viewer[open] { display: flex; flex-direction: column; }
 		.tv-volume { grid-area: volume; align-self: center; }
 		/* Search to Guide in the middle of the left half, the playing keys in that of
 		   the right one, well apart: no key of one is pressed for one of the other. */
-		.tv-lower { grid-area: lower; justify-self: stretch; display: flex; gap: 32px; }
-		.tv-lower > .tv-row { flex: 1 1 0; min-width: max-content; justify-content: center; }
-		.tv-more { order: -1; }
+		.tv-more, .tv-media { grid-area: lower; inline-size: calc(50% - 16px); min-inline-size: max-content; }
+		.tv-more { justify-self: start; }
+		.tv-media { justify-self: end; }
 		/* The pencil beside the apps, at their top: it stays there as they become more. */
 		#tv-pad .tv-apps { grid-area: apps; display: grid; grid-template-columns: 44px 1fr 44px; align-items: start; justify-items: center; }
 		#tv-pad .tv-apps > * { grid-column: 1 / -1; }
@@ -3735,6 +3733,12 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 								<button data-tv="home">Home</button>
 								<button data-tv="menu">Menu</button>
 							</div>
+							<div class="tv-row tv-more">
+								<button data-tv="search">Search</button>
+								<button data-tv="voice">Voice</button>
+								<button data-tv="info">Info</button>
+								<button data-tv="guide">Guide</button>
+							</div>
 							<div class="tv-dpad">
 								<button data-tv="up" class="tv-up" aria-label="Up">▲</button>
 								<button data-tv="left" class="tv-left" aria-label="Left">◀</button>
@@ -3755,21 +3759,13 @@ details.guide-part > .guide-part-body { padding: 16px 18px 20px; border: 1px sol
 									<button data-tv="chdown" aria-label="Channel down">−</button>
 								</div>
 							</div>
-							<div class="tv-lower">
-								<div class="tv-row tv-media">
-									<button data-tv="prev" aria-label="Previous">⏮&#xFE0E;</button>
-									<button data-tv="rewind" aria-label="Rewind">⏪&#xFE0E;</button>
-									<button data-tv="playpause" aria-label="Play or pause">⏯&#xFE0E;</button>
-									<button data-tv="ff" aria-label="Fast forward">⏩&#xFE0E;</button>
-									<button data-tv="next" aria-label="Next">⏭&#xFE0E;</button>
-									<button data-tv="stop" aria-label="Stop">⏹&#xFE0E;</button>
-								</div>
-								<div class="tv-row tv-more">
-									<button data-tv="search">Search</button>
-									<button data-tv="voice">Voice</button>
-									<button data-tv="info">Info</button>
-									<button data-tv="guide">Guide</button>
-								</div>
+							<div class="tv-row tv-media">
+								<button data-tv="prev" aria-label="Previous">⏮&#xFE0E;</button>
+								<button data-tv="rewind" aria-label="Rewind">⏪&#xFE0E;</button>
+								<button data-tv="playpause" aria-label="Play or pause">⏯&#xFE0E;</button>
+								<button data-tv="ff" aria-label="Fast forward">⏩&#xFE0E;</button>
+								<button data-tv="next" aria-label="Next">⏭&#xFE0E;</button>
+								<button data-tv="stop" aria-label="Stop">⏹&#xFE0E;</button>
 							</div>
 							<div class="tv-apps" role="group" aria-label="Apps">
 								<div id="tv-app-list" class="tv-shortcut-list tv-app-grid"></div>
